@@ -343,7 +343,6 @@ const HomeContent = () => {
             bottom: 0 !important;
           }
           .custom-gallery-tabs .ant-tabs-tab {
-            margin-right: 24px !important;
             padding: 8px 0 20px 0 !important;
             transition: all 0.3s ease;
           }
