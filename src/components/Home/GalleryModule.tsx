@@ -119,6 +119,8 @@ const GalleryModule = () => {
     { key: 'red', label: '小红帽', cover: '/images/materials/red/1d5ad005aff0b4b648a0f1ef6b8d0cd71954091502.png', objectPosition: 'top center' },
     { key: 'blue', label: '小蓝帽', cover: '/images/materials/blue/5a2bcc519c33a2213134bdc196799d041954091502.png', objectPosition: 'center 35%' },
     { key: 'flower', label: '小花帽', cover: '/images/materials/flower/6c6e83dad538cf0ba8434a417f6f343b1954091502.png', objectPosition: 'center center' },
+    { key: 'jk', label: 'JK岁', cover: artworkMaterials.jk[0].src, objectPosition: 'top center' },
+    { key: 'jirai', label: '地雷岁', cover: artworkMaterials.jirai[0].src, objectPosition: 'top center' },
     { key: 'extra', label: '饼干岁/嘉嘉', cover: '/images/materials/biscuit/饼干岁2.png', objectPosition: 'top center' },
     { key: 'bird', label: '本体/表情', cover: '/images/materials/bird/岁己_小鸟跳静态图.png', objectPosition: 'center center' },
   ];
@@ -134,17 +136,18 @@ const GalleryModule = () => {
 
       <Tabs
         defaultActiveKey="cat"
+        tabBarGutter={24}
         className="custom-gallery-tabs mb-6"
         items={categories.map(cat => ({
           key: cat.key,
           label: (
             <div className="flex flex-col items-center gap-2 group/tab py-2">
-              <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-white/10 group-hover/tab:border-pink-500/50 transition-all shadow-lg relative bg-slate-800">
+              <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-white/10 group-hover/tab:border-pink-500/50 transition-all shadow-lg relative bg-slate-800">
                 <Image
                   fill
-                  sizes="96px"
                   src={cat.cover}
-                  alt={cat.label}
+                  alt=""
+                  sizes="(min-width: 640px) 96px, 64px"
                   className="object-cover"
                   style={{ objectPosition: cat.objectPosition || 'top center' }}
                 />

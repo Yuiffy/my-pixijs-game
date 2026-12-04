@@ -4,7 +4,7 @@ import { LiverInfo } from './types';
  * 岁己SUI 主播配置
  * 从 src/components/Home/SuiData.ts 迁移
  */
-export const sui: LiverInfo = {
+export const sui = {
   id: 'sui',
   name: '岁己SUI应援站',
   shortName: '岁己',
@@ -51,6 +51,20 @@ export const sui: LiverInfo = {
       { src: '/images/materials/flower/E65C4A902F81C85985120E2AA45B0E16.png', title: '小花帽 · 画师素材', tag: '小花帽' },
       { src: '/images/materials/flower/553C9D66B3FDAE3D98841AE5A007D81D.png', title: '小花帽 · 大图裁剪', tag: '小花帽' },
     ],
+    jk: [
+      { src: '/images/materials/jk/38d804a32ec2ebc23c2efe03f1e7940b1954091502.png', title: 'JK岁 · 小粉帽外套玩手机', tag: 'JK岁' },
+      { src: '/images/materials/jk/a215c9ad09ee4a8d05bdb732058d3c311954091502.png', title: 'JK岁 · 单马尾无外套', tag: 'JK岁' },
+      { src: '/images/materials/jk/af00f5f3dfbe9924b94726b9b66fc8671954091502.png', title: 'JK岁 · 小揪揪外套', tag: 'JK岁' },
+      { src: '/images/materials/jk/c5c7505de1695483ab846f9ae484b4c51954091502.png', title: 'JK岁 · 单马尾外套半身', tag: 'JK岁' },
+      { src: '/images/materials/jk/83cc580f28feabc6c5ebc6faacd0200f1954091502.png', title: 'JK岁 · 全框眼镜半身', tag: 'JK岁' },
+      { src: '/images/materials/jk/4e937b5d00f6ca942b594bb697f1eaf21954091502.png', title: 'JK岁 · 小粉帽无外套半身', tag: 'JK岁' },
+    ],
+    jirai: [
+      { src: '/images/materials/jirai/23159e4f8895787a3a61f26c650a4c901954091502.png', title: '地雷岁 · 双马尾黑外套', tag: '地雷岁' },
+      { src: '/images/materials/jirai/c9f6c1f77a4ba2091f3853d1a275edc31954091502.png', title: '地雷岁 · 长发双啾啾', tag: '地雷岁' },
+      { src: '/images/materials/jirai/b9844284f0c598b7f9dba3232eca2b441954091502.png', title: '地雷岁 · 双马尾捂嘴半身', tag: '地雷岁' },
+      { src: '/images/materials/jirai/54903739f46ec6f03c1761584456f4991954091502.png', title: '地雷岁 · 长发猫嘴半身', tag: '地雷岁' },
+    ],
     extra: [
       { src: '/images/materials/biscuit/饼干岁2.png', title: '饼干岁 · 跳起', tag: '饼干岁' },
       { src: '/images/materials/biscuit/饼干岁3.jpeg', title: '饼干岁 · 肩上', tag: '饼干岁' },
@@ -64,4 +78,4 @@ export const sui: LiverInfo = {
       { src: '/images/materials/bird/指人笑.png', title: '表情 · 指人笑', tag: '表情包' },
     ]
   },
-};
+} satisfies LiverInfo;
