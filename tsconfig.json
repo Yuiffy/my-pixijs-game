@@ -34,7 +34,9 @@
     ".next/types/**/*.ts",
     ".next-agi-competition-dev/types/**/*.ts",
     ".next-pinglu-canal-dev/types/**/*.ts",
-    ".next-autochess-multiplayer-dev/types/**/*.ts"
+    ".next-autochess-multiplayer-dev/types/**/*.ts",
+    ".next-liuzhou-oct25-dev/types/**/*.ts",
+    ".next-sui-rain-art-dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
