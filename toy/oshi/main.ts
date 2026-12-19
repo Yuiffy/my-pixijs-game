@@ -1,0 +1,1003 @@
+import { headline, readTicket, copyField, decode, dayInfo } from './itinerary';
+import { nearbyChoice, downed } from './capture';
+import { introduction, celebrating } from './arrival';
+import { Portrait } from './portrait';
+import { Look } from './look';
+import { brochure, departTour, followTour } from './tour';
+import { practice, coach, exercises } from './practice';
+import { behind } from './awareness';
+import { routeHint } from './zip';
+import { rideHint } from './mobility';
+import { Dossier } from './dossier';
+import { nameplate, payout } from './hunt';
+import { mines, landings } from './tunnel';
+import { plungeCost } from './plunge';
+import { liveTime, musicGoal, noteTime, raceFeedback, scoreStrip, splitTable } from './octave';
+import { leapKeys, spaceJumps } from './jump';
+import { dreamStart, dreamMap, compass, dreamGoal, objectiveText } from './dream';
+import { availableRole, services } from './support';
+import { pending, goals, choices, select, stampsHTML, summary, has } from './stamps';
+import { arts } from './arts';
+import { StreetAudio } from './audio';
+import { agendas } from './intent';
+import { Tactical } from './tactics';
+import { original, Role, roster } from './entity';
+import { missing, preload, models } from './models';
+import { House, present } from './house';
+import { Workshop } from './workshop';
+import { rates } from './industry';
+import { Journal } from './storage';
+import { Archive } from './archive';
+import { load } from './actors';
+import { Game, Mode, clock, names, weapons, title } from './game';
+import { View } from './view';
+import { clamp, range, zone, stores } from './world';
+
+const sound = new StreetAudio();
+const $ = (id: string) => document.getElementById(id)!;
+const journal = new Journal();
+const archive = new Archive(journal);
+const save = journal.data;
+const offlineSeconds = journal.away;
+const persist = () => journal.commit();
+const g = new Game(save, persist);
+const desk = new Workshop(save, persist);
+let house: House | undefined;
+let dossier: Dossier | undefined;
+let fromCollection = false;
+let portrait: Portrait | undefined;
+const playing = () => g.mode === 'raid' || g.mode === 'house';
+window.addEventListener('pagehide', () => {
+  if (g.mode !== 'title') persist();
+});
+let v: View;
+let ready = false;
+let look: Look;
+const defaultGuide = $('guide').textContent || '';
+const overlay = $('overlay');
+const hud = $('hud');
+const button = (id: string, t: string, main = false, disabled = false) => `<button id="${id}" class="${main ? 'primary' : ''}" ${disabled ? 'disabled' : ''}>${t}</button>`;
+const controls = () => `<div class="keys"><kbd>WASD</kbd> 移动\u3000<kbd>Shift</kbd> 奔跑\u3000鼠标环视\u3000<kbd>Q</kbd> 锁定 / 滚轮切换\u3000<kbd>Space</kbd> ${spaceJumps(g) ? '跳跃' : '翻滚'}\u3000<kbd>Z</kbd> ${spaceJumps(g) ? '翻滚' : '跳跃'}<br>左键连击\u3000右键重击 / 蓄力 / 空中下砸\u3000<kbd>F</kbd> 弹反 / 长按防御\u3000<kbd>C</kbd> 战技\u3000<kbd>R</kbd> 治疗\u3000<kbd>E</kbd> 拾取 / 俘获 / 撤离<br><kbd>1 / 2</kbd> 换武器\u3000<kbd>M</kbd> 地图\u3000<kbd>Tab</kbd> 背包\u3000<kbd>V</kbd> 集章\u3000<kbd>Esc</kbd> 暂停\u3000<kbd>Alt</kbd> 释放鼠标</div>`;
+const stats = (pairs: [string, string | number][]) => `<div class="stat">${pairs
+    .map(([name, num]) => `<div><small>${name}</small><b>${num}</b></div>`)
+    .join('')}</div>`;
+const tactical = new Tactical(g);
+let waiting: Promise<void> | null = null;
+let requestNo = 0;
+function prepare(roles: Role[]) {
+  const stamp = ++requestNo;
+  const needs = missing(roles);
+  const blocker = $('wardrobe');
+  blocker.hidden = true;
+  waiting = null;
+  if (!needs.length) return;
+  const timer = window.setTimeout(() => {
+    if (stamp === requestNo) blocker.hidden = false;
+  }, 125);
+  blocker.textContent = `干员就位 · ${needs.map((r) => names[r]).join('  ')}`;
+  waiting = preload(needs)
+    .then(() => {
+      clearTimeout(timer);
+      if (requestNo !== stamp) return;
+      blocker.hidden = true;
+      waiting = null;
+      advance(0.001);
+    })
+    .catch((error: unknown) => {
+      clearTimeout(timer);
+      if (requestNo !== stamp) return;
+      waiting = null;
+      menu('title');
+      $('wardrobe').textContent = `干员模型载入失败 · ${String(error)}`;
+      $('wardrobe').hidden = false;
+    });
+}
+
+function menu(mode: Mode) {
+  const old = g.mode;
+  g.mode = mode;
+  if (!playing() && mode !== 'hunt') prepare([]);
+  g.keys.clear();
+  look.resetAlt();
+  overlay.hidden = playing();
+  hud.hidden = mode !== 'raid';
+  $('marks').hidden = !playing();
+  $('homeHud').hidden = mode !== 'house';
+  $('vignette').style.boxShadow = '';
+  if (mode === 'title') {
+    fromCollection = false;
+    g.dream = null;
+    archive.j.pending = null;
+    archive.j.notice = '';
+  }
+  if (mode === 'house') {
+    if (!house) house = new House(g, v);
+    house.prepare(present(save));
+    prepare(house.roster);
+    if (old !== 'base') house.enter();
+    sound.start();
+    sound.volume(save.volume * 0.42);
+    look.capture();
+    advance(0.01);
+    return;
+  }
+  if (mode === 'raid') {
+    const active = g.actors.map((a) => a.role);
+    if (!g.dream && !g.practice) {
+      active.push(...g.parcel.reserve);
+      if (save.support) active.push(save.support);
+    }
+    prepare(active);
+    const race = !!g.dream?.music.race;
+    hud.classList.toggle('race', race);
+    $('guide').textContent = race
+      ? `W 向前\u3000${leapKeys(g)}\u3000T 重跑\u3000Esc 暂停`
+      : g.practice
+        ? `${leapKeys(
+            g,
+          )}\u30001 至 6 切武器\u3000G 切陪练模式\u3000T 重置\u3000F 弹反\u3000E 追击\u3000C 战技\u3000Esc 退出陪练`
+        : g.dream
+          ? `${leapKeys(g)}\u3000Shift 奔跑\u3000Q 锁定\u3000F 弹反 / 长按抗风\u3000C 战技\u3000R 治疗\u3000E 交互\u3000T 回存梦点\u3000M 地图`
+          : defaultGuide.replace('空格 翻滚', leapKeys(g));
+    $('radar').hidden = !!g.practice || race;
+    sound.start();
+    sound.volume(save.volume);
+    look.capture();
+    return;
+  }
+  if (mode === 'result') {
+    sound.chime(g.won ? [440, 554, 659, 880, 1108] : [277, 246, 164], 0.105);
+  }
+  sound.volume(mode === 'result' ? save.volume * 0.6 : 0);
+  look.release();
+  overlay.className =
+    mode === 'hunt'
+      ? 'selectHero'
+      : mode === 'map' || mode === 'base' || mode === 'album' || mode === 'archive' || mode === 'book'
+        ? 'center'
+        : '';
+  const launch = button('launch', save.runs ? '再次出击\u3000↗' : '进入五星街\u3000↗', true);
+  const home = button('base', '我的出租屋');
+  const resume = button('resume', '继续行动\u3000↗', true);
+  const p = g.player;
+  const dream = button('dream', save.owned.includes('sui') ? '岁己的房间' : '梦境试玩');
+  let body = '';
+  if (mode === 'title') body = `<small>01\u3000/\u3000LIUZHOU\u3000\u3000\u3000柳州 · 五星街</small><h1>猛攻<em>我推</em></h1><p>今夜，带谁回家？<br>搜取矿石，击倒干员，带着战利品赶上末班车。</p><div class="actions">${
+      launch
+    }${button('hunt', '点名追猎')}${home}${dream}${button('archive', archive.label())}${button('full', '全屏')}</div><div class="shortcut"><button id="book">推荐路线\u3000F1</button>${headline(save)}</div>${controls()}<footer>抢先试玩\u3000/\u300033\u3000\u3000© OpenStreetMap contributors · ODbL</footer>`;
+  if (mode === 'pause') body = `<small>暂停\u3000/\u3000${zone(p)}</small><h2>稍息片刻</h2>${controls()}<p>鼠标灵敏度\u3000<input id="sens" type="range" min="0.25" max="2.5" step=".05" value="${
+      save.sensitivity
+    }"><br>游戏音量\u3000<input id="volume" type="range" min="0" max="1" step=".05" value="${
+      save.volume
+    }"><br>空格操作\u3000<select id="jumpMode"><option value="0">自动 · 岁己房间跳跃 / 五星街翻滚</option><option value="1">空格跳跃 / Z 翻滚</option><option value="2">空格翻滚 / Z 跳跃</option></select><br>画面质量\u3000<select id="quality"><option value="2">精细 · 光晕和动态灯光</option><option value="1">均衡 · 动态灯光</option><option value="0">流畅 · 关闭实时倒影</option></select><br><label><input type="checkbox" id="motion" ${save.cameraMotion ? 'checked' : ''}> 镜头震动、骑行倾斜和追击特写</label><br><label><input type="checkbox" id="arrows" ${save.arrows ? 'checked' : ''}> 显示导航箭头、跳跃落点和竞速音符</label><br><label><input type="checkbox" id="showPack" ${save.showPack ? 'checked' : ''}> 显示饼干人的背包和挂件</label></p>${
+      resume
+    }${button('full', '全屏')}${g.practice ? button('endPractice', '结束陪练') : button('retire', '放弃本局')}`;
+  if (mode === 'archive') body = archive.html();
+  if (mode === 'book') body = brochure();
+  if (mode === 'hunt') {
+    if (!dossier) {
+      dossier = new Dossier(g);
+      dossier.select(0);
+    }
+    prepare([dossier.role]);
+    body = dossier.html();
+    dossier.render(v.renderer, 0.02);
+  }
+  if (mode === 'album') body = stampsHTML(g);
+  if (mode === 'bag') body = `<small>LOADOUT\u3000/\u3000${zone(p)}</small><h2>作战背包</h2>${stats([
+      ['手持', weapons[p.weapon]],
+      ['备用', weapons[g.spare]],
+      ['急救包', p.med],
+      ['矿石', p.bag],
+      ['俘获', g.captive ? names[g.captive] : '无'],
+    ])}<p><kbd>C</kbd>\u3000${arts[p.weapon].name}\u3000${arts[p.weapon].tip}<br><small>备用\u3000${
+      arts[g.spare].name
+    }\u3000${
+      arts[g.spare].tip
+    }</small></p><p>命中、弹反和极限闪避为战技充能。蓝光可以弹反，红光需要翻滚。弹反或破势后靠近按 E 追击。</p>${summary(g)}${g.ticket ? `<p>路线码 ${copyField(g.ticket)}</p>` : ''}${resume}`;
+  if (mode === 'map') {
+    if (old !== 'map') tactical.reset();
+    body = g.dream ? dreamMap(g) : tactical.full();
+  }
+  if (mode === 'result' && !g.dream && !celebrating(g)) body = `<small>五星街\u3000/\u3000${clock(g.time)}\u3000\u3000${g.raidName} → ${zone(p)}</small><h2>${
+      g.reason
+    }</h2>${stats([
+      ['带回矿石', g.earned],
+      ['合金', g.won ? g.bonus + (g.boss ? 3 : 0) : 0],
+      ['命中', g.hitCount],
+      ['带回干员', g.won && g.captive ? names[g.captive] : '无'],
+      ['库存', save.bank],
+    ])}<p>${payout(g)}${g.won && g.dig.completed ? '已打通百货天台货梯。' : ''}${
+      g.post.sent ? `已提前寄回 ${g.post.sent} 矿石。` : ''
+    }${
+      g.won
+        ? '矿石已存入仓库，首位住客会自动开始采矿。'
+        : g.earned
+          ? `零钱袋保住了 ${g.earned} 矿石。`
+          : '背包遗失。出租屋和已经入库的矿石仍然保留。'
+    }</p><div class="slip">路线码 ${copyField(g.ticket)}${g.daily ? `<span>今日追猎 · ${g.extraDaily ? '首胜已含 2 合金 · ' : ''}${dayInfo(save, g.daily)}</span>` : '点击全选 · Ctrl+C 复制'}</div>${launch}<button id="again" data-replay="${g.ticket}">同路线再战</button>${g.hunt ? button('hunt', '点名追猎') : ''}${home}${button('archive', archive.label())}${button('title', '主菜单')}`;
+  if (celebrating(g) && g.captive) {
+    if (!portrait) portrait = new Portrait(g);
+    portrait.start(g.captive);
+    portrait.draw(v.renderer, 0.02);
+    overlay.className = `homecoming${save.cameraMotion ? ' motion' : ''}`;
+    const returnHome = button('base', '回出租屋看看\u3000↗', true);
+    body = introduction(
+      g,
+      g.captive,
+      `${returnHome}${button('launch', '再次出击')}<button id="again" data-replay="${g.ticket}">同路线再战</button>${button('hunt', '点名追猎')}<div>${button('archive', archive.label())}${button('title', '主菜单')}</div>`,
+    );
+  }
+  if (mode === 'result' && g.dream?.music.race) {
+    const r = g.dream.music;
+    const last = r.previous[7];
+    const msg = !g.won
+      ? '从起点出发，按顺序跳完八块琴键。'
+      : last
+        ? '下方为各键累计时间及与原纪录的差值，单位为秒。'
+        : save.arrows
+          ? '下次挑战时，金色音符会重走你这次的路线。'
+          : '路线已记录，可在暂停菜单打开竞速音符。';
+    body = `<small>岁己的房间\u3000/\u3000八音盒竞速</small><h2>${r.record ? '个人新纪录' : g.reason}</h2>
+    ${stats([
+      ['本次用时', `${noteTime(liveTime(g))} s`],
+      ['上次最佳', last ? `${noteTime(last)} s` : '—'],
+      ['点亮琴键', `${r.splits.length} / 8`],
+      ['掉落次数', g.dream.respawns],
+    ])}
+    ${splitTable(r)}<p>${msg}</p>${button('octave', '再跑一次\u3000T', true)}${button('rehearse', '键盘练习')}${button('dream', '完整梦境')}${button('title', '主菜单')}`;
+  } else if (mode === 'result' && g.dream) {
+    const d = g.dream;
+    const gain = d.rehearsal
+      ? '键盘练习结束。完整梦境从地毯开始，需要先夺回电池和 U 盘。练习不结算。'
+      : d.trial
+        ? '试玩不结算。把岁己带回家，就能在出租屋的床边开启正式梦境。'
+        : g.won
+          ? `已解锁星光挂件 · 在五星街永久增加 12 生命。${
+              d.music.finish >= 0 ? '八音齐鸣奖励已计入，额外获得 40 矿石、2 合金。' : ''
+            }`
+          : '梦境结束，出租屋库存不受影响。';
+    body = `<small>五厘米历险\u3000/\u3000岁己的房间${d.trial ? '\u3000·\u3000试玩' : ''}</small><h2>${
+      g.reason
+    }</h2>${stats([
+      ['用时', clock(g.time)],
+      ['点亮按键', `${d.lit} / 3`],
+      ['回梦次数', d.respawns],
+      ['矿石', g.earned],
+      ['合金', g.bonus],
+    ])}<p>${gain}</p>${button('dream', d.rehearsal ? '进入完整梦境\u3000↗' : '再做一次梦\u3000↗', true)}${button('rehearse', '键盘练习')}${home}${button('title', '主菜单')}`;
+  }
+  if (mode === 'base') body = desk.html();
+  if (mode === 'title' && offlineSeconds > 0 && save.belt > 0) body += `<small>离线生产 ${clock(offlineSeconds)}\u3000${journal.report}</small>`;
+  overlay.innerHTML = `<section>${body}${
+    journal.stored ? '' : '<p>存档不可写或另一窗口已有新进度，本页暂不覆盖。可在街区档案里导出本页进度。</p>'
+  }</section>`;
+  if (mode === 'pause') {
+    const jump = $('jumpMode') as HTMLSelectElement;
+    jump.value = String(save.jumpMode);
+    jump.onchange = () => {
+      save.jumpMode = Number(jump.value);
+      persist();
+      menu('pause');
+    };
+    const pack = $('showPack') as HTMLInputElement;
+    pack.onchange = () => {
+      save.showPack = pack.checked;
+      persist();
+    };
+    const arrows = $('arrows') as HTMLInputElement;
+    arrows.onchange = () => {
+      save.arrows = arrows.checked;
+      persist();
+    };
+    const motion = $('motion') as HTMLInputElement;
+    motion.onchange = () => {
+      save.cameraMotion = motion.checked;
+      persist();
+    };
+    const q = $('quality') as HTMLSelectElement;
+    q.value = String(save.quality);
+    q.onchange = () => {
+      save.quality = Number(q.value);
+      persist();
+      v.resize();
+      if (!missing(g.actors.map((a) => a.role)).length) v.render(0);
+    };
+  }
+  if (mode === 'pause') $('volume').oninput = (e) => {
+      save.volume = Number((e.target as HTMLInputElement).value);
+      persist();
+    };
+  if (mode === 'pause') $('sens').oninput = (e) => {
+      save.sensitivity = Number((e.target as HTMLInputElement).value);
+      persist();
+    };
+}
+overlay.addEventListener(
+  'wheel',
+  (e) => {
+    if (g.mode !== 'map' || g.dream) return;
+    const svg = (e.target as HTMLElement).closest('svg');
+    if (!svg) return;
+    e.preventDefault();
+    tactical.scale(svg, e.clientX, e.clientY, e.deltaY);
+  },
+  { passive: false },
+);
+overlay.onchange = async (e) => {
+  if (g.mode === 'archive' && e.target instanceof HTMLInputElement && e.target.files?.[0]) {
+    await journal.inspect(e.target.files[0]);
+    if (g.mode === 'archive') menu('archive');
+    return;
+  }
+  if (g.mode === 'base' && e.target instanceof HTMLSelectElement) {
+    desk.setRole(e.target);
+    refreshStaff();
+  }
+};
+function refreshStaff(reset = false) {
+  const list = document.querySelector('.staff')?.scrollTop || 0;
+  const outer = document.querySelector('.workshop')?.scrollTop || 0;
+  menu('base');
+  if (!reset) {
+    document.querySelector('.staff')?.scrollTo(0, list);
+    document.querySelector('.workshop')?.scrollTo(0, outer);
+  }
+}
+function choose(i: number) {
+  if (!choices(g)[i]) return;
+  select(g, i);
+  menu(pending(g.album) ? 'album' : 'raid');
+}
+overlay.oninput = (e) => {
+  if (!(e.target instanceof HTMLInputElement) || e.target.id !== 'routeInput') return;
+  const text = e.target.value;
+  $('routeMsg').textContent = readTicket(text);
+  ($('customStart') as HTMLButtonElement).disabled = !decode(text);
+};
+overlay.onclick = (e) => {
+  const b = e.target as HTMLButtonElement;
+  if (b instanceof HTMLInputElement && b.classList.contains('ticket')) {
+    b.select();
+    return;
+  }
+  const card = b.closest<HTMLElement>('[data-walk]');
+  if (g.mode === 'book' && card) {
+    departTour(g, Number(card.dataset.walk));
+    menu('raid');
+    return;
+  }
+  if (b.id === 'book') {
+    menu('book');
+    return;
+  }
+  if (b.closest('#routes')) {
+    archive.tab = 2;
+    menu('archive');
+    return;
+  }
+  if ((g.mode === 'result' || g.mode === 'archive') && (b.dataset.replay || b.id === 'customStart')) {
+    const spec = decode(b.dataset.replay || ($('routeInput') as HTMLInputElement).value);
+    if (spec) {
+      g.revisit(spec);
+      menu('raid');
+    }
+    return;
+  }
+  if (g.mode === 'hunt' && dossier && b.dataset.face !== undefined) {
+    dossier.select(Number(b.dataset.face));
+    menu('hunt');
+    return;
+  }
+  if (g.mode === 'archive') {
+    const choice = b.closest<HTMLElement>('[data-profile]');
+    if (choice) {
+      if (!dossier) dossier = new Dossier(g);
+      dossier.select(Number(choice.dataset.profile));
+      fromCollection = true;
+      menu('hunt');
+      return;
+    }
+    const scroll = document.querySelector('.medals')?.scrollTop || 0;
+    if (archive.handle(b)) {
+      menu('archive');
+      document.querySelector('.medals')?.scrollTo(0, scroll);
+      return;
+    }
+  }
+  const pick = b.closest<HTMLElement>('[data-stamp]');
+  if (g.mode === 'album' && pick) {
+    choose(Number(pick.dataset.stamp));
+    return;
+  }
+  if (g.mode === 'map' && !g.dream && tactical.handle(e)) {
+    const scroll = document.querySelector('.pins')?.scrollTop || 0;
+    menu('map');
+    document.querySelector('.pins')?.scrollTo(0, scroll);
+    return;
+  }
+  if (g.mode === 'base' && house) {
+    const item = b.closest<HTMLElement>('[data-decor]');
+    if (item) {
+      house.decor.start(Number(item.dataset.decor));
+      house.ttl = 0;
+      menu('house');
+      return;
+    }
+  }
+  if (g.mode === 'base' && desk.handle(b)) {
+    refreshStaff(!!b.closest('[data-tab],[data-duty]'));
+    return;
+  }
+  switch (b.id) {
+    case 'souvenir':
+      if (celebrating(g)) portrait?.souvenir(v.renderer);
+      break;
+    case 'hunt':
+      fromCollection = false;
+      menu('hunt');
+      break;
+    case 'spar':
+      if (dossier) {
+        practice(g, dossier.role);
+        menu('raid');
+      }
+      break;
+    case 'endPractice':
+      g.reset();
+      menu('hunt');
+      break;
+    case 'accept':
+      if (dossier) {
+        g.start(undefined, dossier.role);
+        menu('raid');
+      }
+      break;
+    case 'archive':
+      archive.tab = 0;
+      menu('archive');
+      break;
+    case 'backTitle':
+      menu(g.mode === 'hunt' && fromCollection ? 'archive' : 'title');
+      break;
+    case 'octave':
+    case 'rehearse':
+    case 'dream':
+      dreamStart(g, b.id !== 'dream', b.id === 'octave');
+      menu('raid');
+      break;
+    case 'launch':
+      g.start();
+      menu('raid');
+      break;
+    case 'house':
+    case 'base':
+      menu('house');
+      break;
+    case 'title':
+      menu('title');
+      break;
+    case 'resume':
+      menu('raid');
+      break;
+    case 'full':
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else document.documentElement.requestFullscreen().catch(() => {});
+      break;
+    case 'retire':
+      if (b.textContent === '确认放弃') {
+        g.mode = 'raid';
+        g.finish(false, '主动撤退');
+        menu('result');
+      } else b.textContent = '确认放弃';
+      break;
+    default:
+      break;
+  }
+};
+const displayed = new Map<string, string>();
+function show(id: string, html: string) {
+  if (displayed.get(id) === html) return;
+  $(id).innerHTML = html;
+  displayed.set(id, html);
+}
+let lastMap = -1;
+function hudUpdate() {
+  const p = g.player;
+  show(
+    'feed',
+    g.intel
+      .filter((e) => e.life > 0)
+      .slice(0, 2)
+      .map((e) => `<div>${e.text}</div>`)
+      .join(''),
+  );
+  $('area').textContent = zone(p);
+  if (!g.dream) show('time', `<small>${['微雨', '暴雨', '江雾'][g.weather]}</small> ${clock(g.remaining)}`);
+  const art = arts[p.weapon];
+  const helper = g.dream || g.practice ? null : availableRole(g);
+  if (!g.dream) show(
+      'backup',
+      helper
+        ? `<kbd>G</kbd>\u3000${names[helper]}\u3000${
+            g.help.protect > 0
+              ? `坚守 ${Math.ceil(g.help.protect)}s`
+              : g.help.cool > 0
+                ? `${Math.ceil(g.help.cool)}s`
+                : services[helper]!.name
+          }`
+        : '',
+    );
+  show(
+    'gear',
+    `<div style="color:${art.color}"><kbd>C</kbd> ${art.name}\u3000${
+      p.charge === 100 ? '就绪' : `${Math.floor(p.charge)}%`
+    }</div><b>${weapons[p.weapon]}</b>\u3000[${3 - g.slot}] ${weapons[g.spare]}<br>矿石 ${p.bag}\u3000急救包 ${
+      p.med
+    }\u3000${g.captive ? `俘获 ${names[g.captive]}` : ''}`,
+  );
+  const b = g.album;
+  show(
+    'stampHint',
+    `<kbd>V</kbd> ${
+      pending(b)
+        ? '<em>选择街章\u3000✦</em>'
+        : b.stamps.length === goals.length
+          ? '五星满册'
+          : `集章 ${b.score} / ${goals[b.stamps.length]}`
+    }${b.streak && has(g, 2) ? `\u3000连击 +${b.streak * 9}%` : ''}`,
+  );
+  $('vital').textContent = `饼干人\u3000${p.hp} / ${p.max}${b.shield ? `\u3000护盾 ${b.shield}` : ''}`;
+  const boss = g.actors[1];
+  const threat = boss && boss.boss && boss.hp > 0 && range(p, boss) < 25 && boss.alert > 0;
+  $('boss').hidden = !threat;
+  if (threat) show(
+      'boss',
+      `${title(boss)}\u3000${
+        boss.machine
+          ? boss.phase === 2
+            ? 'Ⅱ\u3000强力吸尘'
+            : 'Ⅰ\u3000自动清扫'
+          : boss.phase === 2
+            ? 'Ⅱ\u3000熄灯'
+            : 'Ⅰ\u3000巡街'
+      }\u3000${boss.hp} / ${boss.max}<i><u style="width:${(boss.hp * 100) / boss.max}%"></u></i>`,
+    );
+  $('action').textContent =
+    p.act === 'heavy' && p.hold > 0 && !p.landed
+      ? `蓄力 ${Math.round((p.hold / 0.85) * 100)}%`
+      : p.act === 'block'
+        ? '防御中'
+        : p.slow > 0
+          ? `黏住 ${p.slow.toFixed(1)} s`
+          : '';
+  $('health').firstElementChild!.setAttribute('style', `width:${(p.hp / p.max) * 100}%`);
+  $('energy').firstElementChild!.setAttribute('style', `width:${p.stamina}%`);
+  const t = g.prompt();
+  const pickups = nearbyChoice(g);
+  show('downChoice', pickups);
+  $('prompt').hidden = !t || (!!pickups && t.startsWith('俘获 '));
+  show(
+    'prompt',
+    (g.extractAt < 0 &&
+    g.unlock <= 0 &&
+    !g.boat.boarding &&
+    g.post.remaining <= 0 &&
+    g.dig.ride <= 0 &&
+    !t.startsWith('守住钻机')
+      ? '<kbd>E</kbd>\u3000'
+      : '') + t,
+  );
+  $('notice').hidden = g.msgLife <= 0 || !!t;
+  $('notice').textContent = g.msg;
+  $('district').textContent = g.dream ? 'SUI\u3000/\u3000岁己的房间' : 'LIUZHOU\u3000/\u3000五星街';
+  show('ambush', behind(g));
+  if (g.practice) {
+    const c = g.practice;
+    $('district').textContent = '五星街 / 免费陪练';
+    $('area').textContent = `${names[c.role]} · ${exercises[c.style]}`;
+    $('mission').textContent = `弹反 ${c.parries} 追击 ${c.ripostes} 总伤害 ${c.damage}`;
+    show('center', coach(g));
+    show('stampHint', 'T 重置本轮');
+    show('time', `${c.wins} 胜 ${c.losses} 负`);
+    show('gear', `<b>${weapons[p.weapon]}</b>\u3000C ${art.name} ${Math.floor(p.charge)}%<br>G 切换模式`);
+    show('backup', '1–6 可试用全部武器');
+  } else if (g.dream?.music.race) {
+    const r = g.dream.music;
+    $('area').textContent = '八音盒竞速';
+    $('mission').textContent = raceFeedback(g);
+    show('center', scoreStrip(r));
+    show(
+      'time',
+      `<small>计时</small> ${noteTime(liveTime(g))} s${r.previous.length ? `<br><small>个人最佳 ${noteTime(r.previous[7])} s</small>` : ''}`,
+    );
+    show('quarry', '');
+    show('backup', '');
+    return;
+  } else if (g.dream) {
+    const d = g.dream;
+    show('center', compass(g));
+    $('mission').textContent = `${leapKeys(g)}\u3000[M] 路线`;
+    show(
+      'time',
+      `<small>${d.rehearsal ? '键盘练习' : d.trial ? '梦境试玩' : '梦境'}</small> ${clock(g.remaining)}`,
+    );
+    show(
+      'backup',
+      !d.rehearsal && p.y > 17.6 && p.x < 534 ? `风力 ${Math.round(d.gust * 100)}%\u3000长按 F 站稳` : '',
+    );
+    if (g.time - lastMap > 0.09 || g.time < lastMap || document.getElementById('dynamic')) {
+      lastMap = g.time;
+      $('radar').innerHTML = dreamMap(g, true);
+    }
+  } else {
+    const d = g.doors.slice().sort((l, r) => range(p, l) - range(p, r))[0];
+    const hint = followTour(g);
+    tactical.refresh();
+    v.trailPoints = tactical.route;
+    show('center', tactical.hint || `最近撤离\u3000${d.name}\u3000${Math.round(range(p, d))} m`);
+    $('mission').textContent = g.open
+      ? '金库已开 · 携带战利品撤离'
+      : `${(g.powered ? '开柜\u3000' : '通电\u3000') + (g.objective?.name || '')}\u3000[M]`;
+    if (g.boat.called) $('mission').textContent =
+        g.boat.arrival > 0 ? `水上巴士\u3000${Math.ceil(g.boat.arrival)}s 后靠岸` : '客船已靠岸\u3000[M]';
+    if (p.y < -0.42) {
+      const j = g.dig.site;
+      const n = g.dig.cycles[j];
+      const near = landings.slice().sort((l, r) => range(p, l) - range(p, r))[0];
+      show('center', tactical.hint || `最近楼梯\u3000${near.name}\u3000${Math.round(range(p, near))} m`);
+      $('mission').textContent =
+        j < 0
+          ? '地下金街\u3000·\u3000M 查看钻机位置'
+          : `${mines[j].name}\u3000${
+              n === 3
+                ? '满载 · 按 E 回收'
+                : g.dig.stopped
+                  ? '离开范围 · 暂停'
+                  : `${n + 1}/3\u3000${(7 - g.dig.seconds).toFixed(1)} s`
+            }`;
+    }
+    if (hint) $('mission').textContent = hint;
+    if (g.scan > g.time) $('mission').textContent += `\u3000侦察 ${Math.ceil(g.scan - g.time)}s`;
+  }
+  let jumpHint = '';
+  if (p.jumping && p.act === 'idle') jumpHint = p.stamina >= plungeCost ? `右键 · 下落重击  -${plungeCost} 体力` : '体力不足 · 无法下砸';
+  if (p.jumping && p.act === 'plunge') jumpHint = '下落重击';
+  show('riding', pickups ? '' : jumpHint || routeHint(g) || rideHint(g));
+  if (g.dream) {
+    const d = g.dream;
+    show(
+      'quarry',
+      `<div class="keyStatus"><span class="${g.boss ? 'lit' : ''}">电池</span><span class="${d.plug ? 'lit' : ''}">U 盘</span>${['S', 'U', 'I'].map((k, i) => `<b class="${d.switches[i] ? 'lit' : ''}">${k}</b>`).join('')}</div>${musicGoal(g) || (d.music.finish >= 0 && g.time - d.music.finish < 3) ? scoreStrip(d.music) : ''}`,
+    );
+  } else if (g.hunt) show('quarry', nameplate(g));
+  else show('quarry', '');
+  $('vignette').style.boxShadow =
+    p.blink > 0 ? 'inset 0 0 120px #fb392d97' : p.hp < 40 ? 'inset 0 0 80px #b8121266' : '';
+}
+window.addEventListener('keydown', (e) => {
+  if (!ready) return;
+  const k = e.code;
+  if (k === 'F1' && (g.mode === 'title' || g.mode === 'book')) {
+    e.preventDefault();
+    if (!e.repeat) menu(g.mode === 'book' ? 'title' : 'book');
+    return;
+  }
+  if (g.mode === 'book') {
+    if (k === 'Escape') menu('title');
+    if (!e.repeat && /^Digit[1-6]$/.test(k)) {
+      departTour(g, Number(k.slice(-1)) - 1);
+      menu('raid');
+    }
+    return;
+  }
+  if (g.mode === 'archive' && k !== 'Escape') {
+    if (k === 'Enter' && !e.repeat && !e.isComposing && (e.target as HTMLElement)?.id === 'routeInput') $('customStart').click();
+    return;
+  }
+  if (k === 'Tab' || k === 'Space') e.preventDefault();
+  if (e.repeat) return;
+  if (k === 'Enter' && g.mode === 'title') {
+    g.start();
+    menu('raid');
+    return;
+  }
+  if (g.mode === 'house' && (k === 'KeyB' || k === 'Escape' || k === 'Tab')) {
+    if (house) house.decor.pick = -1;
+    menu('base');
+    return;
+  }
+  if (g.mode === 'base' && (k === 'KeyB' || k === 'Escape' || k === 'Tab')) {
+    menu('house');
+    return;
+  }
+  if (g.mode === 'hunt' && dossier) {
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      dossier.select(dossier.cursor + (k === 'ArrowRight' ? 1 : -1));
+      menu('hunt');
+    }
+    if (k === 'Enter') $('accept').click();
+    if (k === 'Escape') menu(fromCollection ? 'archive' : 'title');
+    return;
+  }
+  if (g.mode === 'archive' && k === 'Escape') {
+    menu('title');
+    return;
+  }
+  if (g.dream?.music.race) {
+    if (g.mode === 'raid' && (k === 'KeyV' || k === 'Tab')) return;
+    if (g.mode === 'result' && (k === 'KeyT' || k === 'Enter')) {
+      $('octave').click();
+      return;
+    }
+  }
+  if (g.practice && g.mode === 'raid' && ['KeyV', 'Tab', 'KeyM'].includes(k)) return;
+  if (k === 'KeyV') {
+    if (g.mode === 'raid' || g.mode === 'bag') menu('album');
+    else if (g.mode === 'album') menu('raid');
+    return;
+  }
+  if (g.mode === 'album' && /^Digit[123]$/.test(k)) {
+    choose(Number(k.slice(-1)) - 1);
+    return;
+  }
+  if (k === 'Escape') {
+    if (g.mode === 'raid') menu('pause');
+    else if (['map', 'bag', 'pause', 'album'].includes(g.mode)) menu('raid');
+    else if (g.mode === 'base') menu('title');
+    return;
+  }
+  if (k === 'KeyM' || k === 'Tab') {
+    const m = k === 'KeyM' ? 'map' : 'bag';
+    if (g.mode === 'raid') menu(m);
+    else if (g.mode === m) menu('raid');
+    return;
+  }
+  if (!playing()) return;
+  if (look.key(e)) return;
+  g.keys.add(k);
+  if (g.mode === 'house' && house) {
+    if (k === 'KeyR' && house.decor.pick >= 0) house.decor.turn = (house.decor.turn + 1) % 4;
+    if (k === 'KeyX' && house.decor.pick < 0) house.say(house.decor.remove(house.player));
+    if (k === 'KeyE') {
+      const action = house.interact();
+      if (action === 'bed') {
+        dreamStart(g);
+        menu('raid');
+      } else if (action === 'door') {
+        g.start();
+        menu('raid');
+      } else if (action === 'mine') sound.chime([379, 553], 0.13);
+      else if (action) {
+        desk.tab = action === 'staff' ? 1 : action === 'scout' ? 2 : 0;
+        menu('base');
+      }
+    }
+    return;
+  }
+  g.key(k);
+  if ((g.mode as Mode) === 'result') menu('result');
+});
+window.addEventListener('keyup', (e) => {
+  g.keys.delete(e.code);
+  look.key(e);
+});
+window.addEventListener('mousemove', (e) => {
+  if (
+    celebrating(g) &&
+    portrait &&
+    e.buttons === 1 &&
+    e.clientX > window.innerWidth * 0.52 &&
+    Math.abs(e.movementX) < 257
+  ) {
+    portrait.facing -= e.movementX * 0.011;
+    portrait.motion = -e.movementX * 0.155;
+    return;
+  }
+  if (g.mode === 'hunt' && dossier && e.buttons === 1) {
+    dossier.facing -= e.movementX * 0.012;
+    dossier.movement = -e.movementX * 0.16;
+    return;
+  }
+  look.move(e);
+});
+window.addEventListener('wheel', (e) => {
+  if (e.deltaY) g.cycle(Math.sign(e.deltaY));
+});
+window.addEventListener('mousedown', (e) => {
+  if (!playing() || look.altHeld) return;
+  look.capture();
+  if (g.mode === 'house') return;
+  const code = ['light', 'KeyQ', 'heavy'][e.button];
+  if (!code) return;
+  g.keys.add(code);
+  g.key(code);
+});
+window.addEventListener('mouseup', (e) => g.keys.delete(['light', 'KeyQ', 'heavy'][e.button]));
+window.addEventListener('contextmenu', (e) => e.preventDefault());
+function advance(dt: number) {
+  if (!ready || waiting) return;
+  if (celebrating(g) && portrait) {
+    portrait.draw(v.renderer, dt);
+    return;
+  }
+  if (g.mode === 'hunt' && dossier) {
+    dossier.render(v.renderer, dt);
+    return;
+  }
+  if (g.mode === 'base') {
+    desk.tick(dt);
+    return;
+  }
+  const before = g.mode;
+  if (g.mode === 'house' && house) {
+    const n = Math.max(1, Math.ceil(dt * 60));
+    for (let i = 0; i < n; i++) house.tick(dt / n);
+    house.render();
+    const current = house.nearby;
+    show(
+      'homePlace',
+      `<small>柳州\u3000/\u30001207</small><br><b>${
+        house.player.x < -5.5 ? '装备工坊' : house.player.x > 5.5 ? '侦察厅' : '我的出租屋'
+      }</b>`,
+    );
+    show(
+      'homeWallet',
+      `<em>${save.bank}</em> 矿石\u3000${save.alloy} 合金\u3000<small>+${Math.round(
+        rates(save)[1] * 60,
+      )} 矿 / 分</small>`,
+    );
+    const help =
+      house.decor.tip(house.player) ||
+      (current ? `<kbd>E</kbd>\u3000${current.label}` : house.resident ? '<kbd>E</kbd>\u3000调整岗位' : '');
+    $('homeTip').hidden = !help && house.ttl <= 0;
+    show('homeTip', help + (house.ttl > 0 ? `\u3000${house.msg}` : ''));
+    return;
+  }
+  if (g.mode === 'raid') {
+    const n = Math.ceil(dt * 60);
+    for (let i = 0; i < n; i++) g.tick(dt / n);
+    if (g.mode !== before) menu(g.mode);
+    else {
+      hudUpdate();
+      sound.tick(g);
+    }
+  }
+  if (!celebrating(g)) v.render(dt);
+}
+let previous = 0;
+function frame(now: number) {
+  const dt = clamp((now - previous) / 1000, 0, 0.08);
+  previous = now;
+  if (
+    playing() ||
+    celebrating(g) ||
+    g.mode === 'base' ||
+    ((g.mode === 'title' || g.mode === 'hunt') && Math.floor(now / 50) !== Math.floor((now - dt * 1000) / 50))
+  ) advance(dt);
+  requestAnimationFrame(frame);
+}
+Object.assign(window, {
+  render_game_to_text: () => JSON.stringify(
+      {
+        ready,
+        loading: !!waiting,
+        decoded: models.size,
+        rosterSize: roster.length,
+        mode: g.mode,
+        house: house?.text(),
+        buff: g.buff,
+        scan: g.scan,
+        seed: g.seed,
+        ticket: g.ticket,
+        tour: g.tour,
+        stepNo: g.stepNo,
+        daily: g.daily,
+        boat: g.boat,
+        weather: g.weather,
+        quality: save.quality,
+        power: g.power,
+        focus: g.focus,
+        pathLength: !g.dream && !g.practice && g.focus ? tactical.route.length : 0,
+        hiddenLanternParts: g.dream ? 0 : v?.concealed,
+        landing:
+          g.mode === 'raid' && v?.landing.visible
+            ? {
+                x: v.landing.position.x,
+                y: v.landing.position.y,
+                z: v.landing.position.z,
+                range: v.landing.scale.x,
+                color: v.landing.material.color.getHexString(),
+              }
+            : null,
+        arrows: v?.trail.mesh.visible ? v.trail.mesh.count : 0,
+        powered: g.powered,
+        vault: g.open,
+        unlock: g.unlock,
+        zip: g.zip,
+        mobility: g.mob,
+        practice: g.practice,
+        hunt: g.hunt,
+        dream: g.dream,
+        objective: g.dream ? dreamGoal(g) : g.objective,
+        goal: g.dream ? objectiveText(g) : null,
+        time: g.time,
+        intel: g.intel,
+        axes: 'm, east +x south +z up +y, yaw 0 north clockwise',
+        yaw: g.yaw,
+        pitch: g.pitch,
+        lock: g.lock,
+        dig: g.dig,
+        post: g.post,
+        help: g.help,
+        bursts: g.bursts,
+        parcel: g.parcel,
+        bonus: g.bonus,
+        album: g.album,
+        choices: choices(g),
+        art: arts[g.player.weapon],
+        slot: g.slot,
+        spare: g.spare,
+        player: g.player,
+        captive: g.captive,
+        recovery: g.recovery,
+        downChoice: downed(g).down?.role || null,
+        celebrating: celebrating(g),
+        stores,
+        visited: g.visited,
+        doors: g.doors,
+        extract: g.extract,
+        prompt: g.prompt(),
+        actors: g.actors.slice(1).map((a) => ({
+          name: title(a),
+          role: a.role,
+          phase: a.phase,
+          breed: a.breed,
+          cargo: a.cargo,
+          mission: agendas[a.role],
+          tech: a.tech,
+          x: a.x,
+          y: a.y,
+          z: a.z,
+          hp: a.hp,
+          act: a.act,
+          elapsed: a.elapsed,
+          target: a.target,
+          bag: a.bag,
+        })),
+        loot: g.loot.filter((l) => !l.taken),
+        save,
+        reason: g.reason,
+        locked: look.locked,
+        mouse: look.status(),
+      },
+      (_, value) => (typeof value === 'number' ? Math.round(value * 100) / 100 : value),
+    ),
+  advanceTime: async (ms: number) => {
+    if (waiting) await waiting;
+    advance(ms / 1000);
+    previous = performance.now();
+  },
+});
+async function boot() {
+  v = new View(g);
+  look = new Look(
+    g,
+    () => v.renderer.domElement,
+    () => menu(g.mode === 'house' ? 'base' : 'pause'),
+  );
+  await load(
+    (n) => {
+      $('progress').textContent = `干员就位\u3000${n} / 9`;
+    },
+    ['cookie', 'imp', ...original],
+  );
+  ready = true;
+  menu('title');
+  advance(0);
+  requestAnimationFrame(frame);
+}
+boot().catch((e) => {
+  console.error(e);
+  $('progress').textContent = `载入失败，请用支持 WebGL 2 的 Chrome 或 Edge 打开。${String(e)}`;
+});

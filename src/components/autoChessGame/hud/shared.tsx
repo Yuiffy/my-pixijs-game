@@ -124,6 +124,21 @@ export function StarForgeAction({
   );
 }
 
+function progressHintForRun(state: AutoChessEngine["state"], multiplayer?: MultiplayerBridge) {
+  if (multiplayer) {
+    return multiplayer.stage === "finished" ? "对局已结束" : `${multiplayer.stageLabel} · ${multiplayer.seconds} 秒`;
+  }
+  if (state.phase === "gameover") return state.finalWon || state.endlessUnlocked ? "主线已通关" : "远征已结束";
+  if (state.round < CAMPAIGN_ROUNDS) return "每 4 战迎战精英";
+  if (state.round === CAMPAIGN_ROUNDS) {
+    if (state.phase !== "result") return "终局首领已抵达";
+    return state.result?.won ? "终局首领已击败" : "终关未突破";
+  }
+  if (state.round > NORMAL_ENDLESS_END_ROUND) return "敌人会持续变强";
+  if (state.round === NORMAL_ENDLESS_END_ROUND) return "下一战进入地狱无限";
+  return `距地狱无限还有 ${NORMAL_ENDLESS_END_ROUND + 1 - state.round} 战`;
+}
+
 export function HudHeader({ state, multiplayer }: { state: NonNullable<AutoChessEngine["state"]>; multiplayer?: MultiplayerBridge }) {
   const mode = progressionModeForRound(state.round);
   const progress =
@@ -141,14 +156,6 @@ export function HudHeader({ state, multiplayer }: { state: NonNullable<AutoChess
       : mode === "endless"
         ? `${state.round}/${NORMAL_ENDLESS_END_ROUND} 战`
         : `第 ${state.round} 战`;
-  const progressHint = multiplayer ? multiplayer.stage === "finished" ? "对局已结束" : `${multiplayer.stageLabel} · ${multiplayer.seconds} 秒` :
-    mode === "campaign"
-      ? state.round === CAMPAIGN_ROUNDS
-        ? "终局首领已抵达"
-        : "每 4 战迎战精英"
-      : mode === "endless"
-        ? `距离地狱无限还有 ${NORMAL_ENDLESS_END_ROUND - state.round} 战`
-        : "敌人会持续变强";
   return (
     <header className={`rift-dom-header${multiplayer ? " rift-match-header" : ""}`} style={{ fontFamily: FONT }}>
       <div className="rift-brand">
@@ -162,7 +169,7 @@ export function HudHeader({ state, multiplayer }: { state: NonNullable<AutoChess
         <div className={`rift-run-progress mode-${mode}`} aria-label={`${progressLabel} ${progressValue}`}>
           <div className="rift-run-progress-label"><span>{progressLabel}</span><b>{progressValue}</b></div>
           <div className="rift-run-track"><i style={{ width: `${progress}%` }} /></div>
-          <small>{progressHint}</small>
+          <small>{progressHintForRun(state, multiplayer)}</small>
         </div>
       )}
       {state.phase === "title" || state.phase === "gameover" ? (

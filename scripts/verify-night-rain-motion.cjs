@@ -113,7 +113,7 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('canvas') && document.querySelector('main[data-mode="playing"]') && !document.body.innerText.includes('旧城即将亮灯'), { timeout: 120000 });
     await page.evaluate(() => {
       const camera = JSON.parse(window.render_game_to_text()).camera;
-      document.dispatchEvent(new MouseEvent('mousemove', { movementX: (camera.yaw - 0.38) / 0.003, movementY: (0.32 - camera.pitch) / 0.003 }));
+      window.turnNightRain({ movementX: (camera.yaw - 0.38) / 0.003, movementY: (0.32 - camera.pitch) / 0.003 });
       document.dispatchEvent(new WheelEvent('wheel', { deltaY: (6.5 - camera.distance) / 0.006 }));
     });
     await page.waitForTimeout(700);

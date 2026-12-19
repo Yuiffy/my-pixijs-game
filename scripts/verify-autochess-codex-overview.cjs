@@ -101,14 +101,20 @@ mkdirSync(artifactDirectory, { recursive: true });
 let browser;
 
 (async () => {
-  browser = await chromium.launch({ channel: "chrome", headless: true });
+  if (!(await fetch(baseUrl + "/game/autochess")).ok) throw new Error("Autochess unavailable");
+  browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--mute-audio", "--disable-speech-api"] });
   const errors = [];
   const failedResponses = [];
   const screenshots = {};
 
   const preparePage = async (viewport) => {
     console.log(`prepare ${viewport.width}x${viewport.height}: create`);
-    const page = await browser.newPage({ viewport });
+    const page = await browser.newPage({ viewport, hasTouch: viewport.width <= 600 });
+    await page.addInitScript(() => {
+      if (window.speechSynthesis) window.speechSynthesis.speak = () => {};
+      Element.prototype.requestPointerLock = async () => {};
+    });
+    await page.route("**/api/record*", route => route.fulfill({ json: {} }));
     page.setDefaultTimeout(15000);
     page.on("console", (message) => {
       if (message.type() === "error") errors.push({
@@ -125,7 +131,7 @@ let browser;
     if (!response?.ok()) throw new Error(`Autochess URL returned ${response?.status()}`);
     await page.locator('[data-game-canvas="rift-line"]').waitFor();
     await page.waitForFunction(() => typeof window.render_game_to_text === "function");
-    if (viewport.width <= 600) await page.keyboard.press("c");
+    if (viewport.width <= 600) await page.getByRole("button", { name: /战术图鉴/ }).tap({ timeout: 3000 });
     else await page.getByRole("button", { name: "图鉴 / 本局天赋" }).click();
     console.log(`prepare ${viewport.width}x${viewport.height}: codex opened`);
     const dialog = page.getByRole("dialog", { name: "裂隙阵线图鉴" });
@@ -146,7 +152,7 @@ let browser;
     }
     await page.waitForFunction(() => {
       const images = [...document.querySelectorAll('section[aria-label="棋子费用概览"] img')];
-      return images.length === 41 && images.every((image) => image.complete && image.naturalWidth > 0);
+      return images.length === JSON.parse(window.render_game_to_text()).roster.purchasableUnits && images.every((image) => image.complete && image.naturalWidth > 0);
     });
     await rows.first().scrollIntoViewIfNeeded();
     console.log(`prepare ${viewport.width}x${viewport.height}: overview ready`);
@@ -175,10 +181,12 @@ let browser;
       state: JSON.parse(window.render_game_to_text()).phase,
     };
   });
-  if (desktopSummary.rowCount !== 5 || desktopSummary.unitCount !== 41) {
+  const roster = await desktop.page.evaluate(() => JSON.parse(window.render_game_to_text()).roster);
+  if (desktopSummary.rowCount !== 5 || desktopSummary.unitCount !== roster.purchasableUnits
+    || desktopSummary.tierCounts.some((count, index) => count !== roster.tierCounts[index])) {
     throw new Error(`Unexpected overview roster: ${JSON.stringify(desktopSummary)}`);
   }
-  if (desktopSummary.imagesLoaded !== 41 || !desktopSummary.dialogFitsViewport || !desktopSummary.canvas) {
+  if (desktopSummary.imagesLoaded !== roster.purchasableUnits || !desktopSummary.dialogFitsViewport || !desktopSummary.canvas) {
     throw new Error(`Overview assets or layout failed: ${JSON.stringify(desktopSummary)}`);
   }
   await capture(desktop.page, "desktop-overview");
@@ -274,8 +282,8 @@ let browser;
     };
   });
   if (
-    mobileSummary.unitCount !== 41
-    || mobileSummary.imagesLoaded !== 41
+    mobileSummary.unitCount !== roster.purchasableUnits
+    || mobileSummary.imagesLoaded !== roster.purchasableUnits
     || mobileSummary.horizontalStrips !== 5
     || !mobileSummary.dialogFitsViewport
   ) {

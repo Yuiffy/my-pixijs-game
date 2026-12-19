@@ -1,3 +1,4 @@
+import { formatVital } from "../core/vitals";
 import { useEffect, useState } from "react";
 import { AimOutlined, CloseOutlined } from "@ant-design/icons";
 import type { AutoChessEngine } from "../core/gameEngine";
@@ -30,8 +31,8 @@ export function BattleInspector({ engine, fid, onSelect, labels }: {
     fighter.burnTime > 0 ? `灼烧 ${fighter.burnTime.toFixed(1)}s` : "",
     fighter.slowTime > 0 ? `减速 ${fighter.slowTime.toFixed(1)}s` : "",
     fighter.stealthTime > 0 ? `隐身 ${fighter.stealthTime.toFixed(1)}s` : "",
-    fighter.shield > 0 ? `护盾 ${Math.round(fighter.shield)}` : "",
-    fighter.abilityShield > 0 ? `技能盾 ${Math.round(fighter.abilityShield)}` : "",
+    fighter.shield > 0 ? `护盾 ${formatVital(fighter.shield)}` : "",
+    fighter.abilityShield > 0 ? `技能盾 ${formatVital(fighter.abilityShield)}` : "",
     fighter.growthStacks > 0 ? `饱腹 ${fighter.growthStacks}` : "",
   ].filter(Boolean);
   return (
@@ -42,7 +43,7 @@ export function BattleInspector({ engine, fid, onSelect, labels }: {
         <button type="button" aria-label="关闭角色战况" title="关闭角色战况" onClick={() => onSelect(null)}><CloseOutlined /></button>
       </header>
       <div className="rift-fighter-vitals">
-        <div>生命 <b>{Math.round(fighter.hp)} / {Math.round(fighter.maxHp)}</b><meter aria-label="生命" min={0} max={fighter.maxHp} value={fighter.hp} /></div>
+        <div>生命 <b>{formatVital(fighter.hp)} / {Math.round(fighter.maxHp)}</b><meter aria-label="生命" min={0} max={fighter.maxHp} value={fighter.hp} /></div>
         <div>能量 <b>{Math.floor(fighter.energy)} / {fighter.maxEnergy}</b><meter aria-label="能量" min={0} max={fighter.maxEnergy} value={fighter.energy} /></div>
       </div>
       <div className="rift-fighter-stats"><span>输出 <b>{Math.round(fighter.damageDealt)}</b></span><span>承伤 <b>{Math.round(fighter.damageTaken)}</b></span><span>治疗 / 护盾 <b>{Math.round(fighter.healingDone + fighter.shieldingDone)}</b></span></div>

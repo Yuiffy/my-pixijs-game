@@ -1,0 +1,146 @@
+{
+  "平底锅": {
+    "file": "homecoming.png",
+    "rect": [
+      10,
+      119,
+      295,
+      163
+    ]
+  },
+  "牛轧糖锅": {
+    "file": "homecoming.png",
+    "rect": [
+      322,
+      36,
+      297,
+      246
+    ]
+  },
+  "大牛轧糖": {
+    "file": "homecoming.png",
+    "rect": [
+      634,
+      45,
+      293,
+      248
+    ]
+  },
+  "刮刀": {
+    "file": "homecoming.png",
+    "rect": [
+      975,
+      28,
+      253,
+      275
+    ]
+  },
+  "树屋": {
+    "file": "homecoming.png",
+    "rect": [
+      6,
+      324,
+      299,
+      287
+    ]
+  },
+  "森林树枝": {
+    "file": "homecoming.png",
+    "rect": [
+      316,
+      379,
+      308,
+      203
+    ]
+  },
+  "无冠饼干岁": {
+    "file": "homecoming.png",
+    "rect": [
+      677,
+      333,
+      217,
+      276
+    ]
+  },
+  "王子皇冠": {
+    "file": "homecoming.png",
+    "rect": [
+      977,
+      375,
+      241,
+      184
+    ]
+  },
+  "小岁饼干": {
+    "file": "homecoming.png",
+    "rect": [
+      5,
+      640,
+      303,
+      289
+    ]
+  },
+  "小鸟饼干": {
+    "file": "homecoming.png",
+    "rect": [
+      323,
+      669,
+      283,
+      243
+    ]
+  },
+  "饼干城通行证": {
+    "file": "homecoming.png",
+    "rect": [
+      629,
+      647,
+      304,
+      259
+    ]
+  },
+  "合影饼干": {
+    "file": "homecoming.png",
+    "rect": [
+      939,
+      659,
+      315,
+      254
+    ]
+  },
+  "四川饭店": {
+    "file": "homecoming.png",
+    "rect": [
+      2,
+      952,
+      309,
+      282
+    ]
+  },
+  "饼干路障": {
+    "file": "homecoming.png",
+    "rect": [
+      317,
+      988,
+      299,
+      239
+    ]
+  },
+  "回家餐桌": {
+    "file": "homecoming.png",
+    "rect": [
+      629,
+      962,
+      312,
+      272
+    ]
+  },
+  "门边灯": {
+    "file": "homecoming.png",
+    "rect": [
+      979,
+      955,
+      246,
+      280
+    ]
+  }
+}

@@ -1,0 +1,509 @@
+{
+  "story-cover": {
+    "quality": 92
+  },
+  "red-run": {
+    "columns": 4,
+    "names": [
+      "小红帽0",
+      "小红帽1",
+      "小红帽2",
+      "小红帽3",
+      "小红帽4",
+      "小红帽5",
+      "小红帽6",
+      "小红帽7"
+    ]
+  },
+  "tin-town": {
+    "quality": 90
+  },
+  "three-bags": {
+    "scenes": {
+      "bag-0": [
+        0,
+        1,
+        1024,
+        510
+      ],
+      "bag-1": [
+        0,
+        513,
+        1024,
+        510
+      ],
+      "bag-2": [
+        0,
+        1025,
+        1024,
+        510
+      ]
+    }
+  },
+  "pantry": {
+    "columns": 4,
+    "names": [
+      "coin",
+      "cake",
+      "pepper",
+      "heart",
+      "letter",
+      "nougat",
+      "cup",
+      "beef",
+      "clock",
+      "tin",
+      "pop",
+      "peg",
+      "bag-black",
+      "bag-yellow",
+      "bag-clear",
+      "box-three"
+    ],
+    "lines": [
+      {},
+      {
+        "x": [
+          0,
+          313,
+          626,
+          919,
+          1254
+        ]
+      }
+    ]
+  },
+  "table-scenes": {
+    "scenes": {
+      "wardrobe": [
+        0,
+        1,
+        1024,
+        508
+      ],
+      "hotpot": [
+        0,
+        513,
+        1024,
+        509
+      ],
+      "pantry-room": [
+        0,
+        1026,
+        1024,
+        509
+      ]
+    }
+  },
+  "mischief": {
+    "columns": 4,
+    "names": [
+      "mitt",
+      "cutter",
+      "soda",
+      "clip",
+      "yarn",
+      "kettle",
+      "crayfish",
+      "chili-blob",
+      "alarm",
+      "battery",
+      "milk-tea",
+      "tart",
+      "ink",
+      "speaker",
+      "camera",
+      "truffle"
+    ],
+    "lines": [
+      {
+        "top": 0,
+        "bottom": 315,
+        "x": [
+          12,
+          321,
+          633,
+          929,
+          1254
+        ]
+      },
+      {
+        "top": 315,
+        "bottom": 616,
+        "x": [
+          0,
+          317,
+          617,
+          921,
+          1254
+        ]
+      },
+      {
+        "top": 616,
+        "bottom": 926,
+        "x": [
+          0,
+          310,
+          622,
+          930,
+          1254
+        ]
+      },
+      {
+        "top": 926,
+        "bottom": 1254,
+        "x": [
+          0,
+          304,
+          620,
+          931,
+          1254
+        ]
+      }
+    ]
+  },
+  "ledges": {
+    "columns": 2,
+    "names": [
+      "wafer",
+      "tin-edge",
+      "plastic",
+      "handle",
+      "wrapper",
+      "nougat-bar",
+      "shelf",
+      "towel",
+      "brass",
+      "sticks",
+      "counter",
+      "stage"
+    ],
+    "lines": [
+      {
+        "top": 0,
+        "bottom": 207
+      },
+      {
+        "top": 207,
+        "bottom": 384
+      },
+      {
+        "top": 384,
+        "bottom": 550
+      },
+      {
+        "top": 550,
+        "bottom": 715
+      },
+      {
+        "top": 715,
+        "bottom": 869
+      },
+      {
+        "top": 869,
+        "bottom": 1024
+      }
+    ]
+  },
+  "housewares": {
+    "names": [
+      "portal",
+      "mail",
+      "pennant",
+      "post-office",
+      "black-knot",
+      "yellow-bag",
+      "sweet-bag",
+      "sweet",
+      "wardrobe-open",
+      "wardrobe-shut",
+      "cat-cup",
+      "glass",
+      "pot",
+      "feast",
+      "chopsticks",
+      "ladle"
+    ],
+    "columns": 4,
+    "lines": [
+      {
+        "top": 0,
+        "bottom": 315,
+        "x": [
+          0,
+          312,
+          622,
+          941,
+          1254
+        ]
+      },
+      {
+        "top": 315,
+        "bottom": 625,
+        "x": [
+          0,
+          309,
+          623,
+          937,
+          1254
+        ]
+      },
+      {
+        "top": 625,
+        "bottom": 937,
+        "x": [
+          0,
+          314,
+          622,
+          948,
+          1254
+        ]
+      },
+      {
+        "top": 937,
+        "bottom": 1254,
+        "x": [
+          0,
+          306,
+          633,
+          938,
+          1254
+        ]
+      }
+    ]
+  },
+  "lettering": {
+    "quality": 94
+  },
+  "home-days": {
+    "quality": 90,
+    "scenes": {
+      "dawn": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "balcony": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "china": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "on-the-way": {
+    "quality": 90,
+    "scenes": {
+      "bus": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "bakery": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "metro": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "clockwork": {
+    "columns": 4,
+    "names": [
+      "tin-full",
+      "tin-missing",
+      "crown-crunch",
+      "socket",
+      "zip-red",
+      "zip-aqua",
+      "pulley",
+      "bounce-sign",
+      "knot-black",
+      "knot-yellow",
+      "bow",
+      "sweets",
+      "beef-strip",
+      "tongs",
+      "run-beef",
+      "flame"
+    ]
+  },
+  "skybridge": {
+    "quality": 90,
+    "scenes": {
+      "jetstream": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "terminal": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "galley": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "table-magic": {
+    "quality": 90,
+    "scenes": {
+      "boba": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "shrimp": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "ice-pop": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "visitors": {
+    "quality": 90,
+    "scenes": {
+      "custard": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "sketch": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "echo-hall": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "streaming-days": {
+    "quality": 90,
+    "scenes": {
+      "half-minute": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "chat": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "live-mic": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "letters": {
+    "quality": 90,
+    "scenes": {
+      "feather": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "fog": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "stage-pola": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "dance": {
+    "quality": 90,
+    "scenes": {
+      "dance": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "skating": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "backstage": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "cookie-kingdom": {
+    "quality": 90,
+    "scenes": {
+      "wok": [
+        0,
+        2,
+        1024,
+        508
+      ],
+      "forest": [
+        0,
+        514,
+        1024,
+        508
+      ],
+      "restaurant": [
+        0,
+        1026,
+        1024,
+        508
+      ]
+    }
+  },
+  "last-light": {
+    "quality": 91
+  }
+}

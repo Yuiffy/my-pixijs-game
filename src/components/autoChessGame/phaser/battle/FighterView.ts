@@ -159,7 +159,11 @@ export class FighterViewRenderer {
     const parts = this.fighterViewParts.get(view)!;
     const portraitMode = this.host.isPortrait();
     const selected = this.host.bridge.inspectedFighterId === fighter.fid;
-    parts.selection.setVisible(selected).setRadius(radius + 5);
+    // Phaser Arc.setRadius tessellates the entire circle, even for an unchanged
+    // radius or an invisible ring. Animate the existing mesh and keep the
+    // apparent stroke thickness independent of its breathing scale.
+    parts.selection.setVisible(selected);
+    if (selected) parts.selection.setScale((radius + 5) / parts.selection.radius);
     const movedDistance = Math.hypot(fighter.x - parts.lastX, fighter.y - parts.lastY);
     parts.lastX = fighter.x;
     parts.lastY = fighter.y;
@@ -291,25 +295,30 @@ export class FighterViewRenderer {
     hp.width = radius * 2.25 * Math.max(0, fighter.hp / fighter.maxHp);
     energy.width = radius * 2.25 * Math.max(0, Math.min(1, fighter.energy / fighter.maxEnergy));
     energy.fillColor = Phaser.Display.Color.HexStringToColor(ENERGY_PROFILES[fighter.energyStyle].color).color;
-    hitFlash.setAlpha(0.72 * hitProgress).setRadius(radius);
+    hitFlash.setAlpha(0.72 * hitProgress);
+    if (hitProgress > 0) hitFlash.setScale(radius / hitFlash.radius);
     const shieldStrength = fighter.shield > 0
       ? Math.max(0, Math.min(1, fighter.shield / Math.max(fighter.shieldPeak, 1)))
       : 0;
     const shieldFill = switchActive ? 0xa756e8 : 0x6edeff;
     const shieldStroke = switchActive ? 0xe5baff : 0xc6f7ff;
-    shield
-      .setRadius(radius + 7 + Math.sin(this.host.bridge.engine.state.visualTime * 6) * 2)
-      .setFillStyle(shieldFill, 0.06 + shieldStrength * 0.14)
-      .setStrokeStyle(1.5 + shieldStrength * 1.5, shieldStroke, 0.24 + shieldStrength * 0.66)
-      .setAlpha(fighter.shield > 0 ? 1 : 0);
+    shield.setAlpha(fighter.shield > 0 ? 1 : 0);
+    if (fighter.shield > 0) {
+      const scale = (radius + 7 + Math.sin(this.host.bridge.engine.state.visualTime * 6) * 2) / shield.radius;
+      shield.setScale(scale)
+        .setFillStyle(shieldFill, 0.06 + shieldStrength * 0.14)
+        .setStrokeStyle((1.5 + shieldStrength * 1.5) / scale, shieldStroke, 0.24 + shieldStrength * 0.66);
+    }
     const abilityShieldStrength = fighter.abilityShield > 0
       ? Math.max(0, Math.min(1, fighter.abilityShield / Math.max(fighter.abilityShieldPeak, 1)))
       : 0;
-    abilityShield
-      .setRadius(radius + 12 + Math.sin(this.host.bridge.engine.state.visualTime * 7 + 1.2) * 2)
-      .setFillStyle(0xb98cff, 0.04 + abilityShieldStrength * 0.1)
-      .setStrokeStyle(2 + abilityShieldStrength * 1.8, 0xe6d0ff, 0.34 + abilityShieldStrength * 0.62)
-      .setAlpha(fighter.abilityShield > 0 ? 1 : 0);
+    abilityShield.setAlpha(fighter.abilityShield > 0 ? 1 : 0);
+    if (fighter.abilityShield > 0) {
+      const scale = (radius + 12 + Math.sin(this.host.bridge.engine.state.visualTime * 7 + 1.2) * 2) / abilityShield.radius;
+      abilityShield.setScale(scale)
+        .setFillStyle(0xb98cff, 0.04 + abilityShieldStrength * 0.1)
+        .setStrokeStyle((2 + abilityShieldStrength * 1.8) / scale, 0xe6d0ff, 0.34 + abilityShieldStrength * 0.62);
+    }
     const syncPulse = 1 + Math.sin(this.host.bridge.engine.state.visualTime * 7) * 0.12;
     const towerHackVisible = fighter.towerHackArmed || fighter.towerHackBuffed;
     const syncColor = towerHackVisible
@@ -319,7 +328,7 @@ export class FighterViewRenderer {
         : 0x79dcff;
     syncAura
       .setFillStyle(syncColor, 1)
-      .setRadius((radius + 13 + (towerHackVisible ? 9 : fighter.syncAvStrength * 12)) * syncPulse)
+      .setScale(((radius + 13 + (towerHackVisible ? 9 : fighter.syncAvStrength * 12)) * syncPulse) / syncAura.radius)
       .setAlpha(towerHackVisible ? (fighter.towerHackBuffed ? 0.34 : 0.18) : fighter.syncAvDirection === 0 ? 0 : 0.12 + fighter.syncAvStrength * 0.32);
     burn.setAlpha(fighter.burnTime > 0 ? 0.9 : 0).setScale(1 + Math.sin(this.host.bridge.engine.state.visualTime * 10) * 0.35);
     const statusBadges = [

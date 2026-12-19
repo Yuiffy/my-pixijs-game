@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><title>添双筷子 · 广州来电</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" /><link
+    rel="icon"
+    href="data:,"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #090806;
+      color: #f6e8cd;
+      font:
+        18px/1.8 SimSun,
+        serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    canvas,
+    #veil,
+    main {
+      position: fixed;
+      inset: 0;
+    }
+    #veil {
+      background: radial-gradient(
+        ellipse,
+        transparent 37%,
+        #09050444 68%,
+        #000c
+      );
+      pointer-events: none;
+    }
+    #veil:after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(transparent 0 2px, #0001 3px);
+    }
+    main {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: start;
+      padding: 8vw;
+      background: linear-gradient(90deg, #060504ed, transparent 78%);
+      text-shadow: 0 2px 6px black;
+    }
+    h1 {
+      font:
+        normal clamp(45px, 6vw, 108px) KaiTi,
+        STKaiti,
+        serif;
+      letter-spacing: 0.12em;
+      margin: 0.23em 0 0.42em;
+    }
+    b {
+      font-weight: normal;
+      color: #f19372;
+      letter-spacing: 0.35em;
+      font-size: 16px;
+    }
+    small {
+      color: #cfbfaa;
+      letter-spacing: 0.08em;
+      font-size: 14px;
+    }
+    button {
+      font: inherit;
+      color: inherit;
+      background: #761e16cc;
+      padding: 6px 26px;
+      border: 1px solid #c08e63;
+      cursor: pointer;
+      margin: 20px 16px 20px 0;
+      letter-spacing: 0.18em;
+    }
+    button:hover,
+    button:focus {
+      background: #ac3824;
+    }
+    #hint,
+    #task {
+      position: fixed;
+      text-shadow:
+        0 1px 4px #000,
+        0 1px 8px black;
+      pointer-events: none;
+    }
+    #hint {
+      bottom: 12%;
+      width: 100%;
+      text-align: center;
+    }
+    #task {
+      left: 4%;
+      top: 5%;
+      letter-spacing: 0.18em;
+      font-size: 16px;
+    }
+    main.talk {
+      justify-content: end;
+      align-items: center;
+      text-align: center;
+      background: linear-gradient(transparent 40%, #060403fa);
+      padding: 0 5vw 6vh;
+    }
+    p {
+      max-width: 34em;
+      font-size: clamp(18px, 1.65vw, 27px);
+      white-space: pre-line;
+      margin: 0.6em 0;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #flash {
+      position: fixed;
+      inset: 0;
+      background: black;
+      opacity: 0;
+      pointer-events: none;
+    }
+    main.eye {
+      background: radial-gradient(
+        circle at 50% 36%,
+        #591b0d 0,
+        #210d07 23vh,
+        #070402 25vh,
+        black 26vh
+      );
+      isolation: isolate;
+    }
+    .eye:before,
+    .eye:after {
+      content: "";
+      position: absolute;
+      top: 36%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: -1;
+    }
+    .eye:before {
+      width: 43vh;
+      height: 21vh;
+      border-radius: 85% 15% 80% 20%;
+      transform: translate(-50%, -50%) rotate(19deg);
+      background: radial-gradient(ellipse, #eed2ad, #8c4c37 59%, #2f0601);
+      box-shadow:
+        inset 1vh 4vh 5vh #170000,
+        0 -1vh 2vh black;
+    }
+    .eye:after {
+      width: 21vh;
+      height: 21vh;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 68% 31%, #ffffcb 0.6%, transparent 3%),
+        radial-gradient(
+          circle,
+          #030101 38%,
+          #230b06 40%,
+          transparent 64%,
+          #0a0301 69%
+        ),
+        repeating-conic-gradient(#210902 0deg, #572817 2deg, #170503 3deg);
+      box-shadow: inset 0 4vh 5vh black;
+      animation: watch 2.5s both;
+    }
+    @keyframes watch {
+      0%,
+      40% {
+        margin-left: -7vh;
+        opacity: 0;
+      }
+      42% {
+        opacity: 1;
+      }
+      60% {
+        margin-left: -7vh;
+      }
+      63% {
+        margin-left: 1vh;
+      }
+      100% {
+        margin-left: 0;
+      }
+    }
+    main.eye {
+      animation: blink 1.4s both;
+    }
+    @keyframes blink {
+      0%,
+      28% {
+        filter: brightness(0);
+      }
+      32% {
+        filter: brightness(0.5);
+      }
+      100% {
+        filter: brightness(0.82);
+      }
+    }
+    @media (max-width: 1080px) {
+      button {
+        padding: 5px 12px;
+        margin: 8px 4px;
+      }
+    }
+    main.menu,
+    main.tape {
+      padding: 3vh 5vw;
+      align-items: center;
+      background: rgba(5, 5, 3, 0.62);
+      backdrop-filter: blur(4px);
+    }
+    article {
+      width: min(700px, 92vw);
+      background:
+        repeating-linear-gradient(0deg, #40231111 0 1px, transparent 1px 32px),
+        linear-gradient(114deg, #aa9270, #ead9b7 40%, #c6ad86);
+      color: #301b10;
+      padding: clamp(15px, 4vh, 42px) 4vw;
+      box-shadow:
+        0 10px 80px black,
+        inset 0 0 48px #59230042;
+      text-shadow: none;
+      transform: rotate(-0.55deg);
+      max-height: 93vh;
+      overflow: auto;
+    }
+    article b {
+      color: #822517;
+      border-bottom: 2px solid;
+      display: block;
+      padding-bottom: 8px;
+    }
+    article small {
+      color: #5b412d;
+    }
+    article button {
+      font-size: 16px;
+      letter-spacing: 0.045em;
+      margin: 4px 10px 6px 0;
+      padding: 7px 17px;
+      color: #f7e3bf;
+      background: #52251d;
+    }
+    article p {
+      font-size: clamp(16px, 2.6vh, 22px);
+    }
+    article div {
+      margin: 12px 0;
+    }
+    .reels {
+      display: flex;
+      justify-content: space-evenly;
+      background: #261e17;
+      padding: 12px;
+      border: 5px solid #775233;
+    }
+    .reels i {
+      height: 10vh;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: repeating-conic-gradient(
+        #ccaf90 0deg 22deg,
+        #49382b 22deg 60deg
+      );
+      border: 1.5vh solid #130e0a;
+      animation: spin 2s linear infinite;
+    }
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+    .meter {
+      height: 44px;
+      touch-action: none;
+      cursor: ew-resize;
+      position: relative;
+      background:
+        linear-gradient(
+          90deg,
+          transparent 64%,
+          #a42318 64% 76%,
+          transparent 76%
+        ),
+        repeating-linear-gradient(90deg, #4f3127 0 1px, transparent 1px 2%);
+    }
+    .meter em {
+      position: absolute;
+      top: -3px;
+      bottom: -3px;
+      width: 5px;
+      background: #17120a;
+      box-shadow: 0 0 4px white;
+    }
+    progress {
+      width: 100%;
+      accent-color: #6b1a12;
+    }
+    main {
+      overflow-y: auto;
+    }
+    @media (max-height: 580px) {
+      main {
+        padding: 3vh 6vw;
+      }
+      main p {
+        font-size: 16px;
+      }
+      h1 {
+        font-size: 44px;
+      }
+      button {
+        margin: 5px;
+      }
+    }
+    main.work {
+      align-items: center;
+      justify-content: center;
+      background: #020f1c96;
+      padding: 3vh;
+    }
+    section {
+      background: linear-gradient(#06151df5, #081114);
+      box-shadow:
+        0 0 60px #6994c643,
+        inset 0 0 18px #3489ac33;
+      border: 1px solid #789d9a;
+      padding: 4vh 4vw;
+      font-family: monospace;
+      width: min(650px, 90vw);
+      color: #bcf1e6;
+    }
+    section header {
+      font-size: 14px;
+      letter-spacing: 0.12em;
+      border-bottom: 1px solid #456568;
+      padding-bottom: 10px;
+    }
+    section h2 {
+      margin: 1vh 0;
+    }
+    section p {
+      font-size: clamp(16px, 2.5vh, 22px);
+    }
+    section progress {
+      display: block;
+      margin: 14px 0;
+      accent-color: #c74831;
+    }
+    section button {
+      background: #1c434e;
+      border-color: #518686;
+      font-size: 17px;
+      margin: 6px 12px 0 0;
+    }
+    section button + button {
+      background: #721d10;
+    }
+    body.city {
+      font:
+        17px/1.7 "Microsoft YaHei",
+        sans-serif;
+      color: #edf6f7;
+    }
+    .city main:not(.talk) {
+      background: linear-gradient(
+        90deg,
+        #050e1ceb,
+        rgba(6, 16, 27, 0.47) 44%,
+        transparent 83%
+      );
+      padding: 6vh 7vw;
+    }
+    .city main.title:before {
+      content: "";
+      width: 38px;
+      height: 3px;
+      background: #38e9bd;
+      box-shadow: 0 0 12px #50ebcf88;
+      margin-bottom: 25px;
+    }
+    .city h1 {
+      font:
+        900 clamp(52px, 6.4vw, 102px)/1.25 "Microsoft YaHei",
+        sans-serif;
+      letter-spacing: 0.07em;
+      color: #effffa;
+      text-shadow:
+        3px 0 #be3f4d66,
+        -3px 0 #1fe7f650,
+        0 8px 32px #001222;
+    }
+    .city b {
+      color: #6cf0ce;
+      font:
+        600 15px/1.75 "Microsoft YaHei",
+        sans-serif;
+      letter-spacing: 0.17em;
+      white-space: pre-wrap;
+    }
+    .city small {
+      color: #bed2db;
+      letter-spacing: 0.035em;
+    }
+    .city main.title div {
+      margin: 3vh 0;
+    }
+    .city button {
+      color: #0e2431;
+      font:
+        600 16px/1.8 "Microsoft YaHei",
+        sans-serif;
+      background: #82ebcd;
+      border: none;
+      border-radius: 4px;
+      letter-spacing: 0.08em;
+      padding: 9px 25px;
+      margin: 8px 12px 8px 0;
+    }
+    .city button:hover,
+    .city button:focus {
+      background: #c9fff9;
+    }
+    .city #task {
+      background: #0416239c;
+      border-left: 3px solid #74dfca;
+      padding: 6px 16px;
+      letter-spacing: 0.06em;
+    }
+    .city #hint {
+      font-size: 16px;
+      text-shadow:
+        0 0 4px black,
+        0 2px 6px black;
+    }
+    .city main.talk {
+      background: linear-gradient(transparent 33%, #020a17fb);
+      padding-bottom: 7vh;
+    }
+    .city main.menu,
+    .city main.instrument {
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(4px);
+      padding: 2vh;
+      background: #0410198a;
+    }
+    .city article,
+    .city aside {
+      transform: none;
+      background: #101a25f7;
+      color: #e7f1fb;
+      border-radius: 19px;
+      border: 1px solid #607a884d;
+      width: min(540px, 94vw);
+      overflow: auto;
+      max-height: 94vh;
+      padding: 3.3vh 26px;
+      box-shadow:
+        0 30px 70px #000b,
+        inset 0 1px 0 #68809655;
+      text-shadow: none;
+    }
+    .city article b,
+    .city aside header {
+      display: block;
+      color: #92dcd7;
+      border-bottom: 1px solid #334752;
+      padding-bottom: 1.5vh;
+      font-size: 15px;
+      letter-spacing: 0.08em;
+    }
+    .city article p {
+      line-height: 1.92;
+      font-size: clamp(15px, 2.3vh, 18px);
+      margin: 1.6vh 0;
+      padding: 14px 16px;
+      border-radius: 8px;
+      background: #1d2d3d;
+    }
+    .city article button {
+      display: block;
+      text-align: left;
+      font-size: 16px;
+      background: #263f4c;
+      color: #adf4e6;
+      width: 100%;
+      padding: 8px 14px;
+    }
+    .city article button:hover {
+      background: #326762;
+    }
+    .city aside header span {
+      float: right;
+    }
+    .city aside h2 {
+      font-size: 21px;
+      font-weight: 500;
+      margin: 12px 0;
+    }
+    .city aside output {
+      display: block;
+      color: #7af0bf;
+      font-size: 18px;
+      padding: 10px 0;
+    }
+    .city aside button {
+      width: 100%;
+    }
+    .city aside small {
+      font-size: 14px;
+    }
+    .rail,
+    .scan {
+      position: relative;
+      border-radius: 7px;
+      overflow: hidden;
+      touch-action: none;
+    }
+    .rail {
+      height: 80px;
+      background: repeating-linear-gradient(
+        90deg,
+        #152631 0 4.6%,
+        #476578 4.6% 5%
+      );
+    }
+    .rail strong {
+      position: absolute;
+      height: 100%;
+      background: #128068;
+    }
+    .rail em {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      width: 4px;
+      box-shadow: 0 0 16px white;
+      background: #fff;
+    }
+    .scan {
+      height: min(31vh, 290px);
+      cursor: crosshair;
+      background:
+        radial-gradient(ellipse at 21% 34%, #9b6034a0, transparent 21%),
+        radial-gradient(ellipse at 78% 69%, #6a4227b3, transparent 24%),
+        radial-gradient(ellipse at 46% 53%, #86523285, transparent 17%),
+        repeating-linear-gradient(90deg, #284b51 0 1px, transparent 1px 5%),
+        repeating-linear-gradient(0deg, #284b51 0 1px, #163038 1px 10%);
+    }
+    .scan em,
+    .scan ins {
+      position: absolute;
+      transform: translate(-50%, -50%);
+    }
+    .scan em {
+      width: 15%;
+      aspect-ratio: 1;
+      border: 2px solid #bfffdc;
+      border-radius: 50%;
+      box-shadow: 0 0 22px #40cfaf88;
+    }
+    .scan ins {
+      color: #ff9162;
+      font-size: 32px;
+      text-decoration: none;
+    }
+    @media (max-height: 600px) {
+      .city main.title div {
+        margin: 1vh 0;
+      }
+      .city aside h2 {
+        margin: 5px 0;
+      }
+      .city article p {
+        line-height: 1.6;
+      }
+      .city article button {
+        margin: 5px 0;
+        padding: 6px 9px;
+      }
+    }
+
+    #task:empty {
+      display: none;
+    }
+    #locate {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 18%;
+      color: #a4fcea;
+      background: #102d28e8;
+      border: 1px solid #73e8b271;
+      padding: 8px 18px;
+      border-radius: 30px;
+      letter-spacing: 0.07em;
+      font-weight: bold;
+      white-space: nowrap;
+    }
+    #locate.danger {
+      background: #7e1818;
+      color: white;
+      box-shadow: 0 0 66px #ff3825;
+    }
+    .city article.mobile {
+      width: min(425px, 92vw);
+      padding: 20px;
+      background: #14202bf5;
+      border: 4px solid #08111a;
+      border-radius: 27px;
+    }
+    .city article.mobile p {
+      padding: 0;
+      background: transparent;
+    }
+    .mobile span {
+      display: block;
+      background: #263845;
+      border-radius: 2px 11px 11px;
+      padding: 8px 12px;
+      max-width: 92%;
+      margin: 9px 0;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+    .mobile i {
+      display: block;
+      font-size: 12px;
+      color: #9ddbd2;
+      font-style: normal;
+    }
+    .mobile p small {
+      display: block;
+      font-size: 13px;
+      margin: 8px 0;
+      text-align: center;
+    }
+    .city article.mobile button {
+      background: #96ebc6;
+      color: #062c27;
+    }
+    .price figure {
+      margin: 0;
+      padding: 10px 16px;
+      background: #162838;
+      border-radius: 8px;
+    }
+    .price figcaption {
+      font-size: 14px;
+      color: #e2f4fc;
+    }
+    .price figcaption span {
+      float: right;
+      color: #94b9cb;
+    }
+    .price figure > div {
+      display: flex;
+      justify-content: space-around;
+      align-items: start;
+      border-top: 1px solid #718f9d;
+      text-align: center;
+      font: 13px/1.45 Arial;
+      margin: 6px 0;
+    }
+    .price figure i {
+      display: block;
+      width: 48px;
+      background: linear-gradient(#35776f, #71deb3);
+      margin-bottom: 3px;
+    }
+    .price figure small {
+      font-size: 12px;
+      color: #a6bcc9;
+    }
+    @media (max-height: 600px) {
+      .city article.price {
+        padding: 12px 18px;
+      }
+      .price figure {
+        padding: 6px 12px;
+      }
+      .city .price p {
+        margin: 4px 0;
+        padding: 6px;
+      }
+      .city .price div {
+        margin: 3px 0;
+      }
+    }
+  </style>
+  <body>
+    <div id="veil"></div>
+    <small
+      id="silence"
+      style="position: fixed; top: 12px; right: 15px; z-index: 5"
+      hidden
+      >静音 · M</small
+    >
+    <div id="task"></div>
+    <div id="locate" hidden></div>
+    <div id="hint"></div>
+    <main>
+      <b>广州 · 23:47</b>
+      <h1>添双筷子</h1>
+      <small>正在接入家庭群……</small>
+    </main>
+    <div id="flash"></div>
+  </body>
+</html>

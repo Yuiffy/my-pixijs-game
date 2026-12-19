@@ -105,8 +105,9 @@ const baseUrl = process.env.AUTOCHESS_BASE_URL || "http://127.0.0.1:3100";
 const artifactDirectory = ".tmp/autochess/gameover-report";
 mkdirSync(artifactDirectory, { recursive: true });
 
+let browser;
 (async () => {
-  const browser = await chromium.launch({
+  browser = await chromium.launch({
     channel: "chrome",
     headless: process.env.AUTOCHESS_HEADED !== "1",
   });
@@ -138,7 +139,7 @@ mkdirSync(artifactDirectory, { recursive: true });
       "yukisyo",
       "rei",
       "lian",
-      "yua",
+      "sui",
       "spark_mage",
     ];
     const slots = [0, 3, 6, 9, 12, 15, 18, 21, 23];
@@ -149,6 +150,7 @@ mkdirSync(artifactDirectory, { recursive: true });
     });
     engine.state.playerLevel = 9;
     engine.state.round = 23;
+    engine.state.endlessUnlocked = true;
     engine.state.hp = 1;
     engine.state.maxHp = 20;
     engine.state.score = 67_890;
@@ -186,16 +188,18 @@ mkdirSync(artifactDirectory, { recursive: true });
     return { lineup, traits };
   });
 
-  await page.waitForFunction(() => document.querySelector(".rift-final-report")?.textContent?.includes("战线已失守"));
+  await page.waitForFunction(() => document.querySelector(".rift-final-report")?.textContent?.includes("无限远征结束"));
   await page.waitForFunction(() => document.querySelector(".rift-final-footer a")?.textContent?.includes("/game/autochess"));
 
   const inspectLayout = async () => page.evaluate(() => {
     const report = document.querySelector(".rift-final-report");
     const layer = document.querySelector(".rift-dom-modal-phase");
     const rect = report?.getBoundingClientRect();
+    const canvas = document.querySelector("canvas");
     return {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       report: rect && { x: rect.x, y: rect.y, width: rect.width, height: rect.height, bottom: rect.bottom },
+      canvas: [canvas.width, canvas.height, canvas.clientWidth, canvas.clientHeight],
       reportScrollWidth: report?.scrollWidth,
       reportClientWidth: report?.clientWidth,
       layerScrollHeight: layer?.scrollHeight,
@@ -211,6 +215,7 @@ mkdirSync(artifactDirectory, { recursive: true });
   });
 
   const validateLayout = (layout, mobile = false) => {
+    if (layout.canvas.some(value => value <= 0)) throw new Error("Invalid canvas");
     if (!layout.report || layout.report.x < -1 || layout.report.width > layout.viewport.width + 1) {
       throw new Error(`Report overflowed horizontally: ${JSON.stringify(layout)}`);
     }
@@ -219,6 +224,7 @@ mkdirSync(artifactDirectory, { recursive: true });
       throw new Error(`Report sections are incomplete: ${JSON.stringify(layout)}`);
     }
     if (layout.rankingRows.some((count) => count !== 3)) throw new Error(`A top-three ranking is incomplete: ${JSON.stringify(layout)}`);
+    if (!layout.reportText.includes("主线通关") || !layout.reportText.includes("无限第 7 战")) throw new Error("Missing endless progress");
     if (!layout.reportText.includes("第 23 战") || !layout.reportText.includes("场均治疗 / 护盾")) {
       throw new Error(`Required report text is missing: ${JSON.stringify(layout)}`);
     }
@@ -250,6 +256,14 @@ mkdirSync(artifactDirectory, { recursive: true });
   const mobileBuffer = await page.screenshot({ path: mobilePath, fullPage: true });
   const mobilePng = inspectPng(mobileBuffer);
 
+  await page.getByRole("button", { name: "查看战绩", exact: true }).click();
+  const history = page.getByRole("region", { name: "远征战绩" });
+  await history.waitFor();
+  if (!(await history.innerText()).includes("主线通关")) throw new Error("Endless history missed campaign victory");
+  const challenge = history.getByRole("link", { name: /同种子挑战/ });
+  if (await challenge.getAttribute("href") !== "?seed=88") throw new Error("Missing seed challenge");
+  await page.keyboard.press("Escape");
+  await history.waitFor({ state: "hidden" });
   if (errors.length || failedResponses.length) {
     throw new Error(`Browser errors: ${JSON.stringify({ errors, failedResponses })}`);
   }
@@ -272,8 +286,7 @@ mkdirSync(artifactDirectory, { recursive: true });
     errors,
     failedResponses,
   }, null, 2));
-  await browser.close();
-})().catch((error) => {
+})().finally(() => browser?.close()).catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

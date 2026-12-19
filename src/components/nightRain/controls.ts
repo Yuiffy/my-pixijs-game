@@ -1,3 +1,4 @@
+import { requestRelativeMouse, usableMouseMotion } from '../../lib/relativeMouse';
 import type { CameraControl, GameInput, GameState } from './types';
 import { padFamily, type PadFamily } from './inputHints';
 import { MenuNavigation } from './menuNavigation';
@@ -79,7 +80,8 @@ export class ActionControls {
     });
     on('pointerlockerror', () => { this.requesting = false; this.lockMessage = '点击画面重新捕获鼠标'; });
     on('mousemove', event => {
-      if (!this.locked || this.altHeld || !this.playing()) return;
+      if (!this.locked || this.altHeld || !this.focused || document.pointerLockElement !== host.root || !this.playing()) return;
+      if (!usableMouseMotion(event.movementX, event.movementY)) return;
       this.look(event.movementX * 0.003 * this.lookSettings.mouse, event.movementY * 0.003 * this.lookSettings.mouse);
     });
     on('mousedown', event => {
@@ -120,16 +122,16 @@ export class ActionControls {
     try { localStorage.setItem('night-rain-v1-controls', JSON.stringify(this.lookSettings)); } catch { /* Session settings remain usable. */ }
   }
   capture() {
-    if (this.disposed || !this.playing() || this.altHeld || this.locked || this.requesting || this.source === 'gamepad' || matchMedia('(pointer: coarse)').matches) return;
+    if (this.disposed || !this.focused || !this.playing() || this.altHeld || this.locked || this.requesting || this.source === 'gamepad' || matchMedia('(pointer: coarse)').matches) return;
     this.host.root.focus({ preventScroll: true });
     if (!this.host.root.requestPointerLock) { this.lockMessage = '浏览器不支持鼠标捕获，可用手柄或触屏'; return; }
     this.requesting = true;
     this.captureAfterRelease = false;
-    try {
-      // Promise in modern browsers, void in older implementations.
-      const result = this.host.root.requestPointerLock() as Promise<void> | undefined;
-      result?.then(() => { if (this.disposed && document.pointerLockElement === this.host.root) document.exitPointerLock(); }).catch(() => { this.requesting = false; if (!this.disposed) this.lockMessage = '点击画面重新捕获鼠标'; });
-    } catch { this.requesting = false; this.lockMessage = '点击画面重新捕获鼠标'; }
+    requestRelativeMouse(this.host.root, () => !this.disposed && this.focused && !this.altHeld && this.playing())
+      .catch(() => {
+        this.requesting = false;
+        if (!this.disposed) this.lockMessage = '点击画面重新捕获鼠标';
+      });
   }
   release() {
     this.sprinting = false; this.heavyHeld = false; this.dashHeld = false; this.guardHeld = false;

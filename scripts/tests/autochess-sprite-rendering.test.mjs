@@ -604,7 +604,7 @@ test("帕可治疗区使用小型恢复脉冲和淡色范围标识", () => {
 });
 
 test("贴身护盾按当前值相对峰值降低透明强度", () => {
-  assert.match(engine, /shieldPeak: Math\.round\(fighter\.shieldPeak\)/);
+  assert.match(engine, /shieldPeak: vitalValue\(fighter\.shieldPeak\)/);
   assert.match(scene, /fighter\.shield \/ Math\.max\(fighter\.shieldPeak, 1\)/);
   assert.match(scene, /0\.06 \+ shieldStrength \* 0\.14/);
   assert.match(scene, /0\.24 \+ shieldStrength \* 0\.66/);
@@ -613,7 +613,7 @@ test("贴身护盾按当前值相对峰值降低透明强度", () => {
 
 test("技能盾与普通护盾使用独立资源和紫色战场环", () => {
   assert.match(gameTypes, /abilityShield: number/);
-  assert.match(engine, /abilityShield: Math\.round\(fighter\.abilityShield\)/);
+  assert.match(engine, /abilityShield: vitalValue\(fighter\.abilityShield\)/);
   assert.match(engine, /damageKind === "ability"/);
   assert.match(scene, /setName\("abilityShield"\)/);
   assert.match(
@@ -1075,8 +1075,9 @@ test("DOM 商店与 Phaser 备战棋盘共同覆盖经济、敌情和快捷回�
 test("经济信息只在商店出现，并提供利息规则与清晰的备战价值", () => {
   assert.doesNotMatch(hud, /rift-header-gold/);
   assert.match(hud, /function InterestInfo/);
-  assert.match(hud, /每 5 金币提供 1 利息/);
-  assert.match(hud, /理财Ⅱ：每 4 金币提供 1 利息/);
+  assert.match(hud, /interestForGold\(engine\.state\.gold, financeLevel\)/);
+  assert.match(hud, /每 \{step\} 金得 1 利息/);
+  assert.match(hud, /保持当前利息可花 \{spare\} 金/);
   assert.match(hud, /rift-bench-value/);
   assert.match(engine, /public getUnitSellValue/);
   assert.match(scene, /getUnitSellValue\(unit\)/);
@@ -1084,8 +1085,12 @@ test("经济信息只在商店出现，并提供利息规则与清晰的备战�
   assert.match(scene, /priceBackplate/);
 });
 
-test("场景预加载单位头像并保留缺图降级纹理", () => {
-  assert.match(assets, /Object\.values\(UNIT_DEFS\)/);
+test("场景按需加载单位头像并保留缺图降级纹理", () => {
+  assert.doesNotMatch(assets, /Object\.values\(UNIT_DEFS\)/);
+  assert.match(assets, /this\.requested\.has\(key\)/);
+  assert.match(scene, /this\.loadVisiblePortraits\(\)/);
+  assert.match(scene, /this\.textures\.once\(added, applyTexture\)/);
+  assert.match(scene, /container\.once\(Phaser\.GameObjects\.Events\.DESTROY, cancel\)/);
   assert.match(assets, /scene\.load\.image/);
   assert.match(assets, /rift-fallback-unit/);
   assert.match(scene, /textureKeyForUnit/);

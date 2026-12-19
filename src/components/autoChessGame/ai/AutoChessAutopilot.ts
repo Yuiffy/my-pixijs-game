@@ -1050,7 +1050,7 @@ export class AutoChessAutopilot {
     const starter = this.chooseStarter();
     if (!starter) return false;
     this.setEnabled(true);
-    this.bridge.dispatch({ type: "starter", id: starter });
+    this.bridge.dispatch({ type: "starter", id: starter }, { includeState: false });
     return true;
   }
 
@@ -1125,7 +1125,7 @@ export class AutoChessAutopilot {
     const improvedUnitsBeforeAction = action.type === "shop" || action.type === "starForge"
       ? new Map(this.ownedEntries().map(({ unit }) => [unit.uid, unit.star]))
       : null;
-    this.bridge.dispatch(action);
+    this.bridge.dispatch(action, { includeState: false });
     if (improvedUnitsBeforeAction) {
       this.ownedEntries().forEach(({ unit }) => {
         const previousStar = improvedUnitsBeforeAction.get(unit.uid);

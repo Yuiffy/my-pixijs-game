@@ -144,6 +144,11 @@ const capture = async (page, name, screenshots) => {
 };
 
 const openRun = async (page, seed) => {
+  await page.addInitScript(() => {
+    if (window.speechSynthesis) window.speechSynthesis.speak = () => {};
+    Element.prototype.requestPointerLock = async () => {};
+  });
+  await page.route("**/api/record*", route => route.fulfill({ json: {} }));
   const response = await page.goto(`${baseUrl}/game/autochess?seed=${seed}`, { waitUntil: "domcontentloaded" });
   if (!response?.ok()) throw new Error(`Autochess URL returned ${response?.status()}`);
   await page.locator('[data-game-canvas="rift-line"]').waitFor();
@@ -172,7 +177,8 @@ const advanceUntilResult = async (page) => {
 };
 
 (async () => {
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  assert.ok((await fetch(baseUrl + "/game/autochess")).ok);
+  const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--mute-audio", "--disable-speech-api"] });
   const screenshots = {};
   const report = {};
 
@@ -430,7 +436,7 @@ const advanceUntilResult = async (page) => {
     };
   });
   assert.equal(desktopLayout.toolbarDisplay, "flex");
-  assert.equal(desktopLayout.shopDisplay, "grid");
+  assert.equal(desktopLayout.shopDisplay, "flex");
   assert.equal(desktopLayout.mobileActionsDisplay, "none");
   assert.ok(desktopLayout.toolbar.height >= 42 && desktopLayout.toolbar.height <= 53, JSON.stringify(desktopLayout));
   assert.ok(desktopLayout.shop.width >= 294, JSON.stringify(desktopLayout));

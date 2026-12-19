@@ -4,10 +4,8 @@ import {
   BOSS_WARNING_TEXT,
   CAMPAIGN_ROUNDS,
   ELITE_WARNING_TEXT,
-  FINANCE_INTEREST_CAP,
   HELL_ENDLESS_START_ROUND,
   HELL_WARNING_TEXT,
-  NORMAL_INTEREST_CAP,
   PASSIVE_UPGRADE_DISCOUNT,
   type AugmentId,
   type AugmentTier,
@@ -25,7 +23,8 @@ import type {
 } from "../gameTypes";
 import type { RandomSource } from "./random";
 import { STARTER_EFFECTS } from "./runRules";
-import { BEST_SCORE_KEY } from "./state";
+import { BEST_SCORE_KEY, loadBestScore } from "./state";
+import { interestForGold } from "../interest";
 
 interface ProgressionHost {
   state: () => GameState;
@@ -70,9 +69,7 @@ export class ProgressionSystem {
 
 public get interestIncome() {
     const financeLevel = this.getTraitStatus("finance").level;
-    return financeLevel >= 2
-      ? Math.min(FINANCE_INTEREST_CAP, Math.floor(this.state.gold / 4))
-      : Math.min(NORMAL_INTEREST_CAP, Math.floor(this.state.gold / 5));
+    return interestForGold(this.state.gold, financeLevel).income;
   }
 
 public get financeIncomeBonus() {
@@ -344,7 +341,7 @@ private endGame(won: boolean) {
       this.state.gold,
     );
     this.state.score += assets * 10;
-    this.state.bestScore = Math.max(this.state.bestScore, this.state.score);
+    this.state.bestScore = Math.max(this.state.bestScore, loadBestScore(), this.state.score);
     try {
       if ("localStorage" in globalThis) {
         globalThis.localStorage.setItem(

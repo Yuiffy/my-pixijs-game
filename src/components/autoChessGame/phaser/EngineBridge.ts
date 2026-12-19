@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 
 import type { GameAudioEvent } from "../audio";
+import { FormationHistory, captureFormation } from "../core/formationHistory";
 import { AutoChessEngine, BATTLE_EVENT_LOG_LIMIT } from "../core/gameEngine";
 import type {
   BattleLogEvent,
@@ -43,6 +44,7 @@ export type GameAction =
   | { type: "slot"; location: UnitLocation }
   | { type: "move"; from: UnitLocation; to: UnitLocation }
   | { type: "sell"; location?: UnitLocation }
+  | { type: "undo" }
   | { type: "starForge"; location?: UnitLocation }
   | { type: "inspectFighter"; fid: string | null }
   | { type: "buyXp" | "lock" | "reroll" | "autoArrange" | "battle" | "skipBattle" | "rankingToggle" | "finishCampaign" | "continueEndless" | "resultContinue" | "restart" | "resume" | "clearSelection" }
@@ -106,6 +108,14 @@ export type BattleTraceEntry = {
 
 export type RunBattleLogEvent = BattleLogEvent & { round: number };
 
+// Events are ordered by their increasing IDs. The front of the live log can
+// be pruned, so a cached array length alone would miss events at the limit.
+function firstUnreadEvent(log: BattleLogEvent[], lastId: number) {
+  let index = log.length;
+  while (index > 0 && log[index - 1].id > lastId) index -= 1;
+  return index;
+}
+
 export const ACTION_TRACE_LIMIT = 10_000;
 export const RUN_BATTLE_EVENT_LIMIT = BATTLE_EVENT_LOG_LIMIT;
 const LIVE_BATTLE_STEP_SECONDS = 1 / 60;
@@ -130,6 +140,8 @@ export class EngineBridge {
   public enemyFormationOpen = false;
 
   public hidden = false;
+
+  public battleSpeed: 1 | 2 | 3 = 1;
 
   public autoplayEnabled = false;
 
@@ -175,7 +187,9 @@ export class EngineBridge {
 
   private previousToast = "";
 
-  private consoleLogging = true;
+  // Retaining a console object for every combat event is expensive in long runs.
+  // The in-game trace and autoChessAI.consoleLogging(true) remain available.
+  private consoleLogging = process.env.NODE_ENV !== "production";
 
   private consoleBattle: BattleState | null = null;
 
@@ -202,7 +216,21 @@ export class EngineBridge {
 
   private saveStore: RunSaveStore | null = null;
 
+  private readonly formationHistory = new FormationHistory();
+
+  public get undoLabel() {
+    return !this.autoplayEnabled && this.engine.state.phase === "preparation" && this.saveIssue !== "conflict"
+      ? this.formationHistory.label
+      : null;
+  }
+
   private savedCheckpoint: RunCheckpoint | null = null;
+
+  private battleStart: RunCheckpoint["snapshot"] | null = null;
+
+  public get replayStart() {
+    return this.engine.state.phase === "result" ? this.battleStart : null;
+  }
 
   public attachRunStorage(storage: RunStorage) {
     if (this.simulationMode) return;
@@ -218,15 +246,27 @@ export class EngineBridge {
     return this.saveStore?.issue ?? null;
   }
 
+  public syncRunStorage() {
+    if (!this.saveStore) return;
+    if (this.engine.state.phase === "title") this.savedCheckpoint = this.saveStore.load();
+    else if (this.saveStore.isCurrent()) return;
+    this.onEvent?.({ type: "hud" });
+  }
+
   private persistCheckpoint(resumeBattle = false) {
+    if (this.simulationMode) return;
+    if (resumeBattle) this.battleStart = this.engine.getSimulationSnapshot();
     if (!this.saveStore) return;
     const { phase } = this.engine.state;
     if (phase === "gameover") {
       this.savedCheckpoint = null;
       this.saveStore.clear();
     } else if (phase === "preparation" || phase === "result" || phase === "augment") {
-      this.savedCheckpoint = createRunCheckpoint(this.engine.getSimulationSnapshot(), resumeBattle);
-      this.saveStore.write(this.savedCheckpoint);
+      if (this.saveIssue === "conflict") return;
+      const snapshot = resumeBattle && this.battleStart ? this.battleStart : this.engine.getSimulationSnapshot();
+      const checkpoint = createRunCheckpoint(snapshot, resumeBattle);
+      if (phase === "result" && this.battleStart) checkpoint.replayStart = this.battleStart;
+      if (this.saveStore.write(checkpoint)) this.savedCheckpoint = checkpoint;
     }
   }
 
@@ -254,12 +294,19 @@ export class EngineBridge {
       : this.engine.state.seed;
   }
 
-  public dispatch(action: GameAction) {
+  public dispatch(action: GameAction, { includeState = true } = {}) {
     const { engine } = this;
     this.beginNewRun(action);
     const before = this.simulationMode ? null : this.actionSnapshot();
     const beforeGold = engine.state.gold;
     const beforeLevel = engine.state.playerLevel;
+    const selecting = action.type === "slot" && !engine.state.selected;
+    const editing = action.type === "sell" || action.type === "autoArrange" || action.type === "move"
+      || (action.type === "slot" && !selecting);
+    const formation = editing && !this.simulationMode && !this.autoplayEnabled
+      && this.saveIssue !== "conflict" && engine.state.phase === "preparation"
+      ? captureFormation(engine.state)
+      : null;
 
     switch (action.type) {
       case "starter":
@@ -276,6 +323,12 @@ export class EngineBridge {
         break;
       case "move":
         engine.moveUnit(action.from, action.to.zone, action.to.index);
+        break;
+      case "undo":
+        if (!this.undoLabel || !this.formationHistory.undo(engine.state)) {
+          return includeState ? this.getState() : null;
+        }
+        this.emitAudio("click");
         break;
       case "sell":
         if (action.location) engine.sellUnit(action.location.zone, action.location.index);
@@ -323,17 +376,19 @@ export class EngineBridge {
         if (engine.canFinishCampaign) engine.continueAfterResult();
         break;
       case "restart":
-        this.savedCheckpoint = null;
         this.saveStore?.clear();
+        this.savedCheckpoint = this.saveStore?.load() ?? null;
         engine.resetToTitle(this.restartSeed);
         this.applyAutoplayEnemySeed();
         break;
       case "resume": {
+        if (engine.state.phase === "title" && this.saveStore) this.savedCheckpoint = this.saveStore.load();
         const save = this.savedCheckpoint;
         if (engine.state.phase !== "title" || !save) break;
         this.resetRunTrace();
         const { bestScore } = engine.state;
         engine.restoreSimulationSnapshot(save.snapshot);
+        this.battleStart = save.resumeBattle ? save.snapshot : save.replayStart ?? null;
         engine.state.bestScore = Math.max(bestScore, engine.state.bestScore);
         if (save.resumeBattle) {
           engine.startBattle();
@@ -358,12 +413,26 @@ export class EngineBridge {
         break;
     }
 
+    if (formation) {
+      const label = action.type === "sell" ? "回收" : action.type === "autoArrange" ? "推荐站位" : "换位";
+      this.formationHistory.record(formation, engine.state, label);
+    } else if (!this.simulationMode && (engine.state.phase !== "preparation"
+      || ["starter", "resume", "shop", "reroll", "buyXp", "starForge"].includes(action.type))) {
+      this.formationHistory.clear();
+    }
     if (before) this.reportAction(action, before);
     if (!this.simulationMode) {
-      if (engine.state.phase === this.previousPhase && action.type !== "resume") this.persistCheckpoint();
-      this.flushEvents();
+      // Selections and report filters are transient. A second slot click can
+      // move a unit, so only the first click is safe to omit.
+      if (engine.state.phase === "preparation" && this.previousPhase === "preparation"
+        && !selecting && action.type !== "clearSelection" && action.type !== "resume") {
+        this.persistCheckpoint();
+      }
+      this.flushEvents(action.type === "resume");
       this.onEvent?.({ type: "state" });
-      return this.getState();
+      // The UI consumes events. Only callers requesting the text snapshot
+      // need to serialize the full board and recent combat log.
+      return includeState ? this.getState() : null;
     }
     return null;
   }
@@ -488,7 +557,8 @@ export class EngineBridge {
 
   private advanceLiveBattle(seconds: number) {
     // Foreground, background and checkpoint replay must use the same combat steps.
-    this.liveBattleTimeRemainder += seconds;
+    // Playback speed changes how many fixed steps are due, never their size.
+    this.liveBattleTimeRemainder += seconds * this.battleSpeed;
     while (
       this.engine.state.phase === "battle"
       && this.liveBattleTimeRemainder + 1e-9 >= LIVE_BATTLE_STEP_SECONDS
@@ -509,6 +579,12 @@ export class EngineBridge {
     this.codexOpen = open;
   }
 
+  public setBattleSpeed(speed: number) {
+    this.battleSpeed = speed === 2 || speed === 3 ? speed : 1;
+    this.onEvent?.({ type: "hud" });
+    return this.battleSpeed;
+  }
+
   public setBattlePaused(paused: boolean) {
     const next = paused && this.engine.state.phase === "battle";
     if (next === this.battlePaused) return this.battlePaused;
@@ -519,6 +595,7 @@ export class EngineBridge {
   }
 
   public setAutoplayEnabled(enabled: boolean) {
+    if (enabled) this.formationHistory.clear();
     this.autoplayEnabled = enabled;
   }
 
@@ -571,9 +648,13 @@ export class EngineBridge {
 
   public renderTextState() {
     const state = JSON.parse(this.engine.renderTextState()) as Record<string, unknown>;
-    if (this.engine.state.phase === "title" && this.savedRun) {
-      (state.availableActions as string[]).unshift("点击继续远征或按 Enter 恢复本局");
-    }
+    const actions = state.availableActions as string[];
+    if (this.engine.state.phase === "title" && this.savedRun) actions.unshift("点击继续远征或按 Enter 恢复本局");
+    if (this.engine.state.phase === "battle") actions.push("B 切换 1 / 2 / 3 倍战斗速度");
+    if (this.replayStart) actions.push("R 回放本场战斗");
+    if (this.undoLabel) actions.push(`Z 撤销${this.undoLabel}`);
+    if (this.engine.state.phase === "gameover") actions.push("查看战绩与最终站位");
+    actions.push("C 图鉴与追牌", "V 更新日志");
     return JSON.stringify({
       ...state,
       interface: {
@@ -588,6 +669,7 @@ export class EngineBridge {
         autoplayInformationMode: this.autoplayInformationMode,
         backgroundBattleEnabled: this.backgroundBattleEnabled,
         battlePaused: this.battlePaused,
+        battleSpeed: this.battleSpeed,
         inspectedFighterId: this.inspectedFighterId,
         pageHidden: this.hidden,
       },
@@ -653,11 +735,12 @@ export class EngineBridge {
 
   private appendBattleEvents(battle: BattleState) {
     if (!this.activeBattleTrace) return;
-    const events = battle.eventLog.filter((event) => event.id > this.lastArchivedEventId);
-    if (!events.length) return;
-    this.activeBattleTrace.events.push(...events);
+    const events = battle.eventLog;
+    const start = firstUnreadEvent(events, this.lastArchivedEventId);
+    if (start === events.length) return;
+    for (let i = start; i < events.length; i++) this.activeBattleTrace.events.push(events[i]);
     this.lastArchivedEventId = events[events.length - 1].id;
-    this.battleEventCount += events.length;
+    this.battleEventCount += events.length - start;
     this.pruneBattleEvents();
   }
 
@@ -746,18 +829,18 @@ export class EngineBridge {
     this.onEvent?.({ type: "audio", event });
   }
 
-  private flushEvents() {
+  private flushEvents(resuming = false) {
     const { phase, battle } = this.engine.state;
     this.syncBattleTrace();
-    if (battle) {
-      const events = battle.eventLog.filter((event) => event.id > this.lastConsoleEventId);
-      if (events.length && this.consoleLogging) {
-        events.forEach((event) => console.info(`[RiftLine][battle][${event.time.toFixed(3)}s] ${event.message}`, event));
+    if (battle?.eventLog.length) {
+      const events = battle.eventLog;
+      if (this.consoleLogging) {
+        for (let i = firstUnreadEvent(events, this.lastConsoleEventId); i < events.length; i++) {
+          const event = events[i];
+          console.info(`[RiftLine][battle][${event.time.toFixed(3)}s] ${event.message}`, event);
+        }
       }
-      if (events.length) {
-        const { id } = events[events.length - 1];
-        this.lastConsoleEventId = id;
-      }
+      this.lastConsoleEventId = events[events.length - 1].id;
     }
     if (phase !== "preparation") this.enemyFormationOpen = false;
     if (phase !== "battle") {
@@ -766,7 +849,8 @@ export class EngineBridge {
     }
     if (phase !== this.previousPhase) {
       this.liveBattleTimeRemainder = 0;
-      this.persistCheckpoint();
+      if (phase !== "battle" && phase !== "result") this.battleStart = null;
+      if (!resuming) this.persistCheckpoint();
       if (phase === "battle") this.emitAudio("battle");
       if (phase === "result") this.emitAudio(this.engine.state.result?.won ? "win" : "loss");
       this.previousPhase = phase;

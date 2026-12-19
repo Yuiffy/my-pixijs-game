@@ -14,6 +14,8 @@ export type RunCheckpoint = {
   resumeBattle: boolean;
   retiredRefund?: number;
   snapshot: AutoChessEngineSnapshot;
+  /** Optional, read-only starting position for the result screen's replay. */
+  replayStart?: AutoChessEngineSnapshot;
 };
 export type RunSaveInfo = {
   round: number;
@@ -21,7 +23,7 @@ export type RunSaveInfo = {
   phase: "preparation" | "result" | "augment" | "battle";
   savedAt: number;
 };
-export type RunSaveIssue = "invalid" | "incompatible" | "unavailable" | null;
+export type RunSaveIssue = "invalid" | "incompatible" | "unavailable" | "conflict" | null;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => (
   Boolean(value) && typeof value === "object" && !Array.isArray(value)
@@ -107,7 +109,12 @@ export const createRunCheckpoint = (
   saved.state.selected = null;
   saved.state.toast = null;
   if (saved.state.battle) {
-    saved.state.battle.eventLog = saved.state.battle.eventLog.slice(-256);
+    // Preserve early defeat markers for the scrubber without storing the full combat trace.
+    const log = saved.state.battle.eventLog;
+    saved.state.battle.eventLog = [
+      ...log.slice(0, -256).filter(event => event.type === "defeat").slice(-96),
+      ...log.slice(-256),
+    ];
     saved.state.battle.effects = [];
     saved.state.battle.projectiles = [];
     saved.state.battle.projectileVolley = [];
@@ -129,13 +136,32 @@ export const runSaveInfo = (save: RunCheckpoint | null): RunSaveInfo | null => s
 
 export class RunSaveStore {
   public issue: RunSaveIssue = null;
+  private lastSeen: string | null | undefined;
 
   constructor(private readonly storage: RunStorage) {}
+
+  // Also check immediately before writes. The storage event can arrive late
+  // when a background tab wakes up or a battle ends during a tab switch.
+  public isCurrent() {
+    if (this.issue === "conflict") return false;
+    try {
+      const current = this.storage.getItem(RUN_SAVE_KEY);
+      if (this.lastSeen !== undefined && current !== this.lastSeen) {
+        this.issue = "conflict";
+        return false;
+      }
+      return true;
+    } catch {
+      this.issue = "unavailable";
+      return false;
+    }
+  }
 
   public load(): RunCheckpoint | null {
     let serialized: string | null;
     try {
       serialized = this.storage.getItem(RUN_SAVE_KEY);
+      this.lastSeen = serialized;
       this.issue = null;
     } catch {
       this.issue = "unavailable";
@@ -150,9 +176,22 @@ export class RunSaveStore {
         return null;
       }
       if (typeof envelope.payload !== "string" || checksum(envelope.payload) !== envelope.checksum) throw new Error("Invalid checksum");
-      const save: unknown = JSON.parse(envelope.payload);
+      // Older builds counted a low-cap shield applied over a stronger one
+      // as negative support. Recover only that statistic after checksum verification.
+      const save: unknown = envelope.payload.includes('"shieldingDone":-')
+        ? JSON.parse(envelope.payload, (key, value: unknown) => (key === "shieldingDone" && typeof value === "number" && Number.isFinite(value) && value < 0 ? 0 : value))
+        : JSON.parse(envelope.payload);
       if (!validCheckpoint(save)) throw new Error("Invalid checkpoint");
       const { state } = save.snapshot;
+      // A missing or damaged replay must never make the actual run unplayable.
+      if (save.replayStart && !(
+        state.phase === "result"
+        && validCheckpoint({ savedAt: save.savedAt, resumeBattle: true, snapshot: save.replayStart })
+        && save.replayStart.state.seed === state.seed
+        && save.replayStart.state.enemySeed === state.enemySeed
+        && save.replayStart.state.round === state.round
+        && save.replayStart.state.board.some(Boolean)
+      )) delete save.replayStart;
       let refund = 0;
       const retireYua = (slots: typeof state.board) => slots.map((unit) => {
         if (unit?.id !== "yua") return unit;
@@ -163,8 +202,20 @@ export class RunSaveStore {
       state.bench = retireYua(state.bench);
       state.shop = state.shop.map((id) => (id === "yua" ? null : id));
       state.gold += refund;
-      if (refund > 0) save.retiredRefund = refund;
+      if (refund > 0) {
+        save.retiredRefund = refund;
+        delete save.replayStart;
+      }
       if (state.battle) {
+        // Events are display metadata. Old or partial logs must not break
+        // restoring the real result, archiving the trace or rendering the slider.
+        state.battle.eventLog = Array.isArray(state.battle.eventLog)
+          ? state.battle.eventLog.filter(event => (
+            isRecord(event) && isInteger(event.id) && isNumber(event.time)
+            && typeof event.type === "string" && typeof event.message === "string"
+            && (event.type !== "defeat" || (event.target && typeof event.target.name === "string"
+              && (event.target.team === "player" || event.target.team === "enemy")))
+          )) : [];
         state.battle.player = state.battle.player.filter((fighter) => fighter.unitId !== "yua");
         [...state.battle.player, ...state.battle.enemy].forEach((fighter) => {
           fighter.mindControlTime ??= 0;
@@ -179,23 +230,31 @@ export class RunSaveStore {
     }
   }
 
-  public write(save: RunCheckpoint) {
+  public write(save: RunCheckpoint): boolean {
     try {
       const payload = JSON.stringify(save);
       const serialized = JSON.stringify({ schema: RUN_SAVE_SCHEMA, rules: RUN_SAVE_RULESET, payload, checksum: checksum(payload) });
+      if (serialized.length > MAX_SAVE_LENGTH && save.replayStart) {
+        return this.write({ ...save, replayStart: undefined });
+      }
       if (serialized.length > MAX_SAVE_LENGTH) throw new Error("Save too large");
+      if (!this.isCurrent()) return false;
       this.storage.setItem(RUN_SAVE_KEY, serialized);
+      this.lastSeen = serialized;
       this.issue = null;
       return true;
     } catch {
+      if (save.replayStart) return this.write({ ...save, replayStart: undefined });
       this.issue = "unavailable";
       return false;
     }
   }
 
   public clear() {
+    if (!this.isCurrent()) return;
     try {
       this.storage.removeItem(RUN_SAVE_KEY);
+      this.lastSeen = null;
       this.issue = null;
     } catch {
       this.issue = "unavailable";

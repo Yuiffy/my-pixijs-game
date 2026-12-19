@@ -1,0 +1,252 @@
+import { flightView } from "./flightView";
+import { dailyGestures, grasp } from "./palms";
+import * as T from "three";
+import { bright, glow, pi, piece, realtime, scene, vec } from "./art";
+import { cast, type CastPose } from "./cast";
+import { datePlan } from "./datePlan";
+import { clamp, dist, type Point } from "./plan";
+import type { Play } from "./play";
+import { facing, ramp } from "./walker";
+
+type Rig = ReturnType<typeof cast>;
+function show(rig:Rig, at:Point & { yaw:number }, p:Play, pose:Partial<CastPose>) {
+  const distance = dist(p, at);
+  rig.root.visible = distance < 37;
+  if (!rig.root.visible) return;
+  rig.root.position.set(at.x, 0, at.z);
+  rig.root.rotation.y = at.yaw;
+  const height = rig.height - 0.125 - (pose.seated || 0) * 0.37;
+  rig.update({ time: p.clock,
+distance,
+targetYaw: facing(at, p) - at.yaw,
+    targetPitch: Math.atan2(height - p.eye, distance),
+...pose });
+}
+export function family() {
+  const guests = Array.from({ length: 12 }, (_, i) => cast("relative", i));
+  guests.forEach(f => scene.add(f.root));
+  return (p:Play) => {
+    const s = p.story;
+    guests.forEach((rig, i) => {
+      rig.root.visible = !s.second && p.z > 33;
+      if (!rig.root.visible) return;
+      const relative = s.people[i];
+      const engaged = relative.attended > 0 || dist(relative, p) < 4.9;
+      const active = s.line?.person === i;
+      const pose:Partial<CastPose> = {
+        warm: 0.68,
+light: 0.88 + 0.14 * Math.cos(i * 1.81),
+seated: 1 - ramp(relative.rise),
+        walk: relative.walk,
+stride: relative.stride,
+toast: relative.toast,
+        speak: active ? 1 : relative.attended > 0 ? 0.38 : 0,
+      };
+      if (!engaged && !active) {
+        pose.targetYaw = Math.sin(0.72 * p.clock + i * 5) * 0.57;
+        pose.targetPitch = 0.2 + 0.15 * Math.sin(1.6 * p.clock + i);
+      }
+      show(rig, relative, p, pose);
+    });
+  };
+}
+
+// Small scraps of wet red paper corkscrew into the pursuer's slipstream.
+// They remain in the world when the player turns or runs past the creature.
+function ribbon() {
+  const count = 98;
+  const chips = new T.InstancedMesh(new T.PlaneGeometry(0.041, 0.119), new T.MeshBasicMaterial({
+    color: 0xfffcf4, side: T.DoubleSide, transparent: true, depthWrite: false, opacity: 0.8
+  }), count);
+  chips.frustumCulled = false;
+  chips.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const d = new T.Object3D();
+  const data = Array.from({ length: count }, (_, i) => {
+    const value = Math.sin(i * 588.14) * 173.157;
+    const k = value - Math.floor(value);
+    chips.setColorAt(i, new T.Color([0x61050e, 0x350711, 0xcb1e23, 0x330212, 0xff501b, 0xc28347, 0x18090a][i % 7]));
+    return { k, phase: i * 9.17, reach: 0.27 + 0.63 * k };
+  });
+  const flame = glow(0, 0, 0, 0xff2c08, 2.85, 3.33, 0.27);
+  const groundGlow = glow(0, 0, 0, 0xee1607, 1.78, 0.32, 0.5);
+  scene.add(chips);
+  return (at:(Point & { yaw:number;walk:number }) | undefined, time:number, amount:number) => {
+    const visible = !!at && amount > 0;
+    flame.visible = visible;
+    groundGlow.visible = visible;
+    chips.visible = visible;
+    if (!at || !visible) return;
+    chips.position.set(at.x, 0.05, at.z);
+    chips.rotation.y = at.yaw;
+    const bob = 0.5 + 0.5 * Math.cos(time * 11.8);
+    flame.position.set(at.x, 1.05, at.z);
+    flame.material.opacity = amount * (0.19 + 0.104 * bob);
+    groundGlow.position.set(at.x, 0.1, at.z);
+    groundGlow.material.opacity = amount * (0.28 + 0.24 * bob);
+    chips.material.opacity = amount * 0.91;
+    data.forEach(({ k, phase, reach }, i) => {
+      const life = (time * (0.42 + k * 0.9) + i * 0.13372) % 1;
+      const a = phase + life * 4.6;
+      const size = (0.43 + 0.92 * k) * Math.sin(life * pi);
+      d.position.set((0.26 + reach * life) * Math.cos(a), life * (1.1 + reach * 1.38), Math.sin(a) * reach - 0.14 - life * at.walk * 2.98);
+      d.rotation.set(a + time * 4, a * 5, a * 2);
+      d.scale.setScalar(size);
+      d.updateMatrix();
+      chips.setMatrixAt(i, d.matrix);
+    });
+    chips.instanceMatrix.needsUpdate = true;
+  }
+}
+
+function umbrella() {
+  const cover = new T.Group();
+  const ribs = 10;
+  const rim = (a:number, r:number) => vec(Math.sin(a) * r, 0.84 - r * r * 0.64, Math.cos(a) * r);
+  for (let k = 0; k < ribs; k++) {
+    const a = (2 * pi * k) / ribs;
+    const b = a + (2 * pi) / ribs;
+    const points:number[] = [];
+    const put = (v:T.Vector3) => points.push(v.x, v.y, v.z);
+    for (let i = 0; i < 6; i++) {
+      const r = i * 0.104; const h = r + 0.104;
+      put(rim(a, r)); put(rim(b, h)); put(rim(a, h));
+      put(rim(a, r)); put(rim(b, r)); put(rim(b, h));
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    const material = new T.MeshBasicMaterial({ color: [0xbe4436, 0x912126, 0xaa3025, 0x842725, 0xba442e][k % 5], side: T.DoubleSide });
+    cover.add(new T.Mesh(geo, material));
+    const path = new T.CatmullRomCurve3([rim(a, 0), rim(a, 0.32), rim(a, 0.64)]);
+    cover.add(new T.Mesh(new T.TubeGeometry(path, 8, 0.004, 5), bright(0x402326)));
+    const v = rim(a, 0.632);
+    piece(cover, bright(0xf3b683), v.x, v.y, v.z, 0.016, 0.031, 0.016, 2);
+  }
+  piece(cover, bright(0xb9b0a6), 0, 0.421, 0, 0.014, 0.945, 0.014, 2);
+  piece(cover, bright(0x71422b), 0, -0.005, 0, 0.043, 0.18, 0.043, 2);
+  cover.add(new T.Mesh(new T.TorusGeometry(0.075, 0.017, 6, 17, pi), bright(0x70422a)));
+  const handle = cover.children[cover.children.length - 1];
+  handle.position.set(0.075, -0.09, 0); handle.rotation.z = pi;
+  scene.add(cover);
+  return cover;
+}
+
+export function meetings() {
+  const girls = [0, 1, 2].map(i => cast("date", i));
+  const shades = datePlan.ghosts.map((_, i) => cast("wraith", i % 3));
+  const flight = flightView();
+  const red = umbrella();
+  const fx = shades.map(() => ribbon());
+  [...girls, ...shades].forEach(f => scene.add(f.root));
+  return (p:Play) => {
+    const s = p.story;
+    const t = p.clock;
+    const speaking = !!s.line && ["stop", "meet", "both", "share","seeYou"].includes(s.line.id);
+    const appeared = ramp((s.chaseTime - 0.09) * 2);
+    const blink = s.chaseTime < 0.23;
+    const normal = s.last ? s.woman : s.seat;
+    const index = s.last ? 0 : s.round;
+    girls.forEach((g, i) => {
+      g.root.visible = i === index && (!s.chase || blink);
+      if (g.root.visible)show(g, normal, p, {
+        seated: s.kind ? 0 : 1,
+        offer: s.cover * (1 - s.handover),
+        carrying: s.kind ? 1 - ramp((s.cover - 0.79) * 5) : 0,
+        walk: s.kind ? s.woman.walk : 0,
+stride: s.woman.stride,
+        speak: s.kind && speaking ? 1 : 0,
+light: s.kind ? 1.28 : 1,
+warm: s.kind ? 0.57 : 0.15
+      });
+    });
+    let closest = 35;
+    realtime[5].w = 0;
+    shades.forEach((rig, i) => {
+      const ghost = s.last ? s.woman : s.shades[i];
+      const render = s.chase && !blink && (s.last ? i === 0 : s.shades[i].awake);
+      rig.root.visible = render;
+      const ghostAge = s.last ? s.chaseTime : s.shades[i].age;
+      fx[i](render ? ghost : undefined, t, Math.min(appeared, ramp(ghostAge * 1.81)));
+      if (!render) return;
+      const d = dist(p, ghost);
+      if (d < closest) {
+        closest = d;
+        realtime[5].set(ghost.x, 1.16, ghost.z, 5.4 + 0.88 * Math.cos(t * 5.71));
+      }
+      const charge = ramp((ghostAge - 0.6) * 1.6);
+      show(rig, ghost, p, { walk: ghost.walk,
+stride: ghost.stride,
+attack: charge,
+        alarm: 0.77 + 0.21 * Math.cos(t * 8),
+speak: charge,
+        pickup: s.last ? s.flight.reach : 0,
+        carrying: s.last ? s.flight.grip : 0,
+light: 1.12,
+reach: s.last ? 0.17 : clamp((4.8 - d) / 3.6),
+        warm: -0.36,
+seated: s.last ? 1 - ramp((s.chaseTime - 0.41) / 1.14) : 0 });
+      if (i >= 3)rig.root.position.y = -2.14 * (1 - ramp(ghostAge / 0.94));
+    });
+    flight(p, s.kind ? girls[0].palm : shades[0].palm);
+    red.visible = s.kind && s.cover > 0 && s.handover < 0.77;
+    if (red.visible) {
+      const w = s.woman;
+      girls[0].palm.getWorldPosition(red.position);
+      red.position.lerp(vec(p.x - 0.26 * Math.cos(p.yaw) + 0.31 * Math.sin(p.yaw), p.y - 0.31, p.z + 0.26 * Math.sin(p.yaw) + 0.31 * Math.cos(p.yaw)), s.handover);
+      red.rotation.set(0.031, w.yaw, 0.095, "YXZ");
+      red.scale.set(0.09 + 0.91 * s.cover, 0.88 + 0.22 * s.cover, 0.09 + 0.91 * s.cover);
+    }
+  }
+}
+
+export function firstPerson(camera:T.Camera) {
+  const gesture = dailyGestures(camera);
+  const hand = new T.Group();
+  camera.add(hand);
+  const canopy = umbrella();
+  camera.add(canopy);
+  canopy.add(grasp());
+  // Ceramic glazing, a gilt rim, tea, and the player's fingertips.
+  const cup = new T.Mesh(new T.LatheGeometry([
+    new T.Vector2(0, -0.038), new T.Vector2(0.024, -0.038), new T.Vector2(0.024, -0.033),
+    new T.Vector2(0.026, -0.032), new T.Vector2(0.035, 0.014), new T.Vector2(0.036, 0.034),
+    new T.Vector2(0.033, 0.034), new T.Vector2(0.031, 0.014), new T.Vector2(0.022, -0.026),
+    new T.Vector2(0, -0.027),
+  ], 36), bright(0xd7c5a4));
+  hand.add(cup);
+  for (const h of [0.034, 0.025, -0.032]) {
+    const rim = new T.Mesh(new T.TorusGeometry(h < 0 ? 0.024 : 0.0355, 0.00124, 7, 32), bright(0xaf7847));
+    rim.position.y = h; rim.rotation.x = pi / 2; hand.add(rim);
+  }
+  piece(hand, bright(0x743419), 0, 0.022, 0, 0.067, 0.003, 0.067, 2);
+  piece(hand, bright(0x994022), 0.012, 0.023, 0.004, 0.023, 0.0018, 0.041, 1);
+  piece(hand, bright(0xba7856), 0.054, -0.022, 0.012, 0.064, 0.081, 0.066, 1);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.014 - i * 0.017;
+    piece(hand, bright([0xe5af89, 0xd69a72, 0xc58863, 0xaa6c4d][i]), 0.04, y, -0.014, 0.038, 0.017, 0.038, 1).rotation.y = -0.36;
+    piece(hand, bright(0xc18562), 0.057, y - 0.004, 0.002, 0.018, 0.016, 0.05, 1).rotation.y = 0.65;
+  }
+  piece(hand, bright(0xe3a984), 0.025, -0.008, 0.036, 0.065, 0.023, 0.026, 1).rotation.z = -0.32;
+  piece(hand, bright(0xf3bf99), 0.006, -0.001, 0.046, 0.016, 0.014, 0.006, 1);
+  piece(hand, bright(0x9d6952), 0.07, -0.053, 0.044, 0.058, 0.092, 0.065, 1).rotation.x = -0.76;
+  for (let i = 0; i < 6; i++)piece(hand, bright(i % 2 ? 0x393834 : 0x403e39), 0.081 + i * 0.001, -0.081 - i * 0.004, 0.066 + i * 0.005, 0.097, 0.008, 0.086, 2).rotation.x = -0.76;
+  piece(hand, bright(0x252e2d), 0.128, -0.182, 0.156, 0.112, 0.237, 0.116, 2).rotation.set(-0.75, 0, 0.32);
+  return (p:Play) => {
+    const s = p.story;
+    gesture(p);
+    const showing = s.kind && s.umbrella ? ramp((s.exchange - 0.36) / 0.45) * (1 - ramp((s.exchange - 1.95) / 0.84)) : s.showWeather;
+    canopy.visible = showing > 0.004;
+    if (canopy.visible) {
+      const raise = 1 - showing;
+      const moving = p.walking * Math.cos(p.stride * 3.14);
+      canopy.position.set(0.206 + 0.24 * raise + 0.002 * moving, -0.142 + 0.007 * moving - 0.71 * raise, -0.358 - 0.098 * raise);
+      canopy.rotation.set(0.024 + 0.23 * raise, 0.018 * Math.cos(p.clock) + 0.14, 0.066 - 0.42 * raise);
+      canopy.scale.set(0.72 + 0.28 * showing, 1.06, 0.72 + 0.28 * showing);
+    }
+    hand.visible = p.story.clink > 0;
+    if (!hand.visible) return;
+    const k = 1 - p.story.clink / 1.32;
+    const lift = ramp(k / 0.34) * ramp((1 - k) / 0.37);
+    hand.position.set(0.227 - 0.131 * lift, -0.4 + 0.326 * lift, -0.27 - 0.14 * lift);
+    hand.rotation.set(-0.19 * lift, -0.17, 0.126 * Math.sin(k * 6.28));
+  }
+}

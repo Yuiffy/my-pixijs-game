@@ -1647,6 +1647,7 @@ test("后台战斗为可选设置，开启后按隐藏期间的墙钟时间推�
     autoplayInformationMode: "normal",
     backgroundBattleEnabled: true,
     battlePaused: false,
+    battleSpeed: 1,
     inspectedFighterId: null,
     pageHidden: true,
   });
@@ -1680,6 +1681,11 @@ test("暂停会冻结前台与后台战斗，继续后恢复并在结算时清�
   const pausedState = JSON.parse(bridge.renderTextState());
   assert.equal(pausedState.interface.battlePaused, true);
   assert.ok(pausedState.availableActions.includes("P 暂停/继续"));
+  assert.ok(pausedState.availableActions.some(action => action.startsWith("B ")));
+  assert.ok(ai.help().flow.includes("speed(multiplier)"));
+  assert.equal(ai.speed(4).ok, false);
+  assert.equal(ai.speed(3).state.interface.battleSpeed, 3);
+  assert.equal(ai.speed(1).state.interface.battlePaused, true);
 
   bridge.setHidden(false, 4000);
   assert.equal(ai.resume().ok, true);

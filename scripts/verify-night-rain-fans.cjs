@@ -52,7 +52,7 @@ const out = process.env.NIGHT_RAIN_QA_DIR || 'tmp/night-fan-roster/dev';
       await page.waitForFunction(() => document.pointerLockElement !== null);
       await page.evaluate(({ yaw, pitch }) => {
         const s = JSON.parse(window.render_game_to_text());
-        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: (s.camera.yaw - yaw) / .003, movementY: (pitch - s.camera.pitch) / .003 }));
+        window.turnNightRain({ bubbles: true, movementX: (s.camera.yaw - yaw) / .003, movementY: (pitch - s.camera.pitch) / .003 });
         document.dispatchEvent(new WheelEvent('wheel', { deltaY: -1000 }));
       }, { yaw: spot.z > e.z ? 0 : Math.PI, pitch: Math.max(-.3, Math.min(.6, .22 - (e.y - spot.y) * .25)) });
       await page.waitForTimeout(450);

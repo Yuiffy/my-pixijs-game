@@ -60,7 +60,7 @@ async function main(){
   await page.keyboard.press('c');await page.getByLabel('宝宝模式 有人陪你探索与认路').uncheck();await page.getByRole('button',{name:'关闭',exact:true}).click();
   await page.evaluate(()=>window.nightRain.resetCamera());await page.mouse.wheel(0,-220);
   // Side camera through virtual pointer movement; no OS pointer calls.
-  await page.evaluate(()=>document.dispatchEvent(new MouseEvent('mousemove',{movementX:450,movementY:-55,bubbles:true})));
+  await page.evaluate(()=>window.turnNightRain({movementX:450,movementY:-55,bubbles:true}));
   await advance(page,10,{z:-1});await advance(page,1000,{});
   await advance(page,80,{parry:true});await capture(page,'02-parry-draw');await advance(page,90,{});await capture(page,'03-parry-deflect');await advance(page,90,{guardHeld:true});await advance(page,30,{guardHeld:true});await capture(page,'04-guard-brace');await advance(page,1000,{});
   await advance(page,60,{dodge:true,x:1});await capture(page,'05-roll-compress');await advance(page,100,{});await capture(page,'06-roll-shoulder');await advance(page,100,{});await capture(page,'07-roll-inverted');await advance(page,120,{});await capture(page,'08-roll-unfold');await advance(page,170,{});await capture(page,'09-roll-plant');await advance(page,100,{});assert.equal((await state(page)).player.action,'idle');checks.push('legal enemy block; parry and roll phase screenshots');await context.close();

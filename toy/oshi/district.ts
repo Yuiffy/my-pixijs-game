@@ -1,0 +1,264 @@
+import { links, Footprint } from './elevated';
+
+// Freely compressed extension around the original pedestrian blocks.
+// The plan leaves several lines of retreat at each choke point.
+export const district: Footprint[] = [];
+const block = (x: number, z: number, u: number, v: number, h = 22, t = 'block', y = 0) => district.push([x, z, u, v, h, t, y]);
+const deck = (x: number, z: number, u: number, v: number, y = 4.5) => block(x, z, u, v, 0.38, 'slab', y - 0.38);
+const rail = (x: number, z: number, u: number, v: number, y = 4.5) => block(x, z, u, v, 1.04, 'rail', y);
+function prop(x: number, z: number, t = 'stall', w = 3.1, d = 1.88, h = 2.48, y = 0) {
+  block(x - w * 0.5, z - d * 0.5, x + w * 0.5, z + d * 0.5, h, t, y);
+}
+const tree = (x: number, z: number) => prop(x, z, 'tree', 2.2, 2.2, 0.68);
+const ramp = (x: number, z: number, dx: number, dz: number, width = 4, y = 0) => links.push({ x, z, dx, dz, width, y });
+// Outer edge, with no gap through the backdrop.
+block(-155, -124, -150, 154, 36);
+block(150, -124, 155, 154, 29);
+block(-150, -125, 150, -120, 38);
+// Northern pedestrian plaza and bus terminus. Split approaches to the boss.
+block(-150, -120, -100, -81, 35);
+block(-95, -120, -56, -99, 24);
+block(-43, -120, -11, -102, 38);
+block(10, -120, 51, -101, 27);
+block(59, -120, 91, -94, 24);
+block(100, -120, 150, -86, 32);
+block(-100, -95, -57, -90, 8);
+block(-42, -95, -23, -90, 11);
+block(22, -94, 43, -90, 9);
+for (const x of [-50, -14, 14, 49]) tree(x, -91);
+for (const x of [-6, 6]) prop(x, -103, 'bus', 3, 10.5, 3.5);
+prop(0, -112, 'island', 5, 3, 1.4);
+// West market. Access from the roofs via the west stair.
+block(-150, -72, -126, -35, 18);
+block(-119, -78, -93, -57, 14);
+block(-119, -51, -94, -28, 11);
+block(-150, -27, -134, -9, 21);
+block(-127, -21, -107, -9, 18);
+block(-99, -20, -91, -10, 13);
+block(-150, 11, -131, 38, 13);
+block(-125, 10, -104, 23, 16);
+block(-97, 10, -91, 39, 17);
+block(-125, 31, -105, 39, 13);
+block(-150, 49, -128, 78, 22);
+block(-99, 54, -91, 81, 12);
+block(-124, 52, -106, 78, 0.46, 'marketHall', 5.2);
+for (const x of [-123, -107]) for (const z of [53, 64, 77]) prop(x, z, 'pier', 0.52, 0.52, 5.2);
+block(-150, 85, -127, 113, 19);
+block(-120, 88, -95, 111, 22);
+for (let z = 55; z < 76; z += 5) {
+  prop(-121, z);
+  prop(-109, z);
+}
+for (const x of [-115, -88]) tree(x, 44);
+for (const x of [-146, -130, -109, -95]) prop(x, -4);
+for (const z of [-66, -38, -16, 20, 69]) tree(-87, z);
+// East: service lanes and rooftop hotel gardens.
+block(92, -78, 124, -58, 25);
+block(131, -80, 150, -43, 21);
+block(94, -50, 108, -30, 37);
+block(116, -51, 124, -12, 29);
+block(131, -34, 150, -10, 19);
+block(94, -22, 109, -11, 19);
+block(94, 10, 113, 25, 21);
+block(122, 10, 150, 32, 24);
+block(93, 39, 116, 62, 4.5, 'podium');
+block(123, 40, 150, 77, 31);
+block(95, 70, 114, 77, 13);
+ramp(104, 27, 0, 1);
+ramp(81, 53, 1, 0);
+deck(115, 48, 122, 52);
+for (const [x, z] of [
+  [98, 43],
+  [111, 57],
+  [112, 43],
+]) prop(x, z, 'vent', 2.3, 1.7, 1.45, 4.5);
+for (const z of [39.1, 61.86]) for (const x of [97.4, 111.6]) rail(x - 4.1, z, x + 4.1, z + 0.15);
+for (const z of [-54, -26, 3, 34, 63]) tree(88, z);
+prop(125, -3, 'bus', 10.5, 3, 3.5);
+prop(104, 6);
+prop(137, 6);
+prop(118, 17);
+// Shuguang Road, short blocks between the pedestrian zone and the riverfront.
+block(-84, 91, -51, 112, 27);
+block(-43, 85, -17, 110, 16);
+block(-9, 94, 8, 111, 14);
+block(19, 84, 43, 106, 23);
+block(53, 86, 78, 112, 19);
+block(86, 87, 109, 111, 16);
+block(118, 85, 150, 109, 24);
+for (const x of [-79, -48, -24, 26, 50, 76, 104, 132]) tree(x, 119);
+for (const x of [-73, -41, 8, 34, 83, 123]) prop(x, 115, 'car', 4.8, 2.1, 1.51);
+for (const x of [-60, -21, 15, 60, 118]) prop(x, 81);
+prop(14, 97);
+prop(-14, 103);
+prop(3, 89, 'bus', 10.5, 3, 3.5);
+prop(-90, 98, 'bus', 3, 10.5, 3.5);
+// Elevated parking approach, bridge deck with a pedestrian overlook.
+ramp(-35, 120, 1, 0, 5.8);
+deck(-23, 117.1, 34, 122.9);
+ramp(46, 120, -1, 0, 5.8);
+for (const x of [-21, -7, 9, 24]) for (const z of [118, 122]) prop(x, z, 'pier', 0.79, 0.79, 4.1);
+for (const z of [117.12, 122.73]) {
+  rail(-23, z, 1, z + 0.15);
+  rail(9, z, 34, z + 0.15);
+}
+deck(1, 122.9, 9, 144);
+deck(-8, 137, 18, 144);
+ramp(30, 140, -1, 0, 5);
+rail(1.04, 123, 1.18, 137);
+rail(8.83, 123, 8.97, 137);
+rail(-8, 143.79, 17.98, 143.94);
+rail(-7.93, 137, -7.78, 143.71);
+for (const x of [2, 8]) for (const z of [130, 142]) prop(x, z, 'pier', 0.9, 0.9, 4.1);
+// Riverside garden seating, cargo terminal and water bus entrance.
+for (const x of [-144, -132, -110, -96, -73, -51, -38, -19, 36, 57, 73, 85, 103, 128, 143]) {
+  tree(x, 132);
+  tree(x + 1, 148);
+}
+for (const x of [-132, -99, -67, -40, 35, 70, 108, 139]) {
+  prop(x, 140, 'planter', 8.3, 3.4, 0.88);
+}
+for (const [x, z] of [
+  [-79, 138],
+  [-87, 142],
+  [-79, 146],
+  [52, 136],
+  [50, 147],
+  [62, 143],
+  [122, 140],
+]) {
+  prop(x, z, 'freight', 6.06, 2.5, 2.64);
+}
+block(-30, 127, -11, 133, 0.43, 'marketHall', 4.67);
+for (const x of [-29, -12]) for (const z of [127.6, 132.4]) prop(x, z, 'pier', 0.37, 0.37, 4.67);
+prop(-14, 130);
+prop(-25, 130);
+prop(-20, 130);
+for (const x of [-54, 20, 82, 115]) prop(x, 128);
+rail(-150, 152.6, -20, 152.8, 0);
+rail(-12, 152.6, 12, 152.8, 0);
+rail(20, 152.6, 150, 152.8, 0);
+// Two long piers and a connecting floating landing, walkable at street height.
+for (const x of [-20, -12, 12, 20]) rail(x - 0.08, 153, x + 0.08, 165, 0);
+rail(-24, 165, -20, 165.17, 0);
+rail(-12, 165, 12, 165.17, 0);
+rail(20, 165, 24, 165.17, 0);
+rail(-24, 165, -23.81, 176, 0);
+rail(23.81, 165, 24, 176, 0);
+rail(-24, 175.83, -5, 176, 0);
+rail(5, 175.83, 24, 176, 0);
+prop(-8, 169, 'freight', 6, 2.5, 2.64);
+prop(9, 172, 'freight', 6, 2.5, 2.64);
+export const booths = [
+  [-16, 150, 0],
+  [16, 150, 0],
+  [-114, 66, 0],
+  [105, 45, 4.5],
+  [0, -100, 0],
+];
+export const offset = (x: number) => x + (x < 0 ? -1.57 : 1.57);
+for (const [x, z, y] of booths) prop(offset(x), z, 'fixture', 1.26, 0.73, 1.83, y);
+export const onLand = (x: number, z: number) => {
+  if (x <= -150 || x >= 150 || z <= -120 || z > 175.85) return false;
+  if (z < 153) return true;
+  const a = Math.abs(x);
+  return z >= 165 ? a < 24 : a > 12 && a < 20;
+};
+export const outerZones = [
+  ['北广场', 0, -98],
+  ['西市口', -92, -49],
+  ['市场街', -121, 0],
+  ['青云菜市', -114, 64],
+  ['东里', 108, -47],
+  ['东门', 120, 0],
+  ['观景酒店', 104, 53],
+  ['曙光中路', -14, 87],
+  ['曙光东路', 91, 90],
+  ['江滨公园', -106, 128],
+  ['桥头立交', 0, 119],
+  ['柳堤码头', 0, 157],
+  ['集装箱场', 57, 140],
+  ['滨江东路', 123, 132],
+] as const;
+export const outerBoxes = [
+  [-51, -96],
+  [-9, -111],
+  [22, -98],
+  [54, -87],
+  [95, -89],
+  [-92, -75],
+  [-90, -33],
+  [-107, -25],
+  [-102, 3],
+  [-123, 27],
+  [-140, 44],
+  [-112, 48],
+  [-114, 57],
+  [-116, 72],
+  [-88, 72],
+  [-122, 82],
+  [89, -69],
+  [125, -55],
+  [112, -36],
+  [128, -15],
+  [135, 2],
+  [119, 21],
+  [97, 36],
+  [102, 51, 4.5],
+  [115, 59, 4.5],
+  [117, 72],
+  [-139, 117],
+  [-119, 114],
+  [-90, 107],
+  [-59, 87],
+  [-68, 116],
+  [-44, 101],
+  [-29, 78],
+  [-11, 89],
+  [12, 107],
+  [29, 112],
+  [48, 97],
+  [72, 81],
+  [82, 105],
+  [114, 94],
+  [123, 119],
+  [135, 124],
+  [-99, 148],
+  [-88, 136],
+  [-74, 141],
+  [-48, 146],
+  [-30, 136],
+  [-17, 128],
+  [-9, 131],
+  [5, 135, 4.5],
+  [-6, 140, 4.5],
+  [4, 120, 4.5],
+  [31, 134],
+  [51, 141],
+  [60, 147],
+  [89, 140],
+  [119, 146],
+  [146, 149],
+  [-17, 159],
+  [17, 156],
+  [-20, 171],
+  [6, 169],
+];
+export const outerSpawn = [
+  [-3, -88],
+  [-88, 7],
+  [-115, 80],
+  [84, -48],
+  [88, 46],
+  [-50, 114],
+  [12, 85],
+  [43, 130],
+  [-91, 149],
+  [115, 119],
+];
+export const outerDoors = [
+  { x: -145, z: 2, y: 0, name: '西市公交' },
+  { x: 144, z: -3, y: 0, name: '东门车站' },
+  { x: 139, z: 149, y: 0, name: '滨江停车场' },
+  { x: -145, z: 135, y: 0, name: '公园西口' },
+];

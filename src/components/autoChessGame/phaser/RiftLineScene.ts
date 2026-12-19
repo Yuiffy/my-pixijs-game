@@ -1,3 +1,4 @@
+import { formatVital } from "../core/vitals";
 import Phaser from "phaser";
 import {
   getCharacterStyle,
@@ -33,12 +34,13 @@ import type {
   UnitLocation,
 } from "../core/gameTypes";
 import { EngineBridge, type GameAction } from "./EngineBridge";
+import type { BattleReplay } from "./BattleReplay";
 import {
   circularTextureKeyForUnit,
   createCircularProjectileTextures,
-  createCircularPortraitTextures,
   createFallbackTextures,
-  preloadUnitPortraits,
+  PortraitLoader,
+  preloadBattleTextures,
   textureKeyForUnit,
 } from "./assets";
 import { FighterViewRenderer } from "./battle/FighterView";
@@ -161,7 +163,25 @@ const TITLE_GLOW_TEXTURE = "rift-title-glow";
 const PROJECTILE_EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", sans-serif';
 
 export class RiftLineScene extends Phaser.Scene {
-  private readonly bridge: EngineBridge;
+  private readonly liveBridge: EngineBridge;
+
+  private replay: BattleReplay | null = null;
+
+  private replayGeneration = 0;
+
+  private get bridge() {
+    return this.replay?.bridge ?? this.liveBridge;
+  }
+
+  private get displayedPhase() {
+    return this.replay ? "battle" : this.liveBridge.engine.state.phase;
+  }
+
+  public setReplay(replay: BattleReplay | null) {
+    this.replay = replay;
+    this.replayGeneration = replay?.generation ?? 0;
+    this.refresh();
+  }
 
   private readonly fighterRenderer: FighterViewRenderer;
 
@@ -264,19 +284,20 @@ export class RiftLineScene extends Phaser.Scene {
 
   constructor(bridge: EngineBridge) {
     super({ key: "RiftLineScene" });
-    this.bridge = bridge;
+    this.liveBridge = bridge;
+    const activeBridge = () => this.bridge;
     this.effectRenderer = new EffectViewRenderer({
       scene: this,
       text: (x, y, value, size, color, style) => this.text(x, y, value, size, color, style),
     });
     this.projectileRenderer = new ProjectileViewRenderer({
       scene: this,
-      bridge,
+      get bridge() { return activeBridge(); },
       text: (x, y, value, size, color, style) => this.text(x, y, value, size, color, style),
     });
     this.fighterRenderer = new FighterViewRenderer({
       scene: this,
-      bridge,
+      get bridge() { return activeBridge(); },
       isCompact: () => this.isCompact(),
       isPortrait: () => this.portraitBattlePresentation,
       text: (x, y, value, size, color, style) => this.text(x, y, value, size, color, style),
@@ -290,8 +311,10 @@ export class RiftLineScene extends Phaser.Scene {
     });
   }
 
+  private readonly portraits = new PortraitLoader(this);
+
   preload() {
-    preloadUnitPortraits(this);
+    preloadBattleTextures(this);
   }
 
   create() {
@@ -299,7 +322,6 @@ export class RiftLineScene extends Phaser.Scene {
     this.syncLogicalCamera();
     this.updateQuality();
     createFallbackTextures(this);
-    createCircularPortraitTextures(this);
     createCircularProjectileTextures(this);
     this.createBurstGradientTexture();
     this.createTitleGlowTexture();
@@ -327,8 +349,14 @@ export class RiftLineScene extends Phaser.Scene {
   }
 
   update(_: number, delta: number) {
-    this.bridge.update(delta / 1000);
-    if (this.phase !== this.bridge.engine.state.phase) this.rebuild();
+    if (this.replay) {
+      if (!this.liveBridge.hidden) this.replay.tick(delta / 1000);
+      if (this.replayGeneration !== this.replay.generation) {
+        this.replayGeneration = this.replay.generation;
+        this.rebuild();
+      }
+    } else this.liveBridge.update(delta / 1000);
+    if (this.phase !== this.displayedPhase) this.rebuild();
     else this.sync(delta / 1000);
   }
 
@@ -338,21 +366,32 @@ export class RiftLineScene extends Phaser.Scene {
   }
 
   public setCharacterStyle(style: CharacterStyle) {
-    const finish = () => {
-      createCircularPortraitTextures(this, style);
-      this.refresh();
-    };
-    const queued = preloadUnitPortraits(this, [style]);
-    if (queued === 0) {
-      finish();
-      return;
+    if (style === getCharacterStyle()) this.refresh();
+  }
+
+  private loadVisiblePortraits() {
+    const { engine } = this.bridge;
+    const { state } = engine;
+    const ids = new Set<UnitId>();
+    if (state.phase === "title") {
+      STARTERS.forEach(starter => {
+        if (state.starterChoices.includes(starter.id)) ids.add(starter.unit);
+      });
+    } else {
+      state.board.forEach(unit => unit && ids.add(unit.id));
+      state.bench.forEach(unit => unit && ids.add(unit.id));
+      if (state.phase === "preparation") {
+        state.shop.forEach(id => id && ids.add(id));
+        engine.currentWave.units.forEach(unit => ids.add(unit.id));
+      }
+      state.battle?.player.forEach(fighter => ids.add(fighter.unitId));
+      state.battle?.enemy.forEach(fighter => ids.add(fighter.unitId));
     }
-    this.load.once(Phaser.Loader.Events.COMPLETE, finish);
-    if (!this.load.isLoading()) this.load.start();
+    this.portraits.load(ids);
   }
 
   public adjustBattleView(action: BattleViewAction) {
-    if (this.bridge.engine.state.phase !== "battle") return;
+    if (this.displayedPhase !== "battle") return;
     if (action === "reset") {
       this.resetBattleView();
     } else {
@@ -364,8 +403,10 @@ export class RiftLineScene extends Phaser.Scene {
   }
 
   private dispatch(action: GameAction) {
-    this.bridge.dispatch(action);
-    this.rebuild();
+    // The host refreshes synchronously on the state event. A second rebuild
+    // would destroy newly registered hit areas between two fast taps.
+    this.bridge.dispatch(action, { includeState: false });
+    if (!this.bridge.onEvent) this.refresh();
   }
 
   private preventContextMenu = (event: Event) => event.preventDefault();
@@ -395,13 +436,13 @@ export class RiftLineScene extends Phaser.Scene {
     return logicalSizeForPhase(
       width || this.scale.displaySize.width,
       height || this.scale.displaySize.height,
-      this.bridge.engine.state.phase,
+      this.displayedPhase,
     );
   }
 
   private isPortraitBattle() {
     const { width, height } = this.scale.parentSize;
-    return this.bridge.engine.state.phase === "battle"
+    return this.displayedPhase === "battle"
       && isPortraitViewport(width, height);
   }
 
@@ -409,7 +450,7 @@ export class RiftLineScene extends Phaser.Scene {
     this.portraitBattlePresentation = this.isPortraitBattle();
     if (!this.phaseLayer || !this.entityLayer || !this.effectsLayer) return;
     const logical = this.logicalSize();
-    const battle = this.bridge.engine.state.phase === "battle";
+    const battle = this.displayedPhase === "battle";
     const viewZoom = battle ? this.battleViewZoom : 1;
     const center = battle
       ? this.battleViewCenter
@@ -449,7 +490,7 @@ export class RiftLineScene extends Phaser.Scene {
     const fitScale = logical.width === WORLD_WIDTH && logical.height === WORLD_HEIGHT
       ? viewportScaleFor(width, height).fitScale
       : Math.max(0.01, Math.min(width / logical.width, height / logical.height));
-    const battle = this.bridge.engine.state.phase === "battle";
+    const battle = this.displayedPhase === "battle";
     const battleZoom = battle ? this.battleViewZoom : 1;
     const center = battle
       ? this.clampBattleViewCenter(this.battleViewCenter.x, this.battleViewCenter.y, fitScale * battleZoom)
@@ -494,7 +535,8 @@ export class RiftLineScene extends Phaser.Scene {
   }
 
   private defaultBattleViewZoom() {
-    return !this.bridge.battleOverview && this.isLandscapePhone() ? 1.18 : 1;
+    // On short phones a zoomed-in arena puts the back row underneath the HUD.
+    return !this.bridge.battleOverview && this.isLandscapePhone() && this.scale.parentSize.height >= 519 ? 1.18 : 1;
   }
 
   private resetBattleView() {
@@ -566,7 +608,7 @@ export class RiftLineScene extends Phaser.Scene {
   }
 
   private rebuild() {
-    const nextPhase = this.bridge.engine.state.phase;
+    const nextPhase = this.displayedPhase;
     if (nextPhase !== this.phase) {
       this.stopResultScrollDrag();
       this.battleViewPointers.clear();
@@ -581,6 +623,7 @@ export class RiftLineScene extends Phaser.Scene {
     this.updateQuality();
     this.resetLayers();
     this.phase = nextPhase;
+    this.loadVisiblePortraits();
     // The desktop preparation stage keeps its established Phaser composition:
     // slot hit areas, enemy hover tooltips, trait activation, shop highlights and
     // drag/drop all share the same logical frame. Portrait uses DOM sheets.
@@ -595,6 +638,7 @@ export class RiftLineScene extends Phaser.Scene {
     }
     if (this.phase === "augment") this.drawAugments();
     this.drawToast();
+    this.game.canvas.dataset.scenePhase = this.phase;
   }
 
   private sync(deltaSec = 0) {
@@ -738,7 +782,12 @@ export class RiftLineScene extends Phaser.Scene {
     const { state, currentWave } = engine;
     const compact = this.isCompact();
     const mode = progressionModeForRound(state.round);
-    this.phaseLayer.add(this.drawPreparationPanel(PREPARATION_BOARD_PANEL.x, PREPARATION_BOARD_PANEL.y, PREPARATION_BOARD_PANEL.width, PREPARATION_BOARD_PANEL.height));
+    if (compact) {
+      this.phaseLayer.add(this.drawPreparationPanel(16, 98, 1088, 378));
+      this.phaseLayer.add(this.drawPreparationPanel(16, 480, 1088, 78));
+    } else {
+      this.phaseLayer.add(this.drawPreparationPanel(PREPARATION_BOARD_PANEL.x, PREPARATION_BOARD_PANEL.y, PREPARATION_BOARD_PANEL.width, PREPARATION_BOARD_PANEL.height));
+    }
     const waveLabel = currentWave.tag === "boss" ? "BOSS WARNING" : currentWave.tag === "elite" ? "ELITE WARNING" : mode === "hell" ? `HELL ${currentWave.round}` : `WAVE ${currentWave.round}`;
     const waveColor = currentWave.tag === "boss" ? "#ff8ba7" : currentWave.tag === "elite" ? "#ffc35b" : "#72d8ff";
     this.phaseLayer.add(this.text(48, 116, waveLabel, 10, waveColor, { fontStyle: "bold" }));
@@ -834,8 +883,8 @@ export class RiftLineScene extends Phaser.Scene {
       tone: currentWave.tag === "normal" ? "neutral" : "danger",
     }, DEPTH.ui, () => this.bridge.setEnemyFormationOpen(true)).setName("enemy-formation-trigger-mobile");
     this.drawTraits();
-    this.phaseLayer.add(this.text(24, 178, `部署区 · ${engine.boardCount}/${engine.boardCap}`, 12, "#8ce8bd", { fontStyle: "bold" }));
-    this.phaseLayer.add(this.text(24, 434, `备战席 · ${state.bench.filter(Boolean).length}/${state.bench.length}`, 12, "#9cb3c3", { fontStyle: "bold" }));
+    this.phaseLayer.add(this.text(24, MOBILE_BOARD_PANEL.y + 6, `部署区 · ${engine.boardCount}/${engine.boardCap}`, 12, "#8ce8bd", { fontStyle: "bold" }));
+    this.phaseLayer.add(this.text(24, MOBILE_BENCH_PANEL.y + 6, `备战席 · ${state.bench.filter(Boolean).length}/${state.bench.length}`, 12, "#9cb3c3", { fontStyle: "bold" }));
     state.board.forEach((unit, index) => this.drawSlot("board", index, unit, true));
     state.bench.forEach((unit, index) => this.drawSlot("bench", index, unit, true));
   }
@@ -1823,8 +1872,8 @@ export class RiftLineScene extends Phaser.Scene {
   private battleOverlayLayout() {
     if (this.portraitBattlePresentation) {
       return {
-        timer: { x: 24, y: 68, width: 120, height: 34 },
-        banner: { x: 240, y: 122, width: 360 },
+        timer: { x: 24, y: 72, width: 120, height: 34 },
+        banner: { x: 240, y: this.scale.parentSize.height <= 740 ? 151 : 122, width: 360 },
       };
     }
     return {
@@ -2116,7 +2165,7 @@ export class RiftLineScene extends Phaser.Scene {
       ? `治 ${short(fighter.healingDone)} · 盾 ${short(fighter.shieldingDone)}`
       : `${resultMetricLabel[metric]} ${short(value)}`;
     const name = this.truncateText(`${rank}. ${UNIT_DEFS[fighter.unitId].name}${"★".repeat(fighter.star)}`, width - (contentX - x) - statusWidth - 18, nameSize, { fontStyle: "bold" });
-    const health = `血 ${Math.round(fighter.hp)}/${Math.round(fighter.maxHp)}${fighter.shield > 0 ? ` · 盾 ${Math.round(fighter.shield)}` : ""}${fighter.abilityShield > 0 ? ` · 术盾 ${Math.round(fighter.abilityShield)}` : ""}`;
+    const health = `血 ${formatVital(fighter.hp)}/${Math.round(fighter.maxHp)}${fighter.shield > 0 ? ` · 盾 ${formatVital(fighter.shield)}` : ""}${fighter.abilityShield > 0 ? ` · 术盾 ${formatVital(fighter.abilityShield)}` : ""}`;
     const row = this.add.graphics();
     row.fillStyle(0x102230, fighter.alive ? 0.94 : 0.48).fillRoundedRect(x, y, width, height, 8);
     row.lineStyle(1, accent, fighter.alive ? 0.3 : 0.14).strokeRoundedRect(x, y, width, height, 8);
@@ -2318,7 +2367,7 @@ export class RiftLineScene extends Phaser.Scene {
     const portrait = this.add.image(0, 0, hasTexture ? key : "rift-fallback-unit").setName("portraitImage");
     const accent = Phaser.Display.Color.HexStringToColor(enemy ? "#ff688e" : def.accent).color;
     const unitColor = Phaser.Display.Color.HexStringToColor(def.color).color;
-    const layers: Phaser.GameObjects.GameObject[] = [];
+    const layers: Phaser.GameObjects.Arc[] = [];
 
     if (resolvedPortrait.portraitStyle === "sprite") {
       const { frame } = portrait;
@@ -2339,6 +2388,27 @@ export class RiftLineScene extends Phaser.Scene {
 
     const glyph = this.text(0, 0, hasTexture ? "" : def.glyph, Math.max(12, radius), "#ffffff", { fontStyle: "bold" }).setOrigin(0.5);
     container.add([...layers, portrait, glyph]);
+    if (!hasTexture && resolvedPortrait.portrait) {
+      // A portrait can finish mid-drag, after a resize or during combat. Update
+      // the live image in place so no board hit areas or animations are replaced.
+      const added = Phaser.Textures.Events.ADD_KEY + key;
+      const applyTexture = () => {
+        if (!portrait.scene || !glyph.scene) return;
+        glyph.setVisible(false);
+        portrait.setTexture(key);
+        if (resolvedPortrait.portraitStyle === "sprite") {
+          layers.forEach(layer => layer.setVisible(false));
+          portrait.setScale((radius * 2.45) / Math.max(portrait.frame.width, portrait.frame.height));
+        } else {
+          portrait.setDisplaySize(radius * 2, radius * 2);
+        }
+        container.off(Phaser.GameObjects.Events.DESTROY, cancel);
+      };
+      const cancel = () => this.textures.off(added, applyTexture);
+      this.textures.once(added, applyTexture);
+      container.once(Phaser.GameObjects.Events.DESTROY, cancel);
+      this.portraits.load([unitId], characterStyle);
+    }
     return container;
   }
 
@@ -2396,7 +2466,7 @@ export class RiftLineScene extends Phaser.Scene {
     const contentWidth = width - padding * 2;
     const combatStats = owned ? this.bridge.engine.getPlayerCombatStats(owned) : null;
     const detail = fighter
-      ? `生命 ${Math.round(fighter.hp)}/${Math.round(fighter.maxHp)} · 护盾 ${Math.round(fighter.shield)} · 技能盾 ${Math.round(fighter.abilityShield)}（${fighter.abilityShieldTime.toFixed(1)}s）\n攻击 ${Math.round(fighter.attack)} · 护甲 ${Math.round(fighter.armor)} · 射程 ${Math.round(fighter.range)}\n攻速 ${fighter.attackInterval.toFixed(2)}s · 移速 ${Math.round(fighter.moveSpeed)}\n战斗：输出 ${short(fighter.damageDealt)} · 治疗 ${short(fighter.healingDone)} · 护盾 ${short(fighter.shieldingDone)} · 承伤 ${short(fighter.damageTaken)}`
+      ? `生命 ${formatVital(fighter.hp)}/${Math.round(fighter.maxHp)} · 护盾 ${formatVital(fighter.shield)} · 技能盾 ${formatVital(fighter.abilityShield)}（${fighter.abilityShieldTime.toFixed(1)}s）\n攻击 ${Math.round(fighter.attack)} · 护甲 ${Math.round(fighter.armor)} · 射程 ${Math.round(fighter.range)}\n攻速 ${fighter.attackInterval.toFixed(2)}s · 移速 ${Math.round(fighter.moveSpeed)}\n战斗：输出 ${short(fighter.damageDealt)} · 治疗 ${short(fighter.healingDone)} · 护盾 ${short(fighter.shieldingDone)} · 承伤 ${short(fighter.damageTaken)}`
       : combatStats
         ? `${def.attackType === "ranged" ? "远程" : "近战"} · 部署生命 ${Math.round(combatStats.maxHp)} · 攻击 ${Math.round(combatStats.attack)} · 护甲 ${Math.round(combatStats.armor)}\n射程 ${Math.round(combatStats.range)} · 攻速 ${combatStats.attackInterval.toFixed(2)}s · 移速 ${Math.round(combatStats.moveSpeed)}`
         : `${def.attackType === "ranged" ? "远程" : "近战"} · 生命 ${def.hp} · 攻击 ${def.attack} · 护甲 ${def.armor}\n射程 ${def.range} · 攻速 ${def.attackInterval.toFixed(2)}s · 移速 ${def.moveSpeed}`;

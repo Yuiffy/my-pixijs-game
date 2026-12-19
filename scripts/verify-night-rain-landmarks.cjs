@@ -67,7 +67,7 @@ async function main() {
       // Turn using the same pointer event handled during normal gameplay.
       await page.locator('canvas').click({ position: { x: 100, y: 100 } });
       await page.waitForTimeout(50);
-      await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.PI / 0.003 })));
+      await page.evaluate(() => window.turnNightRain({ movementX: Math.PI / 0.003 }));
       await advance(page, 0); await page.waitForTimeout(450);
     }
     return page;
@@ -89,7 +89,7 @@ async function main() {
         await page.locator('canvas').click({ position: { x: 100, y: 100 } });
         await page.evaluate(yaw => {
           const current = JSON.parse(window.render_game_to_text()).camera.yaw;
-          document.dispatchEvent(new MouseEvent('mousemove', { movementX: (current - yaw) / 0.003 }));
+          window.turnNightRain({ movementX: (current - yaw) / 0.003 });
         }, yaw);
         await advance(page, 0); await page.waitForTimeout(450);
       }

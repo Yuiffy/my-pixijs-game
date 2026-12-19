@@ -290,10 +290,9 @@ export class CombatResolutionSystem {
       target.team === "player" ? STARTER_EFFECTS[this.host.state().starter || "bastion"].shieldMultiplier || 1 : 1;
     if (target.shield <= 0) target.shieldPeak = 0;
     const before = target.shield;
-    target.shield = Math.min(
-      target.maxHp * capRatio * starterMultiplier,
-      target.shield + amount * starterMultiplier,
-    );
+    const cap = target.maxHp * capRatio * starterMultiplier;
+    // A lower-cap source can add up to its own cap, never strip a stronger shield.
+    target.shield = Math.max(before, Math.min(cap, before + amount * starterMultiplier));
     target.shieldPeak = Math.max(target.shieldPeak, target.shield);
     const granted = target.shield - before;
     if (source && battle) source.shieldingDone += granted;

@@ -127,9 +127,7 @@ async function main() {
         await page.keyboard.press('n'); await capture(page, 'haven-journal'); await close(page);
         await samplePerformance(page, 'desktop-haven');
         await page.evaluate(() => {
-          const event = new MouseEvent('mousemove', { bubbles: true });
-          Object.defineProperty(event, 'movementX', { value: Math.PI / .003 });
-          document.dispatchEvent(event);
+          window.turnNightRain({ movementX: Math.PI / .003 });
         });
         await capture(page, 'haven-court-view', true);
         await page.evaluate(() => window.nightRain.resetCamera());

@@ -26,9 +26,9 @@ export class AutoChessAIController {
       version: this.version,
       indexing: "starter/buy/choose/select/move/sell use 1-based slots; act() uses raw GameAction indexes",
       read: ["state()", "logs(count = 80)", "battles()", "actions(count = 200)", "window.autoChessLastRun", "help()"],
-      flow: ["starter(choice)", "continueRun()", "battle()", "pause()", "resume()", "skipBattle()", "next()", "finishCampaign()", "continueEndless()", "choose(choice)", "restart()"],
+      flow: ["starter(choice)", "continueRun()", "battle()", "pause()", "resume()", "speed(multiplier)", "skipBattle()", "next()", "finishCampaign()", "continueEndless()", "choose(choice)", "restart()"],
       economy: ["buy(shopSlot)", "reroll()", "lock()", "level()", "starForge(zone?, slot?)"],
-      formation: ["select(zone, slot)", "move(fromZone, fromSlot, toZone, toSlot)", "sell(zone?, slot?)"],
+      formation: ["select(zone, slot)", "move(fromZone, fromSlot, toZone, toSlot)", "sell(zone?, slot?)", "undo()"],
       testing: ["advance(milliseconds)", "consoleLogging(enabled)", "act(rawGameAction)"],
       zones: ["board", "bench"],
     };
@@ -120,6 +120,20 @@ export class AutoChessAIController {
     return this.bridge.skipBattle();
   }
 
+  public undo() {
+    if (!this.bridge.undoLabel) return this.failure("no manual formation edit to undo");
+    return this.perform({ type: "undo" }, "undid formation edit");
+  }
+
+  public speed(multiplier: number) {
+    if (![1, 2, 3].includes(multiplier)) return this.failure("speed must be 1, 2 or 3");
+    if (this.bridge.engine.state.phase !== "battle" || this.state().multiplayer) {
+      return this.failure("speed is only available during solo battles");
+    }
+    this.bridge.setBattleSpeed(multiplier);
+    return this.success(`set battle speed to ${multiplier}x`);
+  }
+
   public pause() {
     if (this.bridge.engine.state.phase !== "battle") {
       return this.failure("pause is only available during battle");
@@ -182,7 +196,7 @@ export class AutoChessAIController {
   }
 
   private perform(action: GameAction, message: string) {
-    this.bridge.dispatch(action);
+    this.bridge.dispatch(action, { includeState: false });
     const result = this.success(message);
     const toast = result.state.toast as string | null | undefined;
     return toast ? { ...result, message: `${message}: ${toast}` } : result;

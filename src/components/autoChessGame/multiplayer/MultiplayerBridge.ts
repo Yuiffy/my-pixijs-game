@@ -437,6 +437,9 @@ export class MultiplayerBridge extends EngineBridge {
     this.tickRoundClock();
     return 0;
   }
+  public setBattleSpeed() {
+    return this.battleSpeed;
+  }
   public setBattlePaused() {
     this.battlePaused = false;
     return false;

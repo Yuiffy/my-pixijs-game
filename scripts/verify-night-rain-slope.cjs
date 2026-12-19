@@ -37,7 +37,7 @@ const out = process.env.NIGHT_RAIN_QA_DIR || 'tmp/night-slope/dev';
       await page.waitForFunction(() => document.pointerLockElement !== null);
       await page.evaluate(yaw => {
         const s = JSON.parse(window.render_game_to_text());
-        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: (s.camera.yaw - yaw) / .003, movementY: (.3 - s.camera.pitch) / .003 }));
+        window.turnNightRain({ bubbles: true, movementX: (s.camera.yaw - yaw) / .003, movementY: (.3 - s.camera.pitch) / .003 });
       }, scenario.yaw);
       const evidence = { ...scenario, samples: [], screenshots: [] }; report.scenarios.push(evidence);
       const advance = async ms => {

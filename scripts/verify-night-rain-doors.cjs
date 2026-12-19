@@ -47,7 +47,7 @@ async function main() {
       // user's OS pointer free. Face the mechanism so the evidence is readable.
       await page.evaluate(yaw => {
         const current = JSON.parse(window.render_game_to_text()).camera.yaw;
-        document.dispatchEvent(new MouseEvent('mousemove', { movementX: (current - yaw) / 0.003 }));
+        window.turnNightRain({ movementX: (current - yaw) / 0.003 });
       }, c.yaw || 0);
       if (c.name.includes('tight-face')) {
         await page.keyboard.down('w');

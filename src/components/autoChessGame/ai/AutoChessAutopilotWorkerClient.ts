@@ -257,9 +257,9 @@ export class AutoChessAutopilotWorkerClient {
       if (this.enabled) this.fallbackTick(Date.now());
       return;
     }
-    if (!this.enabled || !this.bridge.canAutoplayAct || decisionStateKey(this.bridge) !== active.stateKey) return;
+    if (!this.enabled || this.bridge.codexOpen || !this.bridge.canAutoplayAct || decisionStateKey(this.bridge) !== active.stateKey) return;
     if (response.action?.type === "starter") this.startRequested = false;
-    if (response.action) this.bridge.dispatch(response.action);
+    if (response.action) this.bridge.dispatch(response.action, { includeState: false });
   }
 
   public setEnabled(enabled: boolean) {
