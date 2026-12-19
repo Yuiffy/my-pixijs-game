@@ -697,12 +697,22 @@ export function stepDelivery(
       : PHYSICS.coyote
     : Math.max(0, p.coyote - dt);
   if (p.buffer > 0 && p.coyote > 0) {
-    p.vy = -PHYSICS.jump;
+    // A deliberate jump while touching a spring uses the cloth's stored push.
+    // Check the real feet/contact now; coyote time alone cannot grant this boost.
+    const spring = level.springs.find(v => {
+      const b = level.surfaces.find(surface => surface.id === v.id);
+      return b && p.grounded && Math.abs(p.y + p.h - b.y) < 2 && p.x + p.w > b.x + 1 && p.x < b.x + b.w - 1 && (s.awnings[v.id] || 0) >= 0;
+    });
+    p.vy = -(spring?.power || PHYSICS.jump);
     p.doughGrace = 0.18;
     p.buffer = 0;
     p.coyote = 0;
     p.grounded = false;
-    feedback(s, "jump", p.x + 13, p.y + p.h);
+    if (spring) {
+      s.awnings[spring.id] = -0.4;
+      feedback(s, "spring", p.x + 13, p.y + p.h);
+      tell(s, "借棚起跳！保持方向，落上前面的阳台。", 3);
+    } else feedback(s, "jump", p.x + 13, p.y + p.h);
   }
   const direction = Number(input.right) - Number(input.left);
   const speed = input.run ? PHYSICS.run : PHYSICS.walk;
@@ -820,6 +830,7 @@ export function stepDelivery(
   if (s.phase === "playing" && !s.prompt && s.levelId === ORDER && s.vaults === 0 && p.x > 700 && p.x < 1100 && s.dough.some(e => e.state === "hop" && Math.abs(e.x - p.x) < 190)) {
     s.prompt = "按住跳跃 + 挑击面团 · 再跃上高台";
   }
+  if (s.phase === "playing" && !s.prompt && s.levelId === ORDER && (s.awnings["trick-awning"] || 0) > 0) s.prompt = "跳跃 · 借棚弹上右边阳台（静候也会弹起）";
   if (s.save.resume?.switches?.length !== s.switches.length) persistCheckpoint(s);
   p.pose = s.theater.seated ? "sit" : deliveryFinished(s)
     ? "deliver"

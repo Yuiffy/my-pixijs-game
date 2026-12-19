@@ -1,6 +1,8 @@
 import type { FitnessState } from "./engine";
 import { HOTPOT_RADIUS, upgradeRank } from "./engine";
 import { drawAthlete } from "./athlete";
+import { fitnessEdge } from "./camera";
+import type { FitnessCamera, FitnessViewport } from "./camera";
 
 type Ctx = CanvasRenderingContext2D;
 type Zone = FitnessState["zones"][number];
@@ -729,7 +731,7 @@ function feedback(c: Ctx, s: FitnessState) {
 export function drawFitness(
   c: Ctx,
   s: FitnessState,
-  options: { reducedMotion?: boolean } = {},
+  options: { reducedMotion?: boolean; camera?: FitnessCamera; viewport?: FitnessViewport } = {},
 ) {
   const reduced = Boolean(options.reducedMotion);
   let previous = movement.get(c);
@@ -745,6 +747,11 @@ export function drawFitness(
   previous.y = s.player.y;
   previous.seed = s.seed;
   c.save();
+  const { camera } = options;
+  if (camera) {
+    c.scale(c.canvas.width / camera.width, c.canvas.height / camera.height);
+    c.translate(-camera.x, -camera.y);
+  }
   background(c, s.zones);
   for (const z of s.zones) {
     if (Math.hypot(s.player.x - z.x, s.player.y - z.y) <= z.radius) {
@@ -805,4 +812,30 @@ export function drawFitness(
     c.restore();
   }
   c.restore();
+  if (camera?.compact && options.viewport) {
+    const { viewport } = options;
+    c.save();
+    c.scale(c.canvas.width / viewport.width, c.canvas.height / viewport.height);
+    const cues: { x: number; y: number; angle: number; label: string; color: string }[] = [];
+    for (const zone of s.zones) {
+      const edge = fitnessEdge(camera, viewport, zone);
+      if (edge.inside) continue;
+      const complete = s.circuit.includes(zone.kind);
+      const label = `${zone.kind === "gym" ? "健身房" : zone.kind === "swim" ? "游泳馆" : "居家"}${complete ? " ✓" : ""}`;
+      cues.push({ ...edge, label, color: complete ? "#78927a" : "#776083" });
+    }
+    const threat = s.foods.filter(f => (f.kind === "jerky" || f.kind === "tea") && (f.telegraph > 0 || f.rush > 0))
+      .sort((a, b) => Math.hypot(a.x - s.player.x, a.y - s.player.y) - Math.hypot(b.x - s.player.x, b.y - s.player.y))
+      .find(f => !fitnessEdge(camera, viewport, f).inside && Math.hypot(f.x - s.player.x, f.y - s.player.y) < 480);
+    if (threat) cues.push({ ...fitnessEdge(camera, viewport, threat), label: "冲锋 !", color: "#b64f44" });
+    for (const cue of cues) {
+      const conflict = cues.some(other => other !== cue && Math.abs(other.x - cue.x) < 55 && Math.abs(other.y - cue.y) < 28 && cues.indexOf(other) < cues.indexOf(cue));
+      const y = Math.min(viewport.height - 45, cue.y + (conflict ? 28 : 0));
+      round(c, cue.x - 29, y - 12, 58, 24, 12, "#fff9eef0", `${cue.color}65`);
+      text(c, cue.label, cue.x, y, 11, cue.color, 700);
+      c.save(); c.translate(cue.x + Math.cos(cue.angle) * 37, y + Math.sin(cue.angle) * 19); c.rotate(cue.angle);
+      line(c, [-4, -4, 1, 0, -4, 4], cue.color, 2); c.restore();
+    }
+    c.restore();
+  }
 }

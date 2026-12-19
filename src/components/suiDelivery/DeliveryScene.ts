@@ -489,6 +489,10 @@ export default class DeliveryScene extends Phaser.Scene {
           .lineBetween(b.x + 5, b.y + 28, b.x + 5, 680)
           .lineBetween(b.x + b.w - 5, b.y + 28, b.x + b.w - 5, 680);
         if (level.springs.some((v) => v.id === b.id) || level.rain?.canopies.some((v) => v.id === b.id)) {
+          const charge = Math.min(1, Math.max(0, s.awnings[b.id] || 0) / 0.3);
+          if (charge > 0) {
+            g.lineStyle(4, C.gold, 0.9).lineBetween(b.x + 20, b.y - 6, b.x + 20 + (b.w - 40) * charge, b.y - 6);
+          }
           g.lineStyle(2, C.ink, 0.5)
             .lineBetween(
               b.x + 40,

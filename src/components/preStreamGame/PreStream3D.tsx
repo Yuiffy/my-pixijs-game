@@ -195,6 +195,8 @@ export default function PreStream3D() {
   const [selectedPlug, setSelectedPlug] = useState<number | null>(null);
   const [audioPreferences, setAudioPreferences] = useState<AudioPreferences>(defaultAudioPreferences);
   const [checklistOpen, setChecklistOpen] = useState(false);
+  const [completion, setCompletion] = useState<{ label: string; total: number } | null>(null);
+  const [feedbackTone, setFeedbackTone] = useState<'info' | 'success' | 'retry'>('info');
   const rootRef = useRef<HTMLElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
@@ -322,6 +324,14 @@ export default function PreStream3D() {
   const commit = useCallback((next: PrepState, force = true) => {
     const previous = stateRef.current;
     if (next === previous) return;
+    const finished = next.completed.find(id => !previous.completed.includes(id));
+    if (finished) setCompletion({ label: TASKS.find(task => task.id === finished)?.label || finished, total: next.completed.length });
+    else if (next.phase === 'title' || next.phase === 'countdown') setCompletion(null);
+    if (next.minigame && (next.notice !== previous.notice || next.noticeMs > previous.noticeMs)) {
+      setFeedbackTone(next.minigame.kind !== previous.minigame?.kind ? 'info' :
+        next.minigame.misses > (previous.minigame?.misses || 0) ? 'retry' :
+          next.minigame.hits > (previous.minigame?.hits || 0) ? 'success' : 'info');
+    }
     if (next.phase !== previous.phase || next.paused !== previous.paused) clearControls();
     else if (next.minigame?.stage !== previous.minigame?.stage) {
       primaryRef.current.clear();
@@ -356,6 +366,12 @@ export default function PreStream3D() {
     }
     persist(next, force);
   }, [clearControls, persist, selectStation, syncAudio]);
+
+  useEffect(() => {
+    if (!completion) return;
+    const timeout = window.setTimeout(() => setCompletion(null), 2600);
+    return () => window.clearTimeout(timeout);
+  }, [completion]);
 
   const pressPrimary = useCallback((source: string) => {
     const { current } = stateRef;
@@ -838,7 +854,12 @@ disabled={!ready || !worldReady}
         <div><strong>保温杯</strong><span>{waterStatus(state)}</span></div>
         {state.water.cup === 'filling' && <div className={styles.waterTrack}><i style={{ width: `${waterPercent}%` }} /></div>}
       </div>
-      {state.notice && state.noticeMs > 0 && <div className={styles.notice} role="status">{state.notice}</div>}
+      {state.phase === 'explore' && completion && state.incidents.active.length === 0 && (
+      <div className={styles.completion} role="status" data-prep-completion>
+        <CheckOutlined aria-hidden /><div><strong>{completion.label}好了 · {completion.total}/7</strong><span>{selectionText}</span></div>
+      </div>
+      )}
+      {state.phase === 'explore' && (!completion || state.incidents.active.length > 0) && state.notice && state.noticeMs > 0 && <div className={styles.notice} role="status" data-urgent={state.incidents.active.length > 0}>{state.notice}</div>}
     </>
 )}
 
@@ -910,9 +931,9 @@ onLostPointerCapture={aimUp}>
       )}
       {mini.kind === 'food' && (
         <div className={styles.foodGame}>
-          <div className={styles.foodOrder}><strong>今晚的点心</strong><span>{mini.sequence.map(item => FOOD_ITEMS.find(food => food.id === item)?.label || item).join(' / ')}</span></div>
+          <div className={styles.foodOrder}><strong>{selectedFood === null ? '① 拿食材 → ② 放进对应餐盘' : `已拿${FOOD_ITEMS[selectedFood]?.label}，点亮起的餐盘`}</strong><span>每盘下方标着需要的点心，可以自由选择顺序。</span></div>
           <div className={styles.pastryTray} aria-label="选择食材">{FOOD_ITEMS.slice(0, mini.sequence.length).map((food, index) => (
-            <button key={food.id} type="button" data-food-pastry={index} data-selected={selectedFood === index} aria-pressed={selectedFood === index} onClick={() => setSelectedFood(index)}>
+            <button key={food.id} type="button" data-food-pastry={index} data-selected={selectedFood === index} disabled={mini.foodPlaced.includes(index)} aria-pressed={selectedFood === index} onClick={() => setSelectedFood(index)}>
               <i data-food={food.id} /><span>{food.label}</span>
             </button>
           ))}</div>
@@ -922,10 +943,11 @@ key={index}
 type="button"
 data-food-slot={index}
 data-filled={placed >= 0}
+data-match={placed < 0 && selectedFood !== null && FOOD_ITEMS[selectedFood]?.id === mini.sequence[index]}
 disabled={placed >= 0 || selectedFood === null}
-              aria-label={`第 ${index + 1} 个盘位${placed >= 0 ? `，${FOOD_ITEMS[placed]?.label || '已装盘'}` : '，待装盘'}`}
+              aria-label={`第 ${index + 1} 个盘位${placed >= 0 ? `，${FOOD_ITEMS[placed]?.label || '已装盘'}` : `，需要${FOOD_ITEMS.find(food => food.id === mini.sequence[index])?.label}`}`}
               onClick={() => { if (selectedFood !== null) { commit(placeFoodPrep(stateRef.current, selectedFood, index)); setSelectedFood(null); } }}>
-              <i>{placed >= 0 ? FOOD_ITEMS[placed]?.label : `0${index + 1}`}</i>
+              <i>{placed >= 0 ? '✓' : `0${index + 1}`}<small>{placed >= 0 ? FOOD_ITEMS[placed]?.label : FOOD_ITEMS.find(food => food.id === mini.sequence[index])?.label}</small></i>
             </button>
           ))}</div>
         </div>
@@ -1034,7 +1056,7 @@ aria-label={`水渍 ${index + 1}，已擦 ${Math.min(3, stain.clean)} 次`}
           <div className={styles.obsSources}>{OBS_SOURCES.map((label, index) => <button key={label} type="button" data-obs-source={index} aria-pressed={mini.obsEnabled[index]} disabled={mini.stage === 'confirm'} onClick={() => commit(toggleObsSourcePrep(stateRef.current, index))}><span>{label}</span><i data-on={mini.obsEnabled[index]} /></button>)}</div>
         </div>
       )}
-      {['power', 'glass', 'litter', 'bowel'].includes(mini.kind) && state.noticeMs > 0 && <p className={styles.miniFeedback} role="status">{state.notice}</p>}
+      <p className={styles.miniFeedback} data-tone={state.noticeMs > 0 ? feedbackTone : 'info'} data-empty={state.noticeMs <= 0} role="status">{state.noticeMs > 0 ? `${feedbackTone === 'success' ? '✓ ' : feedbackTone === 'retry' ? '再试一次 · ' : ''}${state.notice}` : '\u00a0'}</p>
       <div className={styles.miniProgress}><span>{mini.kind === 'toilet' && mini.stage === 'flush-ready' ? '瞄准完成，最后一步' : mini.kind === 'catwalk' && mini.stage === 'confirm' ? '猫咪已离开，抱走它' : '完成进度'}</span><strong>{mini.kind === 'food' ? `${mini.hits}/${mini.foodPlaced.length}` : mini.kind === 'cat' ? `${mini.hits}/${state.level === 1 ? 2 : 3} 勺` : mini.kind === 'vts' ? `${mini.poseIndex}/3` : mini.kind === 'cable' ? `${mini.cablePairs.filter(pair => pair >= 0).length}/3` : mini.kind === 'glass' ? `${mini.glassShards.filter(Boolean).length}/4` : mini.kind === 'litter' ? `${mini.litterScooped.filter(Boolean).length}/3` : mini.kind === 'bowel' ? `${mini.bowelDug.filter(Boolean).length - 2} 格` : `${Math.round(percent)}%`}</strong></div>
       <div className={styles.progressTrack}><i style={{ width: `${percent}%` }} /></div>
       {(['toilet', 'cat', 'audio', 'catwalk', 'obs', 'power', 'bowel'].includes(mini.kind) || (mini.kind === 'cable' && mini.stage === 'confirm')) && (
@@ -1090,7 +1112,7 @@ onLostPointerCapture={actionUp}
     </section>
 )}
 
-    {help && <div className={styles.modalShade}><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="help-title"><button type="button" className={styles.closeModal} onClick={() => setHelp(false)} title="关闭" aria-label="关闭"><CloseOutlined /></button><span className={styles.kicker}>HOW TO PLAY</span><h2 id="help-title">开播前，先把日常搞定。</h2><p>走到物品旁按 E 交互；也可以点击场景或下方地点自动跑过去。WASD / 方向键移动，手机使用摇杆。</p><p>把保温杯放在饮水机接水时，时间仍在走，先去忙别的。小游戏按画面里的操作完成，最后在电脑前正式上播。</p><p>Space 操作，P 暂停，F 全屏。切到后台自动停表，刷新可从暂停处继续。</p><button type="button" className={styles.mainButton} onClick={() => setHelp(false)}>知道了</button></section></div>}
+    {help && <div className={styles.modalShade}><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="help-title"><button type="button" className={styles.closeModal} onClick={() => setHelp(false)} title="关闭" aria-label="关闭"><CloseOutlined /></button><span className={styles.kicker}>HOW TO PLAY</span><h2 id="help-title">开播前，先把日常搞定。</h2><p>走到物品旁按 E 交互；也可以点击场景或下方地点自动跑过去。WASD / 方向键移动，手机使用摇杆。</p><p>把保温杯放在饮水机接水时，时间仍在走，先去忙别的。小游戏按画面里的操作完成，最后在电脑前正式上播。</p><p>X / K 快步越过嘉嘉（手机点快步），冷却后可再用。Space 操作，P 暂停，F 全屏。切到后台自动停表，刷新可从暂停处继续。</p><button type="button" className={styles.mainButton} onClick={() => setHelp(false)}>知道了</button></section></div>}
     {confirmRestart && <div className={styles.modalShade}><section className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby="restart-title"><h2 id="restart-title">重开这一晚？</h2><p>当前准备进度将重置，已有最好纪录会保留。</p><div className={styles.dialogActions}><button type="button" onClick={() => setConfirmRestart(false)}>继续这晚</button><button type="button" className={styles.mainButton} onClick={() => selectNight(state.level, true)}>重新开始</button></div></section></div>}
     {!storageOk && <p className={styles.storageNotice}>当前浏览器无法保存进度</p>}
   </main>

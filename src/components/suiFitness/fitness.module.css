@@ -1008,6 +1008,7 @@
   .bodyMetrics .meter small { font-size: 9px; }
   .bodyToggle { display: block; grid-column: 1 / -1; text-align: left; background: transparent; border: 0; color: #806c73; padding: 4px 0; font: inherit; font-size: 10px; min-height: 26px; cursor: pointer; }
   .stage { margin: 0; }
+  .stage[data-focused="true"] { aspect-ratio: 6 / 7; max-height: calc(100svh - 420px); min-height: 220px; }
   .meter > div:first-child, .level > span { margin-bottom: 3px; }
   .level > small { display: none; }
   .meter strong { font-size: 17px; }

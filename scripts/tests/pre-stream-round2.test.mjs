@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { loadTypescriptModule } from './helpers/load-typescript-module.mjs';
+const { createPrepGame, startPrepGame, interactPrep, placeFoodPrep, releaseCatPourPrep, validatePrepGame, FOOD_ITEMS, STATIONS } = await loadTypescriptModule('src/components/preStreamGame/gameplay3d.ts');
+const enter = kind => {
+  const state = startPrepGame(createPrepGame(1, 81));
+  state.player = { ...state.player, ...STATIONS.find(item => item.id === kind) };
+  return interactPrep(state, kind);
+};
+test('food mistakes name the actual destination and successful placements remain free order', () => {
+  let state = enter('food');
+  const expected = FOOD_ITEMS.indexOf(state.minigame.sequence[1]);
+  const wrong = (expected + 1) % 3;
+  const missed = placeFoodPrep(state, wrong, 1);
+  assert.equal(missed.minigame.hits, 0);
+  assert.match(missed.notice, /第2盘需要.+换一种/);
+  assert.equal(state.minigame.misses, 0);
+  state = placeFoodPrep(missed, expected, 1);
+  assert.match(state.notice, /第2盘摆好了/);
+  assert.equal(state.minigame.hits, 1);
+  for (const slot of [2, 0]) state = placeFoodPrep(state, FOOD_ITEMS.indexOf(state.minigame.sequence[slot]), slot);
+  assert.equal(state.phase, 'explore');
+  assert.deepEqual(state.completed, ['food']);
+  assert.ok(validatePrepGame(JSON.parse(JSON.stringify(state))));
+});
+test('cat retries explain less versus more without counting incorrect scoops', () => {
+  const state = enter('cat');
+  state.minigame.fillLevel = 0.01;
+  const less = releaseCatPourPrep(state);
+  assert.match(less.notice, /倒少了/);
+  assert.equal(less.minigame.hits, 0);
+  less.minigame.fillLevel = 1;
+  const more = releaseCatPourPrep(less);
+  assert.match(more.notice, /倒多了/);
+  assert.equal(more.minigame.hits, 0);
+  more.minigame.fillLevel = more.minigame.targetX;
+  const correct = releaseCatPourPrep(more);
+  assert.equal(correct.minigame.hits, 1);
+  assert.match(correct.notice, /刚好/);
+});

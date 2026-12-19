@@ -538,9 +538,11 @@ export function placeFoodPrep(state: PrepState, pastryIndex: number, plateIndex:
     food.hits++;
     food.progress = (food.hits * 100) / food.sequence.length;
     if (food.hits === food.sequence.length) completeMini(next);
+    else announce(next, `第${plateIndex + 1}盘摆好了，再装${food.sequence.length - food.hits}盘。`, 1600);
   } else {
     food.misses++;
-    announce(next, '摆盘顺序不对，看看餐盘上的提示。', 2000);
+    const labels: Record<string, string> = { bread: '小面包', berry: '莓果', cream: '奶油', mint: '薄荷' };
+    announce(next, `第${plateIndex + 1}盘需要${labels[food.sequence[plateIndex]]}，换一种再试。`, 2400);
   }
   return next;
 }
@@ -562,7 +564,7 @@ function finishCatPour(state: PrepState) {
     else announce(state, '这一勺刚好，继续量下一勺。', 1300);
   } else {
     cat.misses++;
-    announce(state, '这一勺分量不对，重新量。', 1700);
+    announce(state, cat.fillLevel < cat.targetX ? '倒少了，下次多按一会儿，进绿框再松手。' : '倒多了，下次早点松手，落在绿框里。', 2400);
   }
   if (state.minigame) {
     cat.fillLevel = 0;

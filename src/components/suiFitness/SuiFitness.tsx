@@ -30,6 +30,8 @@ import {
 } from "./engine";
 import type { FitnessInput, FitnessState, Talent, WeaponKind } from "./engine";
 import { drawFitness } from "./renderer";
+import { fitnessCamera } from "./camera";
+import type { FitnessCamera, FitnessViewport } from "./camera";
 import styles from "./fitness.module.css";
 
 type Records = { best: number; wins: number; runs: number };
@@ -217,11 +219,23 @@ export default function SuiFitness() {
     let lastUi = 0;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const target = window as FitnessWindow;
+    let camera: FitnessCamera | undefined;
+    let cameraTime = game.current.elapsed;
+    let viewport: FitnessViewport = { width: WORLD.width, height: WORLD.height, compact: false };
     const draw = () => {
       const ctx = canvas.current?.getContext("2d");
-      if (ctx) drawFitness(ctx, game.current, {
+      if (ctx) {
+        const rect = ctx.canvas.getBoundingClientRect();
+        viewport = { width: rect.width || WORLD.width, height: rect.height || WORLD.height, compact: window.innerWidth <= 600 };
+        if (game.current.elapsed < cameraTime) camera = undefined;
+        camera = fitnessCamera(game.current, viewport, camera, Math.max(0, game.current.elapsed - cameraTime), reduced.matches);
+        cameraTime = game.current.elapsed;
+        drawFitness(ctx, game.current, {
           reducedMotion: reduced.matches,
+          camera,
+          viewport,
         });
+      }
     };
     drawRef.current = draw;
     const simulate = (ms: number) => {
@@ -246,6 +260,9 @@ export default function SuiFitness() {
         assetsReady: true,
         visualRevision: 3,
         combatRevision: 4,
+        cameraRevision: 1,
+        camera,
+        viewport,
         hint: fitnessHint(game.current),
         wave: wavePace(game.current),
         helpOpen: helpRef.current,
@@ -591,7 +608,7 @@ export default function SuiFitness() {
             </div>
           </section>
         )}
-        <div className={styles.stage}>
+        <div className={styles.stage} data-focused={view.phase !== "ready"}>
           <canvas
             ref={canvas}
             width={WORLD.width}
