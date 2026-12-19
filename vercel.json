@@ -43,5 +43,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "backup/site-golden-needle-20261219": false
+    }
+  }
 }
