@@ -244,12 +244,15 @@ export class View {
     const e = this.echo;
     Object.assign(a, h.pos);
     a.yaw = h.facing;
-    a.act = 'heavy';
+    const casting = h.left > 6;
+    a.act = casting ? 'heavy' : h.swing > 0 ? 'light' : 'idle';
+    a.pace = h.pace;
+    a.walk = h.walk;
     a.weapon = profile(h.cast)?.weapon ?? (h.cast === 'shiori' ? 3 : h.cast === 'nana' ? 4 : 0);
-    a.duration = 1.84;
-    a.elapsed = 1.84 - h.left;
+    a.duration = casting ? 1.84 : 0.56;
+    a.elapsed = casting ? 7.84 - h.left : 0.56 - h.swing;
     e.update(a, time, dt);
-    const fade = Math.min(1, h.left * 3.8, a.elapsed * 8);
+    const fade = Math.min(1, h.left * 3.8, (7.84 - h.left) * 8);
     e.arm.visible = e.arm.visible && fade > 0.45;
     for (const m of e.mats) {
       m.emissive.setHex(0x164245);
@@ -257,7 +260,9 @@ export class View {
     }
     this.halo.visible = true;
     this.halo.position.set(h.pos.x, h.pos.y + 0.04, h.pos.z);
-    this.halo.scale.setScalar(h.cast === 'sui' ? Math.min(6, a.elapsed * 12) : 0.68 + 0.1 * Math.sin(time * 8));
+    this.halo.scale.setScalar(
+      casting && h.cast === 'sui' ? Math.min(6, a.elapsed * 12) : 0.68 + 0.1 * Math.sin(time * 8),
+    );
     this.halo.material.opacity = fade * 0.85;
   }
   hideLast(el: HTMLElement) {
@@ -571,7 +576,10 @@ export class View {
         if (a.machine) {
           b.shadow.visible = false;
           b.root.visible = b.shadow.visible;
-        } else b.update(a, g.time, dt);
+        } else {
+          if (i === 0 && g.dream && barAt(a) >= 0 && !a.jumping) b.groove = 1.5;
+          b.update(a, g.time, dt);
+        }
         if (i === 0) {
           b.root.visible = body;
           b.root.rotation.z = p.riding ? g.mob.lean : 0;

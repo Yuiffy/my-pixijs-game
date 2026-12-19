@@ -65,6 +65,9 @@ export function readSave(v: unknown): Save {
   s.claims = indexes(v.claims, 32);
   s.routes = indexes(v.routes, 7);
   s.history = recent(v.history);
+  // Older saves can recover the last successful capture from their route book.
+  const latest = s.history.find((q) => q.captured && s.owned.includes(q.captured));
+  s.lastHome = role(v.lastHome) && s.owned.includes(v.lastHome) ? v.lastHome : latest?.captured ?? null;
   const used: Job[] = [];
   if (object(v.jobs)) for (const k of s.owned) {
       const j = v.jobs[k] as Job;

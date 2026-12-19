@@ -21,7 +21,7 @@ const heal = (p: Actor, amount: number) => { p.hp = Math.min(p.max, p.hp + amoun
 const recover = (p: Actor, amount: number) => { p.stamina = Math.min(100, p.stamina + amount); };
 function strike(g: Game, b: Actor, damage: number, posture: number) {
   g.help.facing = angle(g.help.pos, b);
-  g.hit(g.player, b, true, { ...arts[0], damage, posture });
+  g.hit(g.player, b, true, { ...arts[0], damage, posture }, false, true);
 }
 function single(metres: number, run: (g: Game, b: Actor) => void): Prepare {
   return (g, targets) => {

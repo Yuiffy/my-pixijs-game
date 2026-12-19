@@ -21,7 +21,7 @@ function collection(s: Save, filter: number) {
       const living = s.owned.includes(r);
       if ((filter === 1 && !living) || (filter === 2 && living)) return '';
       const info = living ? `带回 ${s.arrivals[i]} 次` : '尚未带回';
-      return `<button class="${living ? 'resident' : ''}" data-profile="${i}" title="${names[r]} · ${skill[r]} · ${info}" aria-label="${names[r]}，${info}，查看干员"><img src="${headshot(r)}" alt="" draggable="false"><b>${names[r]}</b><small>${skill[r]}</small>${living ? `<i>${s.arrivals[i] > 1 ? `×${s.arrivals[i]}` : '✓'}</i>` : ''}</button>`;
+      return `<button class="${living ? 'resident' : ''}" data-profile="${i}" title="${names[r]} · ${skill[r]} · ${info}" aria-label="${names[r]}，${info}，查看干员"><img src="${headshot(r)}" alt="" draggable="false"><b>${names[r]}</b><small>${skill[r]}</small>${living ? `<i>${s.arrivals[i] > 1 ? `${s.arrivals[i] - 1}潜` : '✓'}</i>` : ''}</button>`;
     })
     .join('');
   const hint =

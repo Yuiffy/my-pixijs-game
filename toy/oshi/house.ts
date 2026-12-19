@@ -1,3 +1,6 @@
+import { indoorPaths } from './indoor-paths';
+import { box, std } from './materials';
+import type { Point } from './world';
 import * as T from 'three';
 import { mascot } from './crew';
 import { Game, actor, Save, names, Role, Actor } from './game';
@@ -5,6 +8,7 @@ import { point, clamp, range, angle, delta } from './world';
 import { jobs, Job, production, rates, teams, duty } from './industry';
 import { Puppet } from './actors';
 import { Interior, overlaps } from './furnish';
+import { roomAccess } from './room-access';
 import { apartment } from './room';
 import type { View } from './view';
 
@@ -32,14 +36,34 @@ const assignments = [
   point(12.51, -3.39),
 ];
 const resting = [
-  point(-1.29, 3.95),
+  point(-3.02, 0.78), // The first lounge guest is visible from the front door.
   point(1.47, 3.78),
   point(3.86, 0.36),
-  point(-3.02, 0.78),
+  point(-1.29, 3.95),
   point(-2.13, 2.21),
   point(2.95, -2.07),
   point(0.58, -3.9),
 ];
+
+const deliveries = [
+  point(-2.36, -2.21),
+  point(-10.6, -2.05),
+  point(-10.37, 2.59),
+  point(-2.64, 2.57),
+  point(2.96, -2.65),
+  point(8.4, -2.29),
+  point(11.65, -2.25),
+];
+const crate = std('#bb6939');
+const strap = std('#ffc869');
+function parcel(parent: T.Group, small: boolean) {
+  const boxRoot = new T.Group();
+  parent.add(boxRoot);
+  boxRoot.position.set(0, small ? 0.49 : 0.96, small ? 0.55 : 0.42);
+  box(boxRoot, crate, 0, 0, 0, 0.53, 0.37, 0.36);
+  for (const x of [-0.16, 0.16]) box(boxRoot, strap, x, 0, 0, 0.05, 0.39, 0.38);
+  return boxRoot;
+}
 // Each blocker is [centre X,Z,half size X,Z,height].
 const walls = [
   [-2.7, -4.6, 1.45, 0.76, 2.22],
@@ -66,13 +90,23 @@ function clear(x: number, z: number, room: number, y = 0, pad = 0.31) {
 export function present(s: Save) {
   if (s.owned.length <= 7) return s.owned.slice();
   const atWork = s.owned.filter((id) => s.jobs[id] && s.jobs[id] !== '休息');
-  const special = s.support ? [s.support] : [];
+  const special = [s.lastHome, s.support].filter((r): r is Role => !!r && s.owned.includes(r));
   return Array.from(new Set([...atWork, ...special, ...s.owned.slice().reverse()])).slice(
     0,
     Math.max(7, atWork.length + 2),
   );
 }
-type Worker = { actor: Actor; puppet: Puppet; job: Job; index: number };
+type Worker = {
+  actor: Actor;
+  puppet: Puppet;
+  job: Job;
+  index: number;
+  route: Point[];
+  stop: number;
+  pause: number;
+  slot: number;
+  load?: T.Group;
+};
 export class House {
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(64, 1, 0.035, 124);
@@ -82,7 +116,10 @@ export class House {
   staff = new Map<Role, Worker>();
   roster: Role[] = [];
   helpers: ReturnType<typeof teams>;
+  layout?: number[][];
+  paths?: ReturnType<typeof indoorPaths>;
   prepare(roles: Role[]) {
+    this.layout = undefined;
     this.roster = roles;
     this.helpers = teams(this.g.save);
     for (const [r, w] of Array.from(this.staff)) {
@@ -103,13 +140,9 @@ export class House {
     public view: View,
   ) {
     this.helpers = teams(g.save);
-    this.decor = new Interior(this.scene, g, walls, [
-      ...resting,
-      ...stations,
-      ...assignments.slice(1),
-      point(-3.06, -1.46),
-      point(-3.76, -1.04),
-    ]);
+    const check = roomAccess(walls);
+    const routes = [...resting, ...stations, ...assignments.slice(1), ...deliveries];
+    this.decor = new Interior(this.scene, g, walls, routes, (footprint) => check(g.save.room, this.spots(), this.decor.walls, footprint),);
     this.puppet.indoor = true;
     if (this.puppet.bag) this.puppet.bag.visible = false;
     this.scene.traverse((o) => {
@@ -151,7 +184,9 @@ export class House {
   }
   interact() {
     if (this.decor.pick >= 0) {
-      this.say(this.decor.place(this.player));
+      const result = this.decor.place(this.player);
+      if (this.decor.pick < 0) this.say(result);
+      else this.ttl = 0; // The placement preview already shows the reason.
       return '';
     }
     const s = this.nearby;
@@ -174,42 +209,74 @@ export class House {
   }
   updateWorker(w: Worker, dt: number) {
     const { actor: a, puppet: b, index: i } = w;
-    const next = this.g.save.jobs[a.role] || '休息';
+    const { save } = this.g;
+    const helper = this.helpers.helpers[a.role];
+    const next = helper?.job || save.jobs[a.role] || '休息';
     const j = jobs.indexOf(next);
+    const slot = helper ? this.roster.filter((r) => this.helpers.helpers[r]?.job === next).indexOf(a.role) + 1 : 0;
     const anchor = assignments[j];
-    const target = j === 0 ? resting[i % 7] : { ...anchor };
-    if (j === 2) {
-      target.x = -3.72 + Math.sin(this.time * 1.3) * 0.61;
-      target.z = -1.64 + Math.cos(this.time * 1.3) * 0.48;
-    }
-    if (next !== w.job || (!j && a.x === 0 && a.z === 1)) {
+    const moving = j === 2 || !j;
+    const stops =
+      j === 2 ? deliveries.filter((q) => (q.x < -5 ? save.room >= 1 : q.x > 5 ? save.room >= 2 : true)) : resting;
+    if (w.slot !== slot || w.job !== next) {
       w.job = next;
-      Object.assign(a, target);
+      w.slot = slot;
+      w.stop = (j === 2 ? slot * 2 : i) % stops.length;
+      w.pause = moving ? (j === 2 ? 0.65 : 2 + i * 0.82) : 0;
+      w.route = [];
+      const offset = slot === 1 ? 1.06 : slot === 2 ? -1.06 : 0;
+      const target = moving
+        ? stops[w.stop]
+        : point(anchor.x + (j === 5 ? 0 : offset), anchor.z + (j === 5 ? offset : 0));
+      if (
+        !clear(target.x, target.z, save.room) ||
+        this.decor.walls.some((o) => overlaps(target.x, target.z, o, 0.31))
+      ) {
+        const path = this.paths!(point(0, 0), target);
+        Object.assign(a, path[path.length - 1] || anchor);
+      } else Object.assign(a, target);
     }
-    const d = range(a, target);
-    a.pace = d > 0.03 ? 1.18 : 0;
-    if (a.pace) {
-      const yaw = angle(a, target);
-      const speed = Math.min(dt * 1.6, d);
-      a.yaw = yaw;
-      a.x += Math.sin(yaw) * speed;
-      a.z -= Math.cos(yaw) * speed;
-      a.walk += speed * 2.7;
-    } else a.yaw =
-        j === 0
-          ? Math.atan2(-a.x, a.z) + Math.sin(this.time * 0.67 + i) * 0.36
-          : j === 5
-            ? -Math.PI / 2
-            : j === 4
-              ? Math.PI
-              : 0;
-    a.act = j && j !== 2 ? 'light' : 'idle';
-    a.duration = 1.78;
-    a.elapsed = (this.time + i * 0.35) % a.duration;
+    a.pace = 0;
+    if (moving && !w.route.length) {
+      w.pause -= dt;
+      if (w.pause <= 0) {
+        w.stop = (w.stop + 1) % stops.length;
+        w.route = this.paths!(a, stops[w.stop]);
+        w.pause = j === 2 ? 1.25 : 4.5 + i * 0.53;
+      }
+    }
+    const target = w.route[0];
+    if (target) {
+      const d = range(a, target);
+      if (d < 0.035) w.route.shift();
+      else {
+        a.yaw = angle(a, target);
+        const step = Math.min(dt * (j === 2 ? 1.93 : 1.04), d);
+        a.x += Math.sin(a.yaw) * step;
+        a.z -= Math.cos(a.yaw) * step;
+        a.walk += step * 3.75;
+        a.pace = step / Math.max(dt, 0.001);
+      }
+    } else if (!moving) {
+      const machine = stations[[0, 1, 1, 6, 7, 10, 8, 9][j]];
+      a.yaw = angle(a, machine);
+    } else if (!j) a.yaw = Math.atan2(-a.x, a.z) + Math.sin(this.time * 0.67 + i) * 0.22;
+    a.act = 'idle';
     b.indoor = true;
     b.update(a, this.time, dt);
     b.arm.visible = false;
-    if (j === 1 || j === 3) b.pivot.rotation.x += 0.13 * Math.sin(this.time * 3.52);
+    b.offhand.visible = false;
+    if (j === 2 && !w.load) w.load = parcel(b.root, mascot(a.role));
+    if (w.load) w.load.visible = j === 2 && (!!target || w.pause < 0.6);
+    if (j) {
+      const work = j === 2 ? 0 : Math.sin(this.time * 3.15 + i);
+      b.pivot.rotation.x += 0.07 + 0.062 * work;
+      for (const side of [-1, 1]) {
+        const arm = side > 0 ? 'Left' : 'Right';
+        b.turn(`${arm}Arm`, -0.78 + 0.21 * side * work, 0, -side * 0.29);
+        b.turn(`${arm}ForeArm`, -0.68 + 0.19 * work);
+      }
+    }
     b.shadow.position.y = 0.028;
   }
   tick(dt: number) {
@@ -240,15 +307,34 @@ export class House {
     p.elapsed = this.time - this.lastMine;
     this.puppet.update(p, this.time, dt);
     this.puppet.arm.visible = false;
+    if (this.layout !== this.decor.walls) {
+      this.layout = this.decor.walls;
+      this.paths = indoorPaths(
+        (x, z) => clear(x, z, save.room) && !this.decor.walls.some((o) => overlaps(x, z, o, 0.31)),
+      );
+      for (const worker of Array.from(this.staff.values())) {
+        worker.route = [];
+        if (worker.job !== '搬运' && worker.job !== '休息') worker.slot = -1;
+      }
+    }
     let lounge = 0;
     for (let i = 0; i < this.roster.length; i++) {
       const r = this.roster[i];
       let w = this.staff.get(r);
       if (!w) {
-        w = { actor: actor(r, assignments[0], i + 1), puppet: new Puppet(this.scene, r), job: '休息', index: i };
+        w = {
+          actor: actor(r, assignments[0], i + 1),
+          puppet: new Puppet(this.scene, r),
+          job: '休息',
+          index: i,
+          route: [],
+          stop: 0,
+          pause: 0,
+          slot: -1,
+        };
         this.staff.set(r, w);
       }
-      w.index = save.jobs[r] === '休息' ? lounge++ : i;
+      w.index = save.jobs[r] === '休息' && !this.helpers.helpers[r] ? lounge++ : i;
       this.updateWorker(w, dt);
     }
   }
@@ -295,7 +381,7 @@ export class House {
     }
     for (const [r, w] of Array.from(this.staff)) {
       const a = w.actor;
-      if (range(p, a) < 5.7 && (w.job !== '休息' || range(p, a) < 2.7)) v.mark(
+      if (range(p, a) < 5.7 && (w.job !== '休息' || r === g.save.lastHome || range(p, a) < 2.7)) v.mark(
           a,
           mascot(r) ? 1.55 : 2.04,
           `${names[r]}\u3000<small>${duty(g.save, r, this.helpers)}</small>`,
@@ -319,6 +405,8 @@ export class House {
       staff: Array.from(this.staff.values(), (w) => ({
         role: w.actor.role,
         job: duty(this.g.save, w.actor.role, this.helpers),
+        pace: w.actor.pace,
+        stop: w.stop,
         x: w.actor.x,
         z: w.actor.z,
       })),

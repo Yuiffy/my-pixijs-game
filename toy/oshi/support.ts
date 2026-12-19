@@ -1,3 +1,4 @@
+import { potential } from './industry';
 import type { Game } from './game';
 import { names, Actor, Role, live } from './entity';
 import { range, angle, visible, delta, clear, point, floor, move } from './world';
@@ -33,6 +34,13 @@ export const services: Partial<Record<Role, Service>> = {
 };
 export const supportState = () => ({
   ...aidState(),
+  rank: 0,
+  fraction: 0,
+  walk: 0,
+  pace: 0,
+  swing: 0,
+  victim: -1,
+  wait: 0,
   left: 0,
   cool: 0,
   cast: null as Role | null,
@@ -62,7 +70,9 @@ export function support(g: Game) {
   const enemies = g.actors.filter((b) => b !== p && live(b) && b.hp > 0);
   const d = (b: Actor) => range(p, b);
   const score = (b: Actor) => d(b) + Math.abs(delta(g.yaw, angle(p, b))) * 4 - (g.lock === b.id ? 72 : 0);
-  const targets = enemies.filter((b) => vulnerable(b) && d(b) <= 18 && visible(b, p)).sort((a, b) => score(a) - score(b));
+  const targets = enemies
+    .filter((b) => vulnerable(b) && d(b) <= 18 && visible(b, p))
+    .sort((a, b) => score(a) - score(b));
   const close = targets.filter((b) => d(b) <= 16);
   const wave = (b: Actor) => d(b) <= 10 && Math.abs(delta(g.yaw, angle(p, b))) <= 1.36;
   const action = spec.prepare?.(g, targets);
@@ -77,7 +87,16 @@ export function support(g: Game) {
     return;
   }
   help.cool = spec.cd * (g.save.projects.includes(5) ? 0.75 : 1);
-  help.left = 1.84;
+  Object.assign(help, {
+    left: 7.84,
+    rank: potential(g.save, r),
+    fraction: 0.5,
+    walk: 0,
+    pace: 0,
+    swing: 0,
+    victim: -1,
+    wait: 0,
+  });
   help.cast = r;
   help.facing = g.yaw;
   help.pos = point(p.x, p.z, p.y);
@@ -128,7 +147,14 @@ export function support(g: Game) {
     for (const b of close) {
       if (r === 'nana' && !wave(b)) continue;
       help.facing = angle(p, b);
-      g.hit(p, b, true, { ...arts[0], damage: r === 'nana' ? 51 : 92, posture: r === 'nana' ? 90 : 55 });
+      g.hit(
+        p,
+        b,
+        true,
+        { ...arts[0], damage: r === 'nana' ? 51 : 92, posture: r === 'nana' ? 90 : 55 },
+        false,
+        true,
+      );
       if (r === 'shiori') break;
       if (!b.boss) for (let i = 0; i < 12; i++) move(b, Math.sin(help.facing) * 0.24, -Math.cos(help.facing) * 0.24);
     }
@@ -140,6 +166,7 @@ export function supportTick(g: Game, dt: number) {
   h.cool = Math.max(0, h.cool - dt);
   h.protect = Math.max(0, h.protect - dt);
   aidTick(g, dt);
+  if (h.cast && h.left > 0 && h.left <= 6) accompany(g, dt);
   if (h.track < 0) return;
   h.tracking -= dt;
   const a = g.actors[h.track];
@@ -147,4 +174,51 @@ export function supportTick(g: Game, dt: number) {
     if (g.focus && 'track' in g.focus) g.focus = null;
     h.track = -1;
   } else Object.assign(g.focus, point(a.x, a.z, a.y));
+}
+
+// A short-lived ally uses the existing support puppet, never a capturable street spawn.
+function accompany(g: Game, dt: number) {
+  const h = g.help;
+  const p = g.player;
+  const q = h.pos;
+  h.pace = 0;
+  h.wait = Math.max(0, h.wait - dt);
+  if (h.swing > 0) {
+    const old = h.swing;
+    h.swing = Math.max(0, old - dt);
+    const b = g.actors[h.victim];
+    if (old > 0.3 && h.swing <= 0.3 && b && vulnerable(b) && range(q, b) < 2.55 && visible(q, b) && visible(p, b)) {
+      g.hit(p, b, false, { ...arts[0], damage: 14, posture: 10 }, false, true);
+      g.fx(q, 'light', '', '#8affea');
+    }
+    return;
+  }
+  const target = g.actors
+    .filter((b) => b !== p && vulnerable(b) && range(p, b) < 9 && visible(p, b) && visible(q, b))
+    .sort((a, b) => range(q, a) - range(q, b) + (b.id === g.lock ? 12 : 0) - (a.id === g.lock ? 12 : 0))[0];
+  const goal = target || p;
+  const distance = range(q, goal);
+  h.facing = angle(q, goal);
+  if (target && distance < 1.94) {
+    if (!h.wait && h.left > 0.35) {
+      h.victim = target.id;
+      h.swing = 0.56;
+      h.wait = 1.29;
+    }
+    return;
+  }
+  if (!target && distance < 2) {
+    h.facing = p.yaw;
+    return;
+  }
+  const step = Math.min(dt * 5.6, distance);
+  const next = { ...q };
+  move(next, Math.sin(h.facing) * step, -Math.cos(h.facing) * step);
+  const ground = floor(next.x, next.z, next.y);
+  if (Math.abs(ground - q.y) > 0.31) return;
+  next.y = ground;
+  const travel = range(q, next);
+  Object.assign(q, next);
+  h.walk += travel * 2.45;
+  h.pace = travel / Math.max(0.001, dt);
 }

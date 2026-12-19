@@ -1,6 +1,9 @@
+import { roster } from './entity';
 import { guestField } from './crew';
 import type { Furniture } from './furnish';
 import type { Role, Save } from './game';
+
+export const potential = (s:Save, r:Role) => Math.max(0, (s.arrivals[roster.indexOf(r)] || 0) - 1);
 
 export const jobs = ['休息', '采矿', '搬运', '冶炼', '制造', '医务', '侦察', '回收'] as const;
 export type Job = (typeof jobs)[number];
@@ -170,7 +173,7 @@ export function teams(s: Save) {
           for (let j = 1; j < jobs.length; j++) if (leads[j] && (!i || count[j] < count[i])) i = j;
           if (!i) continue;
         }
-        const points = trained ? 20 : 10;
+        const points = ((trained ? 20 : 10) * (100 + potential(s, r))) / 100;
         count[i]++;
         total++;
         modifier[i] += points;
@@ -194,7 +197,7 @@ export function manualAssignment(s: Save, r: Role, post: Job | '协作') {
 export function rates(s: Save, plan = teams(s)) {
   const k = jobs.map((j, i) => {
     const r = plan.leads[i];
-    return r ? ((skill[r] === j ? 1.6 : 1) * (100 + plan.modifier[i])) / 100 : 0;
+    return r ? ((skill[r] === j ? 1.6 : 1) * (100 + plan.modifier[i]) * (1 + potential(s, r) / 100)) / 100 : 0;
   });
   const carry = 1 + k[2] * 0.47 + s.belt * 0.38;
   return [

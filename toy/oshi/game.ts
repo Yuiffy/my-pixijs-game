@@ -80,6 +80,7 @@ export const fresh = () => ({
   arrivals: roster.map(() => 0),
   bank: 0,
   owned: [] as Role[],
+  lastHome: null as Role | null,
   runs: 0,
   wins: 0,
   level: 0,
@@ -378,6 +379,7 @@ export class Game {
       }
       if (this.captive) {
         this.save.totalCaptures++;
+        this.save.lastHome = this.captive;
         const ix = roster.indexOf(this.captive);
         if (ix >= 0) this.save.arrivals[ix]++;
       }
@@ -757,7 +759,7 @@ export class Game {
       this.say(shop.bonus);
     } else if (loot) this.take(p, loot);
   }
-  hit(a: Actor, b: Actor, heavy: boolean, art?: Art, burst = false) {
+  hit(a: Actor, b: Actor, heavy: boolean, art?: Art, burst = false, ally = false) {
     if (!live(b) || b.zipping) return;
     const p = this.player;
     if (b === p && this.help.protect > 0) {
@@ -857,7 +859,12 @@ export class Game {
         : burst
           ? 22
           : Math.round(moves[a.tech].damage * (1 + a.elite * 0.105));
-    const dmg = b === p ? absorbed(this, raw) : raw;
+    let dmg = b === p ? absorbed(this, raw) : raw;
+    if (ally) {
+      const extra = this.help.fraction + (raw * this.help.rank) / 100;
+      dmg += Math.floor(extra);
+      this.help.fraction = extra - Math.floor(extra);
+    }
     if (a !== p && a.tech === 'taffy' && dmg > 0) {
       b.slow = 2.2;
       this.fx(b, 'guard', '减速', '#9dff93');
@@ -867,7 +874,7 @@ export class Game {
       b.bag -= n;
       a.bag += n;
       a.escaping = 5;
-      if (b === p) this.say(`水獭抢走了 ${n} 矿石，快追！`);
+      if (b === p) this.say(`${names[a.role]}抢走了 ${n} 矿石，快追！`);
     }
     if (b === p) {
       this.rawHits++;

@@ -13,8 +13,8 @@ export function summaryOf(g: Game, role: Role) {
   const record = g.recovery;
   const first = record?.first ?? count === 1;
   const post = duty(s, role);
-  const work = first ? (post === '休息' ? '正在出租屋休息' : `已上岗 · ${post}`) : `原岗位 · ${post}`;
-  const status = first ? '首次入住' : '再次带回';
+  const work = first ? (post === '休息' ? '正在出租屋休息' : `已上岗 · ${post}`) : `支援伤害、工作效率 +${count - 1}% · ${post}`;
+  const status = first ? '首次入住' : `再次带回 · ${count - 1} 潜`;
   return {
     name: names[role],
     work,

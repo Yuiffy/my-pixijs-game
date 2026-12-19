@@ -1,10 +1,4 @@
-import { headshot } from './models';
-import { factory, lines, forecast } from './plant';
-import { catalogue, decor } from './furnish';
-import { canBuild, construction, build } from './network';
-import { services } from './support';
-import { names, Role, Save, weapons } from './game';
-import {
+import { potential,
   schedule,
   shifts,
   oreFloors,
@@ -23,6 +17,12 @@ import {
   purchasable,
   rates,
 } from './industry';
+import { headshot } from './models';
+import { factory, lines, forecast } from './plant';
+import { catalogue, decor } from './furnish';
+import { canBuild, construction, build } from './network';
+import { services } from './support';
+import { names, Role, Save, weapons } from './game';
 
 const products: [string, string, string][] = [
   ['room', '扩租', '工坊开放冶炼与制造，客厅开放回收与侦察'],
@@ -155,7 +155,7 @@ export class Workshop {
             0,
             `<option ${waiting ? 'selected' : ''} value="协作">协作${help ? ` · ${help.job}` : ''}</option>`,
           );
-        return `<div class="employee">${face(r)}<select aria-label="${names[r]}岗位" data-role="${r}">${options.join('')}</select><b>${names[r]}</b> <small>擅长${skill[r]}</small><p class="${help ? 'helper' : ''}">${description}</p></div>`;
+        return `<div class="employee">${face(r)}<select aria-label="${names[r]}岗位" data-role="${r}">${options.join('')}</select><b>${names[r]}</b> <small>${potential(s, r)}潜 · 擅长${skill[r]}</small><p class="${help ? 'helper' : ''}">${description}</p></div>`;
       })
       .join('');
     const instructions =
@@ -177,7 +177,7 @@ export class Workshop {
         const spec = services[r]!;
         return `<button class="${s.support === r ? 'selected' : ''}" data-support="${r}">${face(r)}<span>${
           spec.cd
-        } s</span><b>${names[r]}\u3000${spec.name}${s.support === r ? ' ✓' : ''}</b><p>${spec.tip}</p></button>`;
+        } s</span><b>${names[r]}\u3000${spec.name}${s.support === r ? ' ✓' : ''}</b><p>${potential(s, r)}潜 · ${spec.tip}</p></button>`;
       })
       .join('');
     const content = [
@@ -192,7 +192,7 @@ export class Workshop {
       }</button><button id="autoPack">出击自动装包\u3000${
         s.autoPack ? '开' : '关'
       }</button><p>开启后每局自动带走 1 把强化刃、1 包药和 1 次侦察，库存不足时跳过。侦察期间 M 显示全图敌人。</p>`,
-      `<p>出击按 G 呼叫支援，不影响生产。${s.support ? `当前 <em>${names[s.support]} · ${services[s.support]!.name}</em>` : '请选择一名住客。'}</p>${filters}<div class="products staff">${
+      `<p>按 G 放技能后并肩作战 6 秒。重复带回每次 +1 潜，支援伤害和工作效率各 +1%。${s.support ? `当前 <em>${names[s.support]} · ${services[s.support]!.name}</em>` : '请选择一名住客。'}</p>${filters}<div class="products staff">${
         support || '<p>带回一名干员后即可解锁。</p>'
       }</div>`,
       construction(s),

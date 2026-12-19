@@ -171,6 +171,7 @@ export class Interior {
     public game: Game,
     public obstacles: number[][],
     public routes: Point[],
+    private blockedRoute?: (box: number[]) => string,
   ) {
     scene.add(this.content, this.ghost);
     this.ghost.visible = false;
@@ -232,7 +233,7 @@ export class Interior {
     for (const o of [...this.obstacles, ...this.walls]) if (Math.abs(o[0] - x) < w + o[2] + 0.08 && Math.abs(o[1] - z) < d + o[3] + 0.08) return '已有家具';
     for (const q of [...this.routes, p, point(0, 2.28)]) if (overlaps(q.x, q.z, footprint, 0.49)) return '保留活动空间';
     if (Math.abs(z) < d + 0.58 && Math.abs(x) > 4.3 - w && Math.abs(x) < 6.7 + w) return '不要堵门';
-    return '';
+    return this.blockedRoute?.(footprint) || '';
   }
   place(p: Point) {
     if (this.pick < 0) return '';

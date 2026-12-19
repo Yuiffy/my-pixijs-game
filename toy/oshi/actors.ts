@@ -34,6 +34,7 @@ export class Puppet {
   yaw = 0;
   size = 1;
   indoor = false;
+  groove = 0;
   private motion?: ReturnType<typeof strikes>;
   private duel?: ReturnType<typeof agentPose>;
   private jump?: ReturnType<typeof jumpPose>;
@@ -218,11 +219,24 @@ export class Puppet {
     this.turn('Spine', heal ? 0.32 : heavy ? slash * 0.38 : 0.052, twist * 0.71 + stride * 0.12, parry ? 0.08 : 0);
     this.turn('Spine2', hurt ? -0.16 : 0, twist * 0.36);
     this.turn('Head', heal ? -0.38 : Math.sin(time * 2) * 0.026, -twist * 0.36);
+    const walking = role === 'cookie' && a.act === 'idle' && !a.jumping && !a.riding && !a.zipping;
+    this.groove = Math.max(0, this.groove - dt);
+    const relaxed = walking && this.groove <= 0;
     for (const side of [-1, 1]) {
       const prefix = side === 1 ? 'Left' : 'Right';
       const s = stride * side;
-      this.turn(`${prefix}UpLeg`, roll ? -1.34 : -0.17 - s * 0.72, 0, side * 0.05 + side * 0.017 * run);
-      this.turn(`${prefix}Leg`, roll ? 1.95 : 0.24 + Math.max(0, -Math.cos(a.walk) * side) * run * 0.92);
+      this.turn(
+        `${prefix}UpLeg`,
+        roll ? -1.34 : relaxed ? -0.095 - s * 0.53 : -0.17 - s * 0.72,
+        0,
+        relaxed ? -side * 0.039 : side * 0.05 + side * 0.017 * run,
+      );
+      this.turn(
+        `${prefix}Leg`,
+        roll
+          ? 1.95
+          : (relaxed ? 0.15 : 0.24) + Math.max(0, -Math.cos(a.walk) * side) * run * (relaxed ? 0.76 : 0.92),
+      );
       this.turn(
         `${prefix}Arm`,
         this.indoor && !attack

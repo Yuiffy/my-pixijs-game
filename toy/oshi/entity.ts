@@ -10,7 +10,7 @@ export const names = {
   mofu: '犬绒',
   nagisa: '米米',
   mizuki: '弥月',
-  otter: '水獭',
+  otter: '獭獭栞',
   imp: '小恶魔',
   ...guestNames,
 };

@@ -164,7 +164,7 @@ function menu(mode: Mode) {
   let body = '';
   if (mode === 'title') body = `<small>01\u3000/\u3000LIUZHOU\u3000\u3000\u3000柳州 · 五星街</small><h1>猛攻<em>我推</em></h1><p>今夜，带谁回家？<br>搜取矿石，击倒干员，带着战利品赶上末班车。</p><div class="actions">${
       launch
-    }${button('hunt', '点名追猎')}${home}${dream}${button('archive', archive.label())}${button('full', '全屏')}</div><div class="shortcut"><button id="book">推荐路线\u3000F1</button>${headline(save)}</div>${controls()}<footer>抢先试玩\u3000/\u300033\u3000\u3000© OpenStreetMap contributors · ODbL</footer>`;
+    }${button('hunt', '点名追猎')}${home}${dream}${button('archive', archive.label())}${button('full', '全屏')}</div><div class="shortcut"><button id="book">推荐路线\u3000F1</button>${headline(save)}</div>${controls()}<footer>抢先试玩\u3000/\u300034\u3000\u3000© OpenStreetMap contributors · ODbL</footer>`;
   if (mode === 'pause') body = `<small>暂停\u3000/\u3000${zone(p)}</small><h2>稍息片刻</h2>${controls()}<p>鼠标灵敏度\u3000<input id="sens" type="range" min="0.25" max="2.5" step=".05" value="${
       save.sensitivity
     }"><br>游戏音量\u3000<input id="volume" type="range" min="0" max="1" step=".05" value="${
@@ -522,7 +522,7 @@ function hudUpdate() {
         ? `<kbd>G</kbd>\u3000${names[helper]}\u3000${
             g.help.protect > 0
               ? `坚守 ${Math.ceil(g.help.protect)}s`
-              : g.help.cool > 0
+              : g.help.left > 0 ? `协战 ${Math.ceil(Math.min(g.help.left, 6))}s` : g.help.cool > 0
                 ? `${Math.ceil(g.help.cool)}s`
                 : services[helper]!.name
           }`
