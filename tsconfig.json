@@ -34,7 +34,10 @@
     ".next/types/**/*.ts",
     ".next-agi-competition-dev/types/**/*.ts",
     ".next-pinglu-canal-dev/types/**/*.ts",
-    ".next-autochess-multiplayer-dev/types/**/*.ts"
+    ".next-autochess-multiplayer-dev/types/**/*.ts",
+    ".next-ai-chrome-values/types/**/*.ts",
+    ".next-ai-deep-observed/types/**/*.ts",
+    ".next-ai-observed-candidate/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

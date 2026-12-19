@@ -65,6 +65,8 @@ const closeBrowser = async () => {
   const errors = [];
   const failedResponses = [];
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  page.on('console', (msg) => { if (msg.type() === 'error') console.error('CONSOLE_ERROR', JSON.stringify({ text: msg.text(), location: msg.location() })); });
+  page.on('requestfailed', (request) => console.error('REQUEST_FAILED', JSON.stringify({ url: request.url(), error: request.failure(), type: request.resourceType() })));
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => {
     if (response.status() >= 400) failedResponses.push({ status: response.status(), url: response.url() });
