@@ -85,16 +85,8 @@ function clear(x: number, z: number, room: number, y = 0, pad = 0.31) {
   if (Math.abs(Math.abs(x) - 5.5) < 0.11 + pad && (Math.abs(z) > 1.14 - pad || y > 2.61)) return false;
   return !walls.some((w) => Math.abs(x - w[0]) < w[2] + pad && Math.abs(z - w[1]) < w[3] + pad && w[4] > y);
 }
-// Stations stay occupied. Show the support and the most recent arrivals in
-// the lounge, without stacking twenty residents on top of one another.
 export function present(s: Save) {
-  if (s.owned.length <= 7) return s.owned.slice();
-  const atWork = s.owned.filter((id) => s.jobs[id] && s.jobs[id] !== '休息');
-  const special = [s.lastHome, s.support].filter((r): r is Role => !!r && s.owned.includes(r));
-  return Array.from(new Set([...atWork, ...special, ...s.owned.slice().reverse()])).slice(
-    0,
-    Math.max(7, atWork.length + 2),
-  );
+  return s.owned.filter((r) => !s.hiddenResidents.includes(r));
 }
 type Worker = {
   actor: Actor;
@@ -118,6 +110,34 @@ export class House {
   helpers: ReturnType<typeof teams>;
   layout?: number[][];
   paths?: ReturnType<typeof indoorPaths>;
+  places = new Map<Role, Point>();
+  corners: Point[] = [];
+  // Reserve a distinct resting point for each visible person, including helpers.
+  // Mobile residents release their previous stop when they set off.
+  reserve(r: Role, goal: Point) {
+    const occupied = [
+      this.player,
+      ...Array.from(this.places.entries())
+        .filter(([id]) => id !== r)
+        .map(([, q]) => q),
+    ];
+    const options = [goal, ...this.corners].filter(
+      (q) => clear(q.x, q.z, this.g.save.room) && !this.decor.walls.some((o) => overlaps(q.x, q.z, o, 0.31)),
+    );
+    let best = goal;
+    let score = Infinity;
+    for (const q of options) {
+      const d = range(q, goal);
+      if (d >= score) continue;
+      const cost = d + occupied.reduce((sum, p) => sum + Math.max(0, 0.92 - range(q, p)) * 25, 0);
+      if (cost < score) {
+        score = cost;
+        best = q;
+      }
+    }
+    this.places.set(r, best);
+    return best;
+  }
   prepare(roles: Role[]) {
     this.layout = undefined;
     this.roster = roles;
@@ -217,31 +237,27 @@ export class House {
     const anchor = assignments[j];
     const moving = j === 2 || !j;
     const stops =
-      j === 2 ? deliveries.filter((q) => (q.x < -5 ? save.room >= 1 : q.x > 5 ? save.room >= 2 : true)) : resting;
+      j === 2
+        ? deliveries.filter((q) => (q.x < -5 ? save.room >= 1 : q.x > 5 ? save.room >= 2 : true))
+        : this.corners;
     if (w.slot !== slot || w.job !== next) {
       w.job = next;
       w.slot = slot;
-      w.stop = (j === 2 ? slot * 2 : i) % stops.length;
+      w.stop = (j === 2 ? slot * 2 : i * 17) % stops.length;
       w.pause = moving ? (j === 2 ? 0.65 : 2 + i * 0.82) : 0;
       w.route = [];
       const offset = slot === 1 ? 1.06 : slot === 2 ? -1.06 : 0;
       const target = moving
         ? stops[w.stop]
         : point(anchor.x + (j === 5 ? 0 : offset), anchor.z + (j === 5 ? offset : 0));
-      if (
-        !clear(target.x, target.z, save.room) ||
-        this.decor.walls.some((o) => overlaps(target.x, target.z, o, 0.31))
-      ) {
-        const path = this.paths!(point(0, 0), target);
-        Object.assign(a, path[path.length - 1] || anchor);
-      } else Object.assign(a, target);
+      Object.assign(a, this.reserve(a.role, target));
     }
     a.pace = 0;
     if (moving && !w.route.length) {
       w.pause -= dt;
       if (w.pause <= 0) {
-        w.stop = (w.stop + 1) % stops.length;
-        w.route = this.paths!(a, stops[w.stop]);
+        w.stop = (w.stop + (j === 2 ? 1 : 31)) % stops.length;
+        w.route = this.paths!(a, this.reserve(a.role, stops[w.stop]));
         w.pause = j === 2 ? 1.25 : 4.5 + i * 0.53;
       }
     }
@@ -309,12 +325,24 @@ export class House {
     this.puppet.arm.visible = false;
     if (this.layout !== this.decor.walls) {
       this.layout = this.decor.walls;
+      this.places.clear();
+      this.corners = [...resting];
+      for (let x = -13.5; x <= 13.5; x += 0.9) for (let z = -4.5; z <= 4.5; z += 0.9) {
+          if (
+            Math.abs(Math.abs(x) - 5.5) < 0.85 ||
+            !clear(x, z, save.room) ||
+            this.decor.walls.some((o) => overlaps(x, z, o, 0.31))
+          ) continue;
+          this.corners.push(point(x, z));
+        }
+      const priority = (r: Role) => (this.helpers.helpers[r] ? 1 : save.jobs[r] === '休息' ? 2 : 0);
+      this.roster.sort((a, b) => priority(a) - priority(b));
       this.paths = indoorPaths(
         (x, z) => clear(x, z, save.room) && !this.decor.walls.some((o) => overlaps(x, z, o, 0.31)),
       );
       for (const worker of Array.from(this.staff.values())) {
         worker.route = [];
-        if (worker.job !== '搬运' && worker.job !== '休息') worker.slot = -1;
+        worker.slot = -1;
       }
     }
     let lounge = 0;
@@ -384,7 +412,7 @@ export class House {
       if (range(p, a) < 5.7 && (w.job !== '休息' || r === g.save.lastHome || range(p, a) < 2.7)) v.mark(
           a,
           mascot(r) ? 1.55 : 2.04,
-          `${names[r]}\u3000<small>${duty(g.save, r, this.helpers)}</small>`,
+          `${names[r]}\u3000<small>${duty(g.save, r, this.helpers).replace('休息', '闲逛')}</small>`,
           'resident',
         );
     }

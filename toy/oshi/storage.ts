@@ -96,6 +96,7 @@ export function readSave(v: unknown): Save {
       if (Math.hypot(x, z - 2.28) < 0.65) continue;
       s.layout.push({ x, z, kind: f.kind, turn: f.turn });
     }
+  s.hiddenResidents = Array.isArray(v.hiddenResidents) ? Array.from(new Set(v.hiddenResidents.filter(role).filter(r => s.owned.includes(r) && s.jobs[r] === '休息'))) : [];
   s.onBreak = Array.isArray(v.onBreak)
     ? Array.from(new Set(v.onBreak.filter(role).filter((r) => s.owned.includes(r) && s.jobs[r] === '休息')))
     : [];

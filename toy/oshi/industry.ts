@@ -19,7 +19,7 @@ export const skill: Partial<Record<Role, Job>> = {
 };
 export const roomNeeded = [0, 0, 0, 1, 1, 0, 2, 2];
 export const jobInfo = [
-  '休息，不消耗矿石',
+  '闲逛，不参与自动协作',
   '自动产矿，矿机等级提高产量',
   '搬运矿箱，加速采矿和冶炼',
   '每 6 矿石冶炼 1 合金，按生产页设定留存',
@@ -52,6 +52,7 @@ export const defaults = () => ({
   autoForge: true,
   autoTeam: true,
   onBreak: [] as Role[],
+  hiddenResidents: [] as Role[],
   rota: 0,
   oreFloor: 30,
   alloyFloor: 0,
@@ -76,6 +77,7 @@ export function worker(s: Save, j: Job) {
 }
 export function assign(s: Save, r: Role, j: Job) {
   if (!s.owned.includes(r) || !available(s, j)) return;
+  s.hiddenResidents = s.hiddenResidents.filter(id => id !== r);
   s.onBreak = s.onBreak.filter((id) => id !== r);
   const old = worker(s, j);
   if (j !== '休息' && old && old !== r) s.jobs[old] = s.jobs[r] || '休息';
@@ -108,10 +110,11 @@ export function schedule(s: Save, i = s.rota) {
   s.rota = i;
   if (!i) return;
   s.onBreak = [];
-  const active = shift.order.filter((j) => available(s, j)).slice(0, s.owned.length);
-  const awaiting = s.owned.slice();
+  const awaiting = s.owned.filter(r => !s.hiddenResidents.includes(r));
+  const active = shift.order.filter((j) => available(s, j)).slice(0, awaiting.length);
   const fill: Job[] = [];
   s.jobs = {};
+  for (const r of s.hiddenResidents)s.jobs[r] = '休息';
   // Give each active station its specialist before allocating the remaining residents.
   for (const j of active) {
     const k = awaiting.findIndex((r) => skill[r] === j);
@@ -164,7 +167,7 @@ export function teams(s: Save) {
     // A specialist joins their own station. With a station missing or closed,
     // spread the other hands across occupied stations with the smallest team.
     for (let pass = 0; pass < 2; pass++) for (const r of s.owned) {
-        if (s.jobs[r] !== '休息' || s.onBreak.includes(r)) continue;
+        if (s.jobs[r] !== '休息' || s.onBreak.includes(r) || s.hiddenResidents.includes(r)) continue;
         let i = jobs.indexOf(skill[r] || '休息');
         const trained = !!leads[i];
         if (trained !== (pass === 0)) continue;
@@ -183,11 +186,18 @@ export function teams(s: Save) {
   return { leads, count, modifier, helpers, total };
 }
 export function duty(s: Save, r: Role, plan = teams(s)) {
+  if (s.hiddenResidents.includes(r)) return '隐藏';
   const helper = plan.helpers[r];
   return helper ? `${helper.job}协作` : s.jobs[r] || '休息';
 }
-export function manualAssignment(s: Save, r: Role, post: Job | '协作') {
+export function manualAssignment(s: Save, r: Role, post: Job | '协作' | '隐藏') {
   if (!s.owned.includes(r)) return;
+  if (post === '隐藏') {
+    s.rota = 0;
+    assign(s, r, '休息');
+    if (!s.hiddenResidents.includes(r))s.hiddenResidents.push(r);
+    return;
+  }
   if (post === '协作' && !canAssist(s)) return;
   if (post !== '协作' && (!jobs.includes(post) || !available(s, post))) return;
   s.rota = 0;

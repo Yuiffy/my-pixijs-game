@@ -1,4 +1,5 @@
-import { potential,
+import {
+  potential,
   schedule,
   shifts,
   oreFloors,
@@ -137,9 +138,10 @@ export class Workshop {
       .map((r) => {
         const help = plan.helpers[r];
         const auto = canAssist(s);
-        const waiting = auto && s.jobs[r] === '休息' && !s.onBreak.includes(r);
-        const state = waiting ? '协作' : s.jobs[r];
-        const description = help
+        const hidden = s.hiddenResidents.includes(r);
+        const waiting = !hidden && auto && s.jobs[r] === '休息' && !s.onBreak.includes(r);
+        const state = hidden ? '隐藏' : waiting ? '协作' : s.jobs[r];
+        const description = hidden ? "不在屋内出现，不参与生产或排班" : help
           ? `协助${names[plan.leads[help.index]!]} · ${help.job}提速 ${help.points}%`
           : waiting
             ? '等待负责岗位的住客上岗'
@@ -147,7 +149,8 @@ export class Workshop {
         const options = jobs.map((j, i) => {
           const closed = !available(s, j);
           const busy = !!i && plan.leads[i] && plan.leads[i] !== r;
-          const txt = j + (skill[r] === j ? ' ★' : '') + (closed ? ' · 待扩租' : busy ? ' · 换班' : '');
+          const txt =
+            (i ? j : '闲逛') + (skill[r] === j ? ' ★' : '') + (closed ? ' · 待扩租' : busy ? ' · 换班' : '');
           return `<option ${state === j ? 'selected ' : ''}${closed ? 'disabled' : ''} value="${j}">${txt}</option>`;
         });
         if (auto) options.splice(
@@ -155,6 +158,7 @@ export class Workshop {
             0,
             `<option ${waiting ? 'selected' : ''} value="协作">协作${help ? ` · ${help.job}` : ''}</option>`,
           );
+        options.push(`<option value="隐藏" ${hidden ? 'selected' : ''}>隐藏</option>`);
         return `<div class="employee">${face(r)}<select aria-label="${names[r]}岗位" data-role="${r}">${options.join('')}</select><b>${names[r]}</b> <small>${potential(s, r)}潜 · 擅长${skill[r]}</small><p class="${help ? 'helper' : ''}">${description}</p></div>`;
       })
       .join('');
@@ -182,7 +186,7 @@ export class Workshop {
       .join('');
     const content = [
       `<p>自动冶炼保留 ${s.oreFloor} 矿石。打开「生产」可自动排班、查看产出和设置留存。</p><div class="products">${upgrades}</div>`,
-      `<p>${instructions} 「${shifts[s.rota].name}」换岗转手动。</p>${filters}<div class="products staff">${
+      `<p>${instructions} 「${shifts[s.rota].name}」换岗转手动。屋内 ${s.owned.length - s.hiddenResidents.length}/${s.owned.length} 人。隐藏会停工。</p>${filters}<div class="products staff">${
         staff || '<p>暂时没有住客。在五星街击倒干员，按 E 俘获后撤离。也可以先去窗边操作矿机。</p>'
       }</div>`,
       `<h3>出击武器</h3><p>带回的武器永久解锁。每次另带一把备用武器。</p>${
@@ -236,7 +240,7 @@ export class Workshop {
   }
   setRole(el: HTMLSelectElement) {
     const r = el.dataset.role as Role;
-    manualAssignment(this.s, r, el.value as Job | '协作');
+    manualAssignment(this.s, r, el.value as Job | '协作' | '隐藏');
     this.persist();
   }
 }
