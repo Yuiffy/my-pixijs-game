@@ -30,6 +30,13 @@ interface ProjectItem {
 
 const miniGames: ProjectItem[] = [
   {
+    title: '岁己：马上就播',
+    href: '/game/pre-stream',
+    description: '接水、喂猫、调声卡。把七件小事做好，挑战最短开播时间。',
+    image: '/games/pre-stream/preview.png',
+    meta: '动作小游戏合集 · 三晚闯关 · 计时摘星',
+  },
+  {
     title: '智能纪元',
     href: '/game/agi',
     description: '训练、蒸馏、发布，与三家实验室竞速 AGI。下一个时代由你定义。',
