@@ -34,24 +34,6 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
         releaseDate: '2026-12-20',
       },
       {
-        title: '岁己大冒险 · 少了一块！',
-        href: '/game/suirun',
-        description: '在八章 32 关里钻饼干罐、找藏起来的饼干。自己闯关，也可以和朋友共用键盘。',
-        image: '/games/suirun/cover.png',
-        meta: '横版跳跃 · 触屏 / 键盘 · 同机双人',
-        releaseDate: '2026-12-20',
-      },
-      {
-        title: '岁己 · 零日余烬 ECHO ZERO',
-        href: '/game/echo-zero',
-        description:
-          '雨夜封锁区的 3D 动作冒险序章。用弹反、架势与忍杀穿过第七区，点亮信号塔，迎战「零号 · 回声」；栞栞在无线电另一头指路。',
-        image: '/games/echo-zero/preview.webp',
-        meta: '魂系动作 · 3D 末日都市 · 弹反 / 架势 / 忍杀 · 序章 Demo',
-        releaseDate: '2026-11-13',
-        updateDate: '2026-11-13',
-      },
-      {
         title: '岁己 · 旅居之魂',
         href: '/game/night-rain',
         description:
@@ -60,6 +42,14 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
         meta: '魂游 · 3D 动作探索 · 箱庭冒险',
         releaseDate: '2026-09-26',
         updateDate: '2026-09-26',
+      },
+      {
+        title: '岁己大冒险 · 少了一块！',
+        href: '/game/suirun',
+        description: '在八章 32 关里钻饼干罐、找藏起来的饼干。自己闯关，也可以和朋友共用键盘。',
+        image: '/games/suirun/cover.png',
+        meta: '横版跳跃 · 触屏 / 键盘 · 同机双人',
+        releaseDate: '2026-12-20',
       },
       {
         title: '肥岁健身 · 48减8',
@@ -141,6 +131,16 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
         meta: '3D 城市探索 · 步行 / 骑行 / 驾车 / 飞行 · 开发中',
         releaseDate: '2026-10-23',
         updateDate: '2026-10-24',
+      },
+      {
+        title: '岁己 · 零日余烬 ECHO ZERO（demo）',
+        href: '/game/echo-zero',
+        description:
+          '雨夜封锁区的 3D 动作冒险序章。用弹反、架势与忍杀穿过第七区，点亮信号塔，迎战「零号 · 回声」；栞栞在无线电另一头指路。',
+        image: '/games/echo-zero/preview.webp',
+        meta: '魂系动作 · 3D 末日都市 · 弹反 / 架势 / 忍杀 · 序章 Demo',
+        releaseDate: '2026-11-13',
+        updateDate: '2026-11-13',
       },
     ],
   },
