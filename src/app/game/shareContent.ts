@@ -1,4 +1,28 @@
 export const gameShareContent: Record<string, { title: string; description: string }> = {
+  '/game/oshi': {
+    title: '猛攻我推 · 柳州五星街',
+    description: '从楼顶滑到街巷，搜集物资、弹反追兵，赶在撤离点关闭前带着战利品回家。',
+  },
+  '/game/suirun': {
+    title: '岁己大冒险 · 少了一块！',
+    description: '在八章 32 关里钻饼干罐、找藏起来的饼干。自己闯关，也可以和朋友共用键盘。',
+  },
+  '/game/extra-seat-echo': {
+    title: '添双筷子 · 又一年',
+    description: '除夕傍晚，妈妈催你回家吃饭。侧耳听脚步，抛硬币引开追兵，穿过广州的旧巷。',
+  },
+  '/game/extra-seat': {
+    title: '添双筷子 · 广州来电',
+    description: '深夜刚下班，爸妈已替你约好看房。从棠下出租屋出发，在八节故事里走向三个结局。',
+  },
+  '/game/fanmine': {
+    title: '挖到你的推！异形挖宝',
+    description: '预判邻砖的下一种颜色，敲掉相连的同色砖，拼出藏在三种棋盘下的异形藏品。',
+  },
+  '/game/bili-dig': {
+    title: '挖到你的推！',
+    description: '每天一张新地图。找出能连消的色块，挖出藏在砖墙里的角色，刷新自己的纪录。',
+  },
   '/game/sui-spring': {
     title: '岁己 · 春日第一封信',
     description: '从一封报名信到第一声晚上好。在四个春日关卡中奔跑、跳跃，收集星光，与极简棋子朋友一起点亮首播舞台。',

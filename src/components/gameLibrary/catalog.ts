@@ -26,6 +26,22 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
     title: '动作与探索',
     games: [
       {
+        title: '猛攻我推 · 柳州五星街',
+        href: '/game/oshi',
+        description: '从楼顶滑到街巷，搜集物资、弹反追兵，赶在撤离点关闭前带着战利品回家。',
+        image: '/games/oshi/cover.png',
+        meta: '第三人称搜打撤 · 键鼠 · 试玩版',
+        releaseDate: '2026-12-20',
+      },
+      {
+        title: '岁己大冒险 · 少了一块！',
+        href: '/game/suirun',
+        description: '在八章 32 关里钻饼干罐、找藏起来的饼干。自己闯关，也可以和朋友共用键盘。',
+        image: '/games/suirun/cover.png',
+        meta: '横版跳跃 · 触屏 / 键盘 · 同机双人',
+        releaseDate: '2026-12-20',
+      },
+      {
         title: '岁己 · 零日余烬 ECHO ZERO',
         href: '/game/echo-zero',
         description:
@@ -249,6 +265,22 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
     title: '故事与抉择',
     games: [
       {
+        title: '添双筷子 · 又一年',
+        href: '/game/extra-seat-echo',
+        description: '除夕傍晚，妈妈催你回家吃饭。侧耳听脚步，抛硬币引开追兵，穿过广州的旧巷。',
+        image: '/games/extra-seat-echo/cover.png',
+        meta: '第一人称心理恐怖 · 潜行探索 · 键鼠',
+        releaseDate: '2026-12-20',
+      },
+      {
+        title: '添双筷子 · 广州来电',
+        href: '/game/extra-seat',
+        description: '深夜刚下班，爸妈已替你约好看房。从棠下出租屋出发，在八节故事里走向三个结局。',
+        image: '/games/extra-seat/cover.png',
+        meta: '心理恐怖短篇 · 互动叙事 · 键鼠',
+        releaseDate: '2026-12-20',
+      },
+      {
         title: '虚境归途',
         href: '/game/rpg',
         description: '醒来成了一块饼干，结识伙伴，在山河间寻找通往现实的路。',
@@ -316,6 +348,22 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
     id: 'quick',
     title: '轻松挑战',
     games: [
+      {
+        title: '挖到你的推！异形挖宝',
+        href: '/game/fanmine',
+        description: '预判邻砖的下一种颜色，敲掉相连的同色砖，拼出藏在三种棋盘下的异形藏品。',
+        image: '/games/fanmine/cover.png',
+        meta: '变色解谜 · 三档棋盘 · 触屏 / 键盘',
+        releaseDate: '2026-12-20',
+      },
+      {
+        title: '挖到你的推！',
+        href: '/game/bili-dig',
+        description: '每天一张新地图。找出能连消的色块，挖出藏在砖墙里的角色，刷新自己的纪录。',
+        image: '/games/bili-dig/cover.png',
+        meta: '每日挑战 · 连色挖宝 · 本地收藏',
+        releaseDate: '2026-12-20',
+      },
       {
         title: '维阿发掘局',
         href: '/game/brick-excavation',
