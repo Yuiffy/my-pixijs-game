@@ -43,5 +43,10 @@
         }
       ]
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "backup/site-games-20261220": false
+    }
+  }
 }
