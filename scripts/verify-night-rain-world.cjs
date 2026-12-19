@@ -35,7 +35,7 @@ async function walk(page, target) {
 
 
 async function face(page,point){
- await page.evaluate(point=>{window.nightRain.resetCamera();const s=JSON.parse(window.render_game_to_text());const yaw=Math.atan2(s.player.x-point.x,s.player.z-point.z);document.dispatchEvent(new MouseEvent('mousemove',{movementX:(s.camera.yaw-yaw)/(.003*s.controls.look.mouse),movementY:0,bubbles:true}));},point);
+ await page.evaluate(point=>{window.nightRain.resetCamera();const s=JSON.parse(window.render_game_to_text());const yaw=Math.atan2(s.player.x-point.x,s.player.z-point.z);window.turnNightRain({movementX:(s.camera.yaw-yaw)/(.003*s.controls.look.mouse),movementY:0,bubbles:true});},point);
  await advance(page,0);await page.waitForTimeout(250);
 }
 

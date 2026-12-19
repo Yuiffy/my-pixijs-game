@@ -157,9 +157,9 @@ export const PREPARATION_SELL_ZONE = { x: 628, y: 552, width: 136, height: 35 };
 export const WIDE_TRAIT_STRIP = { x: 48, y: 190, width: 700, height: 25 };
 export const COMPACT_TRAIT_STRIP = { x: 48, y: 194, width: 1028, height: 25 };
 export const MOBILE_TRAIT_STRIP = { x: 16, y: 126, width: 448, height: 32 };
-export const MOBILE_BOARD_PANEL = { x: 16, y: 172, width: 448, height: 244 };
-export const MOBILE_BENCH_PANEL = { x: 16, y: 428, width: 448, height: 168 };
-export const MOBILE_SHOP_PANEL = { x: 16, y: 608, width: 448, height: 112 };
+export const MOBILE_BOARD_PANEL = { x: 16, y: 172, width: 448, height: 294 };
+export const MOBILE_BENCH_PANEL = { x: 16, y: 478, width: 448, height: 202 };
+export const MOBILE_SHOP_PANEL = { x: 16, y: 692, width: 448, height: 112 };
 
 export const occupiedSlotLayout = (
   rect: { x: number; y: number; width: number; height: number },
@@ -259,20 +259,20 @@ export const compactBenchSlot = (index: number) => ({
   height: 60,
 });
 
-/** Six-by-four board keeps every portrait target at least 54 CSS px on a 390 px phone. */
+/** Six columns in the 480 × 1000 portrait frame, with room below each sprite for its name. */
 export const mobileBoardSlot = (index: number) => ({
   x: 24 + (index % 6) * 73,
-  y: 190 + Math.floor(index / 6) * 54,
+  y: 198 + Math.floor(index / 6) * 66,
   width: 66,
-  height: 48,
+  height: 60,
 });
 
-/** The nine-slot bench is a 3×3 grid rather than a desktop-width row. */
+/** Eight slots in three rows leave room for the value and star labels. */
 export const mobileBenchSlot = (index: number) => ({
   x: 24 + (index % 3) * 146,
-  y: 442 + Math.floor(index / 3) * 50,
+  y: 506 + Math.floor(index / 3) * 56,
   width: 136,
-  height: 44,
+  height: 50,
 });
 
 export type TitleLayout = {

@@ -17,7 +17,7 @@ async function advance(page, ms, input) {
 async function look(page, yaw, pitch = 0.55, distance = 9) {
   await page.evaluate(({ yaw, pitch, distance }) => {
     const camera = JSON.parse(window.render_game_to_text()).camera;
-    document.dispatchEvent(new MouseEvent('mousemove', { movementX: (camera.yaw - yaw) / 0.003, movementY: (pitch - camera.pitch) / 0.003 }));
+    window.turnNightRain({ movementX: (camera.yaw - yaw) / 0.003, movementY: (pitch - camera.pitch) / 0.003 });
     document.dispatchEvent(new WheelEvent('wheel', { deltaY: (distance - camera.distance) / 0.006 }));
   }, { yaw, pitch, distance });
   await page.waitForTimeout(600);

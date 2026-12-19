@@ -1,6 +1,12 @@
 import { TRAITS, UNIT_DEFS, traitLevelForCount, type TraitId, type UnitId } from "./gameData";
 import type { OwnedUnit } from "./gameTypes";
 
+export function matchesUnit(id: UnitId, search: string) {
+  const unit = UNIT_DEFS[id];
+  const labels = [unit.name, unit.title, unit.abilityName, unit.passiveName, ...unit.traits.map(trait => TRAITS[trait].name)];
+  return search.trim().toLowerCase().split(/\s+/).every(term => labels.some(label => label?.toLowerCase().includes(term)));
+}
+
 export const previewTraitAddition = (
   board: Array<OwnedUnit | null>,
   unitId: UnitId,

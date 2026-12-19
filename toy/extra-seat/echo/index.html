@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>添双筷子　·　又一年</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        user-select: none;
+      }
+      body {
+        margin: 0;
+        background: #08161b;
+        overflow: hidden;
+        color: #f4f0dd;
+        font:
+          15px "Microsoft YaHei",
+          sans-serif;
+        letter-spacing: 0.08em;
+      }
+      canvas,
+      #game,
+      #veil,
+      #overlay,
+      #caught {
+        position: fixed;
+        inset: 0;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+      }
+      #game,
+      #veil,
+      #caught {
+        pointer-events: none;
+      }
+      #veil {
+        background: radial-gradient(
+          ellipse at 50% 47%,
+          transparent 31%,
+          #010c1230 68%,
+          #02060b9c
+        );
+        box-shadow: inset 0 0 13vh var(--danger, #0000);
+      }
+      #veil:after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(#0000 0 3px, #01070910 3px 4px);
+      }
+      #overlay {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        padding-left: 9vw;
+        background:
+          linear-gradient(90deg, #020d11eb, #06181ab5 30%, transparent 78%),
+          linear-gradient(0deg, #09131786, transparent 26%);
+        text-shadow: 0 2px 14px #011;
+      }
+      #kicker {
+        font: 13px "Microsoft YaHei";
+        color: #c9dedb;
+        letter-spacing: 0.28em;
+      }
+      #kicker:before {
+        content: "";
+        display: inline-block;
+        width: 2.8em;
+        border-top: 1px solid;
+        margin: 0 1rem 0.35em 0;
+      }
+      h1 {
+        margin: 0.17em 0 0.28em -0.05em;
+        letter-spacing: 0.08em;
+        font:
+          normal clamp(47px, min(7.6vw, 13vh), 135px) SimSun,
+          serif;
+        line-height: 1.17;
+        position: relative;
+      }
+      h1 em {
+        font:
+          normal 0.226em SimSun,
+          serif;
+        color: #ffd8b8;
+        border: 1px solid #d66f4b;
+        writing-mode: vertical-lr;
+        letter-spacing: 0.15em;
+        padding: 0.22em 0.12em;
+        background: #943324bd;
+        display: inline-block;
+        vertical-align: 0.31em;
+        margin-left: 0.36em;
+        transform: rotate(4deg);
+      }
+      #desc {
+        line-height: 2.1;
+        color: #bfd2cb;
+        font-size: clamp(12px, 1.06vw, 18px);
+        white-space: pre-line;
+      }
+      nav {
+        margin: 5vh 0;
+        display: flex;
+        align-items: center;
+        gap: 1.7em;
+      }
+      button {
+        cursor: pointer;
+        border: 0 none;
+        background: none;
+        color: #e7e2cc;
+        font: inherit;
+        letter-spacing: 0.18em;
+        padding: 13px 0;
+        border-bottom: 1px solid #c4d3c47a;
+      }
+      button:first-child {
+        background: #ce693f;
+        color: #140d07;
+        font-weight: bold;
+        padding: 14px 26px;
+        border: none;
+        box-shadow: 0 3px 22px #4416044d;
+      }
+      button:hover,
+      button:focus-visible {
+        color: white;
+        border-color: #fff;
+        outline: none;
+      }
+      button:first-child:hover {
+        background: #eb9060;
+      }
+      #guide {
+        font-size: clamp(11px, 1vw, 15px);
+        color: #b3c3be;
+        line-height: 2.24;
+        letter-spacing: 0.02em;
+      }
+      #guide b {
+        font-family: Consolas, sans-serif;
+        color: #e8e0c7;
+        font-size: 1.04em;
+        font-weight: 400;
+      }
+      #guide span {
+        display: inline-block;
+        min-width: 8em;
+        margin-right: 0.8em;
+      }
+      #stamp {
+        position: fixed;
+        right: 4vw;
+        bottom: 5vh;
+        text-align: right;
+        color: #b0bdac;
+        letter-spacing: 0.17em;
+        font:
+          13px Consolas,
+          monospace;
+      }
+      #game {
+        text-shadow:
+          0 2px 4px #000,
+          0 0 12px #000;
+      }
+      #aimer,
+      #cmd,
+      #trace,
+      #money,
+      #info,
+      #help {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+      }
+      #aimer {
+        border-radius: 100%;
+        width: 5px;
+        height: 5px;
+        background: #fffae9;
+        box-shadow: 0 0 4px 1px #1119;
+        transition:
+          width 0s,
+          height 0s;
+      }
+      #aimer.lock {
+        width: 23px;
+        height: 23px;
+        border: 1px solid #f6bf64;
+        background: #fff1;
+        outline: 1px solid #4013;
+      }
+      #cmd {
+        top: 60%;
+        white-space: nowrap;
+        color: #fff4d2;
+      }
+      #money {
+        top: auto;
+        bottom: 4vh;
+        display: flex;
+        gap: 0.6em;
+      }
+      #money i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        border: 1px solid #e8c684;
+        box-shadow: 0 0 6px #000;
+      }
+      #trace {
+        top: auto;
+        bottom: max(33px, 8.5vh);
+        width: min(88vw, 66em);
+        text-wrap: balance;
+        line-height: 1.6;
+        font:
+          16px SimSun,
+          serif;
+        letter-spacing: 0.10em;
+      }
+      #trace:not(:empty) + #help { visibility:hidden }
+      #info {
+        top: 6%;
+        font:
+          14px Consolas,
+          "Microsoft YaHei";
+        color: #cde3db;
+      }
+      #help {
+        top: auto;
+        bottom: 9vh;
+        color: #cbddd4;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .mark {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        transform: translate(-50%, -50%);
+        color: #ffdb96;
+        width: 40px;
+        height: 40px;
+        font: 15px SimSun;
+        border: 1px solid currentColor;
+        border-radius: 50%;
+        background: #071319a8;
+      }
+      .mark small {
+        position: absolute;
+        top: 110%;
+        white-space: nowrap;
+        font:
+          12px Consolas,
+          "Microsoft YaHei";
+      }
+      #caught {
+        background: radial-gradient(
+          ellipse,
+          #4b0b0990 0%,
+          #1b0000ef 68%,
+          #050000
+        );
+        display: grid;
+        place-items: center;
+        font: 22px SimSun;
+        letter-spacing: 0.49em;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-height: 490px) {
+        #guide {
+          line-height: 1.7;
+        }
+        nav {
+          margin: 2vh 0;
+        }
+      }
+      #veil.dim {
+        background: radial-gradient(ellipse, #0013237a, #000417ef);
+      }
+      #veil {
+        transition: background-color 0.18s;
+      }
+      #lids {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background-image: radial-gradient(ellipse 120% var(--eye) at center, #0000 70%, #040709 109%);
+      }
+      #subtitle {
+        position:absolute;
+        bottom: max(79px, 15%);
+        left:50%;
+        transform:translateX(-50%);
+        width:max-content;
+        max-width:84%;
+        font:clamp(17px,1.42vw,25px)/1.6 "Microsoft YaHei",sans-serif;
+        text-align:center;
+        letter-spacing:.07em;
+        color:#fff6df;
+        text-shadow:0 2px 4px #050504,0 0 10px #000,0 0 22px #0f0706;
+        background:radial-gradient(ellipse,#120e0a59,transparent 73%);
+        padding:.36em 2.2em;
+      }
+      #subtitle.distant {
+        letter-spacing:.48em;
+        color:#ffaf9b;
+        font-family:SimSun,serif;
+      }
+      #speaker:not(:empty){
+        color:#f4bf8d;
+        margin-right:1.25em;
+        font-size:.76em;
+      }
+      #message,#phone{
+        position:absolute;
+        right:3.2vw;
+        width:clamp(272px,23vw,394px);
+        background:#0a1719e8;
+        text-shadow:none;
+        font-size:clamp(13px,1vw,17px);
+        line-height:1.7;
+        padding:1.08em 1.23em;
+        border:1px solid #dceac926;
+        box-shadow:0 .6em 3em #030e0f42;
+        border-radius:1em;
+        backdrop-filter:blur(13px);
+        color:#e7ece6;
+        letter-spacing:.04em;
+      }
+      #message{
+        top:7vh;
+        overflow:hidden;
+      }
+      #message::after{
+        content:"";
+        position:absolute;
+        left:0;
+        bottom:0;
+        width:var(--voice,0%);
+        height:2px;
+        background:#8bddac;
+      }
+      #message header,#phone header {
+        display:flex;
+        align-items:center;
+        gap:.79em;
+        margin:0 0 .5em;
+        color:#f7f5ea;
+      }
+      #message header small,#current,#phone footer{
+        color:#87bba7;
+        font-size:.78em;
+      }
+      #wave{
+        display:inline-block;
+        width:2.35em;
+        height:1.03em;
+        background:repeating-linear-gradient(90deg,#a7ffc2 0 2px,transparent 2px 4px);
+        clip-path:polygon(0 40%,15% 9%,27% 33%,39% 5%,52% 41%,65% 17%,78% 30%,90% 18%,100% 41%,100% 68%,88% 79%,73% 66%,60% 84%,48% 63%,35% 100%,22% 70%,12% 85%,0 67%);
+      }
+      #seconds{margin-left:auto;color:#bce7cd;font-size:.83em}
+      #phone{
+        bottom:4.3vh;
+        height:min(31em,83vh);
+        padding:1.45em;
+        background:#162326f2;
+        border:.4em solid #111314;
+        border-radius:2em;
+        display:flex;
+        flex-direction:column;
+        justify-content:space-between;
+        transform:rotate(1.5deg);
+        transition:opacity .35s;
+      }
+      #phone header{justify-content:space-between;padding-bottom:.63em;border-bottom:1px solid #dae7db26}
+      #messages{position:relative;overflow:hidden;flex:1;margin:.3em 0 1em;}
+      #messages div{
+        width:97%;
+        font-size:.91em;
+        margin:.8em 0;
+        padding:.43em .85em .74em;
+        background:#324140;
+        color:#c7d9ca;
+        border-radius:.65em;
+      }
+      #messages div.focus{background:#abe3b9;color:#0f231f}
+      #messages div b{display:block;font-size:.82em;margin-bottom:.3em;}
+      #phone footer{border-top:1px solid #dae7db26;padding-top:1em;text-align:center}
+      nav{flex-wrap:wrap;max-width:91vw;gap:1em 1.7em}
+      @media(max-height:610px){nav{margin:2vh 0}button,button:first-child {padding:10px 12px}h1{margin-block:.15em}}
+      #first-view {
+        position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
+        pointer-events:none;
+      }
+      .meter {
+        display: block;
+        background: #e7d0ae35; width: min(23rem,73vw); height:2px;
+        overflow: hidden;
+      }
+      .meter i {
+        display:block; height:100%; background:#f1c686;
+        transform:scaleX(.04);
+        transform-origin:left; transition:transform .18s ease-out;
+      }
+      #threshold {
+        pointer-events:none;
+        position:fixed; inset:0; display:grid; justify-content:center; align-content:center;
+        background:radial-gradient(ellipse at 50% 51%,#172426 0%,#071218 43%,#030707 88%);
+        color:#edd9aa;
+        text-align:center;
+      }
+      #threshold #level{
+        font: 200 clamp(52px,9vh,106px) "Consolas",monospace;
+        color: #ffc790;
+        letter-spacing:.06em;
+        text-shadow:0 0 1.1em #ff62246b;
+      }
+      #destination{
+        letter-spacing:.45em; text-indent:.45em; margin:1em 0 2.9em; color:#d5e4df;
+      }
+      #threshold .meter {width:min(15rem,48vw);height:1px}
+      #threshold[hidden], #first-view[hidden] {display:none}
+      #initial-line{display:grid;gap:.8em;align-content:center;min-height:49px;color:#b3c3be;font-size:.86em}
+    </style>
+  </head>
+  <body>
+    <img id="first-view" alt="" src="panoramas/rental.jpg" />
+    <div id="veil"></div>
+    <div id="game" hidden>
+      <div id="info"></div>
+      <div id="aimer"></div>
+      <div id="cmd"></div>
+      <div id="money"><i></i><i></i><i></i></div>
+      <div id="trace"></div>
+      <div id="help"></div>
+      <div id="marks"></div>
+      <div id="subtitle" hidden><span id="speaker"></span><span id="spoken"></span></div>
+      <aside id="message" hidden>
+        <header><small>微信</small><strong id="from"></strong><i id="wave"></i><span id="seconds"></span></header>
+        <div id="words"></div>
+      </aside>
+      <aside id="phone" hidden>
+        <header><span>微信</span><strong id="contact"></strong><span id="current"></span></header>
+        <div id="messages"></div>
+        <footer id="phone-use">滚轮 选语音　·　R 重听　·　Tab 收起</footer>
+      </aside>
+    </div>
+    <div id="lids" hidden></div>
+    <div id="caught" hidden>又回到了原地</div>
+    <div id="overlay">
+      <div id="kicker">广 州　/　除 夕　　18 : 17</div>
+      <h1>添双筷子<em>又一年</em></h1>
+      <div id="desc">“小宁，菜都上齐了。”<br>“你今年，还是一个人来吗？”</div>
+      <nav><span id="initial-line">出租屋　·　203<span class="meter"><i id="initial"></i></span></span></nav>
+      <div id="guide">
+        <span><b>WASD</b>　移动</span><span><b>Shift</b>　奔跑</span
+        ><span><b>C</b>　轻步</span><br />
+        <span><b>左键</b>　掷币</span><span><b>右键</b>　侧耳</span
+        ><span><b>E</b>　交互</span><br />
+        <span><b>鼠标</b>　环视</span><span><b>F</b>　全屏</span
+        ><span><b>Esc</b>　暂停</span><br />
+        <span><b>Tab</b>　手机</span><span><b>R</b>　重听</span><span><b>M</b>　静音</span>
+      </div>
+      <div id="stamp">天河区　南边二巷<br />02 &nbsp; / &nbsp; 203</div>
+    </div>
+    <div id="threshold" hidden>
+      <div id="level"></div>
+      <div id="destination"></div>
+      <span class="meter"><i id="crossing"></i></span>
+    </div>
+  </body>
+</html>

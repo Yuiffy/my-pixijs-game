@@ -1,0 +1,398 @@
+// Normal keyboard and mouse gestures, with deterministic time from verify.cjs.
+// No teleport, invulnerability or bypass of locks or prop collisions.
+const assert = require("node:assert/strict");
+module.exports = async ({
+  page,
+  go,
+  step,
+  state,
+  start,
+  press,
+  shot,
+  look,
+  toward,
+  door,
+}) => {
+  const story = async () => (await state()).story;
+  const chapter = async (key) => assert.equal((await story()).chapter, key);
+  const through = async (x, z, ms) => {
+    await toward(x, z);
+    await page.keyboard.down("w");
+    await step(ms);
+    await page.keyboard.up("w");
+  };
+  const path = async (points, speed = "Shift") => {
+    for (const [x, z] of points) await go(x, z, speed);
+  };
+  async function home(second) {
+    await step(2270);
+    await chapter(second ? "second" : "feast");
+    await shot(second ? "woke" : "bed");
+    await look(0, -0.13);
+    await shot(second ? "invitation" : "flat");
+    if (process.env.LIFE) {
+      if (!second) {
+        await press("Tab");
+        assert((await story()).messages.includes("landlord"));
+        await press("r");
+        assert.equal((await story()).phrase, "landlord");
+        await press("Tab");
+        await path(
+          [
+            [100, 2.45],
+            [97.45, 2.45],
+            [97.45, 2.662],
+          ],
+          "",
+        );
+        await toward(96.712, 2.662, -0.56);
+        assert.equal((await state()).nearby?.kind, "sink");
+        await press("e");
+        await step(1060);
+        await shot("splash");
+        assert((await story()).homeLife.sink > 1.7);
+        await step(2300);
+        assert.equal((await story()).homeLife.sink, 0);
+        await go(97.45, 1.8);
+        await toward(96.864, 1.779, -0.84);
+        assert.equal((await state()).nearby?.kind, "washer");
+        await press("e");
+        await step(3200);
+        assert((await story()).homeLife.washer > 8);
+        assert.equal((await state()).nearby, null);
+        await shot("drum");
+        await step(5700);
+        await shot("drain");
+        await path(
+          [
+            [97.45, 2.45],
+            [100, 2.45],
+          ],
+          "",
+        );
+      } else {
+        await go(100, 3.81);
+        await toward(98.862, 4.565, -0.13);
+        assert.equal((await state()).nearby?.kind, "umbrella");
+        await shot("hook");
+        await press("e");
+        await step(800);
+        assert((await story()).packed);
+        await shot("pickUp");
+      }
+    }
+    await go(100, 4.23);
+    await door();
+    assert((await story()).doors[0].open);
+    if (second) assert((await story()).packed);
+    await go(100, 8.7);
+    if (!second) await shot("hall");
+    if (second) {
+      await step(2200);
+      assert((await story()).messages.includes("one"));
+      await press("Tab");
+      await shot("phone");
+      await page.mouse.wheel(0, -120);
+      await step(51);
+      await press("r");
+      assert.equal((await story()).phrase, "home");
+      assert.equal((await story()).extraCalls ?? 0, 0);
+      await press("Tab");
+      if (process.env.REPEAT) {
+        await press("Tab");
+        await press("r");
+        assert.equal((await story()).extraCalls, 1);
+        await press("Tab");
+      }
+    }
+    const side = second ? 102.55 : 97.45;
+    await path([
+      [100, 16.1],
+      [side, 16.1],
+      [side, 24.9],
+      [100, 24.9],
+      [100, 42.3],
+    ]);
+    if (!second) await shot("hallway");
+    await go(100, 44.7);
+    await door();
+    assert((await story()).doors[1].open);
+    await step(242);
+    await shot(second ? "rainDoor" : "powderDoor");
+    if (second) {
+      await through(100, 48, 970);
+      await step(890);
+      await chapter("date");
+      return;
+    }
+    await go(100, 48.3);
+    await look(0, -0.04);
+    await shot("powder");
+    await go(100, 52.5);
+    await shot("table");
+    if (process.env.LIFE) {
+      await go(100, 54.64);
+      await look(0, -0.105);
+      assert.equal((await state()).nearby?.kind, "chair");
+      await press("e");
+      await step(4380);
+      assert((await story()).homeLife.seated === 1);
+      assert.equal((await story()).phrase, "seatHome");
+      await shot("seated");
+      await go(100, 53.67);
+      assert((await story()).homeLife.seated < 0.1);
+    }
+    await go(98.1, 54.52);
+    const uncle = (await story()).people[0];
+    await toward(uncle.x, uncle.z, -0.17);
+    assert.equal((await state()).nearby?.kind, "clink");
+    await press("e");
+    await step(520);
+    assert((await story()).toasts.length);
+    await shot("toast");
+    await step(2625);
+    await shot("uncle");
+    await go(95, 54.43);
+    await go(95, 58);
+    await toward(100, 58, -0.24);
+    await step(2350);
+    await shot("family");
+    assert(
+      (await story()).people.some(
+        (q) => q.following && q.standing === 1 && q.x < 96,
+      ),
+    );
+    await go(95, 64.3);
+    await go(100, 64.3);
+    await look(Math.PI, -0.13);
+    await step(2060);
+    await shot("follow");
+    assert.equal((await state()).lost, 0);
+    await go(100, 65.55);
+    await door();
+    await through(100, 68, 930);
+    assert((await story()).falling > 0);
+    await step(1290);
+    await chapter("second");
+  }
+  async function approach(round) {
+    await look(0, -0.082);
+    await shot("water" + round);
+    await go(220, 7.6);
+    if(!round){
+      await toward(222.15,11.9,-.09);
+      await shot("wait0");
+      await go(220,10.95);
+    } else {
+      await go(220,14);
+      assert(!(await story()).chase,"An empty table must not start a chase");
+      const lane=round===1?231.5:208.5;
+      await toward(lane,15,-.014);
+      await shot("sign"+round);
+      await go(lane,14,"Shift");
+      const stop=round===1?17.22:22.11;
+      await go(lane,stop);
+      const seat=(await story()).meetingAt;
+      await toward(seat.x,seat.z,-.139);
+      await shot("wait"+round);
+      assert(!(await story()).chase);
+      if(round===1)await go(231.5,18.8);
+      else await path([[208.5,23.5],[207.46,23.5]],"");
+    }
+    assert((await story()).chase);
+    const intro = await story();
+    assert.equal(
+      intro.pursuers.length,
+      round + 1 + (process.env.REPEAT && !round && !intro.retry ? 1 : 0),
+    );
+    await look(0, -0.034);
+    await step(915);
+    await shot("alarm" + round);
+  }
+  await shot("title");
+  await start();
+  await home(false);
+  await home(true);
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await story()).round, i);
+    await approach(i);
+    if (i === 0) {
+      const far = (await story()).pursuers[0].distance;
+      assert(far > 17);
+      await step(2660);
+      const closing = (await story()).pursuers[0];
+      assert(closing.distance < far - 6);
+      await shot("charge");
+      await step(1320);
+      await shot("near");
+      while ((await state()).mode === "play" && (await story()).chaseTime < 13)
+        await step(106);
+      assert.equal((await state()).mode, "fail");
+      await step(2700);
+      assert.equal((await story()).retry, 1);
+      await approach(0);
+    }
+    if (i === 2) {
+      if (process.env.REPEAT) {
+        await press("Tab");
+        await shot("warning");
+        await press("Tab");
+        for (let j = 0; j < 3; j++) {
+          await press("r");
+          const current = await story();
+          assert.equal(current.extraCalls, j + 1);
+          assert.equal(current.pursuers.length, j + 4);
+          assert(current.pursuers[j + 3].distance > 9);
+          assert(current.pursuers.some((q) => q.bait > 2.5));
+          await step(672);
+        }
+        await page.keyboard.down("q");
+        await shot("six");
+        await page.keyboard.up("q");
+        await press("r");
+        assert.equal((await story()).pursuers.length, 6);
+      }
+      await look(-Math.PI/2, -0.078);
+      await press("Space");
+      await step(880);
+      assert((await story()).pursuers.some((q) => q.bait > 0));
+      await path([
+        [208.5,23.5],
+        [220,23.5],
+      ]);
+      if(process.env.REPEAT) {
+        await look(Math.PI/2, -.115);
+        await press("Space");
+      }
+      await path([
+        [220,27],
+        [220,35],
+      ]);
+      await shot("mist");
+    } else {
+      const col = i ? 231.5 : 208.5;
+      if(!i)await path([[220,14],[col,14]]);
+      await go(col,23.5,"Shift");
+      await shot(i ? "shop" : "florist");
+      const lane=i?239.5:200.5;
+      await go(lane,23.5,"Shift");
+      await path([
+        [lane, 34],
+        [lane, 43.5],
+        [220, 43.5],
+      ]);
+    }
+    await go(220, 48.2, "Shift");
+    await through(220, 52, 744);
+    await step(1060);
+    await chapter(i === 2 ? "last" : "date");
+  }
+  await go(220, 53.6);
+  await toward(222.15, 56.9, -0.16);
+  await shot("lastDate");
+  await go(220, 55.85);
+  assert((await story()).chase);
+  if (process.env.PICKUP) {
+    await step(745);
+    const grip = (await story()).flight.dropped;
+    await toward(grip.x, grip.z, -0.602);
+    await shot("dropped");
+    await step(985);
+    await toward(grip.x, grip.z, -0.397);
+    await shot("stoop");
+    await step(373);
+    await shot("retrieve");
+  }
+  const run = [
+    [220, 58.25],
+    [224.8, 58.25],
+    [224.8, 61.5],
+    [215.2, 61.5],
+    [215.2, 67.4],
+    [224.8, 67.4],
+    [224.8, 73],
+    [220, 73],
+    [220, 76.3],
+  ];
+  let exposed = false;
+  for (const [x, z] of run) {
+    const gate = { 61.5: 59.15, 67.4: 64.45, 73: 70.28 }[z];
+    const player = (await state()).player;
+    if (
+      process.env.SLAT &&
+      gate &&
+      player.z < gate - 0.45 &&
+      (await story()).chase
+    ) {
+      await go(x, gate - 0.87, "Shift");
+      assert.equal((await state()).nearby?.kind, "slat");
+      await shot("arming" + Math.floor(gate));
+      await press("e");
+    }
+    await go(x, z, "Shift");
+    if (z === 58.25 && x === 220) {
+      await toward(224.65, 59.15, -0.069);
+      await shot("guide");
+    }
+    if (
+      process.env.SLAT &&
+      gate &&
+      player.z < gate - 0.45 &&
+      (await story()).chase
+    ) {
+      await toward(x, gate, 0.088);
+      await shot("blind" + Math.floor(gate));
+    }
+    if (z === 76.3 && !exposed) {
+      for (let j = 0; j < 70 && (await story()).chase; j++) await step(95);
+    }
+    const s = await story();
+    console.log("race", s.chaseTime, s.woman.distance, s.chapter);
+    if (!s.chase) {
+      if (!exposed) {
+        assert(s.met);
+        exposed = true;
+        await toward(s.woman.x, s.woman.z, -0.077);
+        await shot("caught");
+        await step(2680);
+        await shot("kind");
+        assert.equal((await story()).phrase, "meet");
+        await step(4220);
+        await shot("name");
+        if (process.env.TAKE) {
+          const lady = (await story()).woman;
+          await toward(lady.x, lady.z, -0.045);
+          await press("e");
+          assert((await story()).umbrella);
+          await step(842);
+          await shot("take");
+          if ((await story()).phrase === "both") await step(5120);
+          assert.equal((await story()).phrase, "take");
+          await step(1781);
+        }
+      }
+    }
+  }
+  await step(1770);
+  await chapter("together");
+  assert.equal((await state()).lost, 1);
+  assert(exposed);
+  await through(220, 80, 1490);
+  await step(3020);
+  await chapter("city");
+  // If we entered immediately, any reply in progress finishes before the
+  // follow-up arrives. Assert that neither line swallows the next one.
+  if (!(await story()).messages.includes("msg")) {
+    console.log("Line still playing at exit:", (await story()).phrase);
+    await step(3980);
+  }
+  await shot("return");
+  const s = await state();
+  assert(s.story.met && s.story.messages.includes("msg"));
+  assert.deepEqual(s.story.toasts, [0]);
+  await page.reload();
+  await start("load");
+  await chapter("city");
+  assert((await story()).met);
+  if (process.env.TAKE) assert((await story()).umbrella);
+};

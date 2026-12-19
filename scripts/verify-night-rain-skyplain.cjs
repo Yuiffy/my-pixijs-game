@@ -63,7 +63,7 @@ async function main() {
       if (!scenario.cinema) {
         await page.evaluate(({ yaw, pitch }) => {
           const s = JSON.parse(window.render_game_to_text());
-          document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: (s.camera.yaw - yaw) / .003, movementY: (pitch - s.camera.pitch) / .003 }));
+          window.turnNightRain({ bubbles: true, movementX: (s.camera.yaw - yaw) / .003, movementY: (pitch - s.camera.pitch) / .003 });
         }, scenario);
       }
       await page.waitForTimeout(600);

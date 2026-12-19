@@ -1,0 +1,74 @@
+{
+  "奶茶杯盖": {
+    "file": "countertop.png",
+    "rect": [
+      43,
+      101,
+      691,
+      155
+    ]
+  },
+  "杯把": {
+    "file": "countertop.png",
+    "rect": [
+      799,
+      93,
+      692,
+      166
+    ]
+  },
+  "杯把接头": {
+    "file": "countertop.png",
+    "rect": [
+      42,
+      316,
+      687,
+      188
+    ]
+  },
+  "排风口": {
+    "file": "countertop.png",
+    "rect": [
+      792,
+      323,
+      708,
+      164
+    ]
+  },
+  "起风排风口": {
+    "file": "countertop.png",
+    "rect": [
+      35,
+      546,
+      705,
+      166
+    ]
+  },
+  "平顶奶印": {
+    "file": "countertop.png",
+    "rect": [
+      786,
+      548,
+      716,
+      172
+    ]
+  },
+  "贝果脆架": {
+    "file": "countertop.png",
+    "rect": [
+      27,
+      792,
+      712,
+      138
+    ]
+  },
+  "糖纸台": {
+    "file": "countertop.png",
+    "rect": [
+      785,
+      784,
+      718,
+      156
+    ]
+  }
+}

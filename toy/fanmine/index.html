@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>挖到你的推！异形挖宝</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./booth.css" />
+    <script id="bridge" async src="https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>
+    <script defer src="./booth.js"></script>
+  </head>
+  <body>
+    <div id="shell">
+      <main>
+        <header>
+          <div>
+            <small id="edition"></small>
+            <h1>挖到你的<em>推！</em></h1>
+          </div>
+          <button id="sound">静音</button><button id="rules">玩法</button><button id="top">排行</button>
+        </header>
+        <div id="meter">
+          <span>人气 <b id="heat"></b></span>
+          <div id="cycle" aria-label="邻砖变色顺序，粉心、黄星、蓝钻、绿花，循环回到粉心">
+            邻砖
+            <strong>♥</strong>→<strong>★</strong>→<strong>◆</strong>→<strong>✿</strong>↻
+          </div>
+          <button id="progress" aria-label="本局出土进度">出土 <b id="count"></b></button>
+        </div>
+        <div id="shift">
+          <button id="mode">积分模式</button><strong id="wallet"></strong><button id="end">收工</button>
+        </div>
+        <div id="team"></div>
+        <div id="floor">
+          <canvas
+            width="1050"
+            height="1050"
+            tabindex="0"
+            aria-label="十行十列挖宝，方向键选格，回车挖同色连块"
+          ></canvas>
+          <svg id="forecast" aria-hidden="true"></svg>
+        </div>
+        <div id="host"><i></i><strong aria-live="polite" id="line"></strong></div>
+        <div id="pad">
+          <button id="undo">撤回</button><button id="mix">换色</button><button id="hint">提示</button
+          ><button id="album">图鉴</button><button id="switch">选盘</button>
+        </div>
+      </main>
+    </div>
+    <dialog>
+      <button id="dismiss" aria-label="关闭">×</button>
+      <section></section>
+    </dialog>
+  </body>
+</html>

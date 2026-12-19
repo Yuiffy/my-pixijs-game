@@ -50,7 +50,7 @@ const out = process.env.NIGHT_RAIN_QA_DIR || 'tmp/night-bell-visual';
       await page.evaluate(() => { window.advanceTime(0); window.__freeze = setInterval(() => window.advanceTime(0), 250); });
       await page.getByRole('button', { name: '继续雨夜旅程 →', exact: true }).click();
       if (!scenario.cinema) await page.evaluate(({ yaw, pitch }) => {
-        const s = JSON.parse(window.render_game_to_text()); document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: (s.camera.yaw - yaw) / .003, movementY: (pitch - s.camera.pitch) / .003 }));
+        const s = JSON.parse(window.render_game_to_text()); window.turnNightRain({ bubbles: true, movementX: (s.camera.yaw - yaw) / .003, movementY: (pitch - s.camera.pitch) / .003 });
       }, scenario);
       await page.waitForTimeout(600);
       const capture = async name => {

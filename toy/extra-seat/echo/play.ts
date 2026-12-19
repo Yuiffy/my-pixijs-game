@@ -1,0 +1,667 @@
+import { SideRoutes, type SideSave } from "./sideRoutes";
+import { Dream, type DreamSave } from "./dream";
+import { reunionSpawn } from "./reunionPlan";
+import { Echoes } from "./echoes";
+import { Watcher, type Sound } from "./hunt";
+import {
+  nearBlocks,
+  decoys,
+  dryer,
+  machine,
+  bells,
+  exits,
+  clamp,
+  clear,
+  dist,
+  doors,
+  gates,
+  ground,
+  inside,
+  lamps,
+  memories,
+  movable,
+  plates,
+  spawn,
+  visible,
+  zone,
+  type Point,
+} from "./plan";
+
+type Flight = Point & {
+  a: Point;
+  y: number;
+  end: number;
+  t: number;
+  duration: number;
+  b: Point;
+};
+const slot = "chopsticks.echo.reunion";
+function read(key = slot) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || "null") as {
+      dream?: DreamSave;
+      side?:SideSave;
+      dryer?:boolean;
+      mended?:boolean;
+      echoGates?: boolean[];
+      open?: boolean[];
+      stage: number;
+      items: number[];
+      time: number;
+      lost: number;
+    } | null;
+  } catch {
+    return null;
+  }
+}
+export class Play {
+  story = new Dream();
+  side = new SideRoutes();
+  dryer = false;
+  stitch = 0;
+  x = reunionSpawn.x;
+  z = reunionSpawn.z;
+  yaw = reunionSpawn.yaw;
+  pitch = -0.08;
+  eye = 1.58;
+  mode: "menu" | "play" | "pause" | "fail" | "end" = "menu";
+  pressure = [false, false];
+  lightsOut = 0;
+  exposure = 0;
+  train = 0;
+  gaze = [9, 0, -9].map((x) => ({ x, focus: x, until: 0 }));
+  clock = 0;
+  elapsed = 0;
+  stage = 0;
+  lost = 0;
+  stride = 0;
+  walking = 0;
+  focus = 0;
+  hurt = 0;
+  sprint = false;
+  rush = 0;
+  low = false;
+  listening = false;
+  last = 0;
+  laststep = 0;
+  warning = 0;
+  sound: Sound = () => {};
+  items = new Set<number>();
+  keys = new Set<string>();
+  decoys = decoys.map(() => ({ remaining: 0, beat: 0 }));
+  hunter = new Watcher();
+  echoes = new Echoes(0);
+  shots: Flight[] = [];
+  rings: Array<Point & { age: number; size: number; type: string }> = [];
+  ammo = [0, 0, 0];
+  trace = "";
+  traceTime = 0;
+  saved = read();
+  legacy = read("chopsticks.echo.full");
+  save() {
+    this.saved = {
+      dream: this.story.snapshot(),
+      side: this.side.save(),
+      dryer: this.dryer,
+      mended: this.stitch > 0,
+      echoGates: this.echoes.open,
+      open: gates.map((g) => g.open),
+      stage: this.stage,
+      items: Array.from(this.items),
+      time: this.elapsed,
+      lost: this.lost,
+    };
+    try {
+      localStorage.setItem(slot, JSON.stringify(this.saved));
+    } catch {
+      /* In-memory progress remains usable. */
+    }
+  }
+  begin(load: boolean, city = false, legacy = false) {
+    const data = legacy ? this.legacy : load && this.saved ? this.saved : null;
+    this.side.restore(data?.side);
+    this.story.restore(data?.dream, city || !!(data && !data.dream));
+    this.dryer = !!data?.dryer;
+    this.stitch = data?.mended ? 1 : 0;
+    this.elapsed = data?.time || 0;
+    this.lost = data?.lost || 0;
+    this.stage = Math.min(data?.stage || 0, spawn.length - 1);
+    this.items = new Set(data?.items);
+    gates.forEach((g, i) => {
+      g.open = i < this.stage || !!data?.open?.[i];
+    });
+    this.echoes = new Echoes(this.stage);
+    if (data?.echoGates) this.echoes.open = data.echoGates;
+    this.reset();
+    this.save();
+  }
+  reset(arriving = false) {
+    Object.assign(this, spawn[this.stage]);
+    this.pitch = this.stage ? 0 : -0.08;
+    this.hurt = 0;
+    this.mode = "play";
+    if (!arriving || this.story.indoors) this.keys.clear();
+    this.traceTime = 0;
+    this.warning = 0;
+    this.shots = [];
+    this.decoys = decoys.map(() => ({ remaining: 0, beat: 0 }));
+    this.pressure = [false, false];
+    this.lightsOut = 0;
+    this.train = 0;
+    this.exposure = 0;
+    this.gaze.forEach((g) => {
+      g.until = 0;
+      g.focus = g.x;
+    });
+    this.ammo = [0, 0, 0];
+    this.last = this.clock - 1;
+    this.rings = [];
+    this.hunter = new Watcher();
+    const old = this.echoes.open;
+    this.echoes = new Echoes(this.stage);
+    this.echoes.open = old;
+    this.eye = 1.58;
+    this.walking = 0;
+    this.sprint = false;
+    this.rush = 0;
+    this.low = false;
+    this.laststep = 0;
+    this.listening = false;
+    this.focus = 0;
+    doors.forEach((d) => {
+      d.open = this.stage > (d.z > 80 ? 3 : 0);
+    });
+    movable.forEach(({ box, door }) => {
+      door.progress = Number(door.open);
+      box.h = door.open ? 0 : 3;
+    });
+    lamps.forEach((l) => {
+      l.time = 0;
+    });
+    if (this.stage === 7) this.hunter.wake(7, 2.7);
+    if (this.stage === 1 || this.stage === 2) this.hunter.wake(this.stage, 2);
+    this.side.reset();
+    this.story.reset(this, arriving);
+  }
+  flash(s: string, t = 2.8) {
+    this.trace = s;
+    this.traceTime = t;
+  }
+  get region() {
+    return this.story.city ? zone(this.z) : -this.story.district;
+  }
+  get y() {
+    return ground(this.z, this.x) + this.eye;
+  }
+  get nearby() {
+    if (!this.story.city) return this.story.near(this);
+    if (this.echoes.arrived >= 0) return this.echoes.meal.near(this, this.echoes.arrived);
+    const letter=this.story.landing.near(this);
+    if(letter)return letter;
+    const extra = this.side.nearby(this);
+    if (extra) return extra;
+    const reach = (q: Point, r: number) => dist(this, q) < r &&
+      ((q.x - this.x) * Math.sin(this.yaw) +
+        (q.z - this.z) * Math.cos(this.yaw) >
+        dist(this, q) * 0.35 ||
+        dist(this, q) < 0.57);
+    if (reach(machine, 1.9) && this.stitch === 0 && visible(this, machine, 0.01, 1.38)) {
+      return { kind: "pedal", index: 0, label: "踩下踏板" };
+    }
+    const memory = memories.findIndex(
+      (m, i) => !this.items.has(i) && reach(m, 1.85) && visible(this, m, 0.01, 1.3),
+    );
+    if (memory >= 0) return { kind: "memory", index: memory, label: memories[memory].name };
+    const chime = bells.findIndex((b) => reach(b, 1.91) && visible(this, b));
+    if (chime >= 0) return { kind: "bell", index: chime, label: "敲铃" };
+    const i = doors.findIndex((d) => reach(d, 1.94));
+    if (i >= 0) return { kind: "door", index: i, label: doors[i].open ? "关门" : "开门" };
+    return null;
+  }
+  use() {
+    if (this.mode !== "play") return;
+    if (!this.story.city) {
+      const action = this.story.near(this);
+      if (action) this.story.use(this, action);
+      return;
+    }
+    const n = this.nearby;
+    if (!n) return;
+    if(n.kind==="photo"){this.story.landing.use(this);return}
+    if (n.kind === "lay") { this.echoes.meal.set(this, n.index); return }
+    if (n.kind === "call") { this.echoes.meal.call(this, n.index); return }
+    if (n.kind === "extra") {
+      const extra = this.side.nearby(this);
+      if (extra) this.side.use(this, extra);
+      return;
+    }
+    if (n.kind === "pedal") {
+      this.stitch = 0.001;
+      this.sound("sew", machine);
+      this.hunter.hear(machine, true, 21);
+      this.flash("旧校服的袖口，缝着你的名字。", 3);
+      this.save();
+      return;
+    }
+    if (n.kind === "bell") {
+      this.noise(bells[n.index], true);
+      return;
+    }
+    if (n.kind === "memory") {
+      this.items.add(n.index);
+      this.flash(memories[n.index].clue, 4);
+      this.sound("keepsake");
+      this.save();
+      return;
+    }
+    const d = doors[n.index];
+    const { box } = movable[n.index];
+    if (
+      d.open &&
+      (inside(this.x, this.z, box, 0.29) ||
+        inside(this.hunter.x, this.hunter.z, box, 0.27))
+    ) {
+      this.flash("门口被挡住了", 1);
+      return;
+    }
+    d.open = !d.open;
+    this.sound("latch", d);
+    if (!d.open) {
+      box.h = 3;
+      this.hunter.hear(d, false, 10);
+    }
+  }
+  aim() {
+    const x = Math.sin(this.yaw);
+    const z = Math.cos(this.yaw);
+    const a = { x: this.x, z: this.z };
+    const far = 13.5;
+    let best = 0.937;
+    let index = -1;
+    if (this.region === 4 || this.region === 7) {
+      const options = this.region === 4 ? bells : exits;
+      let selected = -1;
+      options.forEach((q, j) => {
+        const target = { x: q.x, z: q.z - (this.region === 7 ? 0.28 : 0) };
+        const r = dist(target, this);
+        const score =
+          (((target.x - this.x) * x + (target.z - this.z) * z) / (r || 1)) *
+          Math.cos(this.pitch);
+        if (r < far && score > best && visible(this, target, 0.01, 1.35)) {
+          selected = j;
+          best = score;
+        }
+      });
+      if (selected >= 0) {
+        const q = options[selected];
+        return {
+          b: { x: q.x, z: q.z - (this.region === 7 ? 0.28 : 0) },
+          y: ground(q.z) + 1.49,
+          index: lamps.length + plates.length + selected,
+        };
+      }
+    }
+    if (this.region === 2 && !gates[2].open) {
+      plates.forEach((l, i) => {
+        const d = dist(a, l);
+        const facing = ((l.x - a.x) * x + (l.z - a.z) * z) / d;
+        if (
+          d > 1.45 &&
+          d < far &&
+          facing > 0.964 &&
+          this.pitch < 0.19 &&
+          visible(a, l, 0.02, 0.7)
+        ) index = lamps.length + i;
+      });
+      if (index >= 0) {
+        const pad = plates[index - lamps.length];
+        return { b: { ...pad }, y: ground(pad.z) + 0.1, index };
+      }
+    }
+    lamps.forEach((l, i) => {
+      const r = dist(a, l);
+      const dot = ((l.x - a.x) * x + (l.z - a.z) * z) / (r || 1);
+      const slope = Math.atan2(ground(l.z) + 1.58 - this.y, r);
+      const score = dot * Math.cos(this.pitch - slope);
+      if (r < far && score > best && visible(a, l, 0.01, 0.9)) {
+        best = score;
+        index = i;
+      }
+    });
+    if (index >= 0) return {
+        b: { x: lamps[index].x, z: lamps[index].z },
+        y: ground(lamps[index].z) + 1.56,
+        index,
+      };
+    if (this.story.city && this.region < 2) {
+      let device = -1;
+      best = 0.985;
+      decoys.forEach((q, i) => {
+        const r = dist(this, q);
+        const facing = ((q.x - a.x) * x + (q.z - a.z) * z) / (r || 0.01);
+        const score =
+          facing *
+          Math.cos(this.pitch - Math.atan2(ground(q.z) + q.height - this.y, r));
+        if (r < far && score > best && visible(this, q, 0.01, 1.25)) {
+          device = i;
+          best = score;
+        }
+      });
+      if (device !== -1) {
+        const q = decoys[device];
+        return {
+          b: { x: q.x, z: q.z },
+          y: ground(q.z) + q.height,
+          index: 20 + device,
+        };
+      }
+    }
+    let d = 0.1;
+    let { y } = this;
+    while (d < far) {
+      const u = a.x + x * d;
+      const v = a.z + z * d;
+      y = this.y + Math.tan(this.pitch) * d - 0.009 * d * d;
+      const localHeight = y - ground(v, u);
+      if (
+        y <= ground(v, u) + 0.04 ||
+        (localHeight > 2.94 && (v < 29 || v > 45)) ||
+        nearBlocks(v, u).some(
+          (b) => b.h > 0.01 && inside(u, v, b, 0.025) && localHeight < b.h,
+        )
+      ) break;
+      d += 0.07;
+    }
+    d = Math.max(0.1, d - 0.1);
+    return {
+      b: { x: a.x + x * d, z: a.z + z * d },
+      y: clamp(y, ground(a.z + z * d, a.x) + 0.04, ground(a.z + z * d, a.x) + 2.65),
+      index,
+    };
+  }
+  toss() {
+    if (
+      (!this.story.city && !this.story.carrying) || this.story.frozen ||
+      this.echoes.arrived >= 0 ||
+      this.mode !== "play" ||
+      this.clock < this.last + 0.29
+    ) return;
+    const i = this.ammo.findIndex((t) => t <= 0);
+    if (i < 0) {
+      this.flash("硬币还没回来", 0.7);
+      return;
+    }
+    this.last = this.clock;
+    this.ammo[i] = 4.2;
+    const { b, y } = this.aim();
+    this.sound("flick");
+    this.shots.push({
+      a: { x: this.x, z: this.z },
+      ...this.pos(),
+      y: this.y - 0.25,
+      end: y,
+      t: 0,
+      duration: 0.1 + dist(b, this) / 19,
+      b,
+    });
+  }
+  pos() {
+    return { x: this.x, z: this.z };
+  }
+  noise(p: Point, toss: boolean) {
+    const radius = toss ? 2.68 : 1.96;
+    this.rings.push({
+      x: p.x,
+      z: p.z,
+      age: 0,
+      size: radius,
+      type: toss ? "coin" : "run",
+    });
+    if (!this.story.city) {
+      if (toss) { this.sound("coin", p); this.story.noise(p) }
+      return;
+    }
+    if(this.stage===0)this.story.landing.noise(this,p);
+    if (toss) {
+      this.sound("coin", p);
+      this.echoes.ring(this, p);
+      decoys.forEach((q, i) => {
+        if (dist(p, q) < 0.86) {
+          if (q === dryer && !this.dryer) {
+            this.dryer = true;
+            this.sound("gate", { x: 16, z: 41.5 });
+            this.sound("kitten", q);
+            this.flash("卷闸升起来了。纸箱里动了一下。", 3.6);
+            this.save();
+          }
+          this.decoys[i].remaining = 6.6;
+          this.decoys[i].beat = 0;
+        }
+      });
+    }
+    if (toss && p.z > 72.78 && p.z < 77.23) {
+      for (const g of this.gaze) {
+        if (Math.abs(g.x - p.x) < 11) {
+          g.focus = p.x;
+          g.until = this.clock + 4.45;
+        }
+      }
+    }
+    const active = lamps.filter(
+      (l) => dist(p, l) < radius &&
+        visible(p, l, 0.001, 1.4) &&
+        !gates[l.group].open,
+    );
+    if (active.length) {
+      for (const l of active) {
+        if (l.time <= 0) this.sound("relay", l);
+        l.time = l.max;
+      }
+      if (this.hunter.state === "idle" && this.stage === 0) {
+        this.hunter.wake(0, 1.45);
+        this.sound("alarm", this.hunter);
+      }
+      gates.forEach((g, i) => {
+        const set = lamps.filter((l) => l.group === i);
+        if (!g.open && set.length && set.every((l) => l.time > 0)) {
+          g.open = true;
+          this.sound("gate", g);
+          this.rings.push({ ...g, age: 0, size: 4, type: "gate" });
+          this.save();
+        }
+      });
+    }
+    if (zone(p.z) === this.hunter.zone) this.hunter.hear(p, toss, toss ? 40 : 11);
+  }
+  tick(dt: number) {
+    if (this.mode === "menu") {
+      this.clock += dt;
+      return;
+    }
+    if (this.mode === "fail") {
+      this.hurt -= dt;
+      if (this.hurt <= 0) this.reset();
+      return;
+    }
+    if (this.mode !== "play") return;
+    this.clock += dt;
+    this.elapsed += dt;
+    this.traceTime -= dt;
+    if (this.stitch > 0 && this.stitch < 1) {
+      this.stitch = clamp(this.stitch + dt / 2.6);
+      if (this.stitch === 1) this.story.say(this, "stitch", machine);
+    }
+    const has = (k: string) => this.keys.has(k);
+    const axis = (a: string, b: string) => Number(has(a)) - Number(has(b));
+    this.yaw +=
+      axis("ArrowLeft", "ArrowRight") * dt * (this.listening ? 1.12 : 2.26);
+    this.pitch = clamp(
+      this.pitch + axis("KeyI", "KeyK") * dt * 1.28,
+      -1.38,
+      1.36,
+    );
+    this.low = has("ControlLeft") || has("KeyC");
+    this.sprint =
+      !this.low && !this.listening && (has("ShiftLeft") || has("ShiftRight"));
+    this.focus += (Number(this.listening) - this.focus) * clamp(dt * 9);
+    this.eye += ((this.low ? 1 : 1.58) - this.eye) * clamp(dt * 10);
+    const f = clamp(axis("KeyW", "KeyS") + axis("ArrowUp", "ArrowDown"), -1, 1);
+    const strafe = axis("KeyA", "KeyD");
+    const v = this.story.frozen ? 0 :
+      ((this.low ? 1.27 : this.sprint ? 4.65 : this.listening ? 1.56 : 2.67) *
+        dt) /
+      Math.max(1, Math.hypot(strafe, f));
+    const dx = v * (f * Math.sin(this.yaw) + strafe * Math.cos(this.yaw));
+    const dz = v * (f * Math.cos(this.yaw) - strafe * Math.sin(this.yaw));
+    const old = this.pos();
+    if (clear(this.x + dx, this.z)) this.x += dx;
+    if (
+      clear(this.x, this.z + dz) &&
+      (this.echoes.arrived < 0 || this.z + dz > 165.92)
+    ) this.z += dz;
+    const move = dist(old, this);
+    this.walking += (Number(move > 0.0001) - this.walking) * clamp(dt * 12);
+    this.rush +=
+      (Number(this.sprint && move > 0.0001) - this.rush) * clamp(dt * 8);
+    this.stride += move;
+    this.laststep += move;
+    if (this.laststep > (this.sprint ? 1.42 : 1.13)) {
+      this.laststep = 0;
+      if (!this.low) this.sound(this.sprint ? "run" : "step");
+      if (this.sprint) this.noise(this.pos(), false);
+      else if (!this.low && this.region === this.hunter.zone) this.hunter.hear(this, false, 3.6);
+    }
+    for (const { box, door } of movable) {
+      door.progress = clamp(
+        door.progress +
+          (door.open ? 1 : -1) * dt * (doors.includes(door) ? 3.5 : 1.32),
+      );
+      box.h = door.progress > 0.76 && door.open ? 0 : 3;
+    }
+    lamps.forEach((l) => {
+      if (l.time > 0 && !gates[l.group].open) {
+        l.time -= dt;
+        if (l.time <= 0) this.sound("off", l);
+      }
+    });
+    this.ammo = this.ammo.map((t) => Math.max(0, t - dt));
+    this.decoys.forEach((q, i) => {
+      if (q.remaining <= 0) return;
+      q.remaining -= dt;
+      q.beat -= dt;
+      if (q.beat <= 0) {
+        const device = decoys[i];
+        q.beat = 1.18;
+        this.rings.push({
+          x: device.x,
+          z: device.z,
+          age: 0,
+          size: 3.3,
+          type: "decoy",
+        });
+        this.sound(i < 2 || device === dryer ? "washer" : "scooter", device);
+        if (zone(device.z) === this.hunter.zone) this.hunter.hear(device, true, 32);
+      }
+    });
+    this.rings = this.rings.filter((r) => {
+      r.age += dt;
+      return r.age < 0.86;
+    });
+    this.shots = this.shots.filter((s) => {
+      s.t += dt;
+      const k = clamp(s.t / s.duration);
+      s.x = s.a.x + (s.b.x - s.a.x) * k;
+      s.z = s.a.z + (s.b.z - s.a.z) * k;
+      if (k >= 1) this.noise(s.b, true);
+      return k < 1;
+    });
+    const inCity = this.story.city;
+    this.story.tick(this, dt);
+    if (!inCity || this.mode !== "play") return;
+    if (this.z > 22 && this.stage === 0) {
+      this.stage = 1;
+      this.hunter.wake(1, 1.5);
+      this.save();
+      this.sound("safe");
+    }
+    if (this.z > 51 && this.stage === 1) {
+      this.stage = 2;
+      this.hunter.wake(2, 2);
+      this.save();
+      this.sound("safe");
+    }
+    if (this.z > 67.4 && this.stage === 2) {
+      this.stage = 3;
+      this.hunter = new Watcher();
+      this.save();
+      this.sound("safe");
+    }
+    if (
+      this.stage >= 3 &&
+      this.region > this.stage &&
+      this.z > [0, 0, 0, 0, 89.5, 112.5, 128.5, 146.5][this.region]
+    ) {
+      this.stage = this.region;
+      this.hunter = new Watcher();
+      if (this.stage === 7) this.hunter.wake(7, 2.8);
+      this.sound("safe");
+      this.save();
+    }
+    if (this.z > 80) { this.side.tick(this, dt); this.echoes.tick(this, dt) }
+    if (this.echoes.ending >= 0) return;
+    const h = this.hunter;
+    if (
+      this.region === h.zone &&
+      h.tick(dt, this, this.low, this.sprint, this.sound)
+    ) {
+      this.lost++;
+      this.mode = "fail";
+      this.hurt = 1.64;
+      this.sound("caught");
+      return;
+    }
+    if (this.region === 2 && !gates[2].open) {
+      const before = this.pressure;
+      this.pressure = plates.map(
+        (l) => dist(l, this) < 1.25 || (h.zone === 2 && dist(l, h) < 1.25),
+      );
+      if (this.pressure.some((on, i) => on && !before[i])) this.sound("relay");
+      if (this.pressure.every(Boolean)) {
+        gates[2].open = true;
+        this.sound("gate", gates[2]);
+        this.save();
+        h.locked = 4.25;
+        h.wait = 3.1;
+        h.state = "search";
+        h.path = [];
+      }
+    }
+    this.warning =
+      h.state === "idle" || h.zone !== this.region
+        ? 0
+        : clamp(1 - dist(h, this) / 8);
+    if (this.region === 3 && this.z < 78) {
+      this.train += dt;
+      if (this.train > 8.5) {
+        this.train = 0;
+        this.sound("train");
+      }
+      this.lightsOut = Number(this.train < 3.14);
+      const danger =
+        this.z > 73.1 &&
+        this.z < 76.92 &&
+        !this.lightsOut &&
+        this.gaze.some((g) => Math.abs(g.focus - this.x) < 2.52);
+      for (const g of this.gaze) if (g.until < this.clock) g.focus = g.x;
+      if (danger && this.exposure === 0) this.sound("alarm");
+      this.exposure = clamp(this.exposure + dt * (danger ? 1.24 : -1.9));
+      this.warning = this.exposure;
+      if (this.exposure >= 1) {
+        this.lost++;
+        this.mode = "fail";
+        this.hurt = 1.52;
+        this.sound("caught");
+      }
+    } else this.exposure = 0;
+  }
+}

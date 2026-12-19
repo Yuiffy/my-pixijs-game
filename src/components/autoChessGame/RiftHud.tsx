@@ -13,11 +13,13 @@ import {
   RobotOutlined,
   SettingOutlined,
   TeamOutlined,
+  UndoOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import type { AutoChessEngine } from "./core/gameEngine";
 import type { RunSaveInfo, RunSaveIssue } from "./core/engine/runSave";
 import {
+  CAMPAIGN_ROUNDS,
   STARTERS,
   TRAITS,
   UNIT_DEFS,
@@ -26,7 +28,6 @@ import {
   enemyTraitActivations,
   tierOddsForLevel,
 } from "./core/gameData";
-import type { TraitId } from "./core/gameData";
 import type { OwnedUnit, RunUnitStats } from "./core/gameTypes";
 import type { GameAction } from "./phaser/EngineBridge";
 import {
@@ -42,6 +43,7 @@ import { BattleTraitBar } from "./hud/BattleTraits";
 import { BattleInspector } from "./hud/BattleInspector";
 import { EnemyFormationOverlay } from "./hud/EnemyFormationOverlay";
 import { InterestInfo, ShopCard, ShopSheet } from "./hud/Shop";
+import type { UnitTracking } from "./hud/useTrackedUnits";
 import {
   BenchSheet,
   MobileAugments,
@@ -53,6 +55,11 @@ import {
 import type { MultiplayerBridge } from "./multiplayer/MultiplayerBridge";
 
 type Props = {
+  tracking: UnitTracking;
+  onCodexOpen: () => void;
+  onHistoryOpen: () => void;
+  undoLabel: string | null;
+  onReplay?: () => void;
   multiplayer?: MultiplayerBridge;
   engine: AutoChessEngine | null;
   savedRun: RunSaveInfo | null;
@@ -66,6 +73,8 @@ type Props = {
   onAutoplayChange: (enabled: boolean) => void;
   onAutoplayStart: () => void;
   onSettingsOpen: () => void;
+  battleSpeed: number;
+  onBattleSpeedChange: () => void;
   battlePaused: boolean;
   onBattlePauseChange: (paused: boolean) => void;
 };
@@ -131,6 +140,11 @@ function FinalRanking({
 }
 
 export default function RiftHud({
+  tracking,
+  onCodexOpen,
+  onHistoryOpen,
+  undoLabel,
+  onReplay,
   multiplayer,
   engine,
   savedRun,
@@ -145,6 +159,8 @@ export default function RiftHud({
   onAutoplayStart,
   onSettingsOpen,
   battlePaused,
+  battleSpeed,
+  onBattleSpeedChange,
   onBattlePauseChange,
 }: Props) {
   const [sheet, setSheet] = useState<SheetName>(null);
@@ -167,8 +183,8 @@ export default function RiftHud({
   }, [isMobile, state?.phase]);
 
   useEffect(() => {
-    if (enemyFormationOpen) setSheet(null);
-  }, [enemyFormationOpen]);
+    if (enemyFormationOpen || state?.phase !== "preparation") setSheet(null);
+  }, [enemyFormationOpen, state?.phase]);
 
   useEffect(() => {
     setGameUrl(`${window.location.origin}${window.location.pathname}`);
@@ -177,6 +193,18 @@ export default function RiftHud({
   if (!engine || !state) return null;
 
   const dispatch = (action: GameAction) => onAction(action);
+  const undoButton = undoLabel && !multiplayer && state.phase === "preparation" && (
+    <button
+      className="rift-formation-undo"
+      type="button"
+      aria-label={`撤销${undoLabel}`}
+      aria-keyshortcuts="Z"
+      title={`撤销${undoLabel} (Z) · 买牌、刷新或升本后不能撤销`}
+      onClick={() => dispatch({ type: "undo" })}
+    >
+      <UndoOutlined aria-hidden="true" /><span>撤销</span>
+    </button>
+  );
   const selected = state.selected
     ? (state.selected.zone === "board" ? state.board[state.selected.index] : state.bench[state.selected.index])
     : null;
@@ -187,16 +215,18 @@ export default function RiftHud({
     .map(({ id, level }) => `${TRAITS[id].name}${STAR_LABEL[level]}`)
     .join(" · ");
   const activeTraits = engine.getActiveTraits();
-  const playerBattleTraits = multiplayer?.battleTraits.player ?? (Object.keys(TRAITS) as TraitId[]).flatMap((id) => {
-    const status = engine.getTraitStatus(id);
-    return status.level ? [{ ...TRAITS[id], count: status.count, level: status.level }] : [];
-  });
+  const playerBattleTraits = multiplayer?.battleTraits.player ?? activeTraits.map(({ id, count, level }) => ({
+    ...TRAITS[id],
+    count,
+    level,
+  }));
   const enemyBattleTraits = multiplayer?.battleTraits.enemy ?? enemyTraitActivations(wave.units).map(({ id, count, level }) => ({
     ...TRAITS[id],
     count,
     level,
   }));
   const odds = tierOddsForLevel(state.playerLevel);
+  const trackedOffers = state.shop.filter(id => id && tracking.tracked.some(unit => unit === id)).length;
   const starterIndex = Math.min(starterPage, Math.max(0, state.starterChoices.length - 1));
 
   if (state.phase === "title") {
@@ -209,7 +239,8 @@ export default function RiftHud({
             <h1>裂隙<span>阵线</span></h1>
             <p>每一战都要重新回答同一个问题：<br />你愿意把资源押在谁身上？</p>
             <div className="rift-title-notes"><span>短局构筑</span><span>自动战斗</span><span>自由布阵</span></div>
-            <small className="rift-title-seed">战术种子 · {String(state.seed % 100000).padStart(5, "0")}</small>
+            {isMobile && <button type="button" className="rift-mobile-codex" onClick={onCodexOpen}>战术图鉴 ↗</button>}
+            <small className="rift-title-seed">战术种子 · {state.seed}</small>
           </section>
           <section className="rift-title-choice-panel">
             {savedRun && (
@@ -222,7 +253,7 @@ export default function RiftHud({
                 <ActionButton tone="confirm" onClick={() => dispatch({ type: "resume" })}><HistoryOutlined aria-hidden="true" />继续远征</ActionButton>
               </div>
             )}
-            {!multiplayer && <p className="rift-save-help">进度自动保存在当前浏览器，关闭后可继续远征。</p>}
+            {!multiplayer && saveIssue !== "unavailable" && <p className="rift-save-help">进度自动保存在当前浏览器，关闭后可继续远征。</p>}
             {saveIssue && <p className="rift-save-issue" role="status">{saveIssue === "incompatible" ? "已有存档与当前版本不兼容" : saveIssue === "invalid" ? "已有存档未通过完整性校验" : "浏览器存储不可用，本局暂未保存"}</p>}
             <div className="rift-play-mode-block">
               <span>01 / 游玩方式</span>
@@ -257,6 +288,8 @@ export default function RiftHud({
   }
 
   if (state.phase === "gameover") {
+    const cleared = state.finalWon || state.endlessUnlocked;
+    const endlessRound = Math.max(0, state.round - CAMPAIGN_ROUNDS);
     const finalLineup = state.board.filter((unit): unit is OwnedUnit => Boolean(unit));
     const finalStats = Object.values(state.runStats)
       .filter((stats): stats is RunUnitStats => Boolean(stats));
@@ -272,12 +305,15 @@ export default function RiftHud({
     return (
       <div className="rift-dom-layer rift-dom-modal-phase" style={{ fontFamily: FONT }}>
         <HudHeader state={state} multiplayer={multiplayer} />
-        <section className={`rift-dom-phase-card rift-final-report ${state.finalWon ? "is-win" : "is-loss"}`}>
+        <section className={`rift-dom-phase-card rift-final-report ${cleared ? "is-win" : "is-loss"}`}>
           <header className="rift-final-heading">
             <div>
-              <span className="rift-eyebrow">RUN COMPLETE // {state.finalWon ? "RIFT SEALED" : "LINE LOST"}</span>
-              <h1>{state.finalWon ? "裂隙已封闭" : "战线已失守"}</h1>
-              <p>{state.finalWon ? "远征完成，下面是本次战术档案。" : "阵线倒下了，但这套阵容留下了完整战术档案。"}</p>
+              <span className="rift-eyebrow">RUN COMPLETE // {state.endlessUnlocked ? "ENDLESS" : state.finalWon ? "RIFT SEALED" : "LINE LOST"}</span>
+              <h1>{state.endlessUnlocked ? "无限远征结束" : state.finalWon ? "裂隙已封闭" : "战线已失守"}</h1>
+              <p>{state.endlessUnlocked
+                ? `主线通关 · 坚持到无限第 ${endlessRound} 战`
+                : state.finalWon ? `主线通关 · 已击败第 ${CAMPAIGN_ROUNDS} 战首领`
+                  : state.round === CAMPAIGN_ROUNDS ? "未能突破终关首领。可在战绩中查看阵容和站位。" : "在战绩中查看阵容，调整下一局的站位和追牌。"}</p>
             </div>
             <div className="rift-final-stats">
               <span>到达战线 <b>第 {state.round} 战</b></span>
@@ -324,7 +360,10 @@ export default function RiftHud({
 
           <footer className="rift-final-footer">
             <div><span>维阿自走棋 · 裂隙阵线</span><a href={gameUrl || undefined} target="_blank" rel="noreferrer">{gameUrl || "正在读取当前网址..."}</a></div>
-            <ActionButton tone={state.finalWon ? "confirm" : "danger"} onClick={() => dispatch({ type: "restart" })}><ReloadOutlined aria-hidden="true" />再来一局</ActionButton>
+            <div className="rift-final-actions">
+              {!multiplayer && <ActionButton onClick={onHistoryOpen}><HistoryOutlined aria-hidden="true" />查看战绩</ActionButton>}
+              <ActionButton tone={cleared ? "confirm" : "danger"} onClick={() => dispatch({ type: "restart" })}><ReloadOutlined aria-hidden="true" />再来一局</ActionButton>
+            </div>
           </footer>
         </section>
       </div>
@@ -334,8 +373,14 @@ export default function RiftHud({
   if (state.phase === "augment") return isMobile ? <MobileAugments engine={engine} onAction={dispatch} /> : null;
   if (state.phase === "result") {
     return isMobile
-      ? <MobileResult engine={engine} onAction={dispatch} />
-      : null;
+      ? <MobileResult engine={engine} onAction={dispatch} onReplay={onReplay} />
+      : onReplay && (
+        <div className="rift-dom-layer">
+          <div className="rift-dom-world-frame">
+            <button type="button" className="rift-replay-trigger" onClick={onReplay} aria-keyshortcuts="R" title="本场回放 (R)">本场回放 <kbd>R</kbd></button>
+          </div>
+        </div>
+      );
   }
 
   const battleOverlay = state.phase === "battle" && state.battle && (
@@ -348,24 +393,30 @@ export default function RiftHud({
         onToggle={() => setBattleTraitsCollapsed((current) => !current)}
       />
       <div className="rift-dom-battle-tools" style={{ fontFamily: FONT }}>
-        <div className="rift-battle-view-controls" aria-label="战场视图">
-          <button type="button" onClick={() => onBattleViewAction("zoomOut")} aria-label="缩小战场" title="缩小战场">−</button>
-          <button type="button" onClick={() => onBattleViewAction("reset")} aria-label="复位战场视图" title="复位战场视图">⌖</button>
-          <button type="button" onClick={() => onBattleViewAction("zoomIn")} aria-label="放大战场" title="放大战场">+</button>
-        </div>
         {!multiplayer && (
-<button
-          type="button"
-          className={`rift-pause-battle-button ${battlePaused ? "is-paused" : ""}`}
-          aria-label={battlePaused ? "继续战斗" : "暂停战斗"}
-          aria-pressed={battlePaused}
-          aria-keyshortcuts="P"
-          title={battlePaused ? "继续战斗 (P)" : "暂停战斗 (P)"}
-          onClick={() => onBattlePauseChange(!battlePaused)}
-        >
-          {battlePaused ? <CaretRightOutlined aria-hidden="true" /> : <PauseOutlined aria-hidden="true" />}
-        </button>
-)}
+          <>
+            <button
+              type="button"
+              className="rift-speed-button"
+              data-fast={battleSpeed > 1}
+              aria-label={`切换战斗速度，当前 ${battleSpeed} 倍`}
+              aria-keyshortcuts="B"
+              title="战斗速度 1× / 2× / 3× (B)"
+              onClick={onBattleSpeedChange}
+            >{battleSpeed}×</button>
+            <button
+              type="button"
+              className={`rift-pause-battle-button ${battlePaused ? "is-paused" : ""}`}
+              aria-label={battlePaused ? "继续战斗" : "暂停战斗"}
+              aria-pressed={battlePaused}
+              aria-keyshortcuts="P"
+              title={battlePaused ? "继续战斗 (P)" : "暂停战斗 (P)"}
+              onClick={() => onBattlePauseChange(!battlePaused)}
+            >
+              {battlePaused ? <CaretRightOutlined aria-hidden="true" /> : <PauseOutlined aria-hidden="true" />}
+            </button>
+          </>
+        )}
         {!multiplayer && <ActionButton className="rift-skip-battle-button" aria-label="快速结算当前战斗" aria-keyshortcuts="S" onClick={() => dispatch({ type: "skipBattle" })} title="快速结算当前战斗 (S)"><FastForwardOutlined aria-hidden="true" /><span className="rift-battle-tool-copy">快速结算</span><kbd>S</kbd></ActionButton>}
         <ActionButton className="rift-ranking-button" aria-label={state.battle.rankingOpen ? "收起统计" : "查看统计"} aria-expanded={state.battle.rankingOpen} aria-keyshortcuts="D" onClick={() => dispatch({ type: "rankingToggle" })} title={state.battle.rankingOpen ? "收起统计 (D)" : "查看统计 (D)"}><BarChartOutlined aria-hidden="true" /><span className="rift-battle-tool-copy">{state.battle.rankingOpen ? "收起统计" : "查看统计"}</span><kbd>D</kbd></ActionButton>
       </div>
@@ -385,21 +436,33 @@ export default function RiftHud({
         <>
           <div className="rift-dom-stage">
             <aside className="rift-dom-shop-desktop">
-              <div className="rift-shop-heading"><div><span className="rift-eyebrow">TACTICAL SHOP</span><strong>战术商店</strong></div><button className="rift-trait-planner-trigger" type="button" aria-label="阵容羁绊" title="阵容羁绊" onClick={() => setSheet("traits")}><TeamOutlined /></button><div className="rift-shop-level"><b>{bookLevelForPlayerLevel(state.playerLevel)} 本</b><small>{engine.isMaxPlayerLevel ? engine.isStarForgeUnlocked ? "升星工坊已接入" : "满本 · 可解锁工坊" : `下本还需 ${engine.upgradeCost} 金${state.upgradeDiscountCarry ? ` · 结转 ${state.upgradeDiscountCarry}` : ""}`}</small></div></div>
+              <div className="rift-shop-heading"><div><span className="rift-eyebrow">TACTICAL SHOP</span><strong>战术商店</strong></div>{undoButton}<button className="rift-trait-planner-trigger" type="button" aria-label="阵容羁绊" title="羁绊与追牌" onClick={() => setSheet("traits")}><TeamOutlined />{tracking.tracked.length > 0 && <small>{tracking.tracked.length}</small>}</button><div className="rift-shop-level"><b>{bookLevelForPlayerLevel(state.playerLevel)} 本</b><small>{engine.isMaxPlayerLevel ? engine.isStarForgeUnlocked ? "升星工坊已接入" : "满本 · 可解锁工坊" : `下本还需 ${engine.upgradeCost} 金${state.upgradeDiscountCarry ? ` · 结转 ${state.upgradeDiscountCarry}` : ""}`}</small></div></div>
               {multiplayer && <p className="rift-match-prep-status">{multiplayer.me.hp <= 0 ? "已淘汰 · 可从房间面板观战" : multiplayer.me.ready ? "已准备 · 取消准备后可继续调整" : `剩余 ${multiplayer.seconds} 秒 · 全员准备后开战`}</p>}
               <div className="rift-shop-economy"><span>金币 <b>{state.gold}</b></span><span>结算金 <b>{engine.potentialBounty}</b></span><InterestInfo engine={engine} /><span>连胜 <b>{state.streak || "—"}</b></span></div>
               <div className="rift-tier-odds">{odds.map((chance, index) => <span key={index} className={`tier-${index + 1} ${chance ? "" : "is-muted"}`}><i>{index + 1}</i><b>{chance}%</b></span>)}</div>
-              <div className="rift-shop-list">{state.shop.map((unitId, index) => <ShopCard key={`${unitId}-${index}`} unitId={unitId} engine={engine} owned={unitId ? ownedStars(unitId) : { 1: 0, 2: 0, 3: 0 }} onBuy={() => dispatch({ type: "shop", index })} />)}</div>
+              <div className="rift-shop-list">{state.shop.map((unitId, index) => <ShopCard tracked={tracking.tracked.some(id => id === unitId)} key={`${unitId}-${index}`} unitId={unitId} engine={engine} owned={unitId ? ownedStars(unitId) : { 1: 0, 2: 0, 3: 0 }} onBuy={() => dispatch({ type: "shop", index })} />)}</div>
               <div className="rift-dom-shop-actions"><StarForgeAction engine={engine} selected={selected} onAction={dispatch} /><ActionButton tone="lock" className={state.shopLocked ? "is-selected" : ""} onClick={() => dispatch({ type: "lock" })}><span>{state.shopLocked ? "已锁定" : "锁定商店"}</span><b>{state.shopLocked ? "ON" : ""}</b></ActionButton><ActionButton tone="economic" onClick={() => dispatch({ type: "reroll" })} disabled={!state.freeRerollCharges && state.gold < 1}><span>刷新</span><b>{state.freeRerollCharges ? `免费 ${state.freeRerollCharges}` : "1"}</b></ActionButton><ActionButton className="rift-auto-arrange-button" aria-label="推荐站位" aria-keyshortcuts="A" title="推荐站位 (A)" onClick={() => dispatch({ type: "autoArrange" })} disabled={!engine.boardCount}><AppstoreOutlined aria-hidden="true" /><span>推荐站位</span><b>A</b></ActionButton><ActionButton tone="confirm" className="rift-start-button" onClick={() => dispatch({ type: "battle" })} disabled={multiplayer ? multiplayer.busy || multiplayer.me.hp <= 0 : !engine.boardCount}><span>{multiplayer ? multiplayer.readyLabel : "开始战斗"}</span><b>SPACE</b></ActionButton></div>
               <footer>{activeTraits.length ? <><span className="rift-status-dot" />已激活 {activeTraits.map((trait) => `${trait.name}${STAR_LABEL[trait.level]}`).join(" · ")}</> : "上阵两名同名羁绊单位，开始构筑你的第一套答案"}</footer>
             </aside>
           </div>
           <section className={`rift-mobile-brief ${wave.tag === "normal" ? "" : `is-${wave.tag}`}`}>
-            <div><span className="rift-eyebrow">{wave.tag === "boss" ? "BOSS WARNING" : wave.tag === "elite" ? "ELITE WARNING" : `ROUND ${String(state.round).padStart(2, "0")} / QUICK READ`}</span><strong>{wave.name}</strong></div>
-            <p>{multiplayer ? `${multiplayer.me.ready ? "已准备 · 可取消准备" : `备战剩余 ${multiplayer.seconds} 秒`}。${multiplayer.match.mode === "versus" ? "敌方展示上一轮阵容，可查看部署详情。" : "守住防线后，存活棋子可为漏怪队友救援一轮。"}` : <>{engine.boardCount < engine.boardCap ? `还可上阵 ${engine.boardCap - engine.boardCount} 名单位。敌军 ${wave.units.length} 人，价值约 ${enemyValue}，本战结算 ${engine.potentialBounty} 金。` : `人口已满。敌军 ${wave.units.length} 人，价值约 ${enemyValue}，本战结算 ${engine.potentialBounty} 金。`} 无论胜负都会发放结算金。敌方羁绊：{enemyTraits || "未成型"}。</>}</p>
+            <div>
+              <span className="rift-eyebrow">{wave.tag === "boss" ? "首领战" : wave.tag === "elite" ? "精英战" : "本轮部署"}</span>
+              <strong>{multiplayer ? wave.name : `上阵 ${engine.boardCount}/${engine.boardCap} · 敌军 ${wave.units.length}`}</strong>
+            </div>
+            <p>{multiplayer
+              ? multiplayer.me.ready ? "已准备 · 可取消准备" : `备战剩余 ${multiplayer.seconds} 秒`
+              : (
+<>
+                {engine.boardCount < engine.boardCap ? `还可上阵 ${engine.boardCap - engine.boardCount} 人` : "人口已满"}
+                {` · 敌军价值约 ${enemyValue} · 结算 ${engine.potentialBounty} 金`}<br />
+                敌方羁绊：{enemyTraits || "未成型"}
+              </>
+)}</p>
+            <button className="rift-compact-scout" onClick={() => onEnemyFormationOpenChange(true)}>敌方站位</button>
             <button onClick={() => setSheet("traits")}>查看羁绊 <b>↗</b></button>
           </section>
-          <nav className="rift-dom-mobile-actions" aria-label="移动端战术操作"><ActionButton onClick={() => setSheet("shop")}><span className="rift-mobile-action-icon">◈</span><span>商店</span><b>{state.shop.filter(Boolean).length}</b></ActionButton><ActionButton onClick={() => setSheet("bench")}><span className="rift-mobile-action-icon">▦</span><span>备战席</span><b>{state.bench.filter(Boolean).length}/{state.bench.length}</b></ActionButton><ActionButton className="rift-auto-arrange-button" aria-label="推荐站位" aria-keyshortcuts="A" title="推荐站位 (A)" onClick={() => dispatch({ type: "autoArrange" })} disabled={!engine.boardCount}><AppstoreOutlined className="rift-mobile-action-icon" aria-hidden="true" /><span>推荐站位</span><b>A</b></ActionButton><ActionButton tone="danger" onClick={() => dispatch({ type: "sell" })} disabled={!selected}><span className="rift-mobile-action-icon">¥</span><span>出售</span><b>{selected ? `+${engine.getUnitSellValue(selected)}` : "—"}</b></ActionButton><ActionButton tone="confirm" onClick={() => dispatch({ type: "battle" })} disabled={multiplayer ? multiplayer.busy || multiplayer.me.hp <= 0 : !engine.boardCount}><span>{multiplayer ? multiplayer.readyLabel : "开战"}</span><b>SPACE</b></ActionButton></nav>
+          <nav className="rift-dom-mobile-actions" aria-label="移动端战术操作"><ActionButton onClick={() => setSheet("shop")}><span className="rift-mobile-action-icon">◈</span><span>商店</span><b className={trackedOffers ? "rift-tracked-count" : ""}>{trackedOffers ? `★ ${trackedOffers}` : state.shop.filter(Boolean).length}</b></ActionButton><ActionButton onClick={() => setSheet("bench")}><span className="rift-mobile-action-icon">▦</span><span>备战席</span><b>{state.bench.filter(Boolean).length}/{state.bench.length}</b></ActionButton><ActionButton className="rift-auto-arrange-button" aria-label="推荐站位" aria-keyshortcuts="A" title="推荐站位 (A)" onClick={() => dispatch({ type: "autoArrange" })} disabled={!engine.boardCount}><AppstoreOutlined className="rift-mobile-action-icon" aria-hidden="true" /><span>推荐站位</span><b>A</b></ActionButton><ActionButton tone="danger" onClick={() => dispatch({ type: "sell" })} disabled={!selected}><span className="rift-mobile-action-icon">¥</span><span>出售</span><b>{selected ? `+${engine.getUnitSellValue(selected)}` : "—"}</b></ActionButton><ActionButton tone="confirm" onClick={() => dispatch({ type: "battle" })} disabled={multiplayer ? multiplayer.busy || multiplayer.me.hp <= 0 : !engine.boardCount}><span>{multiplayer ? multiplayer.readyLabel : "开战"}</span><b>SPACE</b></ActionButton></nav>
         </>
       )}
       {battleOverlay}
@@ -407,9 +470,18 @@ export default function RiftHud({
       <div className="rift-mobile-session-controls" aria-label="对局控制">
         {multiplayer ? <button type="button" onClick={() => multiplayer.openPanel(true)}>房间 / 战报</button> : <a href="/game/autochess?mode=multiplayer">多人模式beta</a>}
         <button type="button" aria-pressed={autoplayEnabled} onClick={() => onAutoplayChange(!autoplayEnabled)} title={autoplayEnabled ? "关闭托管并接管" : "开启 AI 托管"}><RobotOutlined aria-hidden="true" /><span>{autoplayEnabled ? "接管" : "托管"}</span></button>
+        {undoButton}
         <button type="button" aria-label="游戏设置" onClick={onSettingsOpen} title="游戏设置"><SettingOutlined aria-hidden="true" /></button>
+        {state.phase === "battle" && (
+          <div className="rift-battle-view-controls" aria-label="战场视图">
+            <button type="button" onClick={() => onBattleViewAction("zoomOut")} aria-label="缩小战场" title="缩小战场">−</button>
+            <button type="button" onClick={() => onBattleViewAction("reset")} aria-label="复位战场视图" title="复位战场视图">⌖</button>
+            <button type="button" onClick={() => onBattleViewAction("zoomIn")} aria-label="放大战场" title="放大战场">+</button>
+          </div>
+        )}
       </div>
       {saveIssue === "unavailable" && <div className="rift-save-warning" role="status">本局自动保存失败</div>}
+      {saveIssue === "conflict" && <div className="rift-save-warning" role="alert">其他页面已更新进度，本页不再保存。刷新后可读取最新进度。</div>}
       {enemyFormationOpen && state.phase === "preparation" && (
         <EnemyFormationOverlay
           engine={engine}
@@ -418,9 +490,9 @@ export default function RiftHud({
           onClose={() => onEnemyFormationOpenChange(false)}
         />
       )}
-      {sheet === "shop" && <ShopSheet engine={engine} onClose={() => setSheet(null)} onAction={dispatch} />}
-      {sheet === "bench" && <BenchSheet engine={engine} selected={selected} onClose={() => setSheet(null)} onAction={dispatch} />}
-      {sheet === "traits" && <TraitSheet engine={engine} onClose={() => setSheet(null)} />}
+      {sheet === "shop" && <ShopSheet engine={engine} tracking={tracking} onClose={() => setSheet(null)} onAction={dispatch} />}
+      {sheet === "bench" && <BenchSheet engine={engine} selected={selected} undoButton={undoButton} onClose={() => setSheet(null)} onAction={dispatch} />}
+      {sheet === "traits" && <TraitSheet engine={engine} tracking={tracking} onClose={() => setSheet(null)} />}
     </div>
   );
 }

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>挖到你的推！</title>
+    <link rel="icon" href="./biscuit_sui-excavation.png" />
+    <link rel="stylesheet" href="./style.css" />
+    <script async id="sdk" src="https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"></script>
+    <script defer src="./dig.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="./sui-excavation.png" alt="" />
+        <div>
+          <small id="day"></small>
+          <h1>挖到你的<span>推！</span></h1>
+        </div>
+        <button id="ranks">榜单</button><button id="help" aria-label="玩法">?</button>
+      </header>
+      <section>
+        <div>剩余锤数<b id="moves"></b></div>
+        <div>应援分<b id="score"></b></div>
+        <div>已挖到<b id="found"></b></div>
+      </section>
+      <div id="squad"></div>
+      <div id="stage">
+        <canvas
+          width="1000"
+          height="1000"
+          tabindex="0"
+          aria-label="点击相邻同色砖，也可以方向键移动，空格敲砖"
+        ></canvas>
+      </div>
+      <aside>
+        <img src="./biscuit_sui-excavation.png" alt="" /><strong id="tip" aria-live="polite"></strong>
+      </aside>
+      <nav>
+        <button id="undo">↶ 撤回</button><button id="shuffle">换色</button><button id="hint">提示</button
+        ><button id="menu">换局</button>
+      </nav>
+      <footer>
+        <button id="album">✦ 收藏册</button><span id="record"></span><button id="audio">音效 OFF</button>
+      </footer>
+    </main>
+    <dialog>
+      <button id="close" aria-label="关闭">×</button>
+      <article></article>
+    </dialog>
+  </body>
+</html>

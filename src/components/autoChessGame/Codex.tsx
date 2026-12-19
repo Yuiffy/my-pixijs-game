@@ -6,6 +6,9 @@ import {
   type CSSProperties, useEffect, useMemo, useRef, useState,
 } from "react";
 import styles from "./Codex.module.css";
+import type { UnitTracking } from "./hud/useTrackedUnits";
+import { RunHistory } from "./hud/RunHistory";
+import { matchesUnit } from "./core/rosterPlanning";
 import { resolveUnitPortrait, useCharacterStyle } from "./core/characterStyle";
 import type { AugmentSelection, StarterSelection } from "./core/gameEngine";
 import {
@@ -18,6 +21,7 @@ import {
   PLAYER_LEVELS,
   PLAYER_LEVEL_CONFIG,
   SHOP_UNITS,
+  type ShopUnitId,
   STARTERS,
   TRAIT_IDS,
   TRAITS,
@@ -27,10 +31,13 @@ import {
   tierOddsForLevel,
 } from "./core/gameData";
 
-type Tab = "overview" | "units" | "traits" | "talents" | "runTalents" | "odds" | "rules";
+type Tab = "overview" | "units" | "traits" | "talents" | "runTalents" | "odds" | "history" | "rules";
 type TraitFamilyFilter = "all" | "阵营" | "职业" | "关系";
 
 interface CodexProps {
+  tracking: UnitTracking;
+  allowChallenge: boolean;
+  initialTab: "overview" | "history";
   open: boolean;
   augmentHistory: AugmentSelection[];
   starterHistory: StarterSelection[];
@@ -43,6 +50,7 @@ const tabNames: Record<Tab, string> = {
   traits: "羁绊",
   talents: "开局 / 天赋",
   runTalents: "本局天赋",
+  history: "战绩",
   odds: "商店概率",
   rules: "玩法说明",
 };
@@ -88,36 +96,58 @@ const cellStyle = {
   textAlign: "center" as const,
 };
 
-export default function Codex({ open, augmentHistory, starterHistory, onClose }: CodexProps) {
+export default function Codex({ open, initialTab, allowChallenge, tracking, augmentHistory, starterHistory, onClose }: CodexProps) {
   const [tab, setTab] = useState<Tab>("overview");
   const [tier, setTier] = useState<number | "all">("all");
   const [traitFamily, setTraitFamily] = useState<TraitFamilyFilter>("all");
-  const [selectedUnit, setSelectedUnit] = useState<UnitId>(SHOP_UNITS[0]);
+  const [selectedUnit, setSelectedUnit] = useState<ShopUnitId>(SHOP_UNITS[0]);
+  const [search, setSearch] = useState("");
+  const [trackedOnly, setTrackedOnly] = useState(false);
+  const [reading, setReading] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const listOffset = useRef(0);
   const characterStyle = useCharacterStyle();
   const unitDetailsRef = useRef<HTMLElement>(null);
   const units = useMemo(
     () => SHOP_UNITS
       .filter((id) => tier === "all" || UNIT_DEFS[id].tier === tier)
+      .filter(id => (!trackedOnly || tracking.tracked.includes(id)) && matchesUnit(id, search))
       .sort((left, right) => UNIT_DEFS[left].cost - UNIT_DEFS[right].cost),
-    [tier],
+    [tier, trackedOnly, tracking.tracked, search],
   );
+  const shown = units.includes(selectedUnit) ? selectedUnit : units[0];
   const unitsByTier = useMemo(() => COST_TIERS.map((cost) => ({
     cost,
     units: SHOP_UNITS.filter((id) => UNIT_DEFS[id].tier === cost),
   })), []);
   useEffect(() => {
-    if (open) setTab("overview");
-  }, [open]);
+    if (open) {
+      setTab(initialTab);
+      setReading(false);
+      setSearch("");
+      setTrackedOnly(false);
+      setTier("all");
+    }
+  }, [open, initialTab]);
   useEffect(() => {
     unitDetailsRef.current?.scrollTo({ top: 0 });
-  }, [selectedUnit, tab]);
+  }, [shown, tab]);
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: tab === "units" && !reading ? listOffset.current : 0 });
+  }, [tab, reading]);
   if (!open) return null;
 
-  const unit = UNIT_DEFS[selectedUnit];
-  const unitPortrait = resolveUnitPortrait(selectedUnit, characterStyle);
-  const showUnitDetails = (id: UnitId) => {
+  const unit = UNIT_DEFS[shown ?? selectedUnit];
+  const unitPortrait = resolveUnitPortrait(shown ?? selectedUnit, characterStyle);
+  const showUnitDetails = (id: ShopUnitId) => {
     setSelectedUnit(id);
-    setTier("all");
+    if (tab !== "units") {
+      setTier("all");
+      setTrackedOnly(false);
+      setSearch("");
+    }
+    listOffset.current = tab === "units" ? mainRef.current?.scrollTop ?? 0 : 0;
+    setReading(true);
     setTab("units");
   };
   return (
@@ -128,7 +158,7 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
       style={{
         position: "absolute",
         inset: "clamp(6px, 3vw, 38px)",
-        zIndex: 10,
+        zIndex: 75,
         display: "flex",
         flexDirection: "column",
         border: "1px solid rgba(123, 220, 255, 0.42)",
@@ -141,6 +171,7 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
       }}
     >
       <header
+        className={styles.navigation}
         style={{
           display: "flex",
           alignItems: "center",
@@ -156,7 +187,7 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
           <button
             key={id}
             type="button"
-            onClick={() => setTab(id)}
+            onClick={() => { listOffset.current = 0; setReading(false); setTab(id); }}
             aria-pressed={tab === id}
             style={{
               padding: "7px 13px",
@@ -187,7 +218,7 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
           关闭 Esc
         </button>
       </header>
-      <main style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 18 }}>
+      <main ref={mainRef} className={styles.content} style={{ flex: 1, minHeight: 0, overflow: "auto", padding: 18 }}>
         {tab === "overview" && (
           <section className={styles.overview} aria-label="棋子费用概览">
             {unitsByTier.map(({ cost, units: tierUnits }) => (
@@ -223,14 +254,19 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
           </section>
         )}
         {tab === "units" && (
-          <div className={styles.unitWorkspace}>
+          <div className={styles.unitWorkspace} data-reading={reading && !!shown}>
             <section className={styles.unitRoster}>
+              <div className={styles.search}>
+                <input type="search" aria-label="搜索图鉴棋子" placeholder="角色名、羁绊或技能" value={search} onChange={event => setSearch(event.target.value)} />
+                <button type="button" aria-pressed={trackedOnly} onClick={() => setTrackedOnly(!trackedOnly)}>★ 追牌 {tracking.tracked.length}</button>
+              </div>
               <div className={styles.unitFilters} style={{ display: "flex", gap: 7, marginBottom: 12 }}>
                 {(["all", 1, 2, 3, 4, 5] as const).map((value) => (
                   <button
                     key={value}
                     type="button"
                     onClick={() => setTier(value)}
+                    aria-pressed={tier === value}
                     style={{
                       padding: "6px 11px",
                       border: "1px solid #345269",
@@ -244,6 +280,7 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
                   </button>
                 ))}
               </div>
+              {!shown && <p role="status">没有匹配的棋子。<button type="button" className={styles.reset} onClick={() => { setTier("all"); setSearch(""); setTrackedOnly(false); }}>重置筛选</button></p>}
               <div data-codex-unit-list className={styles.unitList} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 8 }}>
                 {units.map((id) => {
                   const definition = UNIT_DEFS[id];
@@ -251,22 +288,23 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
                     <button
                       key={id}
                       type="button"
-                      onClick={() => setSelectedUnit(id)}
+                      onClick={() => showUnitDetails(id)}
+                      aria-pressed={shown === id}
                       className={styles.unitListButton}
                       style={{
                         minHeight: 76,
                         padding: 8,
                         textAlign: "left",
-                        border: `1px solid ${selectedUnit === id ? definition.accent : "#294658"}`,
+                        border: `1px solid ${shown === id ? definition.accent : "#294658"}`,
                         borderRadius: 10,
                         color: "#dfefff",
-                        background: selectedUnit === id ? `${definition.accent}22` : "#0d1d2a",
+                        background: shown === id ? `${definition.accent}22` : "#0d1d2a",
                         cursor: "pointer",
                       }}
                     >
                       <UnitPortrait id={id} className={styles.unitListPortrait} />
                       <div className={styles.unitListCopy}>
-                        <strong style={{ color: definition.accent }}>{definition.name}</strong>
+                        <strong style={{ color: definition.accent }}>{definition.name}{tracking.tracked.includes(id) && <span className={styles.star}> ★</span>}</strong>
                         <div style={{ marginTop: 5, fontSize: 11, color: "#7f9aae" }}>
                           {definition.tier} 费 · {definition.traits.map((traitId) => TRAITS[traitId].name).join(" / ")}
                         </div>
@@ -276,7 +314,14 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
                 })}
               </div>
             </section>
-            <aside data-codex-unit-details ref={unitDetailsRef} className={styles.unitDetails} style={{ padding: 18, border: `1px solid ${unit.accent}`, borderRadius: 14, background: "#091824" }}>
+            <aside hidden={!shown} data-codex-unit-details ref={unitDetailsRef} className={styles.unitDetails} style={{ padding: 18, border: `1px solid ${unit.accent}`, borderRadius: 14, background: "#091824" }}>
+              <div className={styles.detailActions}>
+                <button type="button" className={styles.back} onClick={() => setReading(false)}>← 棋子列表</button>
+                <button type="button" aria-pressed={tracking.tracked.includes(shown)} onClick={() => tracking.toggle(shown)}>
+                  {tracking.tracked.includes(shown) ? "★ 已追牌" : "☆ 追牌"}
+                </button>
+                {tracking.temporary && <small>仅本页有效</small>}
+              </div>
               {unitPortrait.portrait && (
                 <span className={styles.detailPortraitPreview}>
                   <AntImage
@@ -302,6 +347,7 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
               )}
               <div style={{ color: unit.accent, fontSize: 12 }}>{unit.tier} 费</div>
               <h2 style={{ margin: "6px 0 12px", fontSize: 25 }}>{unit.name}</h2>
+              <p className={styles.subtitle}>{unit.title}</p>
               <div style={{ color: "#99b1c1", lineHeight: 1.8 }}>
                 生命 {unit.hp} · 攻击 {unit.attack} · 护甲 {unit.armor}<br />
                 {unit.attackType === "ranged" ? "远程" : "近战"} · 射程 {unit.range} · 攻击间隔 {unit.attackInterval.toFixed(2)} 秒 · 移速 {unit.moveSpeed}<br />
@@ -348,7 +394,7 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
                 </button>
               ))}
             </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))", gap: 12 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 310px), 1fr))", gap: 12 }}>
             {TRAIT_IDS.filter((id) => traitFamily === "all" || TRAITS[id].family === traitFamily).map((id) => {
               const trait = TRAITS[id];
               return (
@@ -361,7 +407,9 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
                     </div>
                   ))}
                   <div style={{ marginTop: 12, fontSize: 12, color: "#718b9c" }}>
-                    相关棋子：{SHOP_UNITS.filter((unitId) => UNIT_DEFS[unitId].traits.includes(id)).map((unitId) => UNIT_DEFS[unitId].name).join("、")}
+                    相关棋子：{SHOP_UNITS.filter(unitId => UNIT_DEFS[unitId].traits.includes(id)).map(unitId => (
+                      <button key={unitId} type="button" className={styles.member} onClick={() => showUnitDetails(unitId)}>{UNIT_DEFS[unitId].name}</button>
+                    ))}
                   </div>
                 </article>
               );
@@ -406,6 +454,7 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
             ))}
           </section>
         )}
+        {tab === "history" && <RunHistory tracking={tracking} allowChallenge={allowChallenge} />}
         {tab === "runTalents" && (
           <section>
             <h2 style={{ margin: "0 0 8px" }}>本局选择记录</h2>
@@ -466,7 +515,16 @@ export default function Codex({ open, augmentHistory, starterHistory, onClose }:
             <h2>远征与无限裂隙</h2>
             <p>守住前 16 战即完成远征；第 4、8、12 战是精英关，第 16 战是终局首领，备战阶段会提前显示醒目的预警。普通关会保留储蓄空间，精英与首领才是集中投入战力的检查点。第 17—31 战为普通无限，敌军按 5 利息、连胜和上一战阵容结算金全部复投；第 22 战起敌军会逐步突破 10 人上限。第 32 战起进入地狱无限，改按 20 利息、理财固定收入、连胜与结算金全部复投，敌方人数此后不设硬上限。无限首领会轮换时停、续航和高费压制编队；敌军会组成并激活羁绊，预算优先转化为人口和升星，剩余预算才转化为额外属性。</p>
             <h2>操作</h2>
-            <ul><li>点击商店购买；点击或拖拽棋子调整站位；右键棋子可快速回收。</li><li>R 刷新商店，Space 开战，F 全屏，Esc 关闭面板/取消选中。</li><li>敌情预览、棋子、羁绊均可悬浮查看详情。</li></ul>
+            <p>点商店卡片购买。点选棋子再点目标格，或直接拖动换位。右键可快速回收棋子。在图鉴或羁绊里点 ☆ 追牌，商店刷到时会标亮。追牌不会改变抽取概率。</p>
+            <div className={styles.keyGuide}>
+              <div><strong>开局与结算</strong><span><kbd>1–3</kbd>选协议或天赋</span><span><kbd>Enter</kbd>续局或确认结算</span><span><kbd>R</kbd>本场回放</span></div>
+              <div><strong>商店</strong><span><kbd>1–5</kbd>购买对应格</span><span><kbd>R</kbd>刷新</span><span><kbd>L</kbd>锁定或解锁</span></div>
+              <div><strong>布阵</strong><span><kbd>A</kbd>自动布阵</span><span><kbd>U</kbd>升本或升星</span><span><kbd>Del</kbd>回收选中棋子</span><span><kbd>Z</kbd>撤销换位或回收</span></div>
+              <div><strong>开战</strong><span><kbd>E</kbd>查看敌阵</span><span><kbd>Space</kbd>开战</span></div>
+              <div><strong>战斗</strong><span><kbd>P</kbd>暂停或继续</span><span><kbd>B</kbd>切换 1 / 2 / 3 倍速</span><span><kbd>D</kbd>统计</span><span><kbd>S</kbd>快速结算</span></div>
+              <div><strong>通用</strong><span><kbd>C</kbd>图鉴</span><span><kbd>V</kbd>更新记录</span><span><kbd>F</kbd>全屏</span><span><kbd>Esc</kbd>关闭或取消选中</span></div>
+            </div>
+            <p>焦点在按钮上时，空格和回车会按下该按钮。第 16 战获胜后，回车会结算远征。想挑战无限模式，请点「继续无限」。</p>
             <h2>能量</h2>
             <p>棋子能量满后按技能类别触发：自保需受击才放；支援护盾满能量即放；支援治疗要等友军生命降到约 70% 才放；突进与远程进攻满能量即放；近距进攻需进入普攻距离。每张棋子卡和悬浮详情都会写明初始能量、回能来源与技能释放类别：自动回能按秒累积；攻击回能在普攻命中后获得；受击回能在被普攻命中后获得。能量数值会受到羁绊、开局与天赋影响。</p>
             <h2>经济</h2>

@@ -1,0 +1,53 @@
+import type { Game } from './game';
+import { Role, names, roster, clock } from './entity';
+import { copyField, dayInfo } from './itinerary';
+import { payout } from './hunt';
+import { skill, duty } from './industry';
+import { services } from './support';
+import { zone } from './world';
+
+export const celebrating = (g: Game) => g.mode === 'result' && g.won && !g.dream && !!g.captive;
+export function summaryOf(g: Game, role: Role) {
+  const s = g.save;
+  const count = s.arrivals[roster.indexOf(role)];
+  const record = g.recovery;
+  const first = record?.first ?? count === 1;
+  const post = duty(s, role);
+  const work = first ? (post === '休息' ? '正在出租屋休息' : `已上岗 · ${post}`) : `原岗位 · ${post}`;
+  const status = first ? '首次入住' : '再次带回';
+  return {
+    name: names[role],
+    work,
+    status,
+    first,
+    count,
+    award: record?.award || '平安到家',
+    story: record?.story || '赶上了五星街的末班车。',
+    where: record?.place || zone(g.player),
+    when: clock(record?.at ?? g.time),
+    route: `${g.raidName} → ${g.doors[g.extractAt]?.name || zone(g.player)}`,
+    alloy: g.bonus + (g.boss ? 3 : 0),
+  };
+}
+
+export function introduction(g: Game, role: Role, buttons: string) {
+  const t = summaryOf(g, role);
+  const ability = services[role]!;
+  const actions = [
+    payout(g),
+    g.daily ? `今日追猎 · ${g.extraDaily ? '已含首胜 2 合金 · ' : ''}${dayInfo(g.save, g.daily)}` : '',
+    g.dig.completed ? '百货天台货梯已开通。' : '',
+    g.post.sent ? `另寄回 ${g.post.sent} 矿石。` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return `<article class="arrival">
+  <div class="boarding"><b>✓ 成功撤离</b><span>柳州 · 五星街</span><span>${t.route}</span><time>${clock(g.time)}</time></div>
+  <h2>俘获 <em>${t.name}</em></h2>
+  <div class="newcomer"><strong>${t.status}</strong> ${t.work}<i></i>擅长${skill[role]}<i></i>支援技「${ability.name}」</div>
+  <div class="anecdote"><div><b>${t.award}</b><time>${t.when} · ${t.where}</time></div><p>${t.story}</p></div>
+  <div class="numbers"><div><span>带回矿石</span><b>+${g.earned}</b></div><div><span>带回合金</span><b>+${t.alloy}</b></div><div><span>命中次数</span><b>${g.hitCount}</b></div><div><span>出租屋住客</span><b>${g.save.owned.length}<small> / ${roster.length}</small></b></div></div>
+  ${actions ? `<p class="orders">${actions}</p>` : ''}
+  <div class="slip">路线码 ${copyField(g.ticket)}<span>点击全选 · Ctrl+C 复制</span></div>
+  <div class="next">${buttons}</div></article><aside class="snapshot"><span>拖动旋转</span><button id="souvenir">保存纪念照 ↓</button></aside>`;
+}

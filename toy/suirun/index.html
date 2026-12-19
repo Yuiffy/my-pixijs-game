@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <title>岁己大冒险 · 少了一块！</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+        touch-action: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        margin: 0;
+        background: #33172a;
+        overflow: hidden;
+        font-family: "Microsoft YaHei", sans-serif;
+      }
+      main {
+        position: fixed;
+        inset: env(safe-area-inset-top) env(safe-area-inset-right)
+          env(safe-area-inset-bottom) env(safe-area-inset-left);
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background:
+          radial-gradient(#ffffff12 1.4px, transparent 1.5px) 0 0/20px 20px,
+          linear-gradient(#682638, #311828);
+      }
+      canvas {
+        display: block;
+        outline: none;
+      }
+      nav {
+        position: absolute;
+        bottom: 3%;
+        left: 0;
+        width: 100%;
+        padding: 0 3%;
+        display: none;
+        gap: min(12px, 2.2vw);
+        pointer-events: none;
+      }
+      button {
+        width: clamp(58px, 9vw, 90px);
+        aspect-ratio: 1;
+        border-radius: 48%;
+        background: #fff9e7dc;
+        box-shadow: 0 4px #352044;
+        border: 3px solid #411e30;
+        color: #411e30;
+        font-weight: 900;
+        font-size: 26px;
+        pointer-events: auto;
+      }
+      button[data-key="fire"] {
+        margin-left: auto;
+        background: #ffcd4beb;
+      }
+      button[data-key="fire"]:not([hidden]) + button {
+        margin-left: 0;
+      }
+      button:last-child {
+        margin-left: auto;
+        color: white;
+        background: #d73738f4;
+        width: clamp(70px, 10vw, 99px);
+      }
+      button.active {
+        transform: translateY(4px);
+        box-shadow: none;
+      }
+      footer {
+        display: none;
+        color: #ffefd5;
+        font-size: 14px;
+        font-weight: 700;
+        text-align: center;
+        line-height: 2;
+      }
+      @media (pointer: coarse), (max-width: 720px) {
+        main.live nav {
+          display: flex;
+          align-items: center;
+        }
+      }
+      main.wideTouch canvas {
+        align-self: start;
+      }
+      main.wideTouch nav {
+        display: flex;
+        align-items: center;
+        bottom: 2.4%;
+      }
+      main.wideTouch button {
+        width: var(--control);
+        font-size: clamp(17px, 6vh, 26px);
+      }
+      main.wideTouch button:last-child {
+        width: var(--leap);
+      }
+      @media (max-aspect-ratio: 4/5) {
+        main.live nav {
+          display: flex;
+          align-items: center;
+          bottom: 7%;
+          padding: 0 6%;
+        }
+        main.live footer {
+          display: block;
+          position: absolute;
+          bottom: 1%;
+        }
+        main.live canvas {
+          position: absolute;
+          top: 0;
+        }
+        button {
+          width: min(15vw, 12vh);
+        }
+        button:last-child {
+          width: min(18vw, 14vh);
+        }
+      }
+    </style>
+    <script
+      id="bridge"
+      async
+      src="https://s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js"
+    ></script>
+  </head>
+  <body>
+    <main>
+      <canvas
+        tabindex="0"
+        aria-label="岁己大冒险，少了一块！回车开始，左右移动，空格跳跃，再按一次踩饼干岁，J 发射，S 进罐，Esc 暂停。"
+      ></canvas>
+      <nav>
+        <button aria-label="向左" data-key="left">◀</button
+        ><button aria-label="向右" data-key="right">▶</button
+        ><button aria-label="下落或进罐" data-key="down">▼</button
+        ><button data-key="fire" aria-label="发射星火" hidden>火</button
+        ><button data-key="jump">跳</button>
+      </nav>
+      <footer>按住跳得更高　·　横屏视野更宽</footer>
+    </main>
+    <script src="game.js"></script>
+  </body>
+</html>

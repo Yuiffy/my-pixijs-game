@@ -60,6 +60,7 @@ let browser;
   });
   await page.addInitScript(() => {
     if (window.speechSynthesis) window.speechSynthesis.speak = () => {};
+    Element.prototype.requestPointerLock = async () => {};
     window.__riftCapturedConsole = [];
     const originalInfo = console.info.bind(console);
     console.info = (...args) => {
@@ -124,6 +125,8 @@ let browser;
   assert.ok(help.flow.includes("finishCampaign()"));
   assert.ok(help.flow.includes("continueEndless()"));
   assert.ok(help.testing.includes("consoleLogging(enabled)"));
+  assert.ok(help.flow.includes("speed(multiplier)"));
+  assert.equal((await callAI("consoleLogging", true)).ok, true);
   assert.ok(help.read.includes("window.autoChessLastRun"));
   assert.ok(help.read.includes("battles()"));
   assert.equal((await state()).version, autoChessVersion);

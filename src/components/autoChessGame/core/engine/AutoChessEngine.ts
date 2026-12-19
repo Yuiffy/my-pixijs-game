@@ -1,5 +1,6 @@
 /* eslint-disable prefer-destructuring, implicit-arrow-linebreak, nonblock-statement-body-position, function-paren-newline */
 
+import { vitalValue } from "../vitals";
 import {
   AugmentId,
   STARTERS,
@@ -970,12 +971,12 @@ export class AutoChessEngine {
       name: UNIT_DEFS[fighter.unitId].name,
       star: fighter.star,
       alive: fighter.alive,
-      hp: Math.round(fighter.hp),
+      hp: vitalValue(fighter.hp),
       maxHp: Math.round(fighter.maxHp),
-      shield: Math.round(fighter.shield),
-      shieldPeak: Math.round(fighter.shieldPeak),
-      abilityShield: Math.round(fighter.abilityShield),
-      abilityShieldPeak: Math.round(fighter.abilityShieldPeak),
+      shield: vitalValue(fighter.shield),
+      shieldPeak: vitalValue(fighter.shieldPeak),
+      abilityShield: vitalValue(fighter.abilityShield),
+      abilityShieldPeak: vitalValue(fighter.abilityShieldPeak),
       abilityShieldTime: Number(fighter.abilityShieldTime.toFixed(2)),
       attack: Math.round(fighter.attack),
       armor: Math.round(fighter.armor),
@@ -1045,23 +1046,17 @@ export class AutoChessEngine {
   }
 
   public getActiveTraits() {
-    return (Object.keys(TRAITS) as TraitId[])
-      .map((trait) => {
-        const definition = TRAITS[trait];
-        const status = this.getTraitStatus(trait);
-        return {
-          ...definition,
-          count: status.count,
-          level: status.level,
-          description:
-            status.level > 0
-              ? definition.bonuses[status.level - 1]
-              : status.active
-                ? definition.description
-                : `${definition.description}（缺少搭档）`,
-        };
-      })
-      .filter((trait) => trait.level > 0);
+    const counts = this.getTraitCounts();
+    return Object.values(TRAITS).flatMap(definition => {
+      const count = counts[definition.id];
+      const level = traitLevelForCount(definition, count);
+      return level ? [{
+        ...definition,
+        count,
+        level,
+        description: definition.bonuses[level - 1],
+      }] : [];
+    });
   }
 
   private setToast(text: string, tone: ToastState["tone"] = "info") {

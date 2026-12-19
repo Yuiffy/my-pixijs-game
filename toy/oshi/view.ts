@@ -1,0 +1,694 @@
+import * as T from 'three';
+import { landingPoint } from './jump';
+import { barAt } from './octave';
+import { capBelow, impactY } from './desktop';
+import { plungeReach } from './plunge';
+import { mascot, profile } from './crew';
+import { downed } from './capture';
+import { framing } from './counter';
+import { FollowCamera } from './camera';
+import { Trail } from './trail';
+import { Lines } from './lines';
+import { Bikes } from './scooter';
+import { Works } from './machinery';
+import { Bedroom } from './dream-view';
+import { River } from './river';
+import { passage } from './voyage';
+import { Night } from './night';
+import { moves } from './combat';
+import { posts, installed } from './network';
+import { Drone } from './drone';
+import { arts } from './arts';
+import { Danger } from './effects';
+import { Sparks } from './sparks';
+import { Game, Actor, actor, title } from './game';
+import { city } from './city';
+import { basic, box, std, blob, sign } from './materials';
+import { Puppet } from './actors';
+import { strikeContacts } from './strike-pose';
+import { chest, lootTint as color } from './equipment';
+import { Point, visible, range, stores, vault, circuits } from './world';
+
+const pi = Math.PI;
+const vec = new T.Vector3();
+const matrix = new T.Matrix4();
+const screen = new T.Frustum();
+const sphere = new T.Sphere();
+const mint = '#72ffe0';
+function ring(scene: T.Object3D, r: number, c: string, alpha = 0.9, inner = 0.96) {
+  const m = new T.Mesh(
+    new T.RingGeometry(r * inner, r, 60),
+    new T.MeshBasicMaterial({ color: c, side: T.DoubleSide, transparent: true, opacity: alpha, depthWrite: false }),
+  );
+  m.rotation.x = -pi / 2;
+  scene.add(m);
+  return m;
+}
+function objectiveMesh(bank: boolean) {
+  const m = std('#354351');
+  const rim = std('#627887');
+  const on = basic('#ffcf5e');
+  const g = new T.Group();
+  const w = bank ? 1.58 : 0.81;
+  const h = bank ? 1.15 : 1.46;
+  box(g, m, 0, h / 2, 0, w, h, 0.61);
+  for (const i of [-1, 1]) {
+    box(g, rim, w * 0.45 * i, h / 2, 0, 0.09, h + 0.07, 0.68);
+    box(g, on, 0, h * 0.82, i * 0.32, w * 0.63, 0.091, 0.028);
+    if (bank) {
+      const wheel = new T.Mesh(new T.TorusGeometry(0.19, 0.033, 10, 26), rim);
+      wheel.position.set(0, 0.48, 0.36 * i);
+      g.add(wheel);
+      box(g, on, 0, 0.48, 0.351 * i, 0.392, 0.034, 0.028);
+    } else box(g, rim, 0, 0.74, 0.35 * i, 0.39, 0.37, 0.061);
+  }
+  ring(g, bank ? 2.57 : 2.14, '#ffce5e', 0.7).position.y = 0.052;
+  blob(g, '#ffca66', 4, 4, 0.53, true).position.y = 0.041;
+  return g;
+}
+const escapeMat = basic(mint);
+function exit() {
+  const g = new T.Group();
+  ring(g, 3.58, mint).position.y = 0.04;
+  ring(g, 3.45, mint, 0.38).position.y = 0.04;
+  blob(g, mint, 9, 9, 0.44, true).position.y = 0.02;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * pi) / 4;
+    box(g, escapeMat, Math.sin(a) * 3.51, 0.38, Math.cos(a) * 3.51, 0.063, 0.76, 0.063);
+  }
+  const tube = new T.Mesh(
+    new T.CylinderGeometry(3.56, 3.56, 4, 48, 1, true),
+    new T.MeshBasicMaterial({
+      color: mint,
+      transparent: true,
+      opacity: 0.065,
+      side: T.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  tube.position.y = 2;
+  g.add(tube);
+  return g;
+}
+function postBoxes(scene: T.Scene) {
+  const teal = std('#20555b');
+  const silver = std('#a8bdc4');
+  const edge = basic('#59eece');
+  const board = basic('#ffffff', sign('夜间寄存', '#b7ffeb', '#0d4248', 512, 128));
+  return posts.map((q) => {
+    const g = new T.Group();
+    scene.add(g);
+    g.visible = false;
+    g.position.set(q.x - Math.sin(q.rot) * 1.45, 0, q.z - Math.cos(q.rot) * 1.45);
+    g.rotation.y = q.rot;
+    box(g, teal, 0, 1, 0, 2.12, 2, 0.62);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        const x = i * 0.68 - 0.68;
+        const y = j * 0.53 + 0.323;
+        box(g, silver, x, y, 0.312, 0.653, 0.51, 0.022);
+        box(g, teal, x + 0.235, y, 0.333, 0.06, 0.13, 0.026);
+        box(g, edge, x + 0.23, y + 0.097, 0.352, 0.032, 0.032, 0.016);
+      }
+    box(g, board, 0, 1.817, 0.328, 1.57, 0.301, 0.03);
+    box(g, edge, 0, 2.04, 0.09, 2.26, 0.048, 0.83);
+    ring(g, 1.53, '#6fffc8', 0.55).position.set(0, 0.043, 1.38);
+    return g;
+  });
+}
+export class View {
+  renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  room?: Bedroom;
+  scene = new T.Scene();
+  stage = this.scene;
+  camera = new T.PerspectiveCamera(63, 1, 0.045, 230);
+  private follow = new FollowCamera();
+  works = new Works(this.scene);
+  cabinets = postBoxes(this.scene);
+  drone = new Drone(this.scene);
+  street = city(this.scene);
+  concealed = 0;
+  landing = ring(this.scene, 1, '#fffbd0', 0.93, 0.895);
+  landingCore = ring(this.scene, 0.39, '#172531', 0.93, 0.77);
+  arena = ring(this.scene, 7.65, '#ffcc73');
+  trail = new Trail(this.scene);
+  trailPoints: Point[] = [];
+  lines = new Lines(this.scene);
+  bikes = new Bikes(this.scene);
+  river = new River(this.scene);
+  night = new Night(this.scene, this.renderer);
+  safe = objectiveMesh(true);
+  fuse = objectiveMesh(false);
+  warning = ring(this.scene, 6, '#ff6e3a');
+
+  bodies: Puppet[] = [];
+  danger: Danger[] = [];
+  sparks = new Sparks(this.scene);
+  positions: { x: number; y: number; width: number }[] = [];
+  boxes: T.Group[] = [];
+  gates: T.Group[] = [];
+  last: Actor | undefined;
+  marks = document.getElementById('marks')!;
+  labels: HTMLElement[] = [];
+  count = 0;
+  echo?: Puppet;
+  helper?: Actor;
+  halo = ring(this.scene, 1.3, '#7efffb');
+  shield = ring(this.scene, 1.15, '#c3fff5');
+  blasts: { red: ReturnType<typeof ring>; fill: ReturnType<typeof ring> }[] = [];
+  effects: { m: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>; age: number; duration: number }[] = [];
+  floats: { p: Point; t: string; c: string; age: number; key: boolean }[] = [];
+  aim = new T.Vector3();
+  constructor(public game: Game) {
+    this.scene.add(this.safe, this.fuse);
+    this.warning.visible = false;
+    this.fuse.visible = this.warning.visible;
+    this.safe.visible = this.fuse.visible;
+    document.body.prepend(this.renderer.domElement);
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+  }
+  resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const q = this.game.save.quality;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, q === 0 ? 0.82 : 1.4, [1060, 1500, 1920][q] / w));
+    this.renderer.setSize(w, h);
+    this.night.size(this.renderer.domElement.width, this.renderer.domElement.height);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+  reset() {
+    for (const b of this.bodies) b?.dispose();
+    this.bodies = [];
+    for (const d of this.danger) d?.dispose();
+    this.danger = [];
+    this.sparks.queue = [];
+    for (const m of this.boxes) m.removeFromParent();
+    for (const m of this.gates) {
+      m.removeFromParent();
+      m.traverse((c) => {
+        if (c instanceof T.Mesh) {
+          if (c.material !== escapeMat) c.material.dispose();
+          if (!(c.geometry instanceof T.BoxGeometry)) c.geometry.dispose();
+        }
+      });
+    }
+    for (const o of this.effects) {
+      o.m.removeFromParent();
+      o.m.geometry.dispose();
+      o.m.material.dispose();
+    }
+    this.effects = [];
+    const g = this.game;
+    this.last = g.player;
+    if (g.dream && !this.room) this.room = new Bedroom();
+    this.stage = g.dream ? this.room!.scene : this.scene;
+    this.stage.add(this.sparks.mesh, this.landing, this.landingCore);
+    this.blasts.forEach((b) => this.stage.add(b.red, b.fill));
+    this.boxes = g.loot.map((l) => {
+      const m = chest(l.kind);
+      m.position.set(l.x, l.y, l.z);
+      this.stage.add(m);
+      return m;
+    });
+    this.gates = g.doors.map((l) => {
+      const m = exit();
+      m.position.set(l.x, l.y, l.z);
+      this.stage.add(m);
+      return m;
+    });
+    this.floats = [];
+    if (this.echo) {
+      this.echo.dispose();
+      this.echo = undefined;
+      this.helper = undefined;
+    }
+  }
+  backup(dt: number) {
+    const { help: h, player: p, time } = this.game;
+    this.shield.visible = h.protect > 0;
+    this.shield.position.set(p.x, p.y + 0.08 + 0.07 * Math.cos(time * 7), p.z);
+    if (!h.cast || h.left <= 0) return;
+    if (!this.echo || !this.helper) {
+      const e = new Puppet(this.scene, h.cast);
+      this.echo = e;
+      this.helper = actor(h.cast, h.pos, -2);
+      e.yaw = h.facing;
+      for (const m of e.mats) {
+        m.transparent = true;
+        m.color.setHex(0x84f9ff);
+        m.depthWrite = false;
+      }
+    }
+    const a = this.helper;
+    const e = this.echo;
+    Object.assign(a, h.pos);
+    a.yaw = h.facing;
+    a.act = 'heavy';
+    a.weapon = profile(h.cast)?.weapon ?? (h.cast === 'shiori' ? 3 : h.cast === 'nana' ? 4 : 0);
+    a.duration = 1.84;
+    a.elapsed = 1.84 - h.left;
+    e.update(a, time, dt);
+    const fade = Math.min(1, h.left * 3.8, a.elapsed * 8);
+    e.arm.visible = e.arm.visible && fade > 0.45;
+    for (const m of e.mats) {
+      m.emissive.setHex(0x164245);
+      m.opacity = 0.76 * fade;
+    }
+    this.halo.visible = true;
+    this.halo.position.set(h.pos.x, h.pos.y + 0.04, h.pos.z);
+    this.halo.scale.setScalar(h.cast === 'sui' ? Math.min(6, a.elapsed * 12) : 0.68 + 0.1 * Math.sin(time * 8));
+    this.halo.material.opacity = fade * 0.85;
+  }
+  hideLast(el: HTMLElement) {
+    el.hidden = true;
+    this.count--;
+  }
+  mark(p: Point, h: number, html: string, cls = '') {
+    vec.set(p.x, p.y + h, p.z).project(this.camera);
+    if (vec.z > 1 || vec.z < 0 || Math.abs(vec.x) > 1.04 || Math.abs(vec.y) > 1.04) return;
+    let el = this.labels[this.count];
+    if (!el) {
+      el = document.createElement('div');
+      this.marks.appendChild(el);
+      this.labels.push(el);
+    }
+    this.count++;
+    if (el.hidden) el.hidden = false;
+    if (el.dataset.html !== html) {
+      el.innerHTML = html;
+      el.dataset.html = html;
+      el.dataset.span = String(html.replace(/<[^>]+>/g, '').replace(/[\u0100-\uffff]/g, '**').length);
+    }
+    const w = window.innerWidth;
+    const hpx = window.innerHeight;
+    let x = Math.round(((vec.x + 1) * w) / 2);
+    let y = Math.round(((1 - vec.y) * hpx) / 2);
+    // Leave the jump arc and the player's head visible above a centred landing ring.
+    if (cls === 'goal keyAim') {
+      if (Math.abs(x - w * 0.5) < Math.min(145, hpx * 0.215) && y > hpx * 0.245 && y < hpx * 0.948) {
+        x = Math.round(w * 0.5 + Math.min(w * 0.27, Math.max(132, hpx * 0.225)));
+        cls += ' aside';
+      }
+      x = Math.max(72, Math.min(w - 72, x));
+      y = Math.max(83, Math.min(hpx * 0.885, y));
+    }
+    if (cls === 'float cue') {
+      x = Math.round(Math.max(68, Math.min(w - 68, x - Math.max(88, hpx * 0.135))));
+      y = Math.max(110, Math.min(hpx * 0.84, y));
+    }
+    const enemy = cls.includes('enemy');
+    const falling = cls.startsWith('fallen');
+    const worldTag = cls === 'goal' || cls === 'gate' || cls === 'shop';
+    if (enemy || falling || worldTag || cls === 'float') {
+      const width = Math.max(enemy ? 92 : 64, Number(el.dataset.span) * (cls === 'float' ? 11 : 7.2) + 16);
+      x = Math.max(width / 2 + 2, Math.min(w - width / 2 - 2, x));
+      const center = Math.abs(x - w * 0.5) < Math.min(w * 0.25, 236) + width * 0.5;
+      const edge = x < 210 + width * 0.5 || x > w - 173 - width * 0.5;
+      const top = Math.ceil(edge ? hpx * 0.05 + 147 : center ? hpx * 0.05 + 54 : 36);
+      const overlap = (at: number) => this.positions.some((q) => Math.abs(q.y - at) < 33 && Math.abs(q.x - x) < (width + q.width) * 0.5 + 4);
+      // Reserve the navigation strip; never put a second line behind it.
+      if (worldTag && (y < top - 22 || y > hpx * 0.89)) return this.hideLast(el);
+      y = Math.max(top, Math.min(hpx * 0.91, y));
+      const initial = y;
+      for (let k = 1; k <= 6 && overlap(y); k++) {
+        const up = initial - 34 * k;
+        y = up >= top ? up : initial + 34 * (k - Math.floor((initial - top) / 34));
+      }
+      if ((worldTag && (Math.abs(y - initial) > 73 || overlap(y))) || y > hpx * 0.97) return this.hideLast(el);
+      this.positions.push({ x, y, width });
+    }
+    if (el.className !== cls) el.className = cls;
+    el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
+  }
+  events(dt: number) {
+    const g = this.game;
+    for (const e of g.events.splice(0)) {
+      if (range(g.player, e.p) > 32) continue;
+      const blade = e.type === 'plunge' ? strikeContacts(this.bodies[0]) : undefined;
+      if (blade) for (const edge of blade) edge.y += impactY(e.p) - e.p.y;
+      this.sparks.spawn(e, blade);
+      if (e.text) this.floats.push({
+          p: e.p,
+          t: e.text,
+          c: e.color,
+          age: 0,
+          key: e.type === 'keyglow' || e.type === 'keycap',
+        });
+      if (e.type === 'plunge') {
+        for (let i = 0; i < 3; i++) {
+          const r = plungeReach(g.player) * (1 - i * 0.23);
+          const mesh = new T.Mesh(
+            new T.RingGeometry(r - (i === 1 ? 0.115 : 0.047), r, 72),
+            new T.MeshBasicMaterial({
+              color: i === 1 ? '#ffdf8e' : e.color,
+              transparent: true,
+              side: T.DoubleSide,
+              depthWrite: false,
+              blending: T.AdditiveBlending,
+            }),
+          );
+          mesh.position.set(e.p.x, impactY(e.p) + i * 0.027, e.p.z);
+          mesh.rotation.x = -pi / 2;
+          this.stage.add(mesh);
+          this.effects.push({ m: mesh, age: 0, duration: 0.29 - i * 0.037 });
+        }
+        continue;
+      }
+      if (e.type === 'counter') {
+        for (let i = 0; i < 5; i++) {
+          const r = (i < 2 ? 1.93 : 1.27) + i * 0.07;
+          const mesh = new T.Mesh(
+            new T.RingGeometry(r - (i === 0 ? 0.14 : 0.047), r, 68, 1, -0.52, 4.16),
+            new T.MeshBasicMaterial({
+              color: i % 2 ? '#ff950d' : '#ffe1a6',
+              transparent: true,
+              depthWrite: false,
+              side: T.DoubleSide,
+              blending: T.AdditiveBlending,
+            }),
+          );
+          mesh.position.set(e.p.x, e.p.y + 0.83, e.p.z);
+          mesh.rotation.set(0.18 + i * 0.54, -g.counter.heading, 0.8 + i * 1.07, 'YXZ');
+          this.stage.add(mesh);
+          this.effects.push({ m: mesh, age: 0, duration: 0.22 + i * 0.039 });
+        }
+        continue;
+      }
+      if (e.type === 'burst') {
+        const m = new T.Mesh(
+          new T.CylinderGeometry(0.6, 2.14, 4.33, 19, 1, true),
+          new T.MeshBasicMaterial({
+            color: '#ff4420',
+            side: T.DoubleSide,
+            transparent: true,
+            depthWrite: false,
+            blending: T.AdditiveBlending,
+          }),
+        );
+        m.position.set(e.p.x, e.p.y + 2, e.p.z);
+        this.stage.add(m);
+        this.effects.push({ m, age: 0, duration: 0.34 });
+        continue;
+      }
+      if (e.type === 'art') {
+        const kind = e.weapon || 0;
+        const art = arts[kind];
+        const yaw = e.yaw || 0;
+        for (let i = 0; i < 3; i++) {
+          const r = art.reach * (1 - i * 0.13);
+          const width = 0.024 + i * 0.024;
+          const m = new T.Mesh(
+            new T.RingGeometry(r * (1 - width), r, 72, 1, pi / 2 - art.arc, art.arc * 2),
+            new T.MeshBasicMaterial({
+              color: i === 0 ? '#fafbff' : art.color,
+              side: T.DoubleSide,
+              transparent: true,
+              depthWrite: false,
+              blending: T.AdditiveBlending,
+            }),
+          );
+          m.position.set(e.p.x, e.p.y + (kind === 4 ? 0.12 + i * 0.072 : 0.89 + i * 0.064), e.p.z);
+          m.rotation.set(-pi / 2 + (kind === 4 ? 0 : 0.062), -yaw, kind === 4 ? 0 : (i - 1) * 0.137, 'YXZ');
+          this.stage.add(m);
+          this.effects.push({ m, age: 0, duration: 0.23 + 0.048 * i });
+        }
+        continue;
+      }
+      const swing = e.type === 'slash' || e.type === 'heavy';
+      if (!swing && e.type !== 'parry' && e.type !== 'hit') continue;
+      const a =
+        g.actors.find((b) => b.x === e.p.x && b.z === e.p.z) ??
+        g.actors.slice().sort((l, r) => range(l, e.p) - range(r, e.p))[0];
+      const c = e.type === 'parry' ? mint : a === g.player ? '#c3f8ff' : '#ff8e53';
+      const r = swing ? (a.boss ? 3.85 : 2.2) : 0.6;
+      const m = new T.Mesh(
+        new T.RingGeometry(r * 0.82, r, 44, 1, swing ? 0.37 : 0, swing ? 2.4 : pi * 2),
+        new T.MeshBasicMaterial({
+          color: c,
+          side: T.DoubleSide,
+          transparent: true,
+          depthWrite: false,
+          blending: T.AdditiveBlending,
+        }),
+      );
+      m.position.set(e.p.x, e.p.y + 1.1, e.p.z);
+      m.rotation.set(swing ? -pi / 2 + 0.15 : 0, swing ? -(e.yaw ?? a.yaw) : -g.yaw, g.mob.lean * 0.134, 'YXZ');
+      this.stage.add(m);
+      this.effects.push({ m, age: 0, duration: swing ? 0.2 : 0.14 });
+    }
+    this.sparks.step(dt);
+    this.effects = this.effects.filter((o) => {
+      o.age += dt;
+      if (o.age > o.duration) {
+        o.m.removeFromParent();
+        o.m.geometry.dispose();
+        o.m.material.dispose();
+        return false;
+      }
+      const f = o.age / o.duration;
+      o.m.material.opacity = 1 - f;
+      o.m.scale.setScalar(0.66 + 0.5 * f);
+      return true;
+    });
+    this.floats = this.floats.filter((f) => {
+      f.age += dt;
+      this.mark(f.p, 1.85 + f.age * 1.35, `<b style="color:${f.c}">${f.t}</b>`, f.key ? 'float cue' : 'float');
+      return f.age < 0.65;
+    });
+  }
+  render(dt: number) {
+    const g = this.game;
+    const p = g.player;
+    const cam = this.camera;
+    if (this.last !== p) this.reset();
+    this.count = 0;
+    this.positions = [];
+    for (const d of this.danger) if (d) d.root.visible = false;
+    this.warning.visible = false;
+    this.fuse.visible = this.warning.visible;
+    this.safe.visible = this.fuse.visible;
+    this.blasts.forEach((b) => {
+      b.fill.visible = false;
+      b.red.visible = b.fill.visible;
+    });
+    this.halo.visible = false;
+    this.shield.visible = this.halo.visible;
+    if (this.echo) {
+      this.echo.shadow.visible = false;
+      this.echo.root.visible = this.echo.shadow.visible;
+    }
+    this.arena.visible = !!g.practice && g.mode === 'raid';
+    this.arena.position.set(0, 0.045, 41);
+    this.drone.root.visible = false;
+    this.cabinets.forEach((c) => {
+      c.visible = false;
+    });
+    this.trail.update(g, this.trailPoints);
+    const aim = g.save.arrows && g.mode === 'raid' ? landingPoint(g) : null;
+    this.landing.visible = !!aim;
+    this.landingCore.visible = !!aim;
+    if (aim) {
+      const attack = p.act === 'plunge';
+      const onKey = g.dream && (capBelow(aim) >= 0 || barAt(aim) >= 0);
+      this.landing.position.set(aim.x, impactY(aim), aim.z);
+      this.landingCore.position.copy(this.landing.position);
+      this.landingCore.position.y -= 0.006;
+      this.landingCore.material.color.set(attack ? '#f4fbff' : '#0b1829');
+      this.landingCore.scale.setScalar(attack ? 1 : 1.24);
+      this.landing.material.color.set(onKey ? '#17e7b7' : attack ? '#ffcf53' : '#fff9d3');
+      this.landing.material.opacity = attack ? 0.82 : 0.94;
+      this.landing.scale.setScalar(attack ? plungeReach({ ...p, y: aim.y }) : 0.45);
+    }
+    const shot = framing(g);
+    const wide =
+      63 -
+      (shot?.amount || 0) * 6.5 +
+      (g.save.cameraMotion && p.riding && g.mode === 'raid' ? Math.max(0, g.mob.speed - 8) * 0.61 : 0);
+    if (Math.abs(wide - cam.fov) > 0.05) {
+      cam.fov += (wide - cam.fov) * Math.min(1, dt * 9);
+      cam.updateProjectionMatrix();
+    }
+    if (g.mode === 'title') {
+      this.bodies.forEach((b) => {
+        b.root.visible = false;
+        b.shadow.visible = false;
+      });
+      this.boxes.forEach((b) => {
+        b.visible = false;
+      });
+      this.gates.forEach((b) => {
+        b.visible = false;
+      });
+      this.bikes.models.forEach((b) => {
+        b.visible = false;
+      });
+      this.lines.trolley.visible = false;
+      this.lines.spans.visible = true;
+      this.bikes.lamp.intensity = 0;
+      this.bikes.beam.visible = false;
+      const t = performance.now() * 0.0001;
+      cam.position.set(3 + Math.sin(t) * 2, 2.2, 16);
+      cam.lookAt(-1, 3, -6);
+    } else {
+      const { position, yaw, up, body } = this.follow.frame(g, dt, shot);
+      cam.position.set(position.x, position.y, position.z);
+      cam.rotation.set(
+        -up - 0.055 + (g.save.cameraMotion ? (Math.random() - 0.5) * g.shake * 0.35 : 0),
+        -yaw,
+        shot?.roll ?? (g.save.cameraMotion ? g.mob.lean * 0.134 : 0),
+        'YXZ',
+      );
+      cam.updateMatrixWorld();
+      screen.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      const choice = downed(g).down;
+      g.actors.forEach((a, i) => {
+        let b = this.bodies[i];
+        const r = range(a, p);
+        sphere.center.set(a.x, a.y + 1, a.z);
+        sphere.radius = a.boss ? 5.4 : 3.25;
+        if (r > 54 || a.act === 'out' || (r > 9 && !screen.intersectsSphere(sphere))) {
+          if (b) {
+            b.shadow.visible = false;
+            b.root.visible = b.shadow.visible;
+          }
+          return;
+        }
+        if (!b) {
+          b = new Puppet(this.stage, a.role, a.boss, g.save.painter);
+          if (g.dream) b.root.traverse((o) => {
+              if (o instanceof T.Mesh) {
+                o.castShadow = true;
+                o.receiveShadow = true;
+              }
+            });
+          b.yaw = a.yaw;
+          this.bodies[i] = b;
+        }
+        if (r < 16 && !this.danger[i]) this.danger[i] = new Danger(this.stage);
+        if (i === 0 && b.bag) b.bag.visible = g.save.showPack;
+        b.carry(i === 0 ? g.captive : a.cargo >= 0 ? g.actors[a.cargo].role : null);
+        if (a.machine) {
+          b.shadow.visible = false;
+          b.root.visible = b.shadow.visible;
+        } else b.update(a, g.time, dt);
+        if (i === 0) {
+          b.root.visible = body;
+          b.root.rotation.z = p.riding ? g.mob.lean : 0;
+          if (b.star) b.star.visible = g.save.dreams > 0;
+          return;
+        }
+        if (r > 24 || !visible(p, a)) return;
+        const danger = a.act === 'light' || a.act === 'heavy';
+        const down = a.act === 'down';
+        if (down && !g.practice) {
+          const picked = choice === a;
+          this.mark(
+            a,
+            mascot(a.role) ? (picked ? 0.95 : 0.76) : picked ? 1.54 : 1.25,
+            `${picked ? '▼ ' : ''}${title(a)}\u3000${Math.ceil(a.down)}s`,
+            picked ? 'fallen chosen' : 'fallen',
+          );
+          return;
+        }
+        const move = moves[a.tech];
+        const warn = danger && !a.landed;
+        if (warn && r < 15) this.danger[i].update(a);
+        const tag = down
+          ? '本轮结束'
+          : warn
+            ? (move.red ? '避 · ' : move.wind - a.elapsed < 0.25 ? '弹 · ' : '') + move.label
+            : a.stun > 0
+              ? '破势'
+              : a.cargo >= 0
+                ? '押送'
+                : a.deal > 0
+                  ? '撤离'
+                  : a.act === 'heal'
+                    ? '治疗'
+                    : a.heard > 0
+                      ? '？'
+                      : '';
+        this.mark(
+          a,
+          a.boss ? 3.8 : down ? 1.2 : a.role === 'imp' ? 1.62 : 2.18,
+          `${
+            (i === g.lock ? '◇ ' : '') +
+            (g.hunt?.role === a.role ? '<b style="color:#ff91a8">◎ 追猎 </b>' : '') +
+            title(a) +
+            (tag ? `\u3000<strong>${tag}</strong>` : '')
+          }<i><u style="width:${(100 * a.hp) / a.max}%"></u></i>${
+            a.posture > 2 ? `<i class="poise"><u style="width:${Math.min(100, a.posture)}%"></u></i>` : ''
+          }`,
+          `enemy${a.boss ? ' boss' : ''}${warn && !move.red && move.wind - a.elapsed < 0.25 ? ' perfect' : ''}`,
+        );
+      });
+      this.boxes.forEach((m, i) => {
+        const l = g.loot[i];
+        const r = range(l, p);
+        m.visible = !l.taken && r < 42;
+        if (m.visible && r < 14 && visible(p, l)) this.mark(l, 1.02, `<b style="color:${color[l.kind]}">◇</b>`, 'gem');
+      });
+      if (g.dream) this.room!.update(
+          g,
+          dt,
+          (q, h, t, c) => this.mark(q, h, t, c),
+          aim ? capBelow(aim) : -1,
+          aim ? barAt(aim) : -1,
+        );
+      else if (!g.practice) {
+        const station = circuits[g.power];
+        this.safe.position.set(vault.x, vault.y, vault.z);
+        this.fuse.position.set(station.x, station.y, station.z);
+        this.safe.visible = !g.open;
+        this.fuse.visible = !g.powered;
+        this.warning.position.set(vault.x, vault.y + 0.05, vault.z);
+        this.warning.visible = g.unlock > 0;
+        const o = g.objective;
+        if (o && p.y >= -1 && range(o, p) < 48) this.mark(o, 2.24, `◆ ${o.name}\u3000${Math.round(range(o, p))} m`, 'goal');
+        stores.forEach((s, i) => {
+          if (!g.visited.includes(i) && range(p, s) < 16 && visible(p, s)) this.mark(s, 1.69, `<b style="color:${s.color}">＋ ${s.name}</b>`, 'shop');
+        });
+        this.gates.forEach((m, i) => {
+          const q = g.doors[i];
+          if (p.y >= -1 && range(q, p) < 82) this.mark(q, 3, `⇡ ${q.name}\u3000${Math.round(range(p, q))} m`, 'gate');
+        });
+        for (const q of passage) if (range(q, p) < 22 && visible(q, p)) this.mark(q, 2.18, q.name, 'gate');
+      }
+      g.bursts.forEach((w, i) => {
+        const b = this.blasts[i] || {
+          red: ring(this.stage, w.radius, '#ff5830'),
+          fill: ring(this.stage, w.radius, '#ffad47'),
+        };
+        this.blasts[i] = b;
+        b.red.position.set(w.x, w.y + 0.11, w.z);
+        b.fill.position.set(w.x, w.y + 0.12, w.z);
+        b.fill.visible = true;
+        b.red.visible = b.fill.visible;
+        b.fill.scale.setScalar(1 - w.remaining / w.delay);
+      });
+      if (!g.dream && !g.practice && installed(g.save, 0)) this.cabinets.forEach((cab, i) => {
+          const q = posts[i];
+          cab.visible = !g.post.used.includes(i) && range(p, q) < 54;
+          if (cab.visible && range(p, q) < 23 && visible(p, q)) this.mark(q, 2.33, `⇣ ${q.name}`, 'gate');
+        });
+      this.works.update(g, (pos, y, t, c) => this.mark(pos, y, t, c));
+      this.backup(dt);
+      this.lines.update(g, cam.position, (q, h, t, c) => this.mark(q, h, t, c));
+      this.bikes.update(g, (q, h, t, c) => this.mark(q, h, t, c));
+      this.drone.update(g, (q, h, t, c) => this.mark(q, h, t, c));
+      this.events(dt);
+    }
+    for (let i = this.count; i < this.labels.length; i++) this.labels[i].hidden = true;
+    if (g.dream && g.mode !== 'title') {
+      this.renderer.shadowMap.enabled = g.save.quality > 0;
+      this.night.render(cam, g, this.stage);
+      this.renderer.shadowMap.enabled = false;
+    } else {
+      this.concealed = this.street.strings(cam.position, g.mode === 'title' ? null : p);
+      this.street.ground(g.save.quality);
+      this.river.update(g, (q, y, t, c) => this.mark(q, y, t, c));
+      this.night.render(cam, g);
+    }
+  }
+}

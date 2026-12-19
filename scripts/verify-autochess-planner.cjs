@@ -1,0 +1,168 @@
+const assert = require("node:assert/strict");
+const { mkdirSync, writeFileSync } = require("node:fs");
+const { inspectPng } = require("./lib/autochess-screenshot.cjs");
+const { join } = require("node:path");
+const { launchChrome, quietPage } = require("./lib/autochess-browser.cjs");
+const base = process.env.AUTOCHESS_BASE_URL || "http://127.0.0.1:3100";
+const dir = process.env.AUTOCHESS_ARTIFACT_DIR || ".tmp/autochess/planner";
+const url = base + "/game/autochess?seed=1";
+mkdirSync(dir, { recursive: true });
+
+(async () => {
+  const browser = await launchChrome(url);
+  const errors = [];
+  const shots = {};
+  try {
+    const page = await quietPage(browser, errors, { hasTouch: true, viewport: { width: 1440, height: 900 } });
+    const state = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
+    const shot = async name => {
+      await page.waitForTimeout(220);
+      const layout = await page.evaluate(() => {
+        const c = document.querySelector("canvas");
+        const sheet = document.querySelector(".rift-dom-sheet");
+        return {
+          width: c.width, height: c.height, visible: c.offsetHeight > 0 && c.offsetWidth > 0,
+          overflow: Math.max(document.documentElement.scrollWidth - innerWidth, sheet ? sheet.scrollWidth - sheet.clientWidth : 0),
+          panel: document.querySelector("dialog")?.getAttribute("aria-label"),
+        };
+      });
+      assert.ok(layout.visible && layout.width && layout.height && layout.overflow <= 1, JSON.stringify(layout));
+      const path = join(dir, name + ".png");
+      shots[name] = { layout, state: await state(), ...inspectPng(await page.screenshot({ path, fullPage: true })) };
+      console.log(name, shots[name].state.phase);
+    };
+    const button = name => page.getByRole("button", { name, exact: true });
+    const dialog = page.locator("dialog.rift-dom-sheet-backdrop");
+    const search = page.getByLabel("搜索棋子");
+    const cards = page.locator(".rift-shop-list .rift-dom-shop-card");
+    await page.goto(url);
+    await page.setViewportSize({ width: 320, height: 660 });
+    await page.getByRole("button", { name: /战术图鉴/ }).tap();
+    const book = page.getByRole("dialog", { name: "裂隙阵线图鉴" });
+    const lookup = book.getByLabel("搜索图鉴棋子");
+    for (const tab of ["概览", "羁绊", "开局 / 天赋", "本局天赋", "商店概率", "玩法说明", "棋子"]) {
+      await book.getByRole("button", { name: tab, exact: true }).tap();
+      const overflow = await book.locator("main").evaluate(el => el.scrollWidth - el.clientWidth);
+      assert.ok(overflow <= 1, tab + " overflow: " + overflow);
+    }
+    await lookup.fill("岁己 合唱");
+    const entry = book.locator("[data-codex-unit-list] button").filter({ hasText: "小红帽" });
+    await entry.tap();
+    await book.getByRole("button", { name: "☆ 追牌" }).tap();
+    await shot("codex-unit");
+    await button("← 棋子列表").tap();
+    assert.equal(await lookup.inputValue(), "岁己 合唱");
+    await lookup.fill("");
+    await button("★ 追牌 1").tap();
+    assert.equal(await book.locator("[data-codex-unit-list] button").count(), 1);
+    await shot("codex-list");
+    await entry.tap();
+    await button("★ 已追牌").tap();
+    await button("重置筛选").tap();
+    await button("关闭 Esc").tap();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await button("图鉴 / 本局天赋").click();
+    await button("羁绊").click();
+    await book.getByRole("button", { name: "小红帽", exact: true }).first().click();
+    await lookup.fill("岁己 合唱");
+    await shot("codex-desktop");
+    await page.keyboard.press("Escape");
+    await page.locator(".rift-dom-choice").first().click();
+    await cards.first().waitFor();
+    const before = await state();
+    const { name, id } = before.shop[0];
+    const count = before.shop.filter(offer => offer.id === id).length;
+    await button("阵容羁绊").click();
+    await dialog.locator("summary").first().focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("r");
+    await page.keyboard.press("1");
+    await page.keyboard.press("l");
+    assert.equal((await state()).phase, "preparation");
+    await search.fill("不存在的目标");
+    await dialog.getByText(/没有匹配/).waitFor();
+    await search.fill(name);
+    await button("追牌 " + name).click();
+    await button("清除搜索").click();
+    await shot("planner");
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    for (const key of ["board", "bench", "player", "shop", "shopLocked"]) assert.deepEqual((await state())[key], before[key]);
+    assert.equal(await page.locator(".rift-shop-list .is-tracked").count(), count);
+    await page.reload();
+    await button("继续远征").click();
+    await cards.first().waitFor();
+    await page.mouse.move(30, 100);
+    await cards.first().hover();
+    await page.locator(".rift-purchase-preview").first().waitFor();
+    await shot("tracked");
+    await page.setViewportSize({ width: 320, height: 660 });
+    await page.getByRole("button", { name: /查看羁绊/ }).tap();
+    await search.fill(name);
+    assert.equal(await button("追牌 " + name).getAttribute("aria-pressed"), "true");
+    await shot("planner-narrow");
+    await button("关闭面板").tap();
+    await page.locator(".rift-dom-mobile-actions button").first().tap();
+    assert.equal(await dialog.locator(".is-tracked").count(), count);
+    await dialog.locator(".rift-interest-info button").tap();
+    await dialog.locator('[role="tooltip"]').waitFor();
+    await shot("interest");
+    await dialog.locator(".rift-interest-info button").tap();
+    await dialog.locator('[role="tooltip"]').waitFor({ state: "hidden" });
+    await dialog.locator(".rift-shop-card-info").first().tap();
+    await shot("shop-narrow");
+    await button("关闭面板").tap();
+    await page.getByRole("button", { name: /查看羁绊/ }).tap();
+    await button("取消追牌 " + name).tap();
+    await page.touchscreen.tap(10, 12);
+    await dialog.waitFor({ state: "hidden" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await cards.first().waitFor();
+    assert.equal(await page.locator(".rift-shop-list .is-tracked").count(), 0);
+    await page.evaluate(id => {
+      const bridge = window.autoChessAI.bridge;
+      const s = bridge.engine.state;
+      s.gold = 20;
+      s.board.fill(null);
+      s.board[0] = { uid: 201, id, star: 1 };
+      s.bench.fill(null);
+      [1, 2, 2].forEach((star, i) => { s.bench[i] = { uid: 202 + i, id, star }; });
+      bridge.dispatch({ type: "clearSelection" });
+    }, id);
+    await page.mouse.move(30, 100);
+    await cards.first().hover();
+    await page.getByText("合成 3 星", { exact: true }).first().waitFor();
+    await shot("merge");
+    await cards.first().click();
+    const merged = await state();
+    assert.equal(merged.board[0].star, 3);
+    assert.equal(merged.bench.length, 0);
+    assert.equal(merged.player.interestIncome, 3);
+    await page.evaluate(() => {
+      const bridge = window.autoChessAI.bridge;
+      const s = bridge.engine.state;
+      s.board.fill(null);
+      s.playerLevel = 6;
+      s.gold = 35;
+      ["sui_blue", "sui_flower", "shiori"].forEach((id, i) => { s.board[i] = { uid: 301 + i, id, star: 1 }; });
+      s.shop[0] = "grove_mender";
+      bridge.dispatch({ type: "clearSelection" });
+    });
+    await page.mouse.move(30, 100);
+    await cards.first().hover();
+    await page.locator(".rift-purchase-preview").first().waitFor();
+    const preview = await page.locator(".rift-purchase-preview").first().innerText();
+    await cards.first().click();
+    const actual = await state();
+    assert.ok(actual.player.interestIncome > 4 && preview.includes("4 → " + actual.player.interestIncome), preview);
+    await button("阵容羁绊").click();
+    await page.evaluate(() => window.autoChessAI.bridge.dispatch({ type: "battle" }));
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal((await state()).phase, "battle");
+    assert.deepEqual(errors, []);
+    console.log("PASS");
+  } finally {
+    writeFileSync(join(dir, "report.json"), JSON.stringify({ shots, errors }, null, 2));
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

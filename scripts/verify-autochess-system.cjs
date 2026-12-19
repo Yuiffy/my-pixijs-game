@@ -27,9 +27,14 @@ mkdirSync(directory, { recursive: true });
 (async () => {
   const readyResponse = await fetch(`${baseUrl}/game/autochess`);
   assert.ok(readyResponse.ok, `HTTP ${readyResponse.status}`);
-  const browser = await chromium.launch({ channel: "chrome", headless: process.env.AUTOCHESS_HEADED !== "1" });
+  const browser = await chromium.launch({ channel: "chrome", headless: process.env.AUTOCHESS_HEADED !== "1", args: ["--mute-audio", "--disable-speech-api"] });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, hasTouch: true });
+    await page.addInitScript(() => {
+      if (window.speechSynthesis) window.speechSynthesis.speak = () => {};
+      Element.prototype.requestPointerLock = async () => {};
+    });
+    await page.route("**/api/record*", route => route.fulfill({ json: {} }));
     const errors = [];
     const failures = [];
     const screenshots = {};
@@ -41,6 +46,13 @@ mkdirSync(directory, { recursive: true });
     const engineSnapshot = () => page.evaluate(() => window.autoChessAI.bridge.engine.getSimulationSnapshot());
     const blur = () => page.evaluate(() => document.activeElement?.blur());
     const capture = async name => {
+      await page.waitForFunction(() => {
+        const phase = window.autoChessAI.bridge.engine.state.phase;
+        const canvas = document.querySelector("canvas");
+        return canvas?.dataset.scenePhase === phase && Array.from(document.images).every(img => (
+          !img.clientWidth || img.getBoundingClientRect().top >= innerHeight || img.complete
+        ));
+      });
       await page.waitForTimeout(180);
       const path = `${directory}/${name}.png`;
       screenshots[name] = { path, ...inspectPng(await page.screenshot({ path, fullPage: true })) };
@@ -66,6 +78,20 @@ mkdirSync(directory, { recursive: true });
     await blur();
     await page.keyboard.press("l");
     const before = await engineSnapshot();
+    const originalSlot = before.state.board.findIndex(Boolean);
+    await page.evaluate(index => window.autoChessAI.select("board", index + 1), originalSlot);
+    await page.keyboard.press("Delete");
+    const sold = await engineSnapshot();
+    assert.equal(sold.state.board[originalSlot], null);
+    assert.ok(sold.state.gold > before.state.gold);
+    await capture("desktop-undo-sale");
+    await page.keyboard.press("z");
+    const restored = await engineSnapshot();
+    assert.deepEqual(restored.state.board, before.state.board);
+    assert.equal(restored.state.gold, before.state.gold);
+    await page.evaluate(index => window.autoChessAI.sell("board", index + 1), originalSlot);
+    await page.getByRole("button", { name: "撤销回收", exact: true }).click();
+    assert.deepEqual((await engineSnapshot()).state.board, before.state.board);
     await reload();
     assert.equal((await state()).interface.savedRun.phase, "preparation");
     await capture("desktop-resume");
@@ -78,7 +104,10 @@ mkdirSync(directory, { recursive: true });
     await page.getByLabel("全部羁绊", { exact: true }).check();
     const mystic = page.locator(".rift-trait-planner details").filter({ has: page.locator("summary strong", { hasText: "杂谈" }) });
     await mystic.locator("summary").click();
-    assert.equal(await mystic.locator("li").count(), 16);
+    const { loadTypescriptModule } = await import("./tests/helpers/load-typescript-module.mjs");
+    const { SHOP_UNITS, UNIT_DEFS } = await loadTypescriptModule("src/components/autoChessGame/core/gameData.ts");
+    const members = SHOP_UNITS.filter(id => UNIT_DEFS[id].traits.includes("mystic")).map(id => UNIT_DEFS[id].name);
+    assert.deepEqual((await mystic.locator("li .rift-track-unit").evaluateAll(buttons => buttons.map(button => button.ariaLabel.slice(3)))).sort(), members.sort());
     await capture("desktop-trait-planner");
     await page.getByRole("button", { name: "关闭面板", exact: true }).click();
 
@@ -180,6 +209,21 @@ mkdirSync(directory, { recursive: true });
     assert.equal(await page.evaluate(() => localStorage.getItem("rift-line-active-run")), null);
     await reload();
     assert.equal((await state()).interface.savedRun, null);
+    await page.getByRole("button", { name: "图鉴 / 本局天赋" }).click();
+    await page.getByRole("button", { name: "战绩", exact: true }).click();
+    const history = page.getByRole("region", { name: "远征战绩" });
+    await history.locator("summary").first().waitFor({ timeout: 6000 });
+    assert.equal(await history.locator("summary").count(), 1);
+    assert.equal(await history.locator('[aria-label="最终站位"] > div').count(), 24);
+    await capture("desktop-history");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.waitForTimeout(200);
+    assert.ok(await history.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await history.getByRole("button", { name: /加入追牌/ }).click();
+    assert.ok(await history.getByRole("button", { name: "已全部追牌" }).isDisabled());
+    await capture("mobile-history");
+    await page.getByRole("button", { name: "关闭 Esc" }).click();
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.evaluate(() => localStorage.setItem("rift-line-active-run", "{broken"));
     await reload();
     assert.equal((await state()).interface.saveIssue, "invalid");

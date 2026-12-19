@@ -1,0 +1,93 @@
+.replay {
+  color: #e6f4ff;
+  font: 600 13px/1.4 "Microsoft YaHei", "PingFang SC", sans-serif;
+}
+.panel {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1080px, calc(100% - 24px));
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid #345e76;
+  border-radius: 12px;
+  background: #0a1d2bf5;
+  box-shadow: 0 6px 26px #0004;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  pointer-events: auto;
+}
+.heading { display: grid; gap: 2px; white-space: nowrap; }
+.heading strong { color: #98e5ff; font-size: 15px; }
+.heading small { color: #b7d0df; font-size: 11px; }
+.transport { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.panel button {
+  display: grid;
+  place-content: center;
+  padding: 0;
+  width: 38px;
+  height: 36px;
+  border: 1px solid #345970;
+  border-radius: 7px;
+  background: #122f42;
+  color: #e6f3fa;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.panel button:disabled { opacity: .44; cursor: default; }
+.panel button:hover:not(:disabled), .panel button:focus-visible { border-color: #99e3ff; }
+.panel .play { background: #1d5b4b; border-color: #65cea2; }
+.panel .exit { width: auto; padding-inline: 12px; white-space: nowrap; font-size: 13px; }
+.track { min-width: 0; flex: 1; padding: 0 7px; }
+.readout { display: flex; gap: 6px; align-items: center; color: #bad3e1; font-size: 12px; }
+.readout span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.latest { display: none; }
+.readout [data-side="player"], .heading [data-side="player"] { color: #80dcff; }
+.readout [data-side="enemy"], .heading [data-side="enemy"] { color: #ff93b3; }
+.readout output { margin-left: auto; white-space: nowrap; color: #f0f8fc; font-variant-numeric: tabular-nums; }
+.slider { position: relative; }
+.slider input { display: block; accent-color: #6de2bd; cursor: pointer; margin: 0; width: 100%; height: 24px; }
+.markers { position: absolute; bottom: 0; left: 8px; right: 8px; pointer-events: none; }
+.markers i { position: absolute; bottom: 0; width: 5px; height: 5px; border-radius: 50%; background: #80dcff; transform: translateX(-50%); }
+.markers i[data-side="enemy"] { background: #ff80a7; }
+@media (max-width: 850px) {
+  .panel { gap: 8px; padding: 6px; }
+  .panel button { width: 34px; height: 34px; font-size: 12px; }
+  .panel .exit { padding-inline: 7px; }
+  .heading strong { font-size: 13px; }
+  .transport { gap: 4px; }
+  .track { padding: 0 2px; }
+  .readout { font-size: 10px; }
+}
+@media (max-width: 540px), (max-aspect-ratio: 25/28) and (max-width: 1200px) {
+  .panel { display: contents; }
+  .replay :global(.rift-battle-inspector) { bottom: max(66px, calc(env(safe-area-inset-bottom) + 60px)); }
+  .heading, .transport, .panel .exit {
+    position: absolute;
+    pointer-events: auto;
+    padding: 6px 8px;
+    background: #0a1d2bf5;
+    border: 1px solid #355c75;
+    border-radius: 9px;
+  }
+  .heading { top: 6px; left: 8px; display: flex; align-items: center; gap: 9px; }
+  .heading strong { font-size: 13px; }
+  .heading small { font-size: 10px; }
+  .panel .exit { top: 6px; right: 8px; height: 32px; }
+  .transport { left: 5px; right: 5px; bottom: max(4px, env(safe-area-inset-bottom)); padding: 4px; }
+}
+@media (max-width: 460px) {
+  .readout span, .count { display: none; }
+  .heading .latest { display: inline-block; max-width: calc(100vw - 190px); overflow: hidden; text-overflow: ellipsis; }
+  .readout output { margin-inline: auto; }
+}
+@media (max-height: 525px) and (orientation: landscape) {
+  .panel { top: 2px; padding: 1px 5px; border-radius: 7px; }
+  .heading strong { font-size: 12px; }
+  .heading small { font-size: 10px; }
+  .slider input { height: 20px; }
+}

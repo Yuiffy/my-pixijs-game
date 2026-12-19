@@ -75,8 +75,12 @@ const isCharacterStyle = (value: unknown): value is CharacterStyle => (
 const readStoredStyle = () => {
   if (storageRead || typeof window === "undefined") return;
   storageRead = true;
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  if (isCharacterStyle(stored)) activeStyle = stored;
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    if (isCharacterStyle(stored)) activeStyle = stored;
+  } catch {
+    // Sandboxed embeds can deny the localStorage getter itself.
+  }
 };
 
 export const getCharacterStyle = (): CharacterStyle => {
@@ -86,7 +90,11 @@ export const getCharacterStyle = (): CharacterStyle => {
 
 export const setCharacterStyle = (style: CharacterStyle) => {
   readStoredStyle();
-  if (typeof window !== "undefined") window.localStorage.setItem(STORAGE_KEY, style);
+  try {
+    if (typeof window !== "undefined") window.localStorage.setItem(STORAGE_KEY, style);
+  } catch {
+    // Keep the preference for this page even when storage is unavailable.
+  }
   if (activeStyle === style) return;
   activeStyle = style;
   listeners.forEach((listener) => listener());

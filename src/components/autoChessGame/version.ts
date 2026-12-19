@@ -1,10 +1,35 @@
-export const AUTOCHESS_VERSION = "0.12.1";
-export const AUTOCHESS_RELEASE_DATE = "2026-10-17";
+export const AUTOCHESS_VERSION = "0.13.0";
+export const AUTOCHESS_RELEASE_DATE = "2026-12-20";
 
 export const AUTOCHESS_RELEASE_HISTORY = [
   {
     version: AUTOCHESS_VERSION,
     date: AUTOCHESS_RELEASE_DATE,
+    title: "追牌、战绩与战斗回放",
+    summary: "标记想要的棋子，买前看升星和利息，打完再慢放复盘。",
+    sections: [
+      {
+        title: "备战与复盘",
+        items: [
+          "在图鉴搜索姓名、称号、技能或羁绊，点星标加入追牌。商店会标出目标、升星机会、买后余额与利息变化。",
+          "单人整备时按 Z 或点撤销，恢复换位、推荐站位或误回收的棋子。买牌、刷新、升级、开战或托管后清空记录。",
+          "按 B 或点倍速按钮，切换单人战斗 1、2、3 倍速。结算按 R 回放，拖动进度或跳到击破时刻，点棋子暂停查看战况。",
+          "战绩保留本浏览器最近 12 局单人阵容、站位和天赋。可将整队加入追牌，在标题或终局同种子重试。",
+        ],
+      },
+      {
+        title: "手机与存档",
+        items: [
+          "棋盘先显示，头像按需加载。调整小屏备战、商店和战斗控制。无限结束时明确保留主线通关成绩。",
+          "另开远征会先确认。其他标签页更新进度后，旧页面会停止保存并提醒。",
+          "避免低上限护盾削弱强盾，修复负护盾贡献导致的旧存档读取失败。生命不足 1 点时显示为「<1」。",
+        ],
+      },
+    ],
+  },
+  {
+    version: "0.12.1",
+    date: "2026-10-17",
     title: "小松绿自动种植物",
     summary: "裸子植物改为满能量自动释放，解决后排小松绿长期满能量却不施法的问题。",
     sections: [

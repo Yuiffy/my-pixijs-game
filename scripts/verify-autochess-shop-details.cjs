@@ -73,13 +73,20 @@ const inspectShopLayout = (page) => page.evaluate(() => {
 });
 
 (async () => {
+  assert.ok((await fetch(baseUrl + "/game/autochess")).ok);
   browserProfile = mkdtempSync(join(tmpdir(), "autochess-shop-details-"));
   browserContext = await chromium.launchPersistentContext(browserProfile, {
     channel: "chrome",
+    args: ["--mute-audio", "--disable-speech-api"],
     headless: process.env.AUTOCHESS_HEADED !== "1",
     viewport: { width: 390, height: 844 },
     hasTouch: true,
   });
+  await browserContext.addInitScript(() => {
+    if (window.speechSynthesis) window.speechSynthesis.speak = () => {};
+    Element.prototype.requestPointerLock = async () => {};
+  });
+  await browserContext.route("**/api/record*", route => route.fulfill({ json: {} }));
   const page = browserContext.pages()[0] || await browserContext.newPage();
   const errors = [];
   const failedResponses = [];
@@ -195,8 +202,9 @@ const inspectShopLayout = (page) => page.evaluate(() => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(250);
   const desktopCard = page.locator(".rift-dom-shop-desktop .rift-dom-shop-card:not(.empty)").first();
+  await page.mouse.move(20, 20);
   await desktopCard.hover();
-  const desktopTooltip = page.locator('.rift-dom-shop-desktop .rift-shop-card-detail[role="tooltip"]');
+  const desktopTooltip = page.locator('.rift-dom-layer .rift-shop-card-detail.is-floating[role="tooltip"]');
   await desktopTooltip.waitFor({ state: "visible" });
   assert.equal(await page.locator(".rift-dom-shop-desktop .rift-shop-card-info").count(), 0);
   await capture("shop-details-desktop-hover");

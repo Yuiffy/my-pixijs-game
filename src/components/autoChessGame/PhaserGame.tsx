@@ -42,6 +42,13 @@ import {
   loadAudioPreferences,
 } from "./audio";
 import Codex from "./Codex";
+import { recordRun } from "./core/runHistory";
+import { RUN_SAVE_KEY } from "./core/engine/runSave";
+import { Sheet } from "./hud/MobileSheets";
+import ReplayControls from "./hud/ReplayControls";
+import { BattleReplay } from "./phaser/BattleReplay";
+import { ActionButton } from "./hud/shared";
+import { useTrackedUnits } from "./hud/useTrackedUnits";
 import { MultiplayerBridge, type MultiplayerSession } from "./multiplayer/MultiplayerBridge";
 import MultiplayerControls from "./multiplayer/MultiplayerControls";
 import ReleaseNotes from "./ReleaseNotes";
@@ -53,6 +60,7 @@ import {
   type ActionTraceEntry,
   type BattleTraceEntry,
   type BridgeEvent,
+  type GameAction,
 } from "./phaser/EngineBridge";
 import { createGameConfig } from "./phaser/gameConfig";
 import {
@@ -93,6 +101,7 @@ declare global {
 
 const FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", sans-serif';
 const BACKGROUND_BATTLE_KEY = "rift-line-background-battle";
+const BATTLE_SPEED_KEY = "rift-line-battle-speed";
 const AUTOPILOT_STRATEGY_KEY = "rift-line-autopilot-strategy";
 const AUTOPILOT_STRATEGY_VERSION = 6;
 const LAST_RUN_TRACE_KEY = "rift-line-last-run-trace";
@@ -100,7 +109,7 @@ const LAST_RUN_DATABASE = "rift-line-run-traces";
 const LAST_RUN_STORE = "traces";
 const GO_ROLLOUT_DATABASE = "rift-line-go-rollout-cache";
 const GO_ROLLOUT_STORE = "cache";
-const GO_ROLLOUT_RECORD_KEY = "latest";
+const GO_ROLLOUT_RECORD_KEY = "latest-shield-cap-v2";
 const GO_ROLLOUT_PERSIST_INTERVAL_MS = 15_000;
 const GO_ROLLOUT_PERSIST_LIMIT = 5_000;
 const SESSION_TRACE_EVENT_LIMIT = 5_000;
@@ -286,7 +295,12 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
   const gameRef = useRef<import("phaser").Game | null>(null);
   const audioRef = useRef<AutoChessAudio | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [codexOpen, setCodexOpen] = useState(false);
+  const [codexPage, setCodexPage] = useState<"overview" | "history" | null>(null);
+  const codexOpen = codexPage !== null;
+  const tracking = useTrackedUnits();
+  const replayRef = useRef<BattleReplay | null>(null);
+  const replay = replayRef.current;
+  const [pendingStart, setPendingStart] = useState<Extract<GameAction, { type: "starter" }> | "auto" | null>(null);
   const [releaseOpen, setReleaseOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const characterStyle = useCharacterStyle();
@@ -446,6 +460,21 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
     setRevision((value) => value + 1);
   }, []);
 
+  const dispatch = useCallback((action: GameAction | "auto", confirmed = false) => {
+    const bridge = bridgeRef.current;
+    if (!bridge) return;
+    if (action === "auto" || action.type === "starter") {
+      if (bridge.engine.state.phase !== "title") return;
+      if (bridge.savedRun && !confirmed) {
+        setPendingStart(action);
+        return;
+      }
+    }
+    setPendingStart(null);
+    if (action === "auto") startAiRun();
+    else bridge.dispatch(action, { includeState: false });
+  }, [startAiRun]);
+
   const updateBackgroundBattle = useCallback((enabled: boolean) => {
     setBackgroundBattleEnabled(enabled);
     bridgeRef.current?.setBackgroundBattleEnabled(enabled);
@@ -456,6 +485,33 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
     }
     setMessage(enabled ? "后台战斗已开启。" : "切出页面时将暂停战斗。");
     setRevision((value) => value + 1);
+  }, []);
+
+  const showReplay = useCallback((next: BattleReplay | null) => {
+    replayRef.current = next;
+    bridgeRef.current?.setCodexOpen(Boolean(next));
+    const scene = gameRef.current?.scene.getScene("RiftLineScene") as { setReplay?: (value: BattleReplay | null) => void } | undefined;
+    scene?.setReplay?.(next);
+    setRevision(value => value + 1);
+    if (!next) window.requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".rift-replay-trigger")?.focus({ preventScroll: true }));
+  }, []);
+
+  const startReplay = useCallback(() => {
+    const bridge = bridgeRef.current;
+    const battle = bridge?.engine.state.battle;
+    if (!bridge?.replayStart || !battle || bridge instanceof MultiplayerBridge) return;
+    showReplay(new BattleReplay(bridge.replayStart, battle));
+  }, [showReplay]);
+
+  const cycleBattleSpeed = useCallback(() => {
+    const bridge = bridgeRef.current;
+    if (!bridge || bridge instanceof MultiplayerBridge || bridge.engine.state.phase !== "battle") return;
+    const speed = bridge.setBattleSpeed(bridge.battleSpeed === 3 ? 1 : bridge.battleSpeed + 1);
+    try {
+      window.localStorage.setItem(BATTLE_SPEED_KEY, String(speed));
+    } catch {
+      // The chosen speed remains active until this tab closes.
+    }
   }, []);
 
   const updateBattlePaused = useCallback((paused: boolean) => {
@@ -497,7 +553,16 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
     );
     bridgeRef.current = bridge;
     try {
-      if (!(bridge instanceof MultiplayerBridge)) bridge.attachRunStorage(window.localStorage);
+      if (!(bridge instanceof MultiplayerBridge)) {
+        // The getter itself can throw in private or embedded browsers. Defer
+        // access to the store's guarded read/write operations in that case.
+        bridge.attachRunStorage({
+          getItem: key => window.localStorage.getItem(key),
+          setItem: (key, value) => window.localStorage.setItem(key, value),
+          removeItem: key => window.localStorage.removeItem(key),
+        });
+        bridge.setBattleSpeed(Number(window.localStorage.getItem(BATTLE_SPEED_KEY)));
+      }
     } catch {
       setMessage("浏览器存储不可用，本局无法保存。");
     }
@@ -609,6 +674,20 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
     };
 
     const onBridgeEvent = (event: BridgeEvent) => {
+      if (event.type === "phase" && !(bridge instanceof MultiplayerBridge)) {
+        const hints = {
+          title: "C 打开图鉴 · 查看棋子、战绩与玩法",
+          preparation: "R 刷新 · L 锁定 · A 推荐站位 · E 查看敌阵",
+          battle: bridge.battlePaused ? "战斗已暂停，按 P 继续。" : "B 调速 · P 暂停 · D 统计 · S 快速结算",
+          result: bridge.replayStart ? "R 回放本场战斗 · Enter 确认结算" : "Enter 确认结算",
+          augment: "按数字键 1 至 3 选择天赋",
+          gameover: "C 打开图鉴，查看最近的远征战绩",
+        };
+        setMessage(hints[event.phase]);
+      }
+      if (event.type === "phase" && event.phase === "gameover" && !(bridge instanceof MultiplayerBridge) && bridge.saveIssue !== "conflict") {
+        if (!recordRun(bridge.engine.state)) setMessage("本局战绩未能保存到浏览器。");
+      }
       if (event.type === "hud") { setRevision(value => value + 1); return; }
       if (event.type === "audio") {
         audio.unlock().catch(() => {});
@@ -621,11 +700,22 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
           || (event.type === "phase" && (event.phase === "battle" || event.phase === "result"))
         ) publishRunTrace();
         setRevision((value) => value + 1);
-        const scene = gameRef.current?.scene.getScene("RiftLineScene") as { refresh?: () => void } | undefined;
-        scene?.refresh?.();
+        // A phase change is also picked up by the scene's update loop.
+        // A dispatched action subsequently emits state and needs one refresh.
+        if (event.type === "state") {
+          const scene = gameRef.current?.scene.getScene("RiftLineScene") as { refresh?: () => void } | undefined;
+          scene?.refresh?.();
+        }
       }
     };
     bridge.onEvent = onBridgeEvent;
+    const syncRun = (event: StorageEvent) => {
+      if (event.key === RUN_SAVE_KEY || event.key === null) {
+        setPendingStart(null);
+        bridge.syncRunStorage();
+      }
+    };
+    window.addEventListener("storage", syncRun);
 
     let disposed = false;
     let resizeFrame = 0;
@@ -658,7 +748,7 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
       const logical = logicalSizeForPhase(
         displayWidth,
         displayHeight,
-        bridge.engine.state.phase,
+        replayRef.current ? "battle" : bridge.engine.state.phase,
       );
       game.canvas.dataset.layoutProfile = profile;
       game.canvas.dataset.logicalWidth = String(logical.width);
@@ -678,6 +768,7 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
       }
       if (disposed || !gameHostRef.current) return;
       const Phaser = (await import("phaser")).default;
+      if (disposed || !gameHostRef.current) return;
       const game = new Phaser.Game(createGameConfig(gameHostRef.current, bridge));
       gameRef.current = game;
       game.canvas.setAttribute("data-game-canvas", "rift-line");
@@ -688,11 +779,17 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
     };
     boot().catch(() => setMessage("无法初始化 Phaser 游戏画面。"));
 
-    window.render_game_to_text = () => bridge.renderTextState();
+    window.render_game_to_text = () => (replayRef.current
+      ? JSON.stringify({
+        ...bridge.getState(),
+        availableActions: ["P 暂停/继续回放", "B 调整回放速度", "← / → 前后 1 秒", "点选棋子查看战况", "Esc 返回结算"],
+        replay: { ...replayRef.current.summary(), battle: replayRef.current.bridge.getState().battle },
+      })
+      : bridge.renderTextState());
     window.advanceTime = (milliseconds: number) => {
-      bridge.advance(milliseconds);
-      const scene = gameRef.current?.scene.getScene("RiftLineScene") as { refresh?: () => void } | undefined;
-      scene?.refresh?.();
+      const active = replayRef.current;
+      if (active) active.seek(active.time + milliseconds / 1000);
+      else bridge.advance(milliseconds);
     };
     const ai = new AutoChessAIController(bridge);
     window.autoChessAI = ai;
@@ -709,7 +806,7 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
       },
     );
     autopilotRef.current = autopilot;
-    console.info(`[RiftLine][AI] v${AUTOCHESS_VERSION} ready. Use autoChessAI.help()`, ai.help());
+    if (process.env.NODE_ENV !== "production") console.info(`[RiftLine][AI] v${AUTOCHESS_VERSION} ready. Use autoChessAI.help()`, ai.help());
 
     const automationTimer = window.setInterval(() => {
       if (document.hidden) bridge.updateBackground();
@@ -750,6 +847,7 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
       if (resizeFrame) window.cancelAnimationFrame(resizeFrame);
       resizeObserver?.disconnect();
       bridge.onEvent = null;
+      window.removeEventListener("storage", syncRun);
       if (bridge.engine.state.phase !== "title") publishRunTrace();
       gameRef.current?.destroy(true);
       gameRef.current = null;
@@ -779,12 +877,16 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
 
   useEffect(() => {
     const bridge = bridgeRef.current;
-    bridge?.setCodexOpen(codexOpen || releaseOpen || settingsOpen);
+    bridge?.setCodexOpen(codexOpen || releaseOpen || settingsOpen || Boolean(replay));
+    if (replay) {
+      if ((codexOpen || releaseOpen || settingsOpen) && replay.playing) replay.toggle();
+      return;
+    }
     if (!codexOpen && !releaseOpen && !settingsOpen) {
       const scene = gameRef.current?.scene.getScene("RiftLineScene") as { refresh?: () => void } | undefined;
       scene?.refresh?.();
     }
-  }, [codexOpen, releaseOpen, settingsOpen]);
+  }, [codexOpen, releaseOpen, replay, settingsOpen]);
 
   useEffect(() => {
     const scene = gameRef.current?.scene.getScene("RiftLineScene") as {
@@ -795,6 +897,7 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === "Escape" && releaseOpen) {
         event.preventDefault();
         setReleaseOpen(false);
@@ -812,15 +915,27 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
       }
       if (event.key === "Escape" && codexOpen) {
         event.preventDefault();
-        setCodexOpen(false);
+        setCodexPage(null);
         return;
       }
       if (codexOpen || releaseOpen || settingsOpen || enemyFormationOpen || (bridgeRef.current instanceof MultiplayerBridge && bridgeRef.current.panelOpen) || event.repeat) return;
       const active = document.activeElement;
+      if (document.querySelector(".rift-dom-sheet-backdrop")) return;
       const bridge = bridgeRef.current;
       if (!bridge) return;
       const { state } = bridge.engine;
       const key = event.key.toLowerCase();
+      if (replay) {
+        if (event.key === "Escape" && replay.bridge.inspectedFighterId) replay.bridge.inspectFighter(null);
+        else if (event.key === "Escape") showReplay(null);
+        else if (active instanceof HTMLInputElement) return;
+        else if (key === "p" || (event.code === "Space" && !(active instanceof HTMLButtonElement))) replay.toggle();
+        else if (key === "b") replay.cycleSpeed();
+        else if (event.key === "ArrowLeft" || event.key === "ArrowRight") replay.seek(replay.time + (event.key === "ArrowLeft" ? -1 : 1));
+        else return;
+        event.preventDefault();
+        return;
+      }
       if (event.key === "Escape" && bridge.inspectedFighterId) {
         bridge.inspectFighter(null);
         return;
@@ -829,11 +944,11 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
         active instanceof HTMLInputElement
         || active instanceof HTMLSelectElement
         || active instanceof HTMLTextAreaElement
-        || active?.getAttribute("contenteditable") === "true"
-        || (active instanceof HTMLButtonElement && !(state.phase === "battle" && key === "p"))
+        || (active instanceof HTMLElement && active.isContentEditable)
+        || (active?.closest("button, a, summary, [role=button]") && (event.key === "Enter" || event.code === "Space"))
       ) return;
       const number = /^[1-5]$/.test(event.key) ? Number(event.key) : 0;
-      let action: import("./phaser/EngineBridge").GameAction | null = null;
+      let action: GameAction | null = null;
 
       if (key === "f") {
         event.preventDefault();
@@ -842,7 +957,7 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
       }
       if (key === "c") {
         event.preventDefault();
-        setCodexOpen(true);
+        setCodexPage("overview");
         return;
       }
       if (key === "v") {
@@ -864,6 +979,8 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
         action = { type: "lock" };
       } else if (state.phase === "preparation" && key === "a") {
         action = { type: "autoArrange" };
+      } else if (state.phase === "preparation" && key === "z" && bridge.undoLabel) {
+        action = { type: "undo" };
       } else if (state.phase === "preparation" && key === "u") {
         action = bridge.engine.isMaxPlayerLevel
           ? { type: "starForge" }
@@ -878,12 +995,20 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
         action = { type: "battle" };
       } else if (state.phase === "battle" && key === "s") {
         action = { type: "skipBattle" };
+      } else if (state.phase === "battle" && key === "b" && !(bridge instanceof MultiplayerBridge)) {
+        event.preventDefault();
+        cycleBattleSpeed();
+        return;
       } else if (state.phase === "battle" && key === "p") {
         event.preventDefault();
         updateBattlePaused(!bridge.battlePaused);
         return;
       } else if (state.phase === "battle" && key === "d") {
         action = { type: "rankingToggle" };
+      } else if (state.phase === "result" && key === "r" && bridge.replayStart) {
+        event.preventDefault();
+        startReplay();
+        return;
       } else if (state.phase === "result" && event.key === "Enter") {
         action = bridge.engine.canFinishCampaign
           ? { type: "finishCampaign" }
@@ -896,19 +1021,15 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
 
       if (action) {
         event.preventDefault();
-        bridge.dispatch(action);
+        dispatch(action);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [codexOpen, enemyFormationOpen, releaseOpen, settingsOpen, toggleFullscreen, updateBattlePaused]);
+  }, [codexOpen, cycleBattleSpeed, dispatch, enemyFormationOpen, releaseOpen, replay, settingsOpen, showReplay, startReplay, toggleFullscreen, updateBattlePaused]);
 
   const engine = bridgeRef.current?.engine;
   const matchBridge = bridgeRef.current instanceof MultiplayerBridge ? bridgeRef.current : undefined;
-  const dispatch = useCallback((action: import("./phaser/EngineBridge").GameAction) => {
-    bridgeRef.current?.dispatch(action);
-    setRevision((value) => value + 1);
-  }, []);
   const adjustBattleView = useCallback((action: BattleViewAction) => {
     const scene = gameRef.current?.scene.getScene("RiftLineScene") as {
       adjustBattleView?: (nextAction: BattleViewAction) => void;
@@ -958,9 +1079,9 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
           }
         `}</style>
         <div className="rift-toolbar" style={{ width: "100%", height: TOOLBAR_HEIGHT, flex: "0 0 auto", display: "flex", flexWrap: "nowrap", alignItems: "center", justifyContent: "flex-end", gap: 8, padding: "5px 10px", boxSizing: "border-box", color: "#7892a5", overflowX: "auto", background: "#08131e", borderBottom: "1px solid rgba(117, 205, 255, 0.16)", font: `600 12px ${FONT}` }}>
-          <span className="rift-toolbar-status" aria-live="polite" style={{ flex: 1, minWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#82a8bd" }}>{message}</span>
+          <span className="rift-toolbar-status" aria-live="polite" style={{ flex: 1, minWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "#82a8bd" }}>{replay ? "← → 前后 1 秒 · P 暂停 · B 调速 · Esc 返回" : message}</span>
           {matchBridge ? <button type="button" onClick={() => matchBridge.openPanel(true)} style={toolbarButtonStyle}>房间 / 战报</button> : <a href="/game/autochess?mode=multiplayer" style={toolbarButtonStyle}>多人模式beta</a>}
-          <button type="button" onClick={() => setCodexOpen(true)} style={toolbarButtonStyle}>图鉴 / 本局天赋</button>
+          <button type="button" onClick={() => setCodexPage("overview")} style={toolbarButtonStyle}>图鉴 / 本局天赋</button>
           <button type="button" className={`${autoplayEnabled ? "is-autoplay" : ""}${autopilotThinking ? " is-thinking" : ""}`} aria-pressed={autoplayEnabled} onClick={() => updateAutoplay(!autoplayEnabled)} style={toolbarButtonStyle} title={autoplayEnabled ? "关闭托管并接管" : "让 AI 托管当前对局"}><RobotOutlined aria-hidden="true" /><span className="rift-toolbar-button-label">{autopilotThinking ? "后台推演中" : autoplayEnabled ? "AI 托管中" : "手动指挥"}</span></button>
           <div className="rift-toolbar-audio" aria-label="音量控制">
             <button type="button" aria-label={audioPreferences.muted ? "开启游戏声音" : "静音游戏声音"} aria-pressed={audioPreferences.muted} onClick={() => updateAudio({ muted: !audioPreferences.muted })} style={toolbarIconButtonStyle} title={audioPreferences.muted ? "开启游戏声音" : "静音游戏声音"}>{audioPreferences.muted ? <AudioMutedOutlined aria-hidden="true" /> : <SoundOutlined aria-hidden="true" />}</button>
@@ -990,25 +1111,51 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
             </span>
           </div>
         )}
-        <RiftHud
-          multiplayer={matchBridge}
-          engine={engine || null}
-          savedRun={bridgeRef.current?.savedRun || null}
-          saveIssue={bridgeRef.current?.saveIssue || null}
-          inspectedFighterId={bridgeRef.current?.inspectedFighterId || null}
-          enemyFormationOpen={enemyFormationOpen}
-          onAction={dispatch}
-          onBattleViewAction={adjustBattleView}
-          onEnemyFormationOpenChange={setEnemyFormationOpen}
-          autoplayEnabled={autoplayEnabled}
-          onAutoplayChange={updateAutoplay}
-          onAutoplayStart={startAiRun}
-          onSettingsOpen={() => setSettingsOpen(true)}
-          battlePaused={Boolean(bridgeRef.current?.battlePaused)}
-          onBattlePauseChange={updateBattlePaused}
-        />
+        {replay ? <ReplayControls replay={replay} onClose={() => showReplay(null)} /> : (
+          <RiftHud
+            onReplay={bridgeRef.current?.replayStart && !matchBridge ? startReplay : undefined}
+            undoLabel={bridgeRef.current?.undoLabel || null}
+            tracking={tracking}
+            onCodexOpen={() => setCodexPage("overview")}
+            onHistoryOpen={() => setCodexPage("history")}
+            multiplayer={matchBridge}
+            engine={engine || null}
+            savedRun={bridgeRef.current?.savedRun || null}
+            saveIssue={bridgeRef.current?.saveIssue || null}
+            inspectedFighterId={bridgeRef.current?.inspectedFighterId || null}
+            enemyFormationOpen={enemyFormationOpen}
+            onAction={dispatch}
+            onBattleViewAction={adjustBattleView}
+            onEnemyFormationOpenChange={setEnemyFormationOpen}
+            autoplayEnabled={autoplayEnabled}
+            onAutoplayChange={updateAutoplay}
+            onAutoplayStart={() => dispatch("auto")}
+            onSettingsOpen={() => setSettingsOpen(true)}
+            battleSpeed={bridgeRef.current?.battleSpeed || 1}
+            onBattleSpeedChange={cycleBattleSpeed}
+            battlePaused={Boolean(bridgeRef.current?.battlePaused)}
+            onBattlePauseChange={updateBattlePaused}
+          />
+        )}
+        {pendingStart && engine?.state.phase === "title" && bridgeRef.current?.savedRun && (
+          <Sheet title="另启远征？" eyebrow="已有未完成的远征" className="rift-replace-run" onClose={() => setPendingStart(null)}>
+            <p>当前存档已到第 {bridgeRef.current.savedRun.round} 战。开启新远征将覆盖这局进度，无法恢复。</p>
+            <div>
+              <ActionButton onClick={() => setPendingStart(null)}>保留存档</ActionButton>
+              <ActionButton tone="danger" onClick={() => dispatch(pendingStart, true)}>覆盖并开局</ActionButton>
+            </div>
+          </Sheet>
+        )}
         {matchBridge && <MultiplayerControls bridge={matchBridge} />}
-        <Codex open={codexOpen} augmentHistory={engine?.state.augmentHistory || []} starterHistory={engine?.state.starterHistory || []} onClose={() => setCodexOpen(false)} />
+        <Codex
+          allowChallenge={!matchBridge && (engine?.state.phase === "title" || engine?.state.phase === "gameover")}
+          tracking={tracking}
+          open={codexOpen}
+          initialTab={codexPage ?? "overview"}
+          augmentHistory={engine?.state.augmentHistory || []}
+          starterHistory={engine?.state.starterHistory || []}
+          onClose={() => setCodexPage(null)}
+        />
         <ReleaseNotes open={releaseOpen} onClose={() => setReleaseOpen(false)} />
         {settingsOpen && (
           <div className="rift-settings-scrim" role="presentation" onPointerDown={() => setSettingsOpen(false)}>
@@ -1071,6 +1218,9 @@ export default function AutoChessGame({ multiplayer }: { multiplayer?: Multiplay
               <div className="rift-setting-row rift-setting-audio-mobile"><span>游戏声音</span><button type="button" className="rift-switch" role="switch" aria-label="游戏声音" aria-checked={!audioPreferences.muted} onClick={() => updateAudio({ muted: !audioPreferences.muted })}><i /></button></div>
               <label className="rift-setting-slider rift-setting-audio-mobile" htmlFor="rift-music-volume"><span>音乐</span><input id="rift-music-volume" aria-label="设置中的音乐音量" type="range" min="0" max="1" step="0.05" value={audioPreferences.musicVolume} onChange={(event) => updateAudio({ musicVolume: Number(event.target.value) })} /></label>
               <label className="rift-setting-slider rift-setting-audio-mobile" htmlFor="rift-effects-volume"><span>音效</span><input id="rift-effects-volume" aria-label="设置中的音效音量" type="range" min="0" max="1" step="0.05" value={audioPreferences.effectsVolume} onChange={(event) => updateAudio({ effectsVolume: Number(event.target.value) })} /></label>
+              <button type="button" className="rift-setting-codex" onClick={() => { setSettingsOpen(false); setCodexPage("overview"); }}>
+                <span>战术图鉴 / 本局天赋</span><b>↗</b>
+              </button>
               <button type="button" className="rift-setting-version" onClick={() => { setSettingsOpen(false); setReleaseOpen(true); }}>
                 <span><HistoryOutlined aria-hidden="true" />版本与更新</span><b>v{AUTOCHESS_VERSION}</b>
               </button>

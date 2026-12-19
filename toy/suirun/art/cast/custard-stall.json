@@ -1,0 +1,56 @@
+{
+  "瑞娅合风衣": {
+    "file": "custard-stall.png",
+    "rect": [
+      89,
+      1,
+      346,
+      506
+    ]
+  },
+  "瑞娅八挞": {
+    "file": "custard-stall.png",
+    "rect": [
+      543,
+      1,
+      441,
+      503
+    ]
+  },
+  "瑞娅六挞": {
+    "file": "custard-stall.png",
+    "rect": [
+      1057,
+      1,
+      427,
+      503
+    ]
+  },
+  "瑞娅四挞": {
+    "file": "custard-stall.png",
+    "rect": [
+      52,
+      515,
+      431,
+      501
+    ]
+  },
+  "瑞娅两挞": {
+    "file": "custard-stall.png",
+    "rect": [
+      546,
+      514,
+      438,
+      502
+    ]
+  },
+  "瑞娅卖光": {
+    "file": "custard-stall.png",
+    "rect": [
+      1056,
+      515,
+      433,
+      501
+    ]
+  }
+}

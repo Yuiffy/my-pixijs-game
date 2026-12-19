@@ -12,6 +12,8 @@ export const createGameConfig = (
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   backgroundColor: "#07121d",
+  // DOM cards and the scene can reuse the same decoded portrait.
+  loader: { imageLoadType: "HTMLImageElement" },
   fps: {
     // High-refresh phones otherwise run the full simulation and every dynamic
     // Text/Graphics sync at 90-120 Hz with no gameplay benefit.

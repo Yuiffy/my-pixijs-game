@@ -1,0 +1,448 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+(async () => {
+  const browser = await chromium.launch({
+    channel: "chrome",
+    args: ["--mute-audio", "--disable-speech-api"],
+  });
+  try {
+    const page = await browser.newPage({
+      viewport: process.env.HD ? {width:1600,height:900} : { width: 940, height: 542 },
+    });
+    const errors = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    page.on("pageerror", (e) => {
+      console.error(e);
+      errors.push(String(e));
+    });
+    await page.addInitScript(() => {
+      let locked = null;
+      Object.defineProperty(document, "pointerLockElement", {
+        get: () => locked,
+      });
+      Element.prototype.requestPointerLock = function () {
+        if (window.rejectMouse) return Promise.reject(new Error("denied"));
+        locked = this;
+        document.dispatchEvent(new Event("pointerlockchange"));
+        return Promise.resolve();
+      };
+      document.exitPointerLock = () => {
+        locked = null;
+        document.dispatchEvent(new Event("pointerlockchange"));
+      };
+      window.requestAnimationFrame = () => 0;
+    });
+    const base = process.env.SHOT_DIR || (process.env.DREAM?"tmp/echo-v3/tour/":"tmp/echo/");
+    fs.mkdirSync(base, { recursive: true });
+    if(process.env.DAWN)await page.addInitScript((story)=>{
+      if(location.protocol!=="file:")return;
+      localStorage.setItem("chopsticks.echo.reunion",JSON.stringify({stage:7,time:1124,lost:2,open:[true,true,true],echoGates:[true,true],
+        side:story?{fed:true,rested:true,measured:true}:undefined,
+        mended:story,dryer:story,items:story?[0,1,2,3,4,5,6,7,8]:[1,5,8],
+        dream:story?{chapter:"city",met:true,umbrella:true,messages:["one","two","three","msg"],toasts:[0,3,6],round:2,retry:0}:undefined}));
+    },!!process.env.ALL_ITEMS);
+    await page.goto(pathToFileURL(process.env.ECHO_FILE || "output/extra-seat/echo/play.html").href);
+    await page.waitForFunction(
+      () => window.render_game_to_text !== undefined,
+      undefined,
+      { polling: 100, timeout: 45000 },
+    );
+    const step = (ms) => page.evaluate((ms) => window.advanceTime(ms), ms);
+    const state = () =>
+      page.evaluate(() => JSON.parse(window.render_game_to_text()));
+    const press = async (key) => {
+      await page.keyboard.press(key);
+      await step(30);
+    };
+    const start = async (id = process.env.DREAM?"start-btn":"city-btn") => {
+    await page.waitForFunction(()=>typeof window.render_game_to_text==="function",undefined,{polling:80,timeout:45000});
+      await page.evaluate((id) => document.getElementById(id).click(), id);
+      await step(100);
+    };
+    async function shot(id) {
+      await step(10);
+      const s = await state();
+      console.log(
+        id,
+        s.mode,
+        s.player.x,
+        s.player.z,
+        s.hunter && [s.hunter.state, s.hunter.x, s.hunter.z],
+        s.gates.map((g) => g.open),
+        s.time,
+        s.draws,
+      );
+      if (process.env.NO_SHOT || (process.env.FRAMES && !process.env.FRAMES.split(",").includes(id))) {
+        assert.deepEqual(errors, []);
+        return;
+      }
+      fs.writeFileSync(base + id + ".json", JSON.stringify(s, null, 2));
+      const png = await page.screenshot({ path: base + id + ".png" });
+      const ok = await page.evaluate(async (data) => {
+        const img = await createImageBitmap(
+          await (await fetch("data:image/png;base64," + data)).blob(),
+        );
+        const c = new OffscreenCanvas(64, 40).getContext("2d");
+        c.drawImage(img, 0, 0, 64, 40);
+        const px = c.getImageData(0, 0, 64, 40).data;
+        let count = 0,
+          min = 255,
+          max = 0;
+        for (let i = 0; i < px.length; i += 4) {
+          const v = Math.max(px[i], px[i + 1], px[i + 2]);
+          if (v > 23 && px[i + 3] > 0) count++;
+          min = Math.min(min, v);
+          max = Math.max(max, v);
+        }
+        return (
+          max - min > 42 &&
+          count > 175 &&
+          document.querySelector("canvas").width >= 940
+        );
+      }, png.toString("base64"));
+      assert(ok, id);
+      assert.deepEqual(errors, []);
+    }
+    async function look(yaw, pitch = 0) {
+      const p = (await state()).player;
+      await page.evaluate(
+        ([dx, dy]) => {
+          const count = Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/90);
+          for(let i=0;i<count;i++){
+            const delta=(d)=>Math.round(d*(i+1)/count)-Math.round(d*i/count);
+            document.dispatchEvent(new MouseEvent("mousemove", { movementX: delta(dx), movementY: delta(dy) }));
+          }
+        },
+        [
+          Math.round((p.yaw - yaw) / 0.00255),
+          Math.round((p.pitch - pitch) / 0.00255),
+        ],
+      );
+    }
+    async function toward(x, z, pitch = 0) {
+      const { player: p } = await state();
+      await look(Math.atan2(x - p.x, z - p.z), pitch);
+    }
+    async function go(x, z, how = "") {
+      const s = await state(),
+        p = s.player;
+      assert.equal(s.mode, "play");
+      await toward(x, z);
+      if (how) await page.keyboard.down(how);
+      await page.keyboard.down("w");
+      await step(
+        (Math.hypot(x - p.x, z - p.z) /
+          (how === "Shift" ? 4.65 : how === "c" ? 1.27 : 2.67)) *
+          1000,
+      );
+      await page.keyboard.up("w");
+      if (how) await page.keyboard.up(how);
+      const r = await state();
+      if (Math.hypot(r.player.x - x, r.player.z - z) > 0.23)
+        throw Error(
+          "blocked " +
+            x +
+            "," +
+            z +
+            " " +
+            JSON.stringify(r.player) +
+            " " +
+            r.mode,
+        );
+    }
+    async function door() {
+      await press("e");
+      await step(380);
+    }
+    async function coin(i) {
+      const l = (await state()).lamps[i];
+      await toward(l.x, l.z);
+      assert.equal((await state()).aim.index, i);
+      await press("Space");
+    }
+    await step(360);
+    if(process.env.DAWN){
+      await require("./sunrise.cjs")({page,go,step,state,start,press,shot,look,toward,door,coin});
+      assert.deepEqual(errors,[]);
+      console.log("Dawn windows passed");
+      return;
+    }
+    if(process.env.EXTRA){
+      await require("./sideWalk.cjs")({page,go,step,state,start,press,shot,look,toward,door,coin});
+      assert.deepEqual(errors,[]);
+      console.log("Optional city routes passed");
+      return;
+    }
+    if(process.env.DREAM){
+      await require("./journey.cjs")({page,go,step,state,start,press,shot,look,toward,door,coin});
+      assert.deepEqual(errors, []);
+      console.log("Dream route passed");
+      return;
+    }
+    await shot("start");
+    await start();
+    assert((await state()).mouse.locked);
+    await look(0.8, 0.36);
+    assert(Math.abs((await state()).player.yaw - 0.8) < 0.003);
+    await page.keyboard.down("Alt");
+    await look(1.3);
+    assert(Math.abs((await state()).player.yaw - 0.8) < 0.003);
+    await page.keyboard.up("Alt");
+    assert((await state()).mouse.locked);
+    await page.evaluate(() => {
+      window.rejectMouse = true;
+      document.exitPointerLock();
+    });
+    assert.equal((await state()).mode, "pause");
+    await start("resume");
+    assert(!(await state()).mouse.locked);
+    await look(-0.32, -0.19);
+    const fallback = (await state()).player;
+    assert(
+      Math.abs(fallback.yaw + 0.32) < 0.003 &&
+        Math.abs(fallback.pitch + 0.19) < 0.003 &&
+        !fallback.listen,
+    );
+    await page.evaluate(() => {
+      window.rejectMouse = false;
+    });
+    await press("Escape");
+    await start("resume");
+    assert((await state()).mouse.locked);
+    if (process.env.PURSUIT) {
+      await require("./pursuit.cjs")({
+        page,
+        go,
+        step,
+        state,
+        start,
+        press,
+        shot,
+        look,
+        toward,
+        door,
+        coin,
+      });
+      assert.deepEqual(errors, []);
+      console.log("pursuit passed");
+      return;
+    }
+    if (process.env.EXPLORE) {
+      await require("./explore.cjs")({
+        page,
+        go,
+        step,
+        state,
+        start,
+        press,
+        shot,
+        look,
+        toward,
+        door,
+        coin,
+      });
+      assert.deepEqual(errors, []);
+      console.log("exploration passed");
+      return;
+    }
+    await go(0, 2.89);
+    await shot("home");
+    await door();
+    await go(0, 5.55);
+    await look(-1.57);
+    await shot("landing");
+    await toward(1.86, 6.88);
+    await shot("escapeMap");
+    await look(0);
+    await door();
+    await go(0, 10);
+    await look(1.57);
+    await page.keyboard.down("q");
+    await step(310);
+    await shot("laundry");
+    await page.keyboard.up("q");
+    await coin(0);
+    await step(820);
+    await coin(1);
+    await step(900);
+    await shot("lit");
+    assert((await state()).gates[0].open);
+    await go(0, 11.8);
+    await door();
+    await go(0, 14.65);
+    await look(0, -0.45);
+    await shot("stairs");
+    await go(0, 19);
+    await look(0, -0.46);
+    await shot("down");
+    await go(0, 24);
+    await shot("post");
+    await go(2.45, 27.12);
+    await toward(2.96, 28.77);
+    await shot("streetMap");
+    await go(0, 27.31);
+    await go(0, 31);
+    await look(1.35);
+    await shot("lane");
+    await go(3.3, 31);
+    await coin(3);
+    await go(-3.3, 31);
+    await coin(2);
+    await go(2.6, 33);
+    await go(2.65, 39, "Shift");
+    await go(2.65, 41);
+    await coin(4);
+    await step(840);
+    await shot("last");
+    await look(-1.56, -0.17);
+    await press("Space");
+    await step(880);
+    await go(0, 43, "Shift");
+    await go(0, 49.5);
+    await go(0, 52);
+    await shot("hall");
+    await go(-5, 60, "Shift");
+    await toward(5, 60, -0.13);
+    await shot("pad");
+    await press("Space");
+    await step(4100);
+    await shot("pair");
+    assert((await state()).gates[2].open);
+    await go(0, 65, "Shift");
+    await go(0, 70, "Shift");
+    await look(1.57);
+    await shot("platform");
+    await go(14, 70);
+    await go(14, 75);
+    await look(-1.57, -0.11);
+    await shot("car");
+    await step(3300);
+    await shot("train");
+    async function whenDark() {
+      const t = (await state()).train;
+      await step((8.55 - t) * 1000);
+    }
+    await whenDark();
+    await go(4.5, 75, "Shift");
+    await go(-4.5, 75, "Shift");
+    await whenDark();
+    await go(-14, 75, "Shift");
+    await go(-14, 80);
+    await go(-14, 87.1);
+    await shot("door1804");
+    await door();
+    await go(-14, 92);
+    await toward(-11, 95);
+    await shot("sales");
+    await go(-12, 92);
+    await go(-12, 100);
+    await toward(-17.5, 100);
+    await shot("bedroom");
+    await press("Space");
+    await step(1140);
+    await look(1.57);
+    await shot("shift");
+    assert.equal((await state()).phase, 1);
+    await go(0, 100);
+    await toward(2.44, 104.5);
+    await shot("gong");
+    await press("Space");
+    await step(1160);
+    await shot("cheap");
+    await go(0, 109);
+    await go(0, 114);
+    await shot("work");
+    await go(0, 121);
+    await go(9, 121);
+    await look(-1.57);
+    await step(3000);
+    await shot("mark");
+    await go(-9, 121, "Shift");
+    await step(1110);
+    await shot("copy");
+    assert((await state()).gatesAfter[0]);
+    await go(0, 121);
+    await go(0, 131);
+    await shot("banquet");
+    assert((await state()).guests.every((g) => !g.here));
+    await go(0, 135);
+    await go(10, 135);
+    await step(2360);
+    await go(-10, 135, "Shift");
+    await step(2380);
+    await go(0, 135, "Shift");
+    await go(0, 142, "Shift");
+    await look(Math.PI);
+    await step(150);
+    await shot("triple");
+    assert((await state()).guests.filter((g) => g.here).length >= 4);
+    await toward(5.34, 139.89, -0.076);
+    await step(640);
+    await shot("seats");
+    const guests = (await state()).guests;
+    await look(-1.57, -0.18);
+    await press("Space");
+    await step(1430);
+    assert(
+      (await state()).guests.some(
+        (g, i) => g.here && Math.abs(g.turn - guests[i].turn) > 0.08,
+      ),
+    );
+    assert((await state()).gatesAfter[1]);
+    await go(0, 148);
+    await shot("old");
+    await go(-12, 148);
+    await go(-12, 155.5);
+    await toward(-12, 165);
+    await shot("oldDoor");
+    assert((await state()).panel.every(Number.isFinite));
+    await press("Space");
+    await step(1330);
+    await shot("opening");
+    async function finish(x, index) {
+      await go(x, 166.74, "Shift");
+      assert.equal((await state()).arrived, index);
+      await go(x, 172.35);
+      await look(0, -0.08);
+      await shot("dawn" + index);
+      await go(x, 179.5);
+      await shot("finish" + index);
+      assert.equal((await state()).mode, "end");
+      assert.equal((await state()).ending, index);
+    }
+    await finish(-12, 0);
+    await start("again");
+    await go(-2.63, 149.6);
+    await go(-2.63, 158.67);
+    await toward(0, 165);
+    await press("Space");
+    await step(1140);
+    await toward(9.5, 164, -0.07);
+    await press("Space");
+    await step(1930);
+    await shot("divert");
+    await go(0, 161, "Shift");
+    await finish(0, 1);
+    await start("again");
+    await go(12, 148, "Shift");
+    await go(12, 154, "Shift");
+    await toward(12, 165);
+    await press("Space");
+    await step(1360);
+    await look(Math.PI, -0.2);
+    await press("Space");
+    await step(880);
+    await finish(12, 2);
+    assert.deepEqual(errors, []);
+    console.log("passed");
+  } finally {
+    await browser.close();
+  }
+})().catch((e) => {
+  console.error(e);
+  process.exitCode = 1;
+});

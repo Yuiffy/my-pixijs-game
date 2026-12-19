@@ -1,0 +1,653 @@
+import { Landing } from "./landing";
+import { LastFlight } from "./lastFlight";
+import { HomeLife, type RoomAction } from "./homeLife";
+import type { Play } from "./play";
+import { lines, type Phrase } from "./lines";
+import { block, clamp, clear, dist, inside, visible, type Point } from "./plan";
+import { reunionDoors, reunionPhone, reunionSeats, reunionSpawn } from "./reunionPlan";
+import { datePlan, rendezvous, setDateGates, type DateSceneState } from "./datePlan";
+import { Walker, angleDelta, facing, ramp } from "./walker";
+
+export type Chapter = "feast" | "second" | "date" | "last" | "together" | "city";
+export type DreamSave = {
+  chapter: Chapter;
+  round: number;
+  messages: Phrase[];
+  toasts: number[];
+  met: boolean;
+  photo?:boolean;
+  packed?:boolean;
+  umbrella?:boolean;
+  retry: number;
+};
+export type LineState = {
+  id:Phrase;
+  start:number;
+  source?:Point;
+  person:number;
+};
+type Action = { kind:RoomAction | "phone" | "clink" | "portal" | "slat" | "talk";index:number;label:string };
+
+const speakAtTable:Phrase[] = ["uncle", "aunt", "toast", "second", "dad", "hurry", "seat", "cousin", "toast", "hurry", "aunt", "second"];
+const escort = [0, 3, 8, 11];
+const doors = reunionDoors.map(d => block(d.x - d.width * 0.5, d.x + d.width * 0.5, d.z - 0.065, d.z + 0.065, 3.25, "reunionDoor"));
+const aft: Chapter[] = ["feast", "second", "date", "last", "together", "city"];
+const invite:Phrase[] = ["one", "two", "three"];
+const pointOf = (p:Point) => ({ x: p.x, z: p.z });
+
+const relativeAt = (seat:number) => Object.assign(new Walker(reunionSeats[seat]), {
+  seat, rise: 0, toast: 0, attended: 0, staticTime: 0, following: false, greeted: false,
+});
+const shadeAt = (variant:number) => Object.assign(new Walker(datePlan.ghosts[variant]), {
+  variant, age: 0, awake: false, pause: 0, bait: 0, lastSeen: 0, attention: pointOf(datePlan.ghosts[variant]), grace: 0,
+});
+type Shade = ReturnType<typeof shadeAt>;
+
+export class Dream implements DateSceneState {
+  chapter: Chapter = "feast";
+  time = 0;
+  round = 0;
+  chase = false;
+  chaseTime = 0;
+  flash = 0;
+  shade = 0;
+  falling = 0;
+  transition = 0;
+  arrival = 0;
+  next:Chapter = "feast";
+  retry = 0;
+  landing=new Landing();
+  flight = new LastFlight();
+  homeLife = new HomeLife();
+  met = false;
+  umbrella = false;
+  exchange = 0;
+  pendingAnswer = false;
+  showWeather = 0;
+  wake = 0;
+  clink = 0;
+  hand = 0;
+  openDoors = [false, false, false];
+  progress = [0, 0, 0];
+  people = reunionSeats.map((_, i) => relativeAt(i));
+  shades = datePlan.ghosts.map((_, i) => shadeAt(i));
+  woman = new Walker(datePlan.finalSeat);
+  cover = 0;
+  introduction = 0;
+  dialogs = 0;
+  lastToast = -1;
+  approached = false;
+  eventFlags = new Set<string>();
+  toasts = new Set<number>();
+  messages:Phrase[] = [];
+  line:LineState | null = null;
+  phone = false;
+  phoneScroll = 0;
+  beat = 0;
+  extraCalls = 0;
+  messagesRead = 0;
+  get city() { return this.chapter === "city" }
+  get indoors() { return this.chapter === "feast" || this.chapter === "second" }
+  get second() { return this.chapter === "second" }
+  get kind() { return this.chapter === "together" }
+  get handover() { return this.umbrella ? ramp(this.exchange / 0.71) : 0 }
+  get canLeave() { return this.kind && this.introduction >= 6.38 }
+  get seat(){return rendezvous[this.round]}
+  get last() { return this.chapter === "last" || this.kind }
+  get open() { return !this.last && this.chase }
+  get rising() { return this.indoors ? 1 - ramp(this.wake / 2.25) : 0 }
+  get frozen() { return this.falling > 0 || this.transition > 0 }
+  get carrying() { return !this.indoors && !this.kind && !this.city && !this.last }
+  get district():0 | 1 | 2 { return this.city ? 0 : this.indoors ? 1 : 2 }
+  get visibleThreats() { return this.shades.filter(s => s.awake) }
+  snapshot():DreamSave {
+    return { chapter: this.chapter, round: this.round, met: this.met, photo:this.landing.taken, packed: this.homeLife.umbrella, umbrella: this.umbrella, messages: this.messages.slice(), toasts: Array.from(this.toasts), retry: this.retry };
+  }
+  restore(v:DreamSave | undefined, city = false) {
+    this.chapter = city ? "city" : v && aft.includes(v.chapter) ? v.chapter : "feast";
+    this.round = clamp(Math.floor(v?.round || 0), 0, 2);
+    this.met = !!v?.met;
+    this.umbrella = !!v?.umbrella;
+    this.landing.taken=!!v?.photo;
+    this.homeLife.umbrella = !!(v?.packed || this.umbrella || (!this.indoors && !this.city));
+    this.pendingAnswer = false;
+    this.messages = v?.messages?.filter(id => lines[id]?.message) ?? [];
+    this.toasts = new Set(v?.toasts || []);
+    this.retry = clamp(v?.retry || 0, 0, 64);
+  }
+  once(key:string) {
+    if (this.eventFlags.has(key)) return false;
+    this.eventFlags.add(key); return true;
+  }
+  say(game:Play, id:Phrase, source?:Point, person = -1) {
+    const words = lines[id];
+    this.line = { id, start: game.clock, source: source ? pointOf(source) : undefined, person };
+    if (words.message && !this.messages.includes(id)) {
+      this.messages.push(id);
+      this.phoneScroll = 0;
+      game.sound("ping");
+      game.save();
+    }
+  }
+  get selected() { return this.messages[this.messages.length - 1 - this.phoneScroll] }
+  get canEcho() { return !this.frozen && (this.second || this.chapter === "date") && invite.includes(this.selected) }
+  private wakeEcho(game:Play, i:number) {
+    const echo = this.shades[i];
+    // The ends of both galleries have a way back to the table. Never put
+    // a caller directly on top of the player, even if they change direction.
+    const options = [datePlan.ghosts[i], ...datePlan.ghosts.slice(3), ...datePlan.ghosts.slice(0, 3)];
+    const anchors = options.filter(q => dist(game, q) > 9.25 && this.shades.every(v => !v.awake || dist(q, v) > 3.26));
+    const pos = anchors[0] || options.reduce((a, b) => (dist(game, a) > dist(game, b) ? a : b));
+    echo.place(pos);
+    echo.awake = true;
+    echo.grace = 2.34 + (i - 3) * 0.27;
+    echo.attention = pointOf(game);
+    echo.lastSeen = 5.2;
+    game.sound("answerSteps", echo);
+  }
+  replay(game:Play) {
+    if (!this.messages.length || (this.kind && this.introduction < 6.38)) return;
+    if (this.frozen || (this.last && this.chase)) return;
+    if (this.line?.id === this.selected && game.clock - this.line.start < 0.62) return;
+    this.say(game, this.selected);
+    if (!this.canEcho) return;
+    // Playing an introduction out loud draws the group to the source. Once
+    // they converge the player can use the other arcade, or crouch away.
+    if (this.chase) this.noise(game);
+    if (this.extraCalls < this.shades.length - invite.length) {
+       const i = invite.length + this.extraCalls;
+       this.extraCalls++;
+       if (this.chase) this.wakeEcho(game, i);
+       else game.sound("answerSteps");
+       game.flash(this.chase ? "又一串脚步。它们正往刚才的声音那儿去。" : "电话里，脚步声多了一重。", 2.23);
+    } else if (this.chase)game.flash("它们正往刚才的声音那儿去。", 1.61);
+  }
+  togglePhone(g:Play) {
+    this.phone = !this.phone;
+    if (this.phone && this.chapter === "feast" && !this.messages.length) {
+      this.messages.push("landlord");
+      g.sound("phoneTap");
+      g.save();
+    }
+    if (this.phone) { this.messagesRead = this.messages.length; this.phoneScroll = 0 }
+  }
+  scroll(delta:number) {
+    this.phoneScroll = clamp(this.phoneScroll + delta, 0, Math.max(0, this.messages.length - 1));
+  }
+  reset(game:Play, arriving = false) {
+    this.time = 0;
+    this.wake = 0;
+    this.flight.reset();
+    this.homeLife.reset(this.chapter !== "feast");
+    this.falling = 0;
+    this.transition = 0;
+    this.arrival = arriving ? 0.6 : 0;
+    this.clink = 0; this.hand = 0;
+    this.chase = false; this.chaseTime = 0;
+    this.shade = 0; this.flash = 0;
+    this.extraCalls = 0;
+    this.eventFlags.clear();
+    this.openDoors.fill(false); this.progress.fill(0);
+    doors.forEach(b => { b.h = 3.25 });
+    this.phone = false; this.phoneScroll = 0;
+    this.cover = 0; this.beat = 0; this.introduction = 0; this.exchange = this.umbrella ? 1 : 0; this.showWeather = 0;
+    this.lastToast = -1; this.dialogs = 0;
+    this.line = null;
+    this.approached = false;
+    this.people = reunionSeats.map((_, i) => relativeAt(i));
+    this.shades = datePlan.ghosts.map((_, i) => shadeAt(i));
+    this.woman = new Walker(datePlan.finalSeat);
+    if (this.kind) this.woman.place({ x: 220.14, z: 73.45, yaw: 0 });
+    setDateGates(this);
+    this.landing.reset(game, this.city&&this.met&&game.stage===0);
+    if (this.city) return;
+    const spawn = this.indoors ? reunionSpawn : this.kind ? { x: 220, z: 75.42, yaw: Math.PI } : this.last ? { x: 220, z: 51.19, yaw: 0 } : datePlan.spawn;
+    Object.assign(game, spawn);
+    game.pitch = this.indoors ? -0.082 : -0.034;
+    if (this.indoors)game.sound(this.second ? "jolt" : "linen");
+    if (this.chapter === "date" && this.retry)game.sound("breath");
+    game.traceTime = 0;
+  }
+  near(g:Play):Action | null {
+    if (this.frozen) return null;
+    const canReach = (q:Point, d:number) => dist(g, q) < d && (dist(g, q) < 0.55 || Math.cos(facing(g, q) - g.yaw) > 0.46);
+    if (this.indoors) {
+      const room = this.homeLife.near(g);
+      if (room) return room;
+      const i = reunionDoors.findIndex(q => canReach(q, 1.88));
+      if (i !== -1) return { kind: "portal", label: this.openDoors[i] ? "关门" : "开门", index: i };
+      if (g.pitch < -0.32 && canReach(reunionPhone, 1.5)) return { kind: "phone", label: "手机", index: 0 };
+      if (g.z > 51) {
+        let k = -1; let nearest = 2.1;
+        this.people.forEach((q, j) => { if (canReach(q, nearest)) { nearest = dist(g, q); k = j } });
+        if (k !== -1) return { kind: "clink", label: "碰杯", index: k };
+      }
+    }
+    if (this.last && this.chase) {
+      const i = this.flight.near(g);
+      if (i >= 0) return { kind: "slat", label: "落闸挡住她", index: i };
+    }
+    if (this.kind && !this.umbrella && canReach(this.woman, 2.68) && this.introduction >= 6.19) return { kind: "talk", label: "接过伞", index: 0 };
+    return null;
+  }
+  use(game:Play, action:Action) {
+    const i = action.index;
+    if (action.kind === "slat") { this.flight.arm(game, i); return }
+    if (action.kind === "phone") { this.togglePhone(game); return }
+    if (action.kind === "talk") {
+      this.umbrella = true;
+      this.pendingAnswer = true;
+      this.exchange = 0;
+      game.sound("linen");
+      game.save();
+      return;
+    }
+    if (action.kind === "clink") {
+      if (this.clink > 0) return;
+      const person = this.people[i];
+      this.clink = 1.32; this.lastToast = i;
+      person.attended = 2.6; person.toast = 1;
+      game.sound("clink", person);
+      if (!this.toasts.has(i)) {
+        this.toasts.add(i);
+        if (!this.line) this.say(game, this.toasts.size === 1 ? "seat" : "cousin", person, i);
+        game.save();
+      }
+      return;
+    }
+    if (action.kind !== "portal") { this.homeLife.use(game, action.kind); return }
+    if (this.openDoors[i] && inside(game.x, game.z, doors[i], 0.31)) return;
+    this.openDoors[i] = !this.openDoors[i];
+    if (!this.openDoors[i])doors[i].h = 3;
+    game.sound("latch", reunionDoors[i]);
+    this.hand = 0.55;
+    if (i === 0 && this.second && this.openDoors[0] && !this.homeLife.umbrella) this.homeLife.use(game, "umbrella");
+    if (i === 1 && this.openDoors[i])game.sound(this.second ? "thunder" : "feast", reunionDoors[i]);
+  }
+  noise(p:Point) {
+    if (!this.chase || this.last) return;
+    for (const s of this.shades) {
+      if (!s.awake || dist(s, p) > 26 || dist(s, p) < 1.15) continue;
+      s.attention = pointOf(p);
+      s.bait = 3.45;
+      s.pause = 0.17;
+      s.decision = 0;
+    }
+  }
+  startFalling(g:Play) {
+    this.falling = 0.001;
+    this.phone = false;
+    g.sound("fall");
+    this.line = null;
+  }
+  pass(g:Play, chapter:Chapter) {
+    this.next = chapter;
+    this.transition = 0.001;
+    g.sound("passage");
+  }
+  private transfer(g:Play) {
+    const was = this.chapter;
+    const calls = this.extraCalls;
+    const words = this.line;
+    this.chapter = this.next;
+    this.round = this.next === "date" && was === "date" ? this.round + 1 : this.next === "second" ? 0 : this.round;
+    this.retry = 0;
+    const { yaw } = g;
+    const { pitch } = g;
+    g.reset(true);
+    if (was === "second" && this.chapter === "date") this.extraCalls = calls;
+    if (this.city) {
+      if (words && ["both", "take", "share","seeYou","myReply"].includes(words.id)) {
+        words.source = undefined;
+        this.line = words;
+      }
+      g.sound("safe");
+    }
+    if (!this.indoors) {
+      // Crossing a threshold preserves the player's look, even mid-turn.
+      g.yaw = yaw;
+      g.pitch = pitch;
+    }
+    g.save();
+  }
+  private table(g:Play, dt:number) {
+    let close = -1; let best = 5;
+    this.people.forEach((person, i) => {
+      const seat = reunionSeats[i];
+      const distance = dist(person, g);
+      person.attended -= dt;
+      const lift = person.attended > 0 || (distance < 3.55 && Math.cos(facing(person, g) - person.yaw) > -0.55);
+      person.toast += (Number(lift) - person.toast) * clamp(dt * 3.1);
+      if (distance < best && !person.greeted) {
+        close = i; best = distance;
+      }
+      
+      if (distance < 3.7 && escort.includes(i) && g.z > 51.5 && g.z < 65 && !person.following)person.staticTime += dt;
+      if (person.staticTime > 1.23 && distance > 2.21 && !person.following) {
+        person.following = true;
+        person.attended = 2.1;
+      }
+      if (!person.following) return;
+      if (person.rise < 1) {
+        person.rise = Math.min(1, person.rise + dt * 0.87);
+        const radius = 0.87 * ramp(person.rise);
+        person.x = seat.x - radius * Math.sin(seat.yaw);
+        person.z = seat.z - radius * Math.cos(seat.yaw);
+        person.yaw = turnToPerson(seat.yaw, person, g, person.rise);
+        if (person.rise === 1 && !clear(person.x, person.z, 0.21)) {
+          person.x = seat.x - 1.32 * Math.sin(seat.yaw);
+          person.z = seat.z - 1.32 * Math.cos(seat.yaw);
+        }
+      } else {
+        const speed = 1.05 + 0.095 * (i % 4);
+        const goal = { x: clamp(g.x, 92, 108), z: clamp(g.z, 52.5, 65.1) };
+        if (person.approach(goal, dt, speed, 1.38 + (i % 3) * 0.22, 0.47 + i * 0.006)) {
+          g.sound("softStep", person);
+        }
+        // Step sideways when the guest approaches us as we stand to toast.
+        // The player has right of way, even in a crowd of relatives.
+        if (distance < 1.29) {
+          const away = facing(g, person);
+          for (const a of [away, away + 0.98, away - 0.98]) {
+            const amount = Math.min(dt * 2.45, 1.29 - distance);
+            const x = person.x + Math.sin(a) * amount; const z = person.z + Math.cos(a) * amount;
+            if (clear(x, z, 0.22)) {
+              person.x = x; person.z = z;
+              person.decision = 0;
+              break;
+            }
+          }
+        }
+        this.people.slice(0, i).forEach((a) => {
+          if (a.rise < 1 || dist(person, a) >= 0.79) return;
+          const diff = facing(a, person);
+          const x = person.x + Math.sin(diff) * dt * 0.9; const z = person.z + Math.cos(diff) * dt * 0.9;
+          if (clear(x, z, 0.23)) { person.x = x; person.z = z }
+        });
+      }
+    });
+    if (close >= 0 && !this.line && g.z > 51.55 && g.z < 65.38) {
+      // Keep the family voices attached to the same faces on either route.
+      const preferred = [0, 2, 6][this.dialogs];
+      if (preferred !== undefined) close = preferred;
+      const local = this.people[close];
+      local.greeted = true;
+      local.attended = 3.9;
+      const id = this.dialogs === 0 ? "uncle" : this.dialogs === 1 ? "toast" : this.dialogs === 2 ? "dad" : speakAtTable[close];
+      this.dialogs++;
+      this.say(g, id, local, close);
+      g.sound("glass", local);
+    }
+  }
+  private home(g:Play, dt:number) {
+    this.homeLife.tick(g, dt);
+    this.wake += dt * (g.walking > 0.35 ? 3.5 : 1);
+    doors.forEach((b, i) => {
+      this.progress[i] = clamp(this.progress[i] + dt * (this.openDoors[i] ? 2.1 : -2.7));
+      b.h = (this.openDoors[i] && this.progress[i] > 0.68) ? 0 : 3;
+    });
+    if (!this.second) {
+      if ((this.time > 3.25 || g.z > 4) && !this.line && this.once("dinner")) this.say(g, "dinner", reunionDoors[0]);
+      if (g.z > 28 && this.once("toast"))g.sound("feast", reunionDoors[1]);
+      if (g.z > 49.5) this.table(g, dt);
+      if (g.z > 67.3) this.startFalling(g);
+    } else {
+      if (this.time > 1.04 && this.once("mom")) this.say(g, "home");
+      if ((this.time > 6.11 || g.z > 14) && this.once("first")) this.say(g, "one");
+      if (g.z > 17.6 && g.z < 37 && !this.line && this.once("knock")) this.say(g, "firstOmen", { x: 104.13, z: 23.7 });
+      if (g.z > 46.1) this.pass(g, "date");
+    }
+    if (g.z > 8 && this.once("chain"))g.sound("chain", { x: 101.5, z: 15 });
+    if (g.z > 24 && this.once("behind"))g.sound("latch", { x: 99, z: 17 });
+  }
+
+  /** The girl at the table doesn't lunge. The figure behind her breaks into a
+   * run across the exposed bridge, so we can see the distance closing. */
+  private soundAlarm(g:Play) {
+    this.approached = true;
+    this.chase = true;
+    this.chaseTime = 0;
+    this.flash = 1;
+    this.phone = false;
+    g.sound(this.last ? "shatter" : "crack", this.last ? this.woman : this.seat);
+    if(!this.last){
+      if(this.round===1)this.shades[0].place({x:231.5,z:43.45,yaw:Math.PI});
+      if(this.round===2){
+        this.shades[0].place({x:208.5,z:35.86,yaw:Math.PI});
+        this.shades[1].place({x:200.5,z:23.5,yaw:Math.PI/2});
+      }
+      // If the table is approached from the far side, use a different
+      // entrance rather than placing an apparition within arm's reach.
+      for(let i=0;i<=this.round;i++){
+        const q=this.shades[i];
+        if(dist(g,q)<6.3)q.place(datePlan.ghosts[3]);
+      }
+    }
+    g.sound("alarm", this.last ? this.woman : this.shades[0]);
+    if (this.last) this.flight.drop(g);
+    if (!this.last) {
+      for (let i = 0; i <= this.round; i++) {
+        const s = this.shades[i];
+        s.awake = true;
+        s.attention = pointOf(g);
+        s.grace = (i === 0 ? 1.6 : 1.82 + i * 0.67) + Math.min(2.15, this.retry * 0.45);
+        s.lastSeen = 3;
+      }
+      for (let k = 0; k < this.extraCalls; k++) this.wakeEcho(g, invite.length + k);
+    }
+    setDateGates(this);
+  }
+  private stalk(g:Play, s:Shade, dt:number) {
+    const distance = dist(g, s);
+    const canSee = distance < 29 && visible(g, s, 0.07, g.low ? 0.63 : 1.26);
+    const loud = !g.low && g.walking > 0.43 && distance < (g.sprint ? 26 : 9);
+    s.age += dt;
+    s.grace -= dt;
+    s.bait -= dt;
+    s.pause -= dt;
+    s.lastSeen -= dt;
+    if (s.grace > 0) {
+      s.idle(dt, g);
+      return;
+    }
+    if (s.bait <= 0) {
+      // A straight run down the arcade has momentum. The lead runner
+      // commits to the table until she can see somebody leave the shop.
+      // Otherwise pathfinding can send her to cut off the balcony exit
+      // before the player even sees her pass through the café doors.
+      const charge=s.variant===0 && this.chaseTime<4.68 && distance>6;
+      if (canSee || (!charge && (loud || s.lastSeen > 0)))s.attention = pointOf(g);
+      if (canSee || loud) s.lastSeen = 1.16;
+    }
+    // At the end of its run, the silhouette bends over the sound. Breaking
+    // line of sight and crouching is also a way to lose a pursuer.
+    if (s.pause > 0 || (s.bait > 0 && dist(s, s.attention) < 0.58)) {
+      s.idle(dt, s.attention);
+    } else {
+      const opening = s.variant === 0 && this.chaseTime < 4.68 && distance > 6;
+      const running = s.bait > 0 || s.lastSeen > 0;
+      const speed = opening ? 5.6 : (running ? 3.56 + this.round * 0.19 - 0.16 * s.variant : 2.34);
+      const assist = Math.max(0.67, 1 - this.retry * 0.067);
+      if (s.approach(s.attention, dt, assist * speed, 0.29, canSee ? 0.23 : 0.39)) {
+        g.sound("pursuit", s);
+      }
+    }
+    if (distance < 0.88 && visible(g, s, 0.06, 0.06)) {
+      this.retry++;
+      g.sound("caught");
+      g.lost++;
+      g.mode = "fail";
+      g.hurt = 1.72;
+      g.save();
+    }
+  }
+  private terrace(g:Play, dt:number) {
+    if (this.time > (this.round ? 0.55 : 1.6) && this.once("notify")) {
+      if (this.round || !this.messages.includes("one")) this.say(g, invite[this.round]);
+    }
+    if (!this.chase) {
+      const distance=dist(g,this.seat);
+      if((distance<[2.75,2.46,2.32][this.round] && visible(g,this.seat,.02,1.278)) || (this.round===0&&g.z>13)) this.soundAlarm(g);
+      else if(distance<8 && this.once("cup"))g.sound(this.round===2?"fabric":"glass",this.seat);
+      return;
+    }
+    this.chaseTime += dt;
+    if (this.chaseTime > 0.79 && this.once("scream")) {
+      g.sound("howl", this.shades[0]);
+      if (!this.round && !this.line) this.say(g, "hiss", this.shades[0]);
+    }
+    let nearest = 30;
+    for (const s of this.shades) {
+      if (!s.awake) continue;
+      nearest = Math.min(nearest, dist(g, s));
+      this.stalk(g, s, dt);
+      if (g.mode === "fail") return;
+    }
+    g.warning = clamp(1 - nearest / 10.6);
+    if (g.z > 49.56) {
+      if (this.round < 2) {
+        this.pass(g, "date");
+      } else {
+        this.chapter = "last";
+        this.time = 0; this.chase = false;
+        this.chaseTime = 0; this.retry = 0; this.approached = false;
+        this.shades.forEach(s => { s.awake = false });
+        this.extraCalls = 0;
+        this.eventFlags.clear();
+        this.line = null;
+        g.warning = 0;
+        setDateGates(this);
+        g.sound("still");
+        g.save();
+      }
+    }
+  }
+  private meet(g:Play) {
+    this.chapter = "together";
+    this.flight.reset();
+    this.met = true;
+    this.chase = false;
+    this.introduction = 0;
+    this.flash = 0;
+    this.woman.decision = 0;
+    setDateGates(this);
+    g.warning = 0;
+    g.sound("still");
+    this.say(g, "stop", this.woman);
+    g.save();
+  }
+  private lastWalk(g:Play, dt:number) {
+    const distance = dist(g, this.woman);
+    if (!this.kind) {
+      if (!this.chase) {
+        if (dist(g, datePlan.finalSeat) < 2.75 || g.z > 57.3) this.soundAlarm(g);
+        return;
+      }
+      this.chaseTime += dt;
+      g.warning = 0.36 + 0.6 * clamp(1 - distance / 9);
+      if (this.flight.tick(g, dt)) this.meet(g);
+      return;
+    }
+    this.introduction += dt;
+    this.cover = ramp((this.introduction - 0.55) / 2);
+    if (this.introduction > 2.44 && this.once("meet")) this.say(g, "meet", this.woman);
+    if (this.pendingAnswer && !this.line) { this.pendingAnswer = false; this.say(g, "take") }
+    if (this.introduction > 7.56 && !this.line && this.once("name")) this.say(g, "both", this.woman);
+    if (this.introduction > 12.9 && !this.line && this.once("share")) this.say(g, "share", this.woman);
+    if(this.umbrella&&this.introduction>18.3&& !this.line && this.once("seeYou"))this.say(g,"seeYou",this.woman);
+    if(this.eventFlags.has("seeYou")&&!this.line&&this.once("reply"))this.say(g,"myReply");
+    if (distance > 1.64) {
+      if (this.woman.approach(g, dt, Math.min(4.15, 1.35 + 0.49 * distance), 1.53, 0.22))g.sound("softStep", this.woman);
+    } else {
+      this.woman.idle(dt, g);
+      // Leave room for the umbrella if the player turned back and met her
+      // head-on. Only her feet move, never the player's perspective.
+      if (distance < 1.42) {
+        const step = Math.min(1.42 - distance, dt * 1.67);
+        for (const dir of [0, 0.9, -0.9, 1.56, -1.56]) {
+          const a = facing(g, this.woman) + dir;
+          const x = this.woman.x + step * Math.sin(a);
+          const z = this.woman.z + step * Math.cos(a);
+          if (clear(x, z, 0.214)) {
+            this.woman.x = x;
+            this.woman.z = z;
+            this.woman.walk = clamp(this.woman.walk + dt * 3.08);
+            this.woman.stride += step;
+            this.woman.decision = 0;
+            break;
+          }
+        }
+      }
+    }
+    if (this.canLeave && this.once("lift")) {
+      setDateGates(this);
+      g.sound("lift", datePlan.leave);
+    }
+    if (g.z > 78.54 && this.canLeave) this.pass(g, "city");
+  }
+  private after(g:Play) {
+    const situation = g.echoes;
+    if (this.pendingAnswer && !this.line) { this.pendingAnswer = false; this.say(g, "take") }
+    if (situation.arrived >= 0) {
+      const endings:Phrase[] = ["buy", "renew", "trainHome"];
+      if (this.once("answerHome")) this.say(g, endings[situation.arrived]);
+      return;
+    }
+    if (this.line || g.warning > 0.36 || g.mode !== "play") return;
+    const message = (id:Phrase) => { if (!this.messages.includes(id)) this.say(g, id) };
+    if (g.stage === 0) {
+      if (this.met && this.time > 2.6)message("msg");
+      if(!this.line && g.items.has(0) && !g.hunter.motion)message("tickets");
+      if (g.z > 6.8 && g.z < 13 && !this.line && g.hunter.state === "idle" && this.once("bulb")) {
+        this.say(g, "bulb", { x: -7, z: 6.64 });
+      }
+      return;
+    }
+    if (g.stage === 1) {
+      if (g.dryer && g.x > 13 && g.z < 42 && this.once("cat")) this.say(g, "cat", { x: 23.35, z: 34.12 });
+      if (!this.line && this.umbrella && g.z > 29 && g.z < 43)message("kindness");
+      return;
+    }
+    if (g.stage === 2 && g.z > 61 && this.once("announcement")) this.say(g, "station", { x: 3, z: 68 });
+    else if (g.stage === 3 && g.z > 78.1) {
+      if (this.met)message("quiet");
+      if (!this.line && g.items.has(0))message("stationDad");
+    } else if (g.stage === 4) {
+      if(this.met && g.x<0 && this.time>2.6 && !this.messages.includes("twin"))message("twin");
+      else if (g.side.measured && g.x > 15 && this.once("height")) this.say(g, "height");
+      else if (g.items.has(5))message("savings");
+      else if (g.z > 95 && g.x > 6.5 && this.once("floor")) this.say(g, "floor", { x: 14.1, z: 102.7 });
+    } else if (g.stage === 5 && g.z > 115) {
+      if (!this.messages.includes("overtime"))message("overtime");
+      else if (!situation.open[0] && g.x > 8.1 && this.once("clockIn")) this.say(g, "clockIn");
+    } else if (g.stage === 6 && g.z < 144) {
+      if (situation.guests.some(q => q.here) && this.once("wedding")) this.say(g, "seatAgain", { x: 5.34, z: 139.89 });
+    } else if (g.stage >= 7 && g.z > 147)message("homeLate");
+  }
+  tick(g:Play, dt:number) {
+    this.time += dt;
+    if (this.umbrella) this.exchange += dt;
+    this.showWeather += (Number(this.umbrella && this.city && g.z > 29 && g.z < 45) - this.showWeather) * clamp(dt * 4.1);
+    this.clink = Math.max(0, this.clink - dt);
+    this.hand = Math.max(0, this.hand - dt);
+    this.flash = Math.max(0, this.flash - dt * 2.87);
+    this.arrival = Math.max(0, this.arrival - dt);
+    this.shade += (Number(this.chase) - this.shade) * clamp(dt * (this.chase ? 3.5 : 1.61));
+    if (this.line && g.clock - this.line.start > lines[this.line.id].seconds + 0.26) this.line = null;
+    if (this.city) { this.landing.tick(g,dt);this.after(g);return }
+    if (this.falling > 0) {
+      this.falling += dt;
+      if (this.falling > 1.35) { this.next = "second"; this.transfer(g) }
+      return;
+    }
+    if (this.transition > 0) {
+      this.transition += dt;
+      if (this.transition > 0.39) this.transfer(g);
+      return;
+    }
+    if (this.indoors) this.home(g, dt);
+    else if (this.last) this.lastWalk(g, dt);
+    else this.terrace(g, dt);
+  }
+}
+const turnToPerson = (yaw:number, a:Point, b:Point, f:number) => yaw + angleDelta(facing(a, b) - yaw) * ramp(f);

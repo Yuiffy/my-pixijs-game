@@ -1,0 +1,336 @@
+import * as T from "three";
+import { paint } from "./art";
+import { rugMap } from "./datePrints";
+import { contactGLSL } from "./dateOcclusion";
+import { riverX } from "./datePlan";
+import type { DateSceneState } from "./datePlan";
+
+declare const scans: Record<string, string>;
+
+export type ShadeState = ReturnType<typeof makeMood>;
+export function makeMood() {
+  return {
+    t: { value: 0 },
+    fear: { value: 0 },
+    peace: { value: 0 },
+    turn: { value: 0 },
+    shock: { value: 99 },
+  };
+}
+
+type GlowSource = { x: number; z: number; color: number; r: number; power: number };
+type Contact = { x: number; z: number; w: number; d: number; opacity: number; tilt: number };
+export function dateLighting(mood: ShadeState) {
+  const sources: GlowSource[] = [];
+  const contacts: Contact[] = [];
+  const atlas = { value: null as T.Texture | null };
+  const mirror = { value: null as T.Texture | null };
+  const dark = { value: null as T.Texture | null };
+  const loader = new T.TextureLoader();
+  function scan(file: string) {
+    const map = loader.load(scans[file]);
+    map.wrapS = T.RepeatWrapping;
+    map.wrapT = T.RepeatWrapping;
+    map.anisotropy = 4;
+    map.colorSpace = T.NoColorSpace;
+    return map;
+  }
+
+  const uniforms = {
+    ...mood,
+    structure: { value: null as T.Data3DTexture | null },
+    atlas,
+    mirror,
+    dark,
+    rug: { value: rugMap() },
+    stone: { value: scan("concrete_floor_02_diff_1k.jpg") },
+    normalTex: { value: scan("concrete_floor_02_nor_gl_1k.jpg") },
+    oak: { value: scan("wood_table_001_diff_1k.jpg") },
+  };
+
+  function bake() {
+    const width = 768;
+    const height = 1344;
+    const unit = 16;
+    const u = (x: number) => (x - riverX + 24) * unit;
+    const v = (z: number) => (z + 2) * unit;
+    const lampMap = (specular: boolean) => paint(width, height, (c, w, h) => {
+        c.fillStyle = specular ? "#040606" : "#142332";
+        c.fillRect(0, 0, w, h);
+        c.globalCompositeOperation = "lighter";
+        for (const { x, z, r, power, color } of sources) {
+          const distance = Math.max(0.14, specular ? r * 0.31 : r);
+          const tone = new T.Color(color).getHexString();
+          const gradient = c.createRadialGradient(u(x), v(z), 0, u(x), v(z), distance * unit);
+          gradient.addColorStop(0, `#${tone}ff`);
+          gradient.addColorStop(0.28, `#${tone}${specular ? "8e" : "b6"}`);
+          gradient.addColorStop(0.62, `#${tone}${specular ? "28" : "51"}`);
+          gradient.addColorStop(1, `#${tone}00`);
+          c.globalAlpha = Math.min(1, power * (specular ? 1.18 : 0.68));
+          c.fillStyle = gradient;
+          c.fillRect(
+            u(x) - distance * unit,
+            v(z) - distance * unit,
+            2 * distance * unit,
+            2 * distance * unit,
+          );
+        }
+      });
+    atlas.value = lampMap(false);
+    mirror.value = lampMap(true);
+    dark.value = paint(width, height, (c, w, h) => {
+      c.fillStyle = "white";
+      c.fillRect(0, 0, w, h);
+      for (const { x, z, w: dx, d: dz, opacity, tilt } of contacts) {
+        c.save();
+        c.translate(u(x), v(z));
+        c.rotate(-tilt);
+        c.scale(Math.max(dx * 0.5, 0.06) * unit, Math.max(dz * 0.5, 0.06) * unit);
+        const a = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+        a.addColorStop(0, "#000");
+        a.addColorStop(0.42, "#000b");
+        a.addColorStop(0.76, "#0004");
+        a.addColorStop(1, "#0000");
+        c.fillStyle = a;
+        c.globalAlpha = opacity;
+        c.fillRect(-1, -1, 2, 2);
+        c.restore();
+      }
+    });
+    for (const texture of [atlas.value, mirror.value, dark.value]) {
+      texture.colorSpace = T.NoColorSpace;
+      texture.flipY = false;
+    }
+  }
+
+  return {
+    uniforms,
+    bake,
+    lamp(x: number, z: number, color: number, r: number, power = 1) {
+      sources.push({ x, z, color, r, power });
+    },
+    contact(x: number, z: number, w: number, d: number, opacity = 0.75, tilt = 0) {
+      contacts.push({ x, z, w, d, opacity, tilt });
+    },
+  };
+}
+
+export const dateFog = `
+  uniform float t, fear, peace, turn, shock;
+  varying vec3 wp;
+  vec3 air(vec3 col){
+    float d=length(wp-cameraPosition);
+    float mist=1.-exp(-.00082*d*d*(1.+.32*fear));
+    vec3 haze=mix(vec3(.016,.04,.069),vec3(.025,.015,.039),fear);
+    haze=mix(haze,vec3(.083,.056,.072),peace*.63);
+    mist=max(mist,smoothstep(26.,32.8,d));
+    return mix(col,haze,mist);
+  }
+  float panic(){
+    return fear*(.974+.026*sin(12.3*t+.4*wp.z+.2*wp.x));
+  }
+  vec3 lamps(vec3 tint){
+    float f=panic();
+    float rose=clamp((tint.r-tint.b)*2.2,0.,1.);
+    vec3 cold=mix(vec3(.11,.32,.57),vec3(1.12,.028,.024),rose);
+    float pulse=1.-smoothstep(.08,.93,abs(sin(wp.z*.33+2.18*t)));
+    return mix(tint,(.41+.53*pulse)*cold*dot(tint,vec3(.43,.34,.23)),.97*f);
+  }
+  vec3 caustic(vec3 lit){
+    float burst=exp(-max(0.,shock)*3.);
+    vec2 origin=turn<.5?vec2(220.,30.):turn<1.5?vec2(231.5,43.45):vec2(208.5,35.86);
+    if(wp.z>49.)origin=vec2(220.,56.);
+    float front=abs(wp.z-origin.y)+.51*abs(wp.x-origin.x)-shock*31.;
+    float blackout=(1.-smoothstep(1.,11.,abs(front)))*fear;
+    float flicker=.5+.5*sin(53.*t+.46*wp.z);
+    return lit*(1.-.87*blackout+1.77*burst*flicker);
+  }
+`;
+
+// Static architecture, furniture and leaves share the same light field.
+// The light field has separate diffuse, compact reflection and contact passes.
+export function dateSurface(lights: ReturnType<typeof dateLighting>) {
+  return new T.ShaderMaterial({
+    uniforms: lights.uniforms,
+    vertexShader: `
+      attribute float iKind;
+      varying vec3 wp, nrm, base;
+      varying float family;
+      varying vec2 st;
+      void main(){
+        vec4 p=instanceMatrix*vec4(position,1.);
+        wp=(modelMatrix*p).xyz;
+        mat3 m=mat3(instanceMatrix);
+        vec3 sn=normal/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+        nrm=normalize(mat3(modelMatrix)*m*sn);
+        base=instanceColor;
+        family=iKind;
+        st=uv;
+        gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
+      }
+    `,
+    fragmentShader: `${dateFog}
+    ${contactGLSL}
+    uniform sampler2D atlas, dark, mirror, stone, normalTex, oak, rug;
+    varying vec2 st;
+    varying vec3 nrm,base;
+    varying float family;
+    vec2 place(vec2 p){return vec2((p.x-${riverX - 24}.)/48.,(p.y+2.)/84.);}
+    vec3 shade(vec3 p){
+      vec3 a=texture2D(atlas,place(p.xz)).rgb;
+      float crossLight=.87+.1*cos(p.x*.83)+.08*sin(p.z*1.28);
+      return (.016+.91*a*a)*crossLight;
+    }
+    float joint(vec2 p, vec2 widths){
+      vec2 d=abs(fract(p/widths+.5)-.5)*widths;
+      float m=min(d.x,d.y);
+      float px=max(.001,fwidth(m));
+      return 1.-smoothstep(.002,.0035+px,m);
+    }
+    void main(){
+      vec3 n=normalize(nrm);
+      vec3 eye=cameraPosition-wp;
+      float dist=length(eye);
+      eye/=max(dist,.001);
+      vec2 grid=abs(n.y)>.68?wp.xz:(abs(n.x)>.68?vec2(wp.z,-wp.y):vec2(wp.x,-wp.y));
+      vec2 plan=wp.xz-vec2(${riverX}.,0.);
+      vec3 mat=base;
+      float gloss=.18;
+      float metal=0.;
+      float paver=0.;
+      float wet=0.;
+      float wood=0.;
+      float blade=0.;
+      float lightOn=0.;
+      float stonegrain=texture2D(stone,grid*.46).r;
+      if (family<.5){
+        mat*=max(.32,.45+stonegrain*1.35);
+      } else if(family<1.5){
+        wood=1.;
+        gloss=.34;
+        mat*=.38+texture2D(oak,grid*vec2(.62,1.08)).rgb*1.37;
+      } else if(family<2.5){
+        metal=1.;
+        gloss=.65;
+        mat*=.91+.25*stonegrain;
+      } else if(family<3.5){
+        gloss=.65;
+      } else if(family<4.5){
+        lightOn=1.;
+      } else if(family<5.5){
+        gloss=.045;
+        mat*=.76+.45*stonegrain;
+      } else if(family<6.5){
+        blade=1.;
+        gloss=.26;
+        mat*=.55+.36*n.y+.38*stonegrain;
+      } else if(family<7.5){
+        paver=1.;
+        float cool=step(6.,wp.z)*(1.-step(46.,wp.z));
+        float inside=step(6.47,abs(plan.x))*(1.-step(16.53,abs(plan.x)))*step(16.,wp.z)*(1.-step(31.,wp.z));
+        wet=max(0.,cool-inside);
+        mat*=.34+1.32*stonegrain;
+        mat*=.94-.28*joint(grid,vec2(.92,1.38));
+        if(inside>.5 || wp.z>49.){
+          mat*=vec3(1.22,1.06,.91);
+        }
+        float grit=texture2D(stone,grid*.113).r;
+        vec3 fine=texture2D(normalTex,grid*.58).xyz*2.-1.;
+        float ripple=sin(11.*t+64.*grit+8.*grid.y);
+        n=normalize(vec3(n.xz+.114*fine.rg+.012*ripple*wet,n.y).xzy);
+        gloss=.37+wet*(.32+.25*smoothstep(.29,.55,grit));
+      } else if(family<8.5){
+        mat*=1.-(.36*joint(grid,vec2(.52,.25)));
+        mat*=.85+.49*stonegrain;
+        gloss=.28;
+      } else if(family<9.5){
+        lightOn=2.;
+      } else if(family<10.5){
+        mat*=.91+.22*stonegrain;
+        gloss=.16;
+      } else if(family<11.5){
+        mat*=max(.33,.41+stonegrain*1.37);
+      } else {
+        mat*=texture2D(rug,st).rgb*(.21+1.46*texture2D(stone,grid*1.71).r);
+        gloss=.026;
+      }
+
+      vec3 key=normalize(vec3(-.52,.83,-.34));
+      float lum=max(0.,dot(n,key));
+      float view=max(0.,dot(n,eye));
+      float fr=pow(max(0.,1.-view),3.);
+      float power=.53+.61*lum+.12*view;
+      vec3 field=shade(wp+.23*n);
+      float f=panic();
+      float heat=smoothstep(50.,56.,wp.z);
+      float whole=clamp((peace*.97+heat*.22),0.,1.);
+      vec3 lit=field*power+vec3(.022,.038,.06);
+      float sun=clamp((wp.y-1.02)*.19,0.,.64);
+      lit+=sun*vec3(.088,.115,.18);
+      float sweep=1.-smoothstep(.06,.81,abs(sin(wp.z*.33+2.18*t)));
+      float rim=smoothstep(.32,1.,n.z*.72+n.y*.38+.32)*sweep;
+      vec3 panicLight=vec3(.033,.061,.117)+field*vec3(.17,.037,.11)*power;
+      panicLight+=vec3(.57,.011,.022)*rim*(.32+field.r);
+      lit=mix(lit,panicLight,f);
+      lit=mix(lit,vec3(.121,.087,.071)+field*vec3(1.11,.961,.844)*power,whole*.84);
+      lit*=blocking(wp,n,key);
+      if(family>10.5 && family<11.5) {
+        float center=wp.z>63.&&wp.z<68.?2.8:-2.8;
+        float u=abs(mod(plan.x-center,2.35)-1.175);
+        float v=abs(wp.y-2.18);
+        float radius=.21+v*.52;
+        float cone=(1.-smoothstep(.07,radius,u))*exp(-1.59*v);
+        lit+=lamps(vec3(1.,.59,.24))*(.61*cone+.73*exp(-3.7*length(vec2(u,v*.59))));
+      }
+      vec3 albedo=mat*lit;
+      if(blade>.5) albedo+=mat*(.19+.45*pow(1.-view,3.))*lit;
+      if(metal>.5){
+        vec3 ev=reflect(-eye,n);
+        float studio=smoothstep(.77,.97,abs(sin(ev.y*4.9+.44*ev.x)));
+        albedo+=mat*(.42+.85*fr)*(.21+studio)*lit;
+        albedo+=lit*(.07+.37*fr)*pow(studio,5.);
+      }
+      if(wood>.5 || gloss>.31){
+        vec3 soft=normalize(key+eye);
+        albedo+=min(lit,vec3(1.))*pow(max(0.,dot(soft,n)),26.)*gloss*.137;
+      }
+      if(paver>.5){
+        vec2 off=eye.xz/max(.19,eye.y);
+        vec2 ground=wp.xz+n.xz*4.;
+        vec3 sparkle=vec3(0.);
+        for(int i=0; i<4; i++){
+          float zone=1.09+float(i)*.59;
+          vec3 refl=texture2D(mirror,place(ground-off*zone)).rgb;
+          sparkle+=refl*refl*.245;
+        }
+        vec3 gl=lamps(sparkle)*gloss*(.22+fr*1.89+wet*.45);
+        albedo+=gl+vec3(.015,.037,.084)*fr*wet;
+      }
+      float aa=texture2D(dark,place(wp.xz)).r;
+      float occ=mix(.18+.82*aa,1.,smoothstep(.02,.74,wp.y));
+      albedo*=occ;
+      albedo=albedo/(1.+.33*albedo);
+      if(lightOn>.5) albedo=(lightOn>1.5?base:lamps(base))*(1.28+.18*view);
+      gl_FragColor=vec4(air(caustic(albedo)),1.);
+      #include <colorspace_fragment>
+    }
+    `,
+  });
+}
+
+export function moveMood(mood: ShadeState, seconds: number, state: DateSceneState, dt: number) {
+  if (state.chase && mood.fear.value === 0 && !state.kind) mood.shock.value = 0;
+  mood.shock.value += dt;
+  mood.turn.value = state.round;
+  mood.t.value = seconds;
+  const approach = (from: number, to: number, rate: number) => {
+    const adjusted = from + (to - from) * (1 - Math.exp(-dt * rate));
+    return Math.abs(adjusted - to) < 0.001 ? to : adjusted;
+  };
+  mood.fear.value = approach(
+    mood.fear.value,
+    state.chase && !state.kind ? 1 : 0,
+    state.chase ? 7.7 : 4.2,
+  );
+  mood.peace.value = approach(mood.peace.value, state.kind ? 1 : 0, 3.9);
+}

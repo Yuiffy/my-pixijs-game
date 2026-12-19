@@ -1,0 +1,228 @@
+import * as T from 'three';
+import { Game } from './game';
+import { random, point, solids, Point, clamp } from './world';
+import { gradient } from './materials';
+
+// A single HDR scene pass and a pair of quarter-resolution separable filters.
+// This keeps WebGL MSAA and the HUD independent of the glow treatment.
+export class Night {
+  screen = new T.Scene();
+  ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  sceneTex = new T.WebGLRenderTarget(32, 32, { type: T.HalfFloatType, samples: 2 });
+  a = new T.WebGLRenderTarget(16, 16, { type: T.HalfFloatType, depthBuffer: false });
+  b = this.a.clone();
+  pass = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial());
+  blur = new T.ShaderMaterial({
+    uniforms: { src: { value: this.sceneTex.texture }, texel: { value: new T.Vector2() }, first: { value: 1 } },
+    vertexShader: 'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `uniform sampler2D src;
+ uniform vec2 texel;
+ uniform float first;
+ varying vec2 st;
+ vec3 pick(vec2 p){
+ vec3 c=texture2D(src,p).rgb;
+ return first>.5?c*smoothstep(.24,.9,max(max(c.r,c.g),c.b)):c;
+ }
+ void main(){
+ vec3 g=pick(st)*.227;
+ for(int i=1;i<6;i++){
+ float n=float(i);
+ g+=(pick(st+texel*n)+pick(st-texel*n))*.21*exp(-.15*n*n);
+ }
+ gl_FragColor=vec4(g,1.);
+ }`,
+  });
+  final = new T.ShaderMaterial({
+    uniforms: {
+      src: { value: this.sceneTex.texture },
+      bloom: { value: this.b.texture },
+      tint: { value: new T.Vector3(1, 1, 1) },
+    },
+    vertexShader: 'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `uniform sampler2D src,bloom;
+ uniform vec3 tint;
+ varying vec2 st;
+ void main(){
+ vec3 c=texture2D(src,st).rgb;
+ vec3 glow=texture2D(bloom,st).rgb;
+ float l=dot(c,vec3(.2126,.7152,.0722));
+ c=mix(vec3(l),c,1.12);
+ c=max(vec3(0.),c-.009);
+ c=c*vec3(.91,1.,1.12)+.48*glow;
+ c=mix(c,c*vec3(1.13,1.,.85),smoothstep(.16,.75,l));
+ c=(1.0-exp(-c*1.22))*tint;
+ gl_FragColor=vec4(c,1.);
+ #include <colorspace_fragment>
+ }`,
+  });
+  rain: T.LineSegments<T.BufferGeometry, T.LineBasicMaterial>;
+  seeds: Float32Array;
+  drops = new Float32Array(920 * 6);
+  lights: T.PointLight[] = [];
+  hot: { p: Point; color: string; intensity: number }[] = [];
+  glows: T.Sprite[] = [];
+  constructor(
+    public scene: T.Scene,
+    public renderer: T.WebGLRenderer,
+  ) {
+    this.pass.frustumCulled = false;
+    this.screen.add(this.pass);
+    const rng = random(708);
+    const g = new T.BufferGeometry();
+    this.seeds = Float32Array.from({ length: 920 * 3 }, rng);
+    g.setAttribute('position', new T.BufferAttribute(this.drops, 3).setUsage(T.DynamicDrawUsage));
+    this.rain = new T.LineSegments(
+      g,
+      new T.LineBasicMaterial({
+        color: '#c6ddff',
+        transparent: true,
+        opacity: 0.2,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    this.rain.frustumCulled = false;
+    scene.add(this.rain);
+    const halo = gradient();
+    for (const [x, z] of [
+      [-7, 8],
+      [7, 39],
+      [7, -28],
+      [-7, -49],
+      [-31, 7],
+      [30, 7],
+      [63, -6],
+      [-57, -6],
+      [-57, 43],
+      [56, 27],
+      [6, 69],
+      [-8, -69],
+    ]) {
+      this.hot.push({ p: point(x - Math.sign(x) * 1.6, z, 5.22), color: '#ffe7ba', intensity: 14 });
+    }
+    for (const s of solids) {
+      if (s.type === 'stall') this.hot.push({ p: point(s.x, s.z + 0.44, 1.7), color: '#ffb65e', intensity: 4.8 });
+      if (s.type === 'tree') this.hot.push({ p: point(s.x + 0.34, s.z + 0.34, 1.02), color: '#ffd090', intensity: 2.5 });
+    }
+    for (const [x, z] of [
+      [-7.1, 21.8],
+      [7, 13.4],
+      [6.2, -38.5],
+      [-35, -39],
+      [-27, -31],
+      [-15, -43],
+    ]) {
+      this.hot.push({ p: point(x, z, 3), color: x === 7 ? '#76e5ff' : '#ffb661', intensity: 11 });
+    }
+    for (const spot of this.hot) {
+      const sprite = new T.Sprite(
+        new T.SpriteMaterial({
+          map: halo,
+          transparent: true,
+          blending: T.AdditiveBlending,
+          color: spot.color,
+          opacity: spot.intensity > 8 ? 0.34 : 0.18,
+          depthWrite: false,
+        }),
+      );
+      const { p } = spot;
+      sprite.position.set(p.x, p.y, p.z);
+      sprite.scale.setScalar(p.y > 4 ? 4.3 : 1.47);
+      scene.add(sprite);
+      this.glows.push(sprite);
+    }
+    for (let i = 0; i < 4; i++) {
+      const l = new T.PointLight('#ffeacd', 3, 8, 1.63);
+      scene.add(l);
+      this.lights.push(l);
+    }
+  }
+  size(w: number, h: number) {
+    const x = Math.floor(w / 4);
+    const y = Math.floor(h / 4);
+    this.sceneTex.setSize(w, h);
+    this.a.setSize(x, y);
+    this.b.setSize(x, y);
+  }
+  weather(g: Game, cam: T.Camera) {
+    const t = g.mode === 'title' ? performance.now() / 1000 : g.time;
+    const { x, z, y } = cam.position;
+    const q = g.save.quality;
+    const inside = y < 0.58 || (x > -57 && x < -11 && z > -52 && z < -26 && y < 9);
+    this.rain.visible = !inside && q > 0;
+    if (this.rain.visible) {
+      const a = this.drops;
+      const s = this.seeds;
+      const count = q === 2 ? 920 : 460;
+      const density = g.weather === 1 ? 1 : g.weather === 2 ? 0 : 0.38;
+      for (let i = 0; i < count * density; i++) {
+        const k = i * 6;
+        const j = i * 3;
+        const dt = (t * (0.72 + s[j] * 0.28) + s[j + 1]) % 1;
+        const px = x + s[j] * 26 - 13 + dt * 1.5;
+        const pz = z + s[j + 2] * 26 - 13;
+        const py = y + 10 - dt * 16;
+        a[k] = px;
+        a[k + 1] = py;
+        a[k + 2] = pz;
+        a[k + 3] = px + 0.028;
+        a[k + 4] = py - 0.28;
+        a[k + 5] = pz;
+      }
+      this.rain.geometry.setDrawRange(0, Math.floor(count * density) * 2);
+      this.rain.geometry.attributes.position.needsUpdate = true;
+    }
+    const score = (p: Point) => (p.x - x) ** 2 + (p.z - z) ** 2;
+    const nearest = this.hot
+      .filter((s, i) => {
+        const near = y >= 0.42 && score(s.p) < 160;
+        this.glows[i].visible = y >= 0.42 && score(s.p) < 2000;
+        return near && q !== 0;
+      })
+      .sort((a, b) => score(a.p) - score(b.p));
+    for (let i = 0; i < this.lights.length; i++) {
+      const l = this.lights[i];
+      const s = nearest[i];
+      if (s) {
+        l.position.set(s.p.x, s.p.y, s.p.z);
+        l.color.set(s.color);
+      }
+      if (y < 0.42) {
+        l.position.set(x + Math.sin(i * 1.57) * 6, -1.36, z + Math.cos(i * 1.57) * 6);
+        l.color.setHex(i % 2 ? 0x8ddaff : 0xffb15d);
+        l.intensity = q === 0 ? 0 : 5.4;
+        continue;
+      }
+      l.intensity = !s || q === 0 ? 0 : s.intensity * clamp((160 - score(s.p)) * 0.009, 0, 1);
+    }
+    const fog = this.scene.fog as T.FogExp2;
+    fog.density = inside ? 0.012 : g.weather === 2 ? 0.035 : g.weather === 1 ? 0.024 : 0.017;
+    fog.color.set(g.weather === 2 ? '#536777' : '#2a405b');
+  }
+  render(cam: T.Camera, g: Game, stage = this.scene) {
+    const r = this.renderer;
+    if (stage === this.scene) this.weather(g, cam);
+    if (g.save.quality !== 2 || !r.extensions.has('EXT_color_buffer_float')) {
+      r.render(stage, cam);
+      return;
+    }
+    const show = (out: T.WebGLRenderTarget | null) => {
+      r.setRenderTarget(out);
+      r.render(this.screen, this.ortho);
+    };
+    r.setRenderTarget(this.sceneTex);
+    r.render(stage, cam);
+    this.pass.material = this.blur;
+    const u = this.blur.uniforms;
+    u.src.value = this.sceneTex.texture;
+    u.texel.value.set(1 / this.a.width, 0);
+    u.first.value = 1;
+    show(this.a);
+    u.src.value = this.a.texture;
+    u.texel.value.set(0, 1 / this.b.height);
+    u.first.value = 0;
+    show(this.b);
+    this.pass.material = this.final;
+    show(null);
+  }
+}
