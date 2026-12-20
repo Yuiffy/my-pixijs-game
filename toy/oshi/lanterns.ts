@@ -59,7 +59,7 @@ function row(scene: T.Scene, locations: T.Vector3[], geometry: Map<T.Material, T
 export function lanterns(scene: T.Scene, build: Lamp, iron: T.Material) {
   const lamps: T.Vector3[] = [];
   const wires: T.Vector3[] = [];
-  for (let z = -55; z < 68; z += 11) {
+  for (let z = 22; z < 68; z += 11) {
     if (Math.abs(z) < 5) continue;
     for (let i = -7; i <= 7; i++) {
       const x = i * 1.21;

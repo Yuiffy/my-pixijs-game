@@ -50,7 +50,8 @@ export function leap(g: Game) {
 export function verticalContact(a: Actor) {
   let ground = floor(a.x, a.z, a.y);
   let head = Infinity;
-  if (a.id === 0 && (a.vy > 0 || a.y > ground + 0.001)) {
+  // Falling agents also need support when knocked onto a planter or stall.
+  if (a.vy > 0 || a.y > ground + 0.001) {
     for (const s of candidates(a.x, a.z)) {
       if (!within(a, s, footRadius)) continue;
       if (s.y >= a.y + 1.649) head = Math.min(head, s.y - 1.65);

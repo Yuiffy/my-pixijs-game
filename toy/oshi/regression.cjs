@@ -28,6 +28,8 @@ const tasks = [
   'fight',
   'boss',
   'pins',
+  'atlas',
+  'roam',
   'mall',
   'boat',
   'boat free',

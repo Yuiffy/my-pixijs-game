@@ -1,3 +1,4 @@
+import { zips } from './zip';
 import { recent } from './itinerary';
 import { fresh, roster, Role, Save } from './game';
 import { oreFloors, alloyFloors, jobs, Job, migrate, available, offline } from './industry';
@@ -63,7 +64,7 @@ export function readSave(v: unknown): Save {
   if (!s.unlock.includes(s.gear)) s.gear = 0;
   s.projects = indexes(v.projects, 6);
   s.claims = indexes(v.claims, 32);
-  s.routes = indexes(v.routes, 7);
+  s.routes = indexes(v.routes, zips.length);
   s.history = recent(v.history);
   // Older saves can recover the last successful capture from their route book.
   const latest = s.history.find((q) => q.captured && s.owned.includes(q.captured));

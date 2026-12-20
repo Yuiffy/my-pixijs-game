@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { Game } from './game';
 import { Actor, actor, clock, Role } from './entity';
-import {mascot} from './crew';
+import { mascot } from './crew';
 import { Puppet } from './actors';
 import { basic, box, gradient, paint, std, texture } from './materials';
 import { point, random } from './world';

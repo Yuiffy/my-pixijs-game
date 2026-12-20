@@ -22,6 +22,11 @@ verify(async ({ page, state, snap, step, assert }) => {
     }
   };
   for (const [i, s] of (await state()).stores.entries()) {
+    if(i===2){
+      await walk(6.4,7);
+      await walk(6.4,-7);
+      await walk(0,-12);
+    }
     await walk(0, s.z);
     await walk(s.x - Math.sign(s.x) * 1.88, s.z);
     await turn((Math.sign(s.x) * Math.PI) / 2);

@@ -653,13 +653,13 @@ export class View {
         this.warning.position.set(vault.x, vault.y + 0.05, vault.z);
         this.warning.visible = g.unlock > 0;
         const o = g.objective;
-        if (o && p.y >= -1 && range(o, p) < 48) this.mark(o, 2.24, `◆ ${o.name}\u3000${Math.round(range(o, p))} m`, 'goal');
+        if (o && (p.y >= -1 || p.z >= 119) && range(o, p) < 48) this.mark(o, 2.24, `◆ ${o.name}\u3000${Math.round(range(o, p))} m`, 'goal');
         stores.forEach((s, i) => {
           if (!g.visited.includes(i) && range(p, s) < 16 && visible(p, s)) this.mark(s, 1.69, `<b style="color:${s.color}">＋ ${s.name}</b>`, 'shop');
         });
         this.gates.forEach((m, i) => {
           const q = g.doors[i];
-          if (p.y >= -1 && range(q, p) < 82) this.mark(q, 3, `⇡ ${q.name}\u3000${Math.round(range(p, q))} m`, 'gate');
+          if ((p.y >= -1 || p.z >= 119) && range(q, p) < 82) this.mark(q, 3, `⇡ ${q.name}\u3000${Math.round(range(p, q))} m`, 'gate');
         });
         for (const q of passage) if (range(q, p) < 22 && visible(q, p)) this.mark(q, 2.18, q.name, 'gate');
       }
@@ -695,6 +695,7 @@ export class View {
     } else {
       this.concealed = this.street.strings(cam.position, g.mode === 'title' ? null : p);
       this.street.ground(g.save.quality);
+      this.street.fountain(cam.position, g.time, g.save.quality);
       this.river.update(g, (q, y, t, c) => this.mark(q, y, t, c));
       this.night.render(cam, g);
     }

@@ -1,3 +1,4 @@
+import { isBasement } from './river-ground';
 import * as T from 'three';
 import { mines, landings, entries } from './tunnel';
 import { lifts } from './excavation';
@@ -79,7 +80,7 @@ export class Works {
   update(g: Game, mark: Mark) {
     const p = g.player;
     const d = g.dig;
-    this.band.visible = d.site >= 0 && p.y < 0 && !g.dream;
+    this.band.visible = d.site >= 0 && isBasement(p) && !g.dream;
     if (this.band.visible) {
       const m = mines[d.site];
       this.band.position.set(m.x, m.y + 0.084, m.z);
@@ -98,7 +99,7 @@ export class Works {
       if (m.visible && range(p, q) < 28 && visible(p, q)) mark(q, 3.74, `↕ ${q.name}`, 'gate');
     });
     if (g.dream) return;
-    const nearest = p.y < -0.4 ? landings : entries;
-    for (const q of nearest) if (range(p, q) < 31) mark(q, 3.94, p.y < -0.4 ? `↑ ${q.name}` : `↓ 地下金街\u3000${q.name}`, 'gate');
+    const nearest = isBasement(p) ? landings : entries;
+    for (const q of nearest) if (range(p, q) < 31) mark(q, 3.94, isBasement(p) ? `↑ ${q.name}` : `↓ 地下金街\u3000${q.name}`, 'gate');
   }
 }

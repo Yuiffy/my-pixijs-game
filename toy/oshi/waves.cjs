@@ -2,7 +2,9 @@ const { Game, fresh, point, range, beacon, roster, live, clear, claim } = requir
 const assert = require('node:assert/strict');
 {
   const g = new Game(fresh());
-  g.start(1);
+  // Use a route with an unladen courier. A rescuer already carrying a captive
+  // heads to the bus stop instead of stealing the supply box.
+  g.start(11);
   Object.assign(g.player, point(0, -168));
   for (let i = 0; i < 95 * 30; i++) {
     g.tick(1 / 30);
@@ -31,8 +33,8 @@ let seen = 0,
 for (let n = 0; n < Number(process.argv[2] || 3); n++) {
   const g = new Game({ ...fresh(), runs: 3 });
   g.start(Math.imul(0x94721b17, n) >>> 0);
-  const arriving=g.parcel.reserve.slice();
-  assert.equal(arriving.length,3);
+  const arriving = g.parcel.reserve.slice();
+  assert.equal(arriving.length, 3);
   Object.assign(g.player, point(0, -168));
   for (let i = 0; i < 740 * 30; i++) {
     g.tick(1 / 30);
@@ -46,8 +48,8 @@ for (let n = 0; n < Number(process.argv[2] || 3); n++) {
   assert.equal(g.mode, 'result');
   assert.equal(g.reason, '错过末班车');
   assert(g.parcel.count >= 6);
-  assert(arriving.every(r=>roles.has(r)));
-  assert.equal(roster.filter(r=>roles.has(r)).length,8);
+  assert(arriving.every((r) => roles.has(r)));
+  assert.equal(roster.filter((r) => roles.has(r)).length, 8);
   seen += g.parcel.count;
 }
 console.log('Late waves', seen, 'clips', clipped);

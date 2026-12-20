@@ -42,10 +42,21 @@ function operator(g, role, start) {
   return a;
 }
 
+// A glancing sight line to the far side of a palm should not result in
+// repeated attacks sliding into the trunk. The target never moves.
+{
+  const g = scene(36, point(10.72, -57.32));
+  const king = g.actors[1];
+  Object.assign(king, point(13.68, -57.77), { act: 'idle' });
+  assert(visible(king, g.player), 'the initial line just misses the trunk');
+  for (let i = 0; i < 4 * 60 && g.player.hp === g.player.max; i++) g.tick(dt);
+  assert(g.player.hp < g.player.max, 'boss failed to flank the palm');
+}
+
 // A clear line of sight over the planter permits a long melee swing, but walking
 // into its solid sides used to pin two combatants together for the entire raid.
-const east = point(-93.51, 149.38);
-const west = point(-96.51, 149.38);
+const east = point(-93.51, 149.38,-6);
+const west = point(-96.51, 149.38,-6);
 assert(visible(east, west));
 assert(!shortcut(east, west));
 {
@@ -57,8 +68,13 @@ assert(!shortcut(east, west));
 for (const seed of [15, 76, 102, 2789022526]) {
   const g = new Game({ ...fresh(), runs: 3 });
   g.start(seed);
-  const a = g.actors.find((v) => v.id && v.role !== 'imp' && range(v, point(-91, 149)) < 1);
+  const a = g.actors.find((v) => v.id && v.role !== 'imp' && range(v, point(-97, 149, -6)) < 1);
   assert(a, 'expected riverside park spawn for ' + seed);
+  // Reinforcement positions vary with the cache pool. Always stage a real
+  // opponent across the same planter, regardless of which supplies spawned.
+  const attacker=operator(g,'nana',east);
+  attacker.yaw=angle(attacker,a);
+  a.yaw=angle(a,attacker);
   for (let i = 0; i < 300; i++) g.tick(dt);
   assert(a.hp < a.max, seed + ' never reached combat around the planter');
 }
@@ -84,8 +100,8 @@ function traverse(start, goal, seed) {
   }
   assert.fail('did not reach destination from ' + JSON.stringify(start));
 }
-traverse(point(-50.15, 113.48), point(-4, -20, 4.5), 1932475679);
-traverse(point(-4, -20, 4.5), point(0, 68), 2642);
+traverse(point(-50.15, 113.48), point(-9, -20, 4.5), 1932475679);
+traverse(point(-9, -20, 4.5), point(0, 68), 2642);
 traverse(point(-31, -56), lowerCrates[1], 16);
 traverse(lowerCrates[1], null, 17);
 traverse(vault, null, 18);

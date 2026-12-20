@@ -72,7 +72,7 @@ const paths = {
     g.yaw = pi / 2;
   },
   bridge(g, t) {
-    Object.assign(g.player, point(-6 + 12 * t, 0, 4.5));
+    Object.assign(g.player, point(-22.4 + 12 * t, 0, 4.5));
     g.pitch = -0.4;
   },
   landing(g, t) {
@@ -149,7 +149,7 @@ function run(name, useOld, fps = 60) {
     // Tree trunks and the gateway pillars are decoration outside the movement grid.
     const arch = name === 'arch' && Math.abs(p.x - 6) < 0.3 && pos.z >= 65.7;
     const tree = name === 'tree' && Math.abs(p.x - 3.85) < 0.12 && pos.z >= 60.88;
-    const sign = name === 'bridge' && Math.abs(p.x) < 5 && pos.z >= 2.49;
+    const sign = name === 'bridge' && pos.z >= 2.49 && pos.y < 5.5;
     const ramp = slope(pos.x, pos.z);
     if (trace(head, pos, 0.041) < 1 || arch || tree || sign || (ramp !== null && pos.y < ramp + 0.041)) m.cut++;
     if (!frame.body) m.hidden++;

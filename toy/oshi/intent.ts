@@ -1,8 +1,9 @@
+import { isBasement } from './river-ground';
 import { guestField, profile } from './crew';
 import type { Actor, Game, Loot, Role } from './game';
-import { point, Point, angle, delta, range, visible, zone } from './world';
+import { point, Point, angle, delta, range, visible, eye, trace, zone } from './world';
 import { attackRange, initiate, moves } from './combat';
-import { route, shortcut, steer } from './nav';
+import { quickExit, route, shortcut, steer } from './nav';
 
 export const agendas: Record<Role, string> = {
   cookie: '自由行动',
@@ -47,7 +48,9 @@ export function noise(g: Game, p: Point, r: number, source = -1) {
 const clampSeconds = (d: number) => Math.min(10, 2.2 + d * 0.37);
 function nearExit(g: Game, a: Actor) {
   if (g.practice) return { ...a.home, name: '陪练起点' };
-  return g.doors.slice().sort((x, y) => range(a, x) - range(a, y))[0];
+  // Commit to one path while extracting. On the bookstore balcony the closest
+  // door by air can alternate every few steps, pulling the actor off both stairs.
+  return g.doors.find((d) => d === a.goal) || quickExit(a, g.doors);
 }
 function looseLoot(g: Game, a: Actor) {
   const ai = profile(a.role)?.tendency;
@@ -60,7 +63,9 @@ function looseLoot(g: Game, a: Actor) {
           ? 0
           : 3;
   const score = (l: Loot) => range(a, l) * (l.kind === wanted ? 0.52 : 1) + Math.abs(l.y - a.y) * 2.2;
-  const items = g.loot.filter((l) => !l.taken && a.y < -1 === l.y < -1).sort((x, y) => score(x) - score(y));
+  const items = g.loot
+    .filter((l) => !l.taken && isBasement(a) === isBasement(l))
+    .sort((x, y) => score(x) - score(y));
   return items[Math.floor(g.rng() * Math.min(3, items.length))] || nearExit(g, a);
 }
 function living(a: Actor) {
@@ -236,7 +241,15 @@ export function think(g: Game, a: Actor, dt: number) {
   } else a.deal = 0;
   const engaged = f && living(f) && visible(a, f);
   const distance = engaged ? range(a, f) : range(a, goal);
-  if (engaged && a.escaping <= 0 && distance < attackRange(a) && Math.abs(f.y - a.y) < 1.9) {
+  // A lunge can slide back behind a narrow trunk after first glimpsing a target.
+  // Keep steering until the wind-up has room. Sight and damage use the original ray.
+  if (
+    engaged &&
+    a.escaping <= 0 &&
+    distance < attackRange(a) &&
+    Math.abs(f.y - a.y) < 1.9 &&
+    trace(eye(a), eye(f), 0.18) >= 1
+  ) {
     a.yaw = angle(a, f);
     if (a.cooldown <= 0) {
       const count =

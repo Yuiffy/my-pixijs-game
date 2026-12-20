@@ -10,6 +10,7 @@ let carried = 0,
   leaves = 0,
   clipped = 0,
   stuck = 0,
+  waiting = 0,
   quiet = 0,
   totalLoot = 0,
   issues = [],
@@ -50,6 +51,15 @@ for (let seed = 1; seed <= count; seed++) {
           last[i] = g.time;
         }
         if (g.time - last[i] > 7) {
+          if (
+            (g.parcel.stage === 'flight' || (g.parcel.stage === 'landed' && g.time < g.parcel.grace)) &&
+            range(a, g.parcel.drop) < 1.6 &&
+            g.parcel.escorts.includes(a.id)
+          ) {
+            waiting++;
+            last[i] = g.time;
+            continue;
+          }
           if (issues.length < 8)
             issues.push(['stuck', seed, a.role, zone(a), a.x, a.z, a.y, a.goal, a.path.slice(0, 2)]);
           stuck++;
@@ -78,7 +88,7 @@ for (let seed = 1; seed <= count; seed++) {
     agents: agents.map((a) => [a.role, a.act, a.bag, zone(a)]),
   });
 }
-const summary = { n, carried, contacts, downs, leaves, clipped, stuck, quiet, totalLoot };
+const summary = { n, carried, contacts, downs, leaves, clipped, stuck, waiting, quiet, totalLoot };
 console.log(summary, JSON.stringify(issues.slice(0, 2)));
 fs.writeFileSync(
   'tmp/oshi/population-' + (process.argv[4] || 'latest') + '.json',

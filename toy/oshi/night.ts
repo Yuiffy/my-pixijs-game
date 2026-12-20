@@ -1,3 +1,7 @@
+import { shore } from './river-ground';
+import { coveredFood } from './food';
+import { inArcade, eaves } from './arcade-plan';
+import { inBook } from './book-plan';
 import * as T from 'three';
 import { Game } from './game';
 import { random, point, solids, Point, clamp } from './world';
@@ -101,8 +105,8 @@ export class Night {
       this.hot.push({ p: point(x - Math.sign(x) * 1.6, z, 5.22), color: '#ffe7ba', intensity: 14 });
     }
     for (const s of solids) {
-      if (s.type === 'stall') this.hot.push({ p: point(s.x, s.z + 0.44, 1.7), color: '#ffb65e', intensity: 4.8 });
-      if (s.type === 'tree') this.hot.push({ p: point(s.x + 0.34, s.z + 0.34, 1.02), color: '#ffd090', intensity: 2.5 });
+      if (s.type === 'stall') this.hot.push({ p: point(s.x, s.z + 0.44, s.y + 1.7), color: '#ffb65e', intensity: 4.8 });
+      if (s.type === 'tree') this.hot.push({ p: point(s.x + 0.34, s.z + 0.34, s.y + 1.02), color: '#ffd090', intensity: 2.5 });
     }
     for (const [x, z] of [
       [-7.1, 21.8],
@@ -113,6 +117,17 @@ export class Night {
       [-15, -43],
     ]) {
       this.hot.push({ p: point(x, z, 3), color: x === 7 ? '#76e5ff' : '#ffb661', intensity: 11 });
+    }
+    for (const near of [-1, 1]) {
+      this.hot.push({ p: point(-1.8, near * 1.8, 3.1), color: '#ff5936', intensity: 6.5 });
+      this.hot.push({ p: point(1.84, near * 2.32, 3.55), color: '#ffc488', intensity: 8.4 });
+    }
+    this.hot.push({ p: point(-88, 86.88, 3.87), color: '#59d5ff', intensity: 12 });
+    for (const z of [127, 139, 151]) {
+      for (const x of [-90.17, -85.83]) this.hot.push({ p: point(x, z, 11.08), color: '#ffdd92', intensity: 14 });
+    }
+    for (const z of [130.5, 149.5]) {
+      for (const x of [-91.24, -84.76]) this.hot.push({ p: point(x, z, shore(z) + 1.78), color: '#ff9633', intensity: 5 });
     }
     for (const spot of this.hot) {
       const sprite = new T.Sprite(
@@ -148,7 +163,12 @@ export class Night {
     const t = g.mode === 'title' ? performance.now() / 1000 : g.time;
     const { x, z, y } = cam.position;
     const q = g.save.quality;
-    const inside = y < 0.58 || (x > -57 && x < -11 && z > -52 && z < -26 && y < 9);
+    const inside =
+      (coveredFood(x, z) && y < 4.6) ||
+      (inArcade(x, z) && y < eaves) ||
+      (inBook(x, z) && y < 9) ||
+      y - shore(z) < 0.58 ||
+      (x > -57 && x < -11 && z > -52 && z < -26 && y < 9);
     this.rain.visible = !inside && q > 0;
     if (this.rain.visible) {
       const a = this.drops;
@@ -161,7 +181,7 @@ export class Night {
         const dt = (t * (0.72 + s[j] * 0.28) + s[j + 1]) % 1;
         const px = x + s[j] * 26 - 13 + dt * 1.5;
         const pz = z + s[j + 2] * 26 - 13;
-        const py = y + 10 - dt * 16;
+        const py = inArcade(px, pz) || inBook(px, pz) || coveredFood(px, pz) ? -25 : y + 10 - dt * 16;
         a[k] = px;
         a[k + 1] = py;
         a[k + 2] = pz;
@@ -175,8 +195,8 @@ export class Night {
     const score = (p: Point) => (p.x - x) ** 2 + (p.z - z) ** 2;
     const nearest = this.hot
       .filter((s, i) => {
-        const near = y >= 0.42 && score(s.p) < 160;
-        this.glows[i].visible = y >= 0.42 && score(s.p) < 2000;
+        const near = y - shore(z) >= 0.42 && score(s.p) < 160;
+        this.glows[i].visible = y - shore(z) >= 0.42 && score(s.p) < 2000;
         return near && q !== 0;
       })
       .sort((a, b) => score(a.p) - score(b.p));

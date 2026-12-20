@@ -1,20 +1,22 @@
+import { shore } from './river-ground';
 import type { Game } from './game';
 import { angle, clear, dist, floor, point, Point, range, visible } from './world';
 import { noise } from './intent';
 
 function lane(name: string, x: number, z: number, y: number, u: number, v: number) {
   const start = point(x, z, y);
-  const end = point(u, v);
+  const end = point(u, v, shore(v));
   return { ...start, name, end, heading: angle(start, end), duration: dist(start, end) / 17.4 };
 }
 export const zips = [
   lane('北广场', -46, -50, 9, -44.85, -104),
   lane('夜市', -55, -28, 9, -58, 42),
-  lane('解放南路', 0, 0, 4.5, 0.1, 53.5),
-  lane('东门', 39, -13, 4.5, 72, 6),
-  lane('曙光东路', 115, 60.5, 4.5, 114.8, 115.6),
-  lane('江滨公园', -6, 142, 4.5, -55, 145),
+  lane('解放南路', -10.25, 1.68, 4.5, 1.3, 44.5),
+  lane('东街口', 39, -13, 4.5, 72, 6),
+  lane('东门城楼', 115.5, 60.5, 4.5, 112.32, 107.35),
+  lane('滨江步道', -6, 142, 4.5, -55, 145),
   lane('浮码头', 15, 142, 4.5, 17, 168),
+  lane('西栈桥', -85.65, 146.8, 4.5, -26, 142),
 ];
 export const zipState = () => ({ index: -1, t: 0 });
 export function track(i: number, t: number) {
@@ -23,7 +25,7 @@ export function track(i: number, t: number) {
   return point(
     s.x + (l.x - s.x) * t,
     s.z + (l.z - s.z) * t,
-    (1 - t) * (s.y + 2.04) + t * 0.37 - Math.sin(t * Math.PI) * 0.32,
+    (1 - t) * (s.y + 2.04) + t * (t * l.y + 0.37) - Math.sin(t * Math.PI) * 0.32,
   );
 }
 export function dock(g: Game) {
@@ -37,7 +39,7 @@ function release(g: Game, end = false) {
   g.zip.index = -1;
   p.vy = 0;
   if (end) {
-    if (!g.save.routes.includes(i)) g.save.routes.push(i);
+    if (!g.roaming && !g.save.routes.includes(i)) g.save.routes.push(i);
     g.say(`抵达${zips[i].name}`, 1.75);
   }
   noise(g, p, 25, 0);
@@ -46,7 +48,7 @@ function release(g: Game, end = false) {
 export function jumpOff(g: Game) {
   const p = g.player;
   const y = floor(p.x, p.z, p.y);
-  if (g.zip.t < 0.25 || p.y - y > 6.2 || y < 0 || !clear(point(p.x, p.z, y), 0.48)) {
+  if (g.zip.t < 0.25 || p.y - y > 6.2 || (y < 0 && p.z < 119) || !clear(point(p.x, p.z, y), 0.48)) {
     g.say('下方有障碍或高度过高', 0.9);
     return;
   }
@@ -72,7 +74,7 @@ export function grab(g: Game, i: number) {
   g.buffer = '';
   g.yaw = s.heading;
   g.pitch = 0.15;
-  g.focus = null;
+  if (!g.roaming) g.focus = null;
   noise(g, p, 24, 0);
   g.fx(p, 'ignition');
   g.say(`滑向${s.name} · 空格中途离索`, 2.1);

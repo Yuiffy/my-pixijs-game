@@ -21,7 +21,7 @@ const probe = `
   const cases=[
     ['flat',0,41,0,PI], ['turn',0,41,0,PI],
     ['late',0,41,0,PI], ['interrupted',0,41,0,PI],
-    ['bridge',0,0,0,PI,4.02], ['east',5.5,120,0,PI,4.12], ['north',-34,-48,0,PI,4.16],
+    ['bridge',-13,0,0,PI,4.02], ['east',5.5,120,0,PI,4.12], ['north',-34,-48,0,PI,4.16],
     ['uphill',-108,-1,-3,-PI/2], ['downhill',-108,-1,-3,PI/2],
     ['upstairs',-29.22,0,2.25,PI/2], ['downstairs',-29.22,0,2.25,-PI/2],
     ['stall',-5,26,2.48,PI],

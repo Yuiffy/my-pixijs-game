@@ -78,7 +78,7 @@ export function fill(g: Game) {
       (a, b) => Math.min(...landings.map((k) => range(a, k))) - Math.min(...landings.map((k) => range(b, k))),
     )[0];
   if (!scout) return;
-  const goal = g.loot.filter((l) => l.y < -4).sort((a, b) => range(a, scout) - range(b, scout))[0];
+  const goal = g.loot.filter((l) => l.z < 119 && l.y < -4).sort((a, b) => range(a, scout) - range(b, scout))[0];
   scout.goal = goal;
   scout.hunt = null;
   scout.repath = 0;

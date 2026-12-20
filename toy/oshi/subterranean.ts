@@ -1,3 +1,5 @@
+import { glazed, riverPanels, freight } from './underground-finishes';
+import { guideSigns } from './underground-signs';
 import * as T from 'three';
 import { basic, sign, std, texture, paint } from './materials';
 import { shafts, underground, edges, inside } from './tunnel';
@@ -24,8 +26,8 @@ const pi = Math.PI;
 // The pavement, reflection plane and concrete ceiling have matching holes.
 export function streetPlane() {
   const shape = new T.Shape();
-  shape.moveTo(-155, -138);
-  shape.lineTo(155, -138);
+  shape.moveTo(-155, -108);
+  shape.lineTo(155, -108);
   shape.lineTo(155, 138);
   shape.lineTo(-155, 138);
   shape.closePath();
@@ -55,14 +57,13 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
   const white = basic('#e2ffff');
   const red = std('#af4029');
   const ice = basic('#8bfcf6');
-  const wood = std('#916744');
+  const wood = freight();
   const film = basic('#ff7949');
-  const plaster = texture('rough_plaster_03_diff_1k.jpg');
-  const stained = new T.MeshStandardMaterial({ map: plaster, color: '#ada795', roughness: 0.94 });
+  const stained = glazed();
   const concrete = texture('concrete_floor_02_diff_1k.jpg');
   const ceiling = new T.Mesh(
     streetPlane(),
-    new T.MeshStandardMaterial({ map: concrete, side: T.BackSide, color: '#414d51' }),
+    new T.MeshStandardMaterial({ map: concrete, side: T.BackSide, color: '#7c9296', emissive: '#151f29' }),
   );
   concrete.repeat.set(0.23, 0.23);
   ceiling.position.set(0, -0.165, 15);
@@ -99,12 +100,25 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
       }
     }),
   );
-  const letters = shafts.map((s) => basic('#fff', sign(`${s.letter}\u3000${s.name}`, '#081d26', s.color, 768, 184)),);
-  const portal = basic('#fff', sign('地下金街\u3000 B1\u3000↓', '#ffdb72', '#1b282f', 768, 176));
+  const lights = shafts.map((s) => basic(s.color));
+  guideSigns(cube, quad, pool, black, steel, white, lights);
+  const murals = riverPanels();
+  function mural(x: number, z: number, rot: number, w: number, blossom: boolean) {
+    const dx = Math.sin(rot);
+    const dz = Math.cos(rot);
+    cube(black, x, -2.91, z, w + 0.14, w / 4 + 0.16, 0.12, rot);
+    quad(murals, x + dx * 0.072, -2.91, z + dz * 0.072, w, w / 4, rot, 1, 0.494, 0, blossom ? 0.003 : 0.503);
+    cube(steel, x + dx * 0.133, -2.78 + w / 8, z + dz * 0.133, w + 0.23, 0.15, 0.56, rot);
+    cube(white, x + dx * 0.362, -2.863 + w / 8, z + dz * 0.362, w - 0.18, 0.035, 0.089, rot);
+    pool(x + dx * 1.61, -5.99, z + dz * 1.61, 7, 7, blossom ? '#e67f89' : '#59b2d9');
+  }
+  mural(-74.5, 73.752, pi, 14.8, false);
+  mural(-53.756, 86.46, pi / 2, 13.4, true);
+
   for (const [i, s] of Array.from(shafts.entries())) {
     const { x, z, dx, dz, color } = s;
     const yaw = Math.atan2(dx, dz);
-    const neon = basic(color);
+    const neon = lights[i];
     for (let j = 0; j < 40; j++) {
       const f = (j + 0.5) * 0.4;
       const u = x + dx * f;
@@ -121,18 +135,24 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
       cube(neon, u + dx * 8, 0.82, v + dz * 8, 0.296, 0.064, 16, yaw);
       cube(black, u + dx * 0.12, 1.84, v + dz * 0.12, 0.28, 3.69, 0.36, yaw);
       cube(neon, u + dx * 0.12, 2.18, v + dz * 0.12, 0.29, 1.96, 0.21, yaw);
+      const inward = yaw - (k * pi) / 2;
+      quad(stained, u - dz * k * 0.147 + dx * 8, -2.49, v + dx * k * 0.147 + dz * 8, 15.985, 6.992, inward, 2.5);
       const rail = new T.BoxGeometry(0.14, 0.13, 17.02)
         .rotateX(Math.atan2(6, 16))
         .rotateY(yaw)
         .translate(u + dx * 8 - dz * k * 0.22, -2.08, v + dz * 8 + dx * k * 0.22);
       put(rail, trim);
+      const strip = new T.BoxGeometry(0.072, 0.059, 16.9)
+        .rotateX(Math.atan2(6, 16))
+        .rotateY(yaw)
+        .translate(u + dx * 8 - dz * k * 0.162, -2.316, v + dz * 8 + dx * k * 0.162);
+      put(strip, neon);
+      for (const n of [1, 3, 5, 7, 9, 11, 13, 15]) {
+        cube(steel, u + dx * n - dz * k * 0.19, 0.88 - 0.375 * n, v + dz * n + dx * k * 0.19, 0.136, 0.31, 0.052, yaw);
+      }
     }
     cube(black, x, 3.41, z, 4.9, 1.04, 0.36, yaw);
-    quad(portal, x - dx * 0.19, 3.41, z - dz * 0.19, 4.64, 0.87, yaw + pi);
-    quad(letters[i], x + dx * 0.19, 3.41, z + dz * 0.19, 4.64, 0.87, yaw);
     cube(steel, x + dx * 16.11, -0.65, z + dz * 16.11, 4.6, 1.77, 0.32, yaw);
-    quad(letters[i], x + dx * 16.31, -1.02, z + dz * 16.31, 4.26, 0.83, yaw);
-    quad(letters[i], x + dx * 15.91, -1.02, z + dz * 15.91, 4.26, 0.83, yaw + pi);
     pool(x + dx * 18, -5.98, z + dz * 18, 7, 7, color);
   }
   for (const s of edges) cube(steel, s.x, s.y + s.h * 0.5, s.z, s.w, s.h, s.d);
@@ -149,7 +169,7 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
         if (!inside(x + dx * 0.6, z + dz * 0.6)) continue;
         const a = x + dx * 0.136;
         const b = z + dz * 0.136;
-        quad(stained, a, -3.1, b, l, 5.8, normal, l / 3.7, 1.76);
+        quad(stained, a, -3.1, b, l, 5.8, normal, l / 5.8, 1);
         quad(stripes, a + dx * 0.021, -5.53, b + dz * 0.021, l, 0.21, normal, l / 3.2);
         cube(steel, a, -4.29, b, l, 0.63, 0.086, rot);
         if (l > 6 && (Math.abs(z) < 17 || (z > 22 && z < 45 && x > -38))) {
@@ -191,13 +211,15 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
             cube(white, u + dx * 0.4, -1.869, v + dz * 0.4, step - 0.7, 0.054, 0.066, rot);
             pool(u + dx, -5.984, v + dz, 7.2, 7.2, n % 2 ? '#f78339' : '#62cbea');
           }
-        } else if (l > 9) {
-          const n = z < -20 ? 0 : z > 18 ? 3 : x < -51 ? 1 : 2;
-          quad(letters[n], a + dx * 0.071, -3, b + dz * 0.071, 4.2, 1.05, normal);
         }
       }
     } else if (type === 'stack') {
       cube(wood, x, -6 + h / 2, z, w, h, d);
+      const wrap = Math.max(1, Math.round((Math.max(w, d) / h) * 0.74));
+      for (const side of [-1, 1]) {
+        if (w > d) quad(wood, x, -6 + h / 2, z + side * (d / 2 + 0.011), w, h, side > 0 ? 0 : pi, wrap);
+        else quad(wood, x + side * (w / 2 + 0.011), -6 + h / 2, z, d, h, (side * pi) / 2, wrap);
+      }
       for (const side of [-1, 1]) cube(steel, x + w * 0.36 * side, -6 + h / 2, z, 0.11, h + 0.06, d + 0.074);
       cube(black, x, -5.9, z, w + 0.15, 0.165, d + 0.11);
       for (const side of [-1, 1]) quad(stripes, x, -6 + h - 0.22, z + (d / 2 + 0.019) * side, w, 0.21, side === 1 ? 0 : pi, w / 3);
@@ -205,19 +227,51 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
       cube(trim, x, -3.1, z, w, h, d);
       cube(cream, x, -4.71, z, w + 0.042, 2.58, d + 0.042);
       cube(black, x, -3.71, z, w + 0.08, 0.72, d + 0.08);
-      cube(amber, x, -3.29, z, w + 0.08, 0.12, d + 0.08);
+      cube(z === 82 ? lights[3] : amber, x, -3.29, z, w + 0.08, 0.12, d + 0.08);
       cube(black, x, -0.61, z, w + 0.36, 0.78, d + 0.36);
       for (const k of [-1, 1]) cube(white, x + 0.24 * k, -2, z, 0.09, 1.32, d + 0.06);
     } else if (type === 'booth') {
       cube(steel, x, -5.44, z, w, 1.12, d);
       cube(cream, x, -4.83, z, w + 0.22, 0.16, d + 0.13);
-      cube(red, x, -3.08, z, w, 0.4, d);
+      cube(red, x, -3.14, z, w, 0.61, d);
+      cube(black, x, -2.84, z, w + 0.2, 0.091, d + 0.18);
+      cube(white, x, -3.457, z, w - 0.47, 0.024, d - 0.43);
+      cube(amber, x, -4.92, z, w + 0.057, 0.046, d + 0.075);
       const m = brands[Math.floor(rnd() * brands.length)];
       for (const side of [-1, 1]) {
-        quad(m, x, -3.17, z + side * (d * 0.5 + 0.02), w - 0.2, 0.61, side === 1 ? 0 : pi);
+        quad(m, x + side * (w * 0.5 + 0.017), -3.14, z, d - 0.07, 0.552, pi * 0.5 * side);
+        quad(stained, x + side * (w * 0.5 + 0.009), -5.43, z, d - 0.23, 0.91, pi * 0.5 * side, 0.4, 0.16, 0, 0.36);
+        for (let j = 0; j < 3; j++) quad(
+            stained,
+            x - 1.9 + 1.9 * j,
+            -5.43,
+            z + side * (d * 0.5 + 0.009),
+            1.85,
+            0.91,
+            side > 0 ? 0 : pi,
+            0.36,
+            0.16,
+            0,
+            0.36,
+          );
+        quad(m, x, -3.14, z + side * (d * 0.5 + 0.02), w - 0.2, 0.61, side === 1 ? 0 : pi);
         for (const k of [-1, 1]) cube(trim, x + side * 2.86, -4.53, z + 1.26 * k, 0.096, 2.92, 0.079);
       }
-      for (let i = 0; i < 15; i++) cube([wood, cream, red][i % 3], x + rnd() * 5 - 2.5, -4.37, z + rnd() * 1.5 - 0.75, 0.29, 0.73, 0.23);
+      for (let i = 0; i < 15; i++) {
+        const u = x + rnd() * 5 - 2.5;
+        const v = z + rnd() * 1.5 - 0.75;
+        const tall = i % 3 === 0;
+        const height = tall ? 0.65 : 0.42;
+        put(
+          new T.CylinderGeometry(0.113, 0.148, height, 8).translate(u, -4.75 + height / 2, v),
+          [red, cream, steel][i % 3],
+        );
+        put(
+          new T.CylinderGeometry(0.125, 0.136, height * 0.36, 8).translate(u, -4.75 + height * 0.5, v),
+          tall ? cream : red,
+        );
+        put(new T.CylinderGeometry(0.125, 0.125, 0.052, 8).translate(u, -4.75 + height, v), trim);
+      }
       pool(x, -5.987, z, 9, 9, '#ffc471');
     }
   }
@@ -247,6 +301,7 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
   };
   path(-98, 0, 1, 0, 150);
   path(-40, -39, 0, 1, 69);
+  path(-84, 68, 1, 0, 30);
   path(-47, 35, 0, 1, 54);
   path(-47, -64, 0, 1, 22);
   path(-37, 34, 1, 0, 42);

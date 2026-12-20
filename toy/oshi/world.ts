@@ -1,3 +1,7 @@
+import { arcadeWalls } from './arcade-plan';
+import { shore } from './river-ground';
+import { promenadePlan } from './promenade-plan';
+import { bookWalls, bookRamps, bookName } from './book-plan';
 import { level, inside, edges, underground, surfaceTrace, undergroundName } from './tunnel';
 import { parts, tiny, origin, bedroomName } from './mini-plan';
 import { district, outerBoxes, outerSpawn, outerZones, onLand } from './district';
@@ -42,23 +46,51 @@ rect(50, -43, 60, -30, 11);
 rect(69, -44, 84, -9, 23);
 rect(50, -23, 60, -10, 13);
 rect(-84, 9, -62, 39, 18);
-rect(-53, 9, -34, 24, 11);
-rect(-53, 31, -34, 40, 14);
-rect(-26, 11, -9, 40, 21);
+// Offset passages break the long line of fire from the east-west road.
+// Players can slip through either arcade or cut across the open stalls.
+rect(-53, 9, -49, 24, 11);
+rect(-43, 9, -34, 24, 11);
+rect(-49, 9, -43, 24, 6.4, 'eatRoof', 4.6);
+rect(-53, 31, -43, 40, 14);
+rect(-37, 31, -34, 40, 14);
+rect(-43, 31, -37, 40, 9.4, 'eatRoof', 4.6);
+for (const [x, z] of [
+  [-48.36, 14],
+  [-43.64, 20],
+  [-42.36, 36],
+  [-51.25, 24.7],
+  [-37.25, 30.31],
+]) {
+  rect(x - 0.64, z - 1.17, x + 0.64, z + 1.17, 1.15, 'foodBar');
+}
+for (const r of bookWalls) rect(...r);
+links.push(...bookRamps);
 rect(-84, 49, -55, 84, 20);
 rect(-48, 49, -9, 69, 12);
-rect(9, 10, 23, 36, 18);
+
 rect(32, 10, 54, 25, 23);
 rect(62, 8, 84, 25, 14);
-rect(32, 33, 53, 55, 16);
-rect(62, 33, 79, 69, 22);
+for (const r of arcadeWalls) rect(...r);
 rect(10, 45, 23, 69, 11);
-rect(31, 63, 54, 84, 19);
 // Skywalk, stairs rise towards x=0 from either side, clear pedestrian underpass.
 export const ramps = links;
 links.push({ x: -35, z: 0, y: 0, dx: 1, dz: 0, width: 4.8 }, { x: 35, z: 0, y: 0, dx: -1, dz: 0, width: 4.8 });
-rect(-23, -2.4, 23, 2.4, 0.48, 'bridge', 4.02);
+// Two separate overlooks free up the view across the square. The crossing
+// along the north side also leaves an open view of the street gate.
+for (const x of [-23, 9.7]) rect(x, -2.4, x + 13.3, 2.4, 0.48, 'bridge', 4.02);
+// Stepped circle for the fountain surround. A jump can land on the rim.
+function poolRing(radius: number, y: number, h: number, type: string, bands: number) {
+  const size = radius / bands;
+  for (let i = -bands; i < bands; i++) {
+    const halfWidth = Math.sqrt(radius * radius - ((i + 0.5) * size) ** 2);
+    rect(-halfWidth, i * size, halfWidth, (i + 1) * size, h, type, y);
+  }
+}
+poolRing(4.17, 0, 0.47, 'basin', 7);
+poolRing(2.83, 0.47, 1.76, 'fixture', 5);
+rect(-2.72, -0.71, 2.96, 0.71, 5.63, 'fixture', 2.23);
 for (const r of expansion) rect(...r);
+promenadePlan(solids, links);
 for (const r of links) for (let i = 0; i < 30; i++) {
     const x = r.x + (i + 0.5) * 0.4 * r.dx;
     const z = r.z + (i + 0.5) * 0.4 * r.dz;
@@ -66,16 +98,14 @@ for (const r of links) for (let i = 0; i < 30; i++) {
     const d = r.dz ? 0.2 : r.width / 2;
     rect(x - w, z - d, x + w, z + d, (i + 1) * 0.15, 'stair', r.y);
   }
-for (const x of [-21, 21]) for (const z of [-1.9, 1.9]) rect(x - 0.34, z - 0.34, x + 0.34, z + 0.34, 4.02, 'column');
+for (const x of [-21, -12.25, 12.25, 21]) for (const z of [-1.9, 1.9]) rect(x - 0.34, z - 0.34, x + 0.34, z + 0.34, 4.02, 'column');
 for (const [x, z] of [
   [-5, -35],
   [4, -16],
-  [18, -54],
-  [37, -48],
   [46, -17],
   [-42, 5],
   [-42, -5],
-  [13, 5],
+  [29, 5],
   [46, 5],
   [-5, 26],
   [5, 32],
@@ -91,16 +121,12 @@ for (const [x, z] of [
 for (const [x, z] of [
   [-5, 15],
   [5, 20],
-  [-5, -24],
-  [5, -35],
-  [-15, 5],
+  [-24, 8],
   [-11, -5],
   [38, 5],
   [37, -5],
   [-60, 4],
   [63, 4],
-  [-5, -53],
-  [27, -60],
   [63, -48],
   [4, 61],
   [-59, 17],
@@ -110,20 +136,20 @@ for (const [x, z] of [
 ]) rect(x - 1.1, z - 1.1, x + 1.1, z + 1.1, 0.68, 'tree');
 export const zones = [
   ...outerZones,
-  ['五星街', 0, -55],
-  ['解放南路', 0, 24],
-  ['中山中路', -44, 0],
-  ['中山西路', 53, 0],
+  ['步行街北段', 0, -55],
+  ['广场南侧', 0, 24],
+  ['广场西侧', -44, 0],
+  ['东街口', 53, 0],
   ['夜市', -36, 44],
-  ['五星百货', -37, -39],
-  ['金鱼巷', 46, -27],
+  ['星环百货', -37, -39],
+  ['步行街东段', 46, -27],
   ['骑楼里', 57, 30],
   ['南口', 0, 76],
-  ['五星天桥', 0, 0],
+  ['广场外侧', 0, 0],
 ] as const;
 export const exits = [
-  { ...point(-78, 0), name: '百货后门' },
-  { ...point(78, 0), name: '中山西路' },
+  { ...point(-78, 0), name: '中山中路西段' },
+  { ...point(78, 0), name: '东街口' },
   { ...point(0, 79), name: '南口车站' },
   { ...point(0, -79), name: '北口车站' },
 ];
@@ -183,8 +209,8 @@ export const caches = [
   point(21, 6),
   point(-8, -25),
 ];
-export const outerCaches = outerBoxes.map(([x, z, y]) => point(x, z, y));
-export const outposts = outerSpawn.map(([x, z]) => point(x, z));
+export const outerCaches = outerBoxes.map(([x, z, y]) => point(x, z, y ?? shore(z)));
+export const outposts = outerSpawn.map(([x, z]) => point(x, z, shore(z)));
 export const within = (p: Point, s: Solid, pad = 0) => Math.abs(p.x - s.x) < s.w / 2 + pad && Math.abs(p.z - s.z) < s.d / 2 + pad;
 // Local broadphase for surface and collider queries.
 const bins = new Map<number, Solid[]>();
@@ -202,7 +228,16 @@ for (const s of [...below, ...parts]) {
 }
 export const candidates = (x: number, z: number) => bins.get(bin(x, z)) || [];
 export function walkable(s: Solid) {
-  return s.type === 'slab' || s.type === 'bridge' || s.type === 'stair' || s.type === 'podium';
+  return (
+    s.type === 'marketWalk' ||
+    s.type === 'arcWalk' ||
+    s.type === 'rampart' ||
+    s.type === 'basin' ||
+    s.type === 'slab' ||
+    s.type === 'bridge' ||
+    s.type === 'stair' ||
+    s.type === 'podium'
+  );
 }
 // Keep support and collision footprints identical at slab edges. Stair treads
 // still use their own narrow run and wider crosswise margin.
@@ -224,7 +259,7 @@ export function floor(x: number, z: number, y: number) {
   return ground;
 }
 export function clear(p: Point, r = footRadius, h = 1.65) {
-  if (p.y < 0 && (!inside(p.x, p.z) || level(p.x, p.z, p.y) > p.y + 0.31)) return false;
+  if (p.y < 0 && ((p.z < 119 && !inside(p.x, p.z)) || level(p.x, p.z, p.y) > p.y + 0.31)) return false;
   for (const s of candidates(p.x, p.z)) {
     if (p.y >= s.y + s.h - 0.01 || p.y + h <= s.y) continue;
     if (walkable(s) && p.y + 0.31 >= s.y + s.h) continue;
@@ -281,9 +316,50 @@ export const eye = (p: Point, h = 1.25) => point(p.x, p.z, p.y + h);
 export const visible = (a: Point, b: Point) => trace(eye(a), eye(b)) >= 1;
 export function zone(p: Point) {
   if (tiny(p.x)) return bedroomName(p.x, p.z, p.y);
-  if (p.y < -0.1) return undergroundName(p.x, p.z);
+  if (p.z >= 108 && p.z <= 153 && Math.abs(p.x + 88) <= 4.4 && p.y > 0.1) return '柳江大桥';
+  if (p.y < -0.1 && p.z < 119) return undergroundName(p.x, p.z);
+  // Street names are reserved for verified blocks. The nearest generic
+  // neighbourhood below is deliberately not used to extrapolate a road.
+  if (p.z > 136 && p.z < 148 && Math.abs(p.x) < 22 && p.y > 2.7) return '观江平台';
+  if (p.z >= 140 && p.x > 100 && p.y < 0) return '步道东段';
+  if (p.x >= -51 && p.x <= -43 && p.z >= -86 && p.z <= -81) return '百货北巷 · A口';
+  if (p.x >= -120 && p.x <= -114 && Math.abs(p.z + 1) <= 3.3) return '市场西口 · B口';
+  if (p.x >= 71 && p.x <= 76 && Math.abs(p.z) <= 3) return '东街口 · C口';
+  if (p.x >= -92 && p.x <= -84 && p.z >= 85 && p.z <= 93) return '龙城路桥头 · E口';
+  if (Math.abs(p.x + 88) <= 6 && p.z >= 68 && p.z < 120) return '龙城路桥头';
+  if (Math.abs(p.x + 88) <= 6 && p.z >= 120 && p.z <= 153) return '柳江大桥下';
+  if (p.x >= -56 && p.x <= -41 && p.z >= 104 && p.z <= 119) return '曙光中路 · D口';
+  if (p.z >= 123 && p.z <= 153 && p.x > -84 && p.x < -25 && p.y < 0) return '滨江步道';
+  if (p.z >= -72 && p.z < 68 && Math.abs(p.x + 88) <= 5) return '龙城路';
+  if (p.z >= 113 && p.z <= 124 && p.x > 87) return '滨江东路';
+  if (p.z >= 81 && p.z <= 94 && p.x > -84 && p.x < 86) return p.x < 39 ? '曙光中路' : '曙光东路';
+  if (p.z >= 111 && p.z <= 119 && p.x >= -83 && p.x < -42) return '曙光中路';
+  if (p.x >= 31 && p.x <= 79 && p.z >= 33 && p.z <= 84) return '骑楼里';
+  if (p.x >= 30 && p.x <= 39 && p.z > -107 && p.z < -90) return '金鱼巷口';
+  if (p.x >= 62 && p.x <= 87 && p.z >= -48 && p.z <= -23) return '星光影城外';
+  const bookstore = bookName(p);
+  if (bookstore) return bookstore;
+  if (p.z > -84 && p.z < -72 && p.x >= 39 && p.x <= 47) return '步行街北巷';
+  if (p.y > 2.7 && Math.abs(p.z) <= 2.6 && Math.abs(p.x) < 28 && Math.abs(p.x) > 9) return p.x < 0 ? '西观景台' : '东观景台';
+  if (p.x >= 80 && p.x <= 123 && p.z > 31 && p.z < 80) return p.y > 7.5 ? '酒店天台' : p.y > 3 ? '酒店平台' : '观景酒店';
+  if (p.x >= -61 && p.x <= -30 && p.z >= 9 && p.z <= 47) return '夜市';
+  if (p.z <= -107 && p.x >= 7 && p.x <= 58) return '金鱼巷';
+  if (p.z >= -90 && p.z <= -84 && p.x >= -49 && p.x <= 92) return '公园路';
+  if (
+    p.x > 7 &&
+    p.x < 62 &&
+    p.z <= -25.6 &&
+    p.z >= -71 &&
+    Math.abs(Math.hypot(Math.max(0, p.x - 14), p.z + 26) - 34) < 11
+  ) return p.y > 3 ? '五星环廊' : '五星街';
+  if (p.x >= -128 && p.x <= -100 && p.z >= 43 && p.z < 82) return p.y > 3 ? '菜市晒台' : '青云菜市';
+  if (p.x > 86 && p.x < 142 && p.z > 84 && p.z < 115) return p.y > 3 ? '东门城墙' : '东门城楼';
   if (p.x >= -57 && p.x <= -11 && p.z >= -52 && p.z <= -26) return p.y > 7.5 ? '百货天台' : p.y > 2.6 ? '百货二楼' : '百货中庭';
-  if (p.z >= -22 && p.z <= -10 && p.x > 11 && p.x < 42) return p.y > 2 ? '东侧停车楼顶' : '地下车库';
+  if (p.z >= -22 && p.z <= -10 && p.x > 11 && p.x < 42) return p.y > 2 ? '东侧停车楼顶' : '五星街停车场';
+  if (Math.abs(p.x) < 10 && p.z >= -53 && p.z < -12 && p.y < 3) return '五星商业步行街';
+  if (Math.abs(p.x) < 11 && Math.abs(p.z) < 12) return '五星广场';
+  if (Math.abs(p.x) <= 8 && p.z >= 12 && p.z < 61) return '解放南路';
+  if (Math.abs(p.z) <= 7 && p.x <= -11 && p.x > -83) return '中山中路';
   if (p.y > 3 && p.z < -3) return p.x < -14 ? '西侧连廊' : '空中步道';
   let result = '';
   let best = Infinity;
@@ -332,9 +408,21 @@ export const premium = [
   point(-15, -42, 4.5),
   point(-54, -30, 9),
   point(-33, -17, 4.5),
-  point(-4, -20, 4.5),
+  point(-9, -20, 4.5),
   point(13, -17, 4.5),
   point(39, -13, 4.5),
   point(32, -18),
   point(17, -19),
+  point(97, 61, 9),
+  point(109, 60, 9),
+  point(101, 75, 4.5),
+  point(-115, 76, 4.5),
+  point(-110, 53, 4.5),
+  point(31, -62, 4.5),
+  point(52, -39, 4.5),
+  point(11, 14, 4.5),
+  point(20, 32, 4.5),
+  point(15, 26),
+  point(104, 100, 4.5),
+  point(121, 101, 4.5),
 ];

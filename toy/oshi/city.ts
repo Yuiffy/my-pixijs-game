@@ -1,3 +1,16 @@
+import { skyline } from './skyline';
+import { arcade } from './arcade';
+import { food, foodBays } from './food';
+import { cinema } from './cinema';
+import { hotel } from './hotel';
+import { overlooks } from './overlooks';
+import { market } from './market';
+import { promenade } from './promenade';
+import { northLane } from './north-lane';
+import { books } from './books';
+import { waterfront } from './waterfront';
+import { dongmen } from './dongmen';
+import { plaza } from './plaza';
 import { lanterns } from './lanterns';
 import * as T from 'three';
 import { Reflector, BufferGeometryUtils } from 'three/addons';
@@ -6,7 +19,7 @@ import { street } from './street';
 import { mall } from './mall';
 import { random, solids, stores } from './world';
 
-import { texture, paint, basic, std, sign, soft } from './materials';
+import { texture, basic, std, sign, soft } from './materials';
 
 const pi = Math.PI;
 function wet(scene: T.Scene) {
@@ -82,7 +95,9 @@ export function city(scene: T.Scene) {
   scene.add(rim);
   const ground = wet(scene);
   const batches = new Map<T.Material, T.BufferGeometry[]>();
+  let grade = 0;
   const put = (g: T.BufferGeometry, m: T.Material) => {
+    if (grade) g.translate(0, grade, 0);
     if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
     if (!batches.has(m)) batches.set(m, []);
     batches.get(m)!.push(g);
@@ -124,7 +139,17 @@ export function city(scene: T.Scene) {
   const retail = basic('#fff5f0', texture('retail.png'));
   const lane = basic('#fff5f1', texture('lane.png'));
   const balcony = basic('#e2eafa', texture('balcony.png'));
-  const nearby: { x: number; z: number; id: number }[] = [];
+  // The market passages have their own mix of food and small shops, not random chains.
+  const marketShops = [
+    ...foodBays,
+    { x: -49, z: 20.25, id: 13 }, // flowers
+    { x: -43, z: 12.75, id: 4 }, // tea
+    { x: -37, z: 35.5, id: 1 }, // fruit
+    { x: -50.5, z: 31, id: 11 }, // photographer
+    { x: -45.5, z: 31, id: 10 }, // pickles
+    { x: -38.5, z: 24, id: 8 }, // hot soy milk
+  ];
+  const nearby: { x: number; z: number; id: number }[] = [...marketShops];
   // Shops that share a sight line should have distinct signs, including the opposite pavement.
   const shopAt = (x: number, z: number, id: number) => {
     const busy = nearby.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 19 * 19).map((p) => p.id);
@@ -135,53 +160,43 @@ export function city(scene: T.Scene) {
   const iron = std('#243143');
   const silver = std('#758797');
   const white = basic('#ffefd1');
-  const teal = basic('#58f3ee');
   const gold = basic('#ffbb58');
   const stone = std('#67737c');
   const dark = std('#17202d');
   const wood = std('#874334');
   const green = std('#205843');
-  const strips = [
-    '炒 螺 蛳',
-    '柳 州 小 吃',
-    '夜 市',
-    '金 鱼 巷',
-    '宾 馆',
-    '烧 烤',
-    '手 打 柠 檬 茶',
-    '牛 杂',
-    '卷 粉',
-    '手 机 维 修',
-    '桌 球',
-    '茶 楼',
-  ].map((t, i) => basic(
-      '#ffffff',
-      sign(t, ['#fff8df', '#ffe088', '#affeff'][i % 3], ['#a32216', '#5e1b20', '#075363'][i % 3], 512, 144),
-    ),);
-  const high = basic(
-    '#c9def8',
-    paint(512, 512, (c) => {
-      c.fillStyle = '#1e3248';
-      c.fillRect(0, 0, 512, 512);
-      for (let x = 0; x < 16; x++) for (let y = 0; y < 12; y++) {
-          c.fillStyle = rnd() < 0.2 ? (rnd() < 0.6 ? '#ffd595' : '#92c0d3') : '#30465b';
-          c.fillRect(x * 32 + 4, y * 43 + 6, 25, 26);
-        }
-    }),
-  );
-  for (let i = 0; i < 48; i++) {
-    const r = 186 + rnd() * 18;
-    const a = (i / 48) * 2 * pi;
-    const x = Math.sin(a) * r;
-    const z = Math.cos(a) * r;
-    const h = 32 + rnd() * 65;
-    if (z < 132) cube(high, x, h / 2, z, 23, h, 26);
-  }
+  const fruitSigns = ['鲜 切 水 果', '柳 州 酸 嘢', '冰 镇 果 串', '酸 嘢 拼 盘'].map((t, i) => {
+    const bg = ['#8d2316', '#285224', '#075363', '#842844'][i];
+    return basic('#fff', sign(t, '#fff5ca', bg, 512, 128));
+  });
+  skyline(put);
   basement(scene, cube, quad, pool, put);
+  promenade(cube, quad, pool, put, lane, retail, balcony);
+  northLane(cube, quad, pool, put);
+  const buildCinema = cinema(cube, quad, pool, put);
+  const buildHotel = hotel(cube, quad, pool, put);
+  const buildMarket = market(cube, quad, pool, put);
+  const buildArcade = arcade(cube, quad, pool, put, retail, lane);
+  const buildBooks = books(cube, quad, pool, put, shops, retail);
   const detail = street(cube, put, pool);
+  const buildFood = food(cube, quad, pool, put, detail.lantern, balcony);
+  const gate = dongmen(cube, quad, pool, put);
   const buildMall = mall(cube, quad, pool, put);
   for (const s of solids) {
-    if (s.type === 'fixture' || buildMall(s)) continue;
+    grade = s.z > 123 && /^(tree|stall|planter|freight)$/.test(s.type) ? s.y : 0;
+    if (
+      s.type === 'arcWalk' ||
+      s.type === 'basin' ||
+      s.type === 'fixture' ||
+      buildArcade(s) ||
+      buildBooks(s) ||
+      buildFood(s) ||
+      buildCinema(s) ||
+      buildHotel(s) ||
+      buildMarket(s) ||
+      gate(s) ||
+      buildMall(s)
+    ) continue;
     const { x, z, w, d, y, h, type } = s;
     if (type === 'stall') {
       cube(iron, x, 0.48, z, w, 0.89, d);
@@ -189,7 +204,7 @@ export function city(scene: T.Scene) {
       for (const side of [-1, 1]) for (const end of [-1, 1]) cube(silver, x + side * 1.42, 1.68, z + end * 0.82, 0.07, 1.54, 0.07);
       cube(wood, x, 2.4, z, w + 0.25, 0.22, d + 0.24);
       cube(white, x, 2.24, z, 2.9, 0.05, 1.3);
-      const label = strips[Math.floor(rnd() * strips.length)];
+      const label = fruitSigns[Math.floor(rnd() * fruitSigns.length)];
       for (const side of [-1, 1]) quad(label, x, 2.18, z + side * 1.07, 3.17, 0.58, side < 0 ? pi : 0);
       detail.cart(x, z);
       pool(x, 0.02, z, 8, 7, '#ff942a');
@@ -232,6 +247,57 @@ export function city(scene: T.Scene) {
             cube(stone, X(0, 0.03), 4.4 + ((h - 4.4) * k) / rows, Z(0, 0.03), length, 0.13, 0.26, rot);
           }
         const n = Math.max(1, Math.round(length / 6.6));
+        // The two north-facing rows in north-lane.ts have four and two fixed snack signs.
+        // Match their bays right to left and crop the original shop names off the interiors.
+        if (dz === -1 && z === -104 && (x === 20 || x === 45)) {
+          const interiors = x === 20 ? [1, 3, 3, 0] : [1, 0];
+          const bay = length / interiors.length;
+          for (let j = 0; j < interiors.length; j++) {
+            const id = interiors[j];
+            const u = bay * (j + 0.5) - length / 2;
+            nearby.push({ x: X(u), z: Z(u), id: id + 7 });
+            const ox = (id % 3) / 3 + 0.004;
+            const oy = (2 - Math.floor(id / 3)) / 3 + 0.005;
+            if (id === 1) {
+              // Leave out the breakfast shop's printed menu between the two window panes.
+              const split = u + bay * 0.08;
+              quad(lane, X(u - bay * 0.21), 1.51, Z(u), bay * 0.58, 3.02, rot, 0.156, 0.231, ox, oy);
+              quad(lane, X(u + bay * 0.29), 1.51, Z(u), bay * 0.42, 3.02, rot, 0.115, 0.231, ox + 0.209, oy);
+              cube(wood, X(split, 0.08), 1.51, Z(u, 0.08), 0.13, 3.02, 0.12);
+            } else if (id === 3 && j === 1) {
+              // Dessert counter with stacked jars and six ceramic bowls.
+              quad(lane, X(u), 1.96, Z(u), bay - 0.09, 2.12, rot, 0.189, 0.118, ox + 0.007, oy + 0.107);
+              cube(green, X(u, 0.12), 0.48, Z(u, 0.12), bay, 0.96, 0.23);
+              cube(wood, X(u, 0.17), 1, Z(u, 0.17), bay, 0.09, 0.32);
+              for (let b = -2.5; b <= 2.5; b++) {
+                put(
+                  new T.CylinderGeometry(0.155, 0.08, 0.123, 10).translate(X(u + b * 0.59), 1.1, Z(u, 0.18)),
+                  white,
+                );
+              }
+            } else {
+              const flip = x === 45;
+              quad(
+                lane,
+                X(u),
+                1.51,
+                Z(u),
+                bay - 0.09,
+                3.02,
+                rot,
+                flip ? -0.325 : 0.325,
+                0.231,
+                flip ? ox + 0.325 : ox,
+                oy,
+              );
+            }
+            cube(wood, X(u, 0.14), 3.58, Z(u, 0.14), bay - 0.07, 1.24, 0.27, rot);
+            cube(iron, X(u - bay / 2, 0.08), 2.13, Z(u - bay / 2, 0.08), 0.21, 4.26, 0.23);
+          }
+          // Keep the seeded storefront and blade rolls for the rest of town stable.
+          for (let j = 0; j < n * 2; j++) rnd();
+          continue;
+        }
         const span = length / n;
         for (let j = 0; j < n; j++) {
           const u = span * (j + 0.5) - length / 2;
@@ -239,7 +305,9 @@ export function city(scene: T.Scene) {
             (o) => Math.abs(o.z - Z(u)) < 0.1 && Math.abs(o.x - X(u, 1.425)) < 0.1 && dx === o.face,
           );
           const k = anchor ? anchor.tile : 2;
-          const alt = shopAt(X(u), Z(u), Math.floor(rnd() * 16));
+          const bay = marketShops.find((p) => Math.abs(p.x - X(u)) < 0.1 && Math.abs(p.z - Z(u)) < 0.1);
+          const roll = Math.floor(rnd() * 16);
+          const alt = bay ? bay.id : shopAt(X(u), Z(u), roll);
           if (anchor) {
             cube(iron, X(u, 0.45), 0.47, Z(u, 0.45), 2.34, 0.93, 0.84, rot);
             cube(basic(anchor.color), X(u, 0.45), 0.97, Z(u, 0.45), 2.36, 0.075, 0.87, rot);
@@ -330,34 +398,48 @@ export function city(scene: T.Scene) {
               dx ? span * 1.7 : 9,
               k === 1 ? '#53ccff' : '#ff852d',
             );
-          if (rnd() < 0.34) {
-            const m = strips[Math.floor(rnd() * strips.length)];
-            cube(dark, X(u, 1), 5.92, Z(u, 1), 0.13, 0.95, 2, rot);
-            for (const e of [-1, 1]) quad(m, X(u + e * 0.073, 1), 5.92, Z(u + e * 0.073, 1), 2, 0.95, rot + (e * pi) / 2);
+          if (rnd() < 0.34 && !(z < -88 && x > 0 && x < 60)) {
+            const frame = rnd() < 0.5 ? dark : iron;
+            if (bay) continue;
+            // Take the sign from the same tile as the storefront, including the supply bakery.
+            const m = anchor || alt === 6 ? shops : alt > 6 ? lane : retail;
+            const id = m === shops ? k : m === lane ? alt - 7 : alt;
+            const columns = m === shops ? 2 : 3;
+            const tileRows = m === lane ? 3 : 2;
+            const ox = (id % columns) / columns + 0.006;
+            const top = 1 - Math.floor(id / columns) / tileRows;
+            const height = m === lane ? 0.081 : 0.109;
+            cube(frame, X(u, 1), 5.92, Z(u, 1), 0.13, 0.67, 2, rot);
+            for (const e of [-1, 1]) {
+              const v = u + e * 0.073;
+              quad(
+                m,
+                X(v, 1),
+                5.92,
+                Z(v, 1),
+                1.95,
+                0.61,
+                rot + (e * pi) / 2,
+                1 / columns - 0.012,
+                height,
+                ox,
+                top - height - 0.004,
+              );
+            }
           }
         }
       }
     }
   }
-  for (const f of [-1, 1]) {
-    for (let i = -22; i <= 22; i += 2) if (f === 1 || Math.abs(Math.abs(i) - 17) > 1.5) cube(iron, i, 5, f * 2.33, 0.07, 1, 0.07);
-    for (const y of [4.72, 5.07, 5.46]) {
-      if (f === 1) cube(silver, 0, y, 2.33, 46, 0.07, 0.08);
-      else for (const [cx, w] of [
-          [-21, 4],
-          [0, 30],
-          [21, 4],
-        ]) cube(silver, cx, y, -2.33, w, 0.07, 0.08);
-    }
-    cube(teal, 0, 4.2, f * 2.41, 46, 0.04, 0.05);
-    const title = basic('#fff', sign('★   柳 州   ·   五 星 街   ★', '#ffeac2', '#a62923'));
-    quad(title, 0, 4.97, f * 2.49, 10, 1.8, f === 1 ? 0 : pi);
-  }
-  for (const z of [-58, 66]) {
+  grade = 0;
+  waterfront(cube, quad, pool, put);
+  const fountain = plaza(scene, put, pool);
+  overlooks(cube, quad, pool, put);
+  for (const z of [66]) {
     for (const x of [-6, 6]) cube(iron, x, 3.2, z, 0.6, 6.4, 0.6);
     cube(iron, 0, 6, z, 13.3, 1.6, 0.6);
     for (const f of [-1, 1]) quad(
-        basic('#fff', sign('柳 州 五 星 步 行 街', '#fff0b0', '#b53927')),
+        basic('#fff', sign(f > 0 ? '↑  五 星 广 场' : '↑  南 口 车 站', '#f4f6ed', '#116956')),
         0,
         6,
         z + f * 0.31,
@@ -371,5 +453,5 @@ export function city(scene: T.Scene) {
     const mesh = new T.Mesh(BufferGeometryUtils.mergeGeometries(geos), m);
     scene.add(mesh);
   }
-  return { ground, strings };
+  return { ground, strings, fountain };
 }

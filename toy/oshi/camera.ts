@@ -1,3 +1,4 @@
+import { riverTrace } from './river-trace';
 import type { Game } from './game';
 import type { framing } from './counter';
 import { depth, shafts, slope } from './tunnel';
@@ -7,14 +8,15 @@ import { lockTurnRate } from './lock-turn';
 
 // The street renderer adds these above the walkable tree beds, bridge and gates.
 // Keep them out of the combat/nav mesh. Only the camera needs the extra clearance.
-const props = solids.filter((s) => s.type === 'tree').map(({ x, z }) => ({
-  x: x - 0.1, z, y: 0.68, w: 0.46, d: 0.42, h: 3,
+const props = solids.filter((s) => s.type === 'tree').map(({ x, z, y }) => ({
+  x: x - 0.1, z, y: y + 0.68, w: 0.46, d: 0.42, h: 3,
 }));
-for (const z of [-58, 66]) {
+props.push({ x: -88, z: 115, y: 5.84, w: 8.6, d: 0.36, h: 2.4 });
+for (const z of [66]) {
   for (const x of [-6, 6]) props.push({ x, z, y: 0, w: 0.6, d: 0.6, h: 6.4 });
   props.push({ x: 0, z, y: 5.2, w: 13.3, d: 0.64, h: 1.6 });
 }
-for (const z of [-2.49, 2.49]) props.push({ x: 0, z, y: 4.07, w: 10, d: 0.08, h: 1.8 });
+for (const x of [-16.35, 16.35]) for (const z of [-2.33, 2.33])props.push({ x, z, y: 4.48, w: 13.3, d: 0.09, h: 1.02 });
 for (const { x, z, dx, dz } of shafts) {
   props.push({ x, z, y: 2.89, w: dx ? 0.38 : 4.9, d: dz ? 0.38 : 4.9, h: 1.04 });
   for (const k of [-2.18, 2.18]) props.push({
@@ -43,7 +45,8 @@ function clearance(a: Point, b: Point, margin = 0) {
   }
   // Both the pavement and the basement ceiling stop at the entrance cutouts.
   const ground = ((dy < 0 ? radius : -0.165 - radius) - a.y) / dy;
-  if (ground > 0 && ground < hit && slope(a.x + dx * ground, a.z + dz * ground) === null) hit = ground;
+  if (a.z > 123 || b.z > 123) hit = Math.min(hit, riverTrace(a, b, radius));
+  else if (ground > 0 && ground < hit && slope(a.x + dx * ground, a.z + dz * ground) === null) hit = ground;
   // Intersect the inclines separately. Their treads rise 0.15 m above the ramp.
   if (b.y < radius) for (const s of shafts) {
     const u = (a.x - s.x) * s.dx + (a.z - s.z) * s.dz;

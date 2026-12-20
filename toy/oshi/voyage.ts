@@ -1,3 +1,4 @@
+import { shore, waterline } from './river-ground';
 import { booths, offset } from './district';
 import type { Game } from './game';
 import { actor } from './entity';
@@ -10,7 +11,7 @@ export const piers = [
   { ...west, name: '西栈桥' },
   { ...east, name: '东栈桥' },
 ];
-export const ferry = { ...point(0, 173), name: '水上巴士' };
+export const ferry = { ...point(0, 173, waterline), name: '水上巴士' };
 export const slips = [
   { ...market, name: '菜市票亭' },
   { ...roof, name: '楼顶票亭' },
@@ -49,7 +50,7 @@ export function dockPrompt(g: Game) {
   return f.ticket || f.called ? '船票已领取' : '领取免费船票 · 标记码头';
 }
 function patrol(g: Game, x: number, z: number) {
-  const a = actor('imp', point(x, z), g.actors.length);
+  const a = actor('imp', point(x, z, shore(z)), g.actors.length);
   a.max = 88;
   a.hp = a.max;
   a.guard = 2;
@@ -89,7 +90,7 @@ export function call(g: Game) {
     g.focus = ferry;
     g.alertStreet(ferry, 66);
     g.fx(d, 'alarm');
-    signal(g, '水上巴士驶向柳堤码头');
+    signal(g, '水上巴士驶向客运码头');
     g.say('18 秒后靠岸 · 沿栈桥向江心推进', 4);
     for (const s of [-1, 1]) patrol(g, s * 15, 169);
   } else if (!f.called && !f.ticket) {

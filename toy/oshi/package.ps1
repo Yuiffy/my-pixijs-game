@@ -6,7 +6,7 @@ $three = Get-Content -Raw -LiteralPath 'node_modules/three/LICENSE' -Encoding ut
 $mesh = $three.Replace('Copyright © 2010-2025 three.js authors', 'Copyright (C) 2016-2024, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)')
 if ($mesh -eq $three) {throw 'Review bundled MeshoptDecoder copyright before packaging'}
 $credits = @"
-猛攻我推 · 五星街 ／ 第 35 版
+猛攻我推 · 五星街 ／ 第 36 版
 本地试玩。地标、建筑、通道和距离均按游戏节奏重新设计。
 柳州地理参考 © OpenStreetMap contributors · Open Database License
 https://www.openstreetmap.org/copyright

@@ -14,6 +14,38 @@ verify(async ({ page, state, assert, snap, step }) => {
   await snap('saddle');
   let s = await state();
   assert.equal(s.mobility.index, 0);
+  if (process.argv.includes('--reverse')) {
+    const turn = async (key, ms) => {
+      await page.keyboard.down(key);
+      await step(ms);
+      await page.keyboard.up(key);
+      return state();
+    };
+    await page.keyboard.down('s');
+    const left = await turn('a', 300);
+    assert(left.mobility.speed < 0 && left.player.x < s.player.x && left.yaw > s.yaw);
+    await snap('reverseLeft');
+    await turn('d', 300);
+    const start = await state();
+    const right = await turn('d', 300);
+    assert(right.mobility.speed < 0 && right.player.x > start.player.x && right.yaw < start.yaw);
+    await snap('reverseRight');
+    await turn('a', 300);
+    await page.keyboard.up('s');
+    await page.keyboard.down('w');
+    await step(750);
+    await page.keyboard.up('w');
+    const forward = await state();
+    await page.keyboard.down('s');
+    const braking = await turn('d', 100);
+    assert(braking.mobility.speed > 0 && braking.yaw > forward.yaw);
+    await step(300);
+    const backing = await turn('d', 200);
+    assert(backing.mobility.speed < 0 && backing.yaw < braking.yaw);
+    await page.keyboard.up('s');
+    console.log('Reverse and braking verified', left.player.x - s.player.x, right.player.x - start.player.x);
+    return;
+  }
   await page.keyboard.down('w');
   await page.keyboard.down('Shift');
   await step(916);

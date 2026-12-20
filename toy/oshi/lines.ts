@@ -112,7 +112,7 @@ export class Lines {
     if (p.zipping) {
       this.trolley.position.set(p.x, p.y, p.z);
       this.trolley.rotation.y = pi - p.yaw;
-    } else if (this.spans.visible) {
+    } else if (this.spans.visible && !p.riding) {
       for (const s of zips) if (p.y > 2.8 && range(p, s) < 17 && visible(p, s)) mark(point(s.x, s.z, s.y), 2.06, `H · 滑往${s.name}`, 'goal');
     }
   }

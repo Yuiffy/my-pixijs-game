@@ -73,7 +73,7 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 #radar b{font-size:11px;position:absolute;top:-6px;left:47%;color:#f6c456}
 #mission{position:absolute;top:calc(4% + 64px);left:3%;font-size:13px;color:#ffda81;font-weight:700}
 #overlay.center section:has(.tactical){max-width:none}
-.tactical{display:flex;align-items:center;gap:2vw}.tactical #atlas{width:min(90vh,62vw);max-height:90vh;cursor:crosshair;background:linear-gradient(#b4f0fb0b 1px,transparent 1px),linear-gradient(90deg,#b4f0fb0b 1px,transparent 1px),#101f2b;background-size:10% 10%}
+.tactical{display:flex;align-items:center;gap:2vw}.tactical #atlas{width:min(84vh,62vw);max-height:84vh;cursor:crosshair;background:linear-gradient(#b4f0fb0b 1px,transparent 1px),linear-gradient(90deg,#b4f0fb0b 1px,transparent 1px),#101f2b;background-size:10% 10%}
 .tactical aside{width:min(29vw,295px);max-height:95vh;overflow:auto}
 .tactical button{font-size:13px;padding:9px 13px;margin:2px 3px}
 .tactical button[data-pin]:not([data-pin="-1"]){display:block;width:96%;text-align:left}
@@ -254,6 +254,26 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 .goal.keyAim.aside::before{content:"";position:absolute;left:-34px;bottom:6px;width:33px;height:1.5px;background:var(--mint);box-shadow:0 1px 4px #11243299}
 .goal.keyAim.aside::after{content:"";position:absolute;left:-39px;bottom:4px;width:6px;height:6px;border-radius:50%;background:#b1ffe6;box-shadow:0 0 2px #0d211b}
 #marks .float.cue{color:#bcfff6;font-size:21px;padding:0 6px;letter-spacing:1px}
+.paper{position:relative;line-height:0}.paper svg{display:block}.mapTools,.mapKey,.rose{position:absolute;z-index:1;line-height:1.25}
+.paper .mapTools{position:static;height:5vh;display:flex;align-items:center;gap:.35vh}.paper .mapTools button{font-size:clamp(11px,1.56vh,15px);background:#0c1c28ed;padding:.74vh 1.1vh;margin-right:.2vh;color:#eafaff;border:1px solid #5b7a8a;border-radius:4px}.paper .mapTools button:first-child{background:#1558a6;color:white}
+.rose{right:2%;top:1.4vh;color:#eef9ff;text-align:center;font-weight:800;font-size:14px;pointer-events:none;text-shadow:0 2px 3px #000}
+.paper .mapKey{position:static;display:flex;gap:2vh;justify-content:center;background:#071722ef;padding:.8vh .6vh;font-size:clamp(10px,1.52vh,15px);border-radius:5px;pointer-events:none}
+.mapKey b:nth-child(1){color:#8bbeff}.mapKey b:nth-child(2),.pins button.near{color:#72fed1}.mapKey b:nth-child(3){color:#90d7ff}.mapKey b:nth-child(4){color:#ffcf63}
+.tactical aside{text-align:left}.tactical .paper{background:#0c1b25e3;border-radius:5px}.tactical .mapTools button{letter-spacing:0}.tactical .paper .mapTools button.selected{color:#ffca60;border-color:#ffca60}.tactical aside h3{font-size:clamp(20px,3.5vh,32px)}.tactical aside h3 small{font-size:13px;letter-spacing:0}
+.tactical aside nav{display:flex}.tactical aside nav button{flex:1;padding:.89vh 0}.tactical button.selected{border-color:#ffd26a;color:#ffd26a;background:#473620b0}
+.tactical .pins button{background:#0f2534;margin-bottom:4px;border:1px solid #325063;border-radius:3px;letter-spacing:0;padding:1.2vh 10px}
+.tactical .pins button small{font-size:11px;letter-spacing:0;color:#96b4c6;margin-right:6px}.tactical .pins button.near{border-left:3px solid #67e7bc}
+.tactical .pins .selected{background:#4b371f;border-color:#ffc65c;color:#ffc65c}
+.mapGoal{color:#ffda84;font-size:13px;margin:1.3vh 0;padding-left:4px}.tactical .pins{max-height:calc(89vh - 220px)}
+.tactical svg{user-select:none}.mapPins text{font-family:"Microsoft YaHei",sans-serif;letter-spacing:0}.locatePulse{animation:locate 1.8s infinite alternate ease-in-out}
+@keyframes locate{from{opacity:.46}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.locatePulse{animation:none}}
+.shortcut #roam{margin:0;color:#99eddb;border-color:#4e8d87;background:#102f35bc}
+#hud.roaming :is(#gear,#status,#backup,#action,#ambush,#feed,#quarry){display:none}
+.tactical .strolls{display:flex;gap:5px}.tactical .pins .strolls button{flex:1;background:#263331;color:#ffdb8c;text-align:center;padding:1vh 3px;border-color:#715d33}
+.tactical .pins .waypoint{display:flex;align-items:stretch}
+.tactical .pins .waypoint button[data-pin]{flex:1;width:auto;min-width:0}
+.tactical .pins [data-hop]{color:#82f3de;padding-inline:9px;white-space:nowrap;background:#113838;border-color:#376966}
 </style></head>
 <body>
 <div id="homeHud" hidden><div id="homePlace"></div><div id="homeWallet"></div><div id="homeTip"></div><div id="homeHint">WASD 走动　E 互动　B 据点管理　Esc 菜单</div></div><div id="vignette"></div><div id="marks"></div>

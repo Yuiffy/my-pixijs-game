@@ -5,6 +5,8 @@ const file = path.resolve('tmp/oshi/modules.cjs');
 build.buildSync({
   stdin: {
     contents: [
+      'atlas',
+      'roam',
       'game',
       'jump',
       'octave',
@@ -45,6 +47,8 @@ const sim = (module.exports = require(file));
 if (require.main === module) {
   const { route, clear, spawns, caches, exits, point, range, move, steer, floor, stores, angle } = sim;
   const points = [
+    ...sim.sights,
+    ...sim.highSites,
     ...sim.entries,
     ...sim.lifts,
     ...sim.zips,
@@ -101,9 +105,21 @@ if (require.main === module) {
     return range(p, to) > 0.73 ? ['stuck', first, to, p, path.slice(0, 2)] : null;
   }
   const issues = [];
+  for(const q of sim.entries){
+    const [letter,street]=q.name.split(' · ');
+    const title=sim.zone(q);
+    if(!title.includes(street)||!title.includes(letter+'口'))issues.push(['mislabeled entrance',q,title]);
+  }
+  for(const name of ['五星广场','五星街','金鱼巷','公园路','柳江大桥','青云菜市','新华书店','客运码头','骑楼里']){
+    const q=sim.sights.find(p=>p.name===name);
+    if(!q||sim.zone(q)!==name)issues.push(['mislabeled landmark',name,q]);
+  }
+  for(const [x,z] of [[43,-68],[45,-39],[35,-87],[35,-101],[4,-108],[70,-111]]){
+    if(sim.zone(point(x,z))==='金鱼巷')issues.push(['wrong street',x,z]);
+  }
   for (const p of points) {
     if (!clear(p) || Math.abs(p.y - floor(p.x, p.z, p.y)) > 0.2) issues.push(['invalid', p]);
-    const a = point(0, 0);
+    const a = point(0, 6);
     for (const err of [test(a, p), test(p, a)]) if (err) issues.push(err);
   }
   for (const p of [

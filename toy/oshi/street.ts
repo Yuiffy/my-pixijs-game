@@ -104,9 +104,9 @@ export function street(cube: Cube, put: Put, pool: Pool) {
     c.fillStyle = '#f1cf8b';
     c.font = 'bold 48px Microsoft YaHei';
     c.textAlign = 'center';
-    c.fillText('柳州夜市   ·   现做现卖', w / 2, 74);
+    c.fillText('时令鲜果   ·   现切现拌', w / 2, 74);
     c.font = '31px Microsoft YaHei';
-    c.fillText('酸嘢\u3000\u3000烧烤\u3000\u3000炒螺\u3000\u3000冰豆花', w / 2, 142);
+    c.fillText('青芒\u3000\u3000番石榴\u3000\u3000杨桃\u3000\u3000菠萝', w / 2, 142);
     c.strokeStyle = '#e2bd7b';
     c.lineWidth = 3;
     c.strokeRect(12, 12, w - 24, h - 24);

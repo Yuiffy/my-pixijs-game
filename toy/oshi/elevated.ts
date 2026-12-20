@@ -79,12 +79,12 @@ counter(-30, -15, 4, 2.4, 4.5, 'vent', 1.8);
 counter(-38, -12, 3, 2, 4.5, 'vent', 1.45);
 counter(-45, -17, 2.5, 2, 4.5, 'vent', 1.45);
 stair(-63, -14, 1, 0, 3.5);
-// East continuation. Two open spans make a full circuit above and below ground.
-floor(-13, -22, 11, -18);
+// Open sightline to the commercial street, with a short west overlook.
+floor(-13, -22, -7, -18);
 floor(11, -22, 42, -10);
 floor(15, -10, 19, -2.4);
-rail(-12.8, -22, 10.9, -21.8);
-rail(-11, -18.16, 10.8, -18);
+rail(-12.8, -22, -7, -21.8);
+rail(-11, -18.16, -7, -18);
 rail(15, -9.9, 15.15, -2.45);
 rail(18.85, -9.9, 19, -2.45);
 for (const x of [12, 23, 33, 41]) for (const z of [-11, -21]) pillar(x, z, 0, 4.19);

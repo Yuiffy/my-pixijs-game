@@ -1,10 +1,13 @@
+import { shore } from './river-ground';
+import { riverTrace } from './river-trace';
 import type { Point, Solid } from './world';
 
 export const shafts = [
   { name: '百货北巷', x: -47, z: -83, dx: 0, dz: 1, letter: 'A', color: '#ffc56a' },
   { name: '市场西口', x: -116, z: -1, dx: 1, dz: 0, letter: 'B', color: '#6effc8' },
-  { name: '东侧街口', x: 73, z: 0, dx: -1, dz: 0, letter: 'C', color: '#77caff' },
+  { name: '东街口', x: 73, z: 0, dx: -1, dz: 0, letter: 'C', color: '#77caff' },
   { name: '曙光中路', x: -47, z: 108, dx: 0, dz: -1, letter: 'D', color: '#ff9baf' },
+  { name: '龙城路桥头', x: -88, z: 86, dx: 0, dz: -1, letter: 'E', color: '#9ad9ff' },
 ];
 export const depth = -6;
 export const entries = shafts.map((s) => ({ x: s.x - s.dx, z: s.z - s.dz, y: 0, name: `${s.letter} · ${s.name}` }));
@@ -27,6 +30,8 @@ export const halls = [
   [-61, 22, -32, 46],
   [-54, 43, -40, 110],
   [-65, 56, -32, 79],
+  [-93, 63, -62, 74],
+  [-92, 64, -84, 88],
   [-39, 29, 4, 39],
   [-7, 9, 4, 34],
   [-18, 22, 13, 45],
@@ -105,6 +110,7 @@ for (const [x, z, w, d] of [
   [-42, 37, 3, 6],
   [-46, 54, 7, 1.7],
   [-55, 72, 8, 2],
+  [-73, 69, 3, 2],
   [-35, 64, 4, 3],
   [-7, 29, 2, 6],
   [1, 20, 4, 3],
@@ -118,6 +124,7 @@ for (const [x, z] of [
   [32, 7],
   [-58, 40],
   [-58, 61],
+  [-79, 65],
   [7, 40],
 ]) piece(x, z, 6, 2.6, 3.08, 'booth');
 export function slope(x: number, z: number) {
@@ -131,12 +138,14 @@ export function slope(x: number, z: number) {
   return null;
 }
 export function level(x: number, z: number, y: number) {
+  if (z >= 119) return shore(z);
   const ramp = slope(x, z);
   if (ramp !== null) return ramp;
   return y < -0.09 ? depth : 0;
 }
 export function undergroundName(x: number, z: number) {
   if (z < -15) return z < -56 ? '百货地下通道' : '冷库后巷';
+  if (z >= 63 && x < -65) return '桥头地下街';
   if (z >= 49) return z >= 81 ? '曙光地道' : '旧防空洞';
   if (z > 14) return x > -27 ? '地下小吃街' : '仓储区';
   if (x > 15) return '东侧机房';
@@ -181,9 +190,10 @@ export const lowerCrates = [
   [0, 14],
 ].map(([x, z]) => ({ x, z, y: depth }));
 export function inPit(a: Point) {
-  return a.y < -0.37;
+  return a.z < 119 && a.y < -0.37;
 }
 export function surfaceTrace(a: Point, b: Point) {
+  if (a.z > 123 || b.z > 123) return riverTrace(a, b);
   if (a.y >= 0 === b.y >= 0) return 1;
   const k = a.y / (a.y - b.y);
   return slope(a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k) === null ? Math.max(0.001, k) : 1;

@@ -147,8 +147,8 @@ const jumps = {
   keyS: [little(-0.3, codes[0].z, 18), pi / 2],
   tea: [little(29, -26.6, 18), pi / 2],
   mic: [little(32, -33, 18), pi / 2],
-  bridge: [point(0, 0, 4.5), 0],
-  under: [point(0, 4), 0],
+  bridge: [point(-13, 0, 4.5), 0],
+  under: [point(-13, 4), 0],
   entrance: [point(-47, -74, -3.375), pi],
   tunnel: [point(-47, -65, -6), pi],
 };
@@ -166,13 +166,13 @@ if (stress) Object.assign(jumps, {
   street: [point(0, -43), 0],
   corner: [point(8.55, 9.55), -0.78],
   door: [point(-37.34, -26.95), 0.72],
-  bridgeRun: [point(0, 0, 4.5), pi / 2],
+  bridgeRun: [point(-13, 0, 4.5), pi / 2],
   gate: [point(0, -55), pi],
   counter: [point(-26, -40), 0],
   pier: [point(-20.95, 0.41), 0],
   mall: [point(-50, -33, 4.5), 0],
   roof: [point(-41, -31, 9), pi / 2],
-  park: [point(-91, 149), -pi / 2],
+  park: [point(-97, 149, -6), -pi / 2],
 });
 
 function jump(name, fps, pitch, kind) {

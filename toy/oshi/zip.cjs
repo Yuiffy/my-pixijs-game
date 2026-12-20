@@ -1,7 +1,7 @@
 process.env.FIXED = '36';
 const { verify } = require('./verify.cjs');
 const drive = require('./drive.cjs');
-const { Game, fresh, zips, point, route, range, clear, track, floor } = require('./sim.cjs');
+const { Game, fresh, zips, point, route, range, clear, track, floor, readSave } = require('./sim.cjs');
 const check = require('node:assert/strict');
 const sample = () => {
   const s = fresh(),
@@ -24,9 +24,10 @@ const sample = () => {
     for (let j = 0; j < 450; j++) check(clear(track(i, j / 450), 0.48, 2.1), z.name + j);
     run((z.duration + 1) * 60);
     check(s.routes.includes(i));
+    check.deepEqual(readSave(s).routes, s.routes);
     check(!p.zipping);
     check(range(p, z.end) < 0.08);
-    check.equal(p.y, 0);
+    check.equal(p.y, z.end.y);
     for (let j = 1; j < 14; j++) {
       p = begin();
       run((0.21 + (z.duration * j) / 15) * 60);

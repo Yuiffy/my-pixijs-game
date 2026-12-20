@@ -6,19 +6,46 @@ const build = require(path.resolve('tmp/oshi/node_modules/esbuild'));
 const outfile = path.resolve('tmp/oshi', 'terrain-' + path.basename(__dirname) + '.cjs');
 build.buildSync({
   stdin: {
-    contents: ['game', 'world', 'tunnel', 'dream', 'jump', 'mini-plan', 'octave']
-      .map(name => "export * from './" + name + "'").join('\n'),
+    contents: ['game', 'arts', 'world', 'tunnel', 'dream', 'jump', 'mini-plan', 'octave']
+      .map((name) => "export * from './" + name + "'")
+      .join('\n'),
     resolveDir: __dirname,
   },
-  bundle: true, platform: 'node', format: 'cjs', outfile,
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  outfile,
 });
 const {
-  Game, fresh, point, little, range, clear, tiny, random, footRadius, verticalContact, dreamStart,
-  shafts, ramps, stairs, origin, bars, barAt, solids, parts, walkable, move, gravity, actor, landingPoint,
+  Game,
+  fresh,
+  point,
+  little,
+  range,
+  clear,
+  tiny,
+  random,
+  footRadius,
+  verticalContact,
+  dreamStart,
+  shafts,
+  ramps,
+  stairs,
+  origin,
+  bars,
+  barAt,
+  solids,
+  parts,
+  walkable,
+  move,
+  gravity,
+  actor,
+  landingPoint,
+  arts,
 } = require(outfile);
 const stress = process.argv.includes('--stress');
 const counts = { steps: 0, edges: 0, ramps: 0, rear: 0, stairs: 0, jumps: 0, notes: 0 };
-const at = p => [p.x, p.z, p.y].map(n => +n.toFixed(4)).join(',');
+const at = (p) => [p.x, p.z, p.y].map((n) => +n.toFixed(4)).join(',');
 const eps = 1e-6;
 assert.equal(footRadius, 0.37);
 
@@ -48,7 +75,7 @@ function scene(q, hz) {
     g.yaw = Math.atan2(dx, -dz);
     g.keys.add('KeyW');
     if (sprint) g.keys.add('ShiftLeft');
-    step(Math.round(hz * metres / (sprint ? 8.6 : 5.15)));
+    step(Math.round((hz * metres) / (sprint ? 8.6 : 5.15)));
     g.keys.clear();
   }
   function near(dest, radius = 0.2) {
@@ -58,8 +85,8 @@ function scene(q, hz) {
 }
 
 // Stop in the last centimetre of the support footprint, then let gravity act.
-for (const q of [point(0, 2.76, 4.5), little(-27.5, 34.36, 4.5), little(5, -20.64, 18)]) {
-  const d = 4 * 5.15 / 60;
+for (const q of [point(-13, 2.76, 4.5), little(-27.5, 34.36, 4.5), little(5, -20.64, 18)]) {
+  const d = (4 * 5.15) / 60;
   const run = scene(point(q.x, q.z - d, q.y), 60);
   run.walk(0, 1, d);
   run.step(120);
@@ -67,7 +94,7 @@ for (const q of [point(0, 2.76, 4.5), little(-27.5, 34.36, 4.5), little(5, -20.6
 }
 {
   const run = scene(little(-24.7, 26.23, 4.5), 60);
-  const d = 2 * 5.15 / 60;
+  const d = (2 * 5.15) / 60;
   run.walk(1, 0, d);
   run.step(120);
   run.near(little(-24.7 + d, 26.23, 4.65), eps);
@@ -75,7 +102,12 @@ for (const q of [point(0, 2.76, 4.5), little(-27.5, 34.36, 4.5), little(5, -20.6
 
 for (const s of [...solids, ...parts]) {
   if (!walkable(s) || s.type === 'stair') continue;
-  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+  for (const [dx, dz] of [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ]) {
     for (const k of stress ? [0, -0.25, 0.25, -0.45, 0.45] : [0]) {
       const x = s.x + dx * (s.w / 2 + 0.36) + dz * k * s.w;
       const z = s.z + dz * (s.d / 2 + 0.36) + dx * k * s.d;
@@ -120,7 +152,7 @@ for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
     counts.rear++;
   }
 
-  for (const s of [...ramps, ...stairs.map(q => ({ ...q, x: q.x + origin }))]) {
+  for (const s of [...ramps, ...stairs.map((q) => ({ ...q, x: q.x + origin }))]) {
     const { x, z, y, dx, dz } = s;
     const base = point(x - dx * 0.3, z - dz * 0.3, y);
     const run = scene(base, hz);
@@ -159,7 +191,7 @@ for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
       roof.step();
       peak = Math.max(peak, roof.p.y);
     }
-    assert(peak + 1.65 <= 5.2 + eps && Math.abs(roof.p.jumpHigh + 1.65 - 5.2) < eps);
+    assert(peak + 1.65 <= 4.335 + eps && Math.abs(roof.p.jumpHigh + 1.65 - 4.335) < eps);
     assert(Math.abs(roof.p.y - 2.48) < eps);
     counts.jumps++;
   }
@@ -177,8 +209,12 @@ for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
 // rates. Also check the first jump beside an unsupported stair tread.
 for (const hz of stress ? [24, 30, 45, 59, 60, 61, 75, 90, 120, 144, 165, 240] : [60, 144]) {
   for (const q of [
-    point(0, -43), point(-40.7, -12, 4.5), point(-47.45, -17, 4.5),
-    point(95.65, 43, 4.5), point(108.65, 57, 4.5), point(109.65, 43, 4.5),
+    point(0, -43),
+    point(-40.7, -12, 4.5),
+    point(-47.45, -17, 4.5),
+    point(95.65, 43, 4.5),
+    point(108.65, 57, 4.5),
+    point(109.65, 43, 4.5),
     little(-24.7, 26.23, 4.5),
   ]) {
     const run = scene(q, hz);
@@ -195,4 +231,25 @@ for (const hz of stress ? [24, 30, 45, 59, 60, 61, 75, 90, 120, 144, 165, 240] :
     counts.jumps++;
   }
 }
+// A finisher over the waterfront railing must not leave a capturable
+// actor hanging in the air. Survivors can also land on the lower planters.
+for (const hz of [30, 60, 144])
+  for (const x of [12, 14])
+    for (const hp of [1, 500]) {
+      const g = new Game(fresh());
+      g.start(40);
+      g.parcel.at = Infinity;
+      const p = g.player;
+      const a = actor('sui', point(x, 137.15, 4.5), 1);
+      g.actors = [p, a];
+      Object.assign(p, point(x, 139, 4.5), { weapon: 4, yaw: 0 });
+      Object.assign(a, { hp, immune: 0 });
+      g.strike(p, arts[4]);
+      for (let t = 0; t < 2 * hz; t++) g.tick(1 / hz);
+      assert(a.y < 0 && clear(a), 'Quay landing ' + hz + ' Hz ' + at(a));
+      if (hp === 1) {
+        assert.equal(a.act, 'down');
+        assert.equal(a.y, verticalContact(a).ground);
+      }
+    }
 console.log('Terrain replay passed', counts);

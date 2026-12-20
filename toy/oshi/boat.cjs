@@ -20,27 +20,27 @@ verify(async (ctx) => {
     await move(-124, 46, 0, true, 36);
     await move(-100, 46, 0, true, 40);
     await move(-102, 82, 0, true, 55);
-    await move(-89, 84, 0, true, 38);
-    await move(-86, 120, 0, true, 65);
-    await move(-43, 125, 0, true, 100);
-    await move(-16, 136, 0, true, 70);
+    await move(-92, 84, 0, true, 38);
+    await move(-95, 122, 0, true, 65);
+    await move(-43, 121, 0, true, 100);
+    await move(-16, 136, -3, true, 70);
   } else {
-    await move(31, 134);
+    await move(31, 134, -2.25);
     await key('e');
     console.log('bag', (await state()).player.bag);
     assert((await state()).player.bag >= 28);
   }
-  await move(x, 150, 0, true, 48);
+  await move(x, 150, -6, true, 48);
   await aim(Math.PI, 0.07);
   await snap('shore');
   await key('e');
   await step(340);
   assert((await state()).boat.called);
-  await move(x, 164);
+  await move(x, 164, -6);
   await aim(Math.PI, 0.18);
   await snap('pier');
-  await move(x, 170, 0, true, 40);
-  await move(0, 173, 0, true, 42);
+  await move(x, 170, -6, true, 40);
+  await move(0, 173, -6, true, 42);
   await aim(Math.PI, 0.06);
   let s = await state();
   await step(s.boat.arrival * 1000 + 250);

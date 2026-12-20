@@ -1,0 +1,296 @@
+import { point, solids, ramps, walkable, type Point } from './world';
+import { entries, landings, mines } from './tunnel';
+import { isBasement } from './river-ground';
+import type { Game } from './game';
+
+export const sights = [
+  { ...point(0, 6), name: '五星广场', icon: '★' },
+  { ...point(15.6, 13.25), name: '新华书店', icon: '册' },
+  { ...point(45, -39), name: '五星街', icon: '街' },
+  { ...point(-88, 128, 4.5), name: '柳江大桥', icon: '桥' },
+  { ...point(0, 149, -6), name: '客运码头', icon: '船' },
+  { ...point(-32, -36), name: '星环百货', icon: '楼' },
+  { ...point(-114, 62), name: '青云菜市', icon: '市' },
+  { ...point(113, 100.5, 4.5), name: '东门城楼', icon: '城' },
+  { ...point(90, 46), name: '观景酒店', icon: '店' },
+  { ...point(35, -87), name: '公园路', icon: '路' },
+  { ...point(35, -111), name: '金鱼巷', icon: '巷' },
+  { ...point(42, -56, 4.5), name: '五星环廊', icon: '廊' },
+  { ...point(-45.5, 27.4), name: '夜市', icon: '食' },
+  { ...point(0, -49), name: '步行街牌楼', icon: '门' },
+  { ...point(104, 61, 9), name: '酒店天台', icon: '台' },
+  { ...point(58, 59), name: '骑楼里', icon: '拱' },
+  { ...point(65, -26), name: '星光影城', icon: '映' },
+  { ...point(-88, 87), name: '龙城路桥头', icon: 'E' },
+];
+export const levels = ['街面', '二层', '天台', 'B1'];
+export const floorNumber = (q: Point) => (isBasement(q) ? 3 : Math.min(2, Math.max(0, Math.round(q.y / 4.5))));
+export const highSites = [
+  { ...point(11, 14, 4.5), name: '书店二楼', icon: '册' },
+  { ...point(-115, 76, 4.5), name: '菜市晒台', icon: '市' },
+  { ...point(-51, -37, 4.5), name: '百货二楼', icon: '楼' },
+  { ...point(-45, -49, 9), name: '百货天台', icon: '台' },
+  { ...point(102, 51, 4.5), name: '酒店平台', icon: '店' },
+  { ...point(39, -13, 4.5), name: '停车楼顶', icon: 'P' },
+  { ...point(-10, 0, 4.5), name: '西观景台', icon: '西' },
+  { ...point(11, 0, 4.5), name: '东观景台', icon: '东' },
+  { ...point(-5, 142, 4.5), name: '观江平台', icon: '江' },
+];
+const mint = '#69efc4';
+const honey = '#ffca60';
+const sky = '#8dd4ff';
+const tag = (x: number, z: number) => `translate(${x} ${z})`;
+const bg = '#10202c';
+export function highlights(y: number) {
+  let decks = '';
+  let climbs = '';
+  for (const s of solids) {
+    if (!walkable(s) || s.type === 'stair' || Math.abs(s.y + s.h - y) > 0.01) continue;
+    decks += `M${s.x - s.w / 2} ${s.z - s.d / 2}h${s.w}v${s.d}h${-s.w}Z`;
+  }
+  for (const s of ramps) {
+    if (s.y !== y && s.y + 4.5 !== y) continue;
+    const angle = (Math.atan2(s.dz, s.dx) * 180) / Math.PI;
+    climbs += `<path transform="translate(${s.x} ${s.z}) rotate(${angle})" d="M0 0h12m-4 -2 4 2 -4 2" fill="none" stroke="#ffe09e" stroke-width="1.27"/>`;
+  }
+  return `<rect x="-155" y="-125" width="310" height="310" fill="#07121f85"/><path d="${decks}" fill="#4898ab" stroke="#6cc3d4" stroke-width=".14"/>${climbs}`;
+}
+export function streetPlan() {
+  let out = `<rect x="-155" y="-125" width="310" height="310" fill="#283d4a"/>
+ <path d="M-155 116H155V153H-155Z" fill="#234d4c"/>
+ <path d="M-155 131H155M-155 142H155M-155 149H155" stroke="#305b59" stroke-width="2"/>
+ <path d="M7 -84H39V-59.75A42 42 0 0 0 14 -68H7Z M47 -84H61V-30H55.8A42 42 0 0 0 47 -52Z" fill="#142a34" stroke="#3f535e" stroke-width=".5"/>
+ <path d="M-124 52H-106V78H-124ZM9 10H23V36H9ZM-57 -52H-11V-26H-57Z" fill="#30454e"/>
+ <path d="M-155 153H155V185H-155Z" fill="#164467"/>
+ <path d="M-155 154H155M-155 158H155M-155 166H155" stroke="#317499" stroke-width=".5"/>
+ <path d="M-88 108V185M-117.5 142H-88M43.5 142H14V155" stroke="#8292a0" stroke-width="7" fill="none"/><path d="M-88 108V185" stroke="#e5edfa" stroke-width=".65" stroke-dasharray="4 3"/><path d="M-20 153V176H24V165H20V153H12V165H-12V153Z" fill="#36586b"/>
+ <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M35 -111V-87H43V-58 M-87 44H-115V84H-88M-57 0V44H-26M88 0V81H113V118 M-46 0V27H-40V44" stroke="#3b525c" stroke-width="4"/>
+ <path d="M0 -109L4 -111H55V-87M-48 -87H93M-145 0H145 M-87 -73V112 M-145 117H145" stroke="#49616b" stroke-width="7"/>
+ <path d="M0 -109V84 M0 -60H14A34 34 0 0 1 48 -26V0" stroke="#876d4b" stroke-width="9"/>
+ <path d="M0 -109L4 -111H55V-87M-48 -87H93M-145 0H145 M-87 -73V112 M-145 117H145" stroke="#9cc5d177" stroke-width=".6" stroke-dasharray="3 2"/>
+ <path d="M0 -109V84 M0 -60H14A34 34 0 0 1 48 -26V0" stroke="#ffe4a188" stroke-width=".8" stroke-dasharray="3 2"/>
+ </g>`;
+  for (const s of solids) {
+    if (s.y > 0.3 || s.h < 3 || s.type === 'fixture' || s.type === 'stair') continue;
+    const fill = s.x < -84 ? '#172f35' : s.x > 82 ? '#282d40' : s.z > 77 ? '#1a313a' : '#162935';
+    out += `<rect x="${s.x - s.w / 2}" y="${s.z - s.d / 2}" width="${s.w}" height="${s.d}" rx=".7" fill="${fill}" stroke="#5e78827d" stroke-width=".44"/>`;
+  }
+  return `${
+    out
+  }<circle data-sight="0" style="cursor:pointer" cy="0" r="7.8" fill="#735439" stroke="#ffcb6e" stroke-width=".8"/>
+ <g fill="#82badc" text-anchor="middle" font-size="6" letter-spacing="3"><text x="87" y="173">柳 江</text></g>`;
+}
+type Rect = { x: number; z: number; w: number; h: number };
+// Projected paths can pass through a building on the wrong floor. Break the
+// stroke into runs and keep the next stair legible while zooming.
+function heightPath(g: Game, route: Point[], layer: number) {
+  const target = g.focus;
+  const changes: { at: Point; to: number }[] = [];
+  if (!target || !route.length) return { changes, line: '' };
+  const pens = ['', ''];
+  let prev: Point = g.player;
+  let tier = floorNumber(prev);
+  let last = -1;
+  for (let i = 0; i <= route.length; i++) {
+    const q = route[i] || target;
+    const floor = floorNumber(q);
+    if (floor !== tier) {
+      if (tier === layer || floor === layer) changes.push({ at: q, to: floor });
+      tier = floor;
+    }
+    const pen = floor === layer ? 1 : 0;
+    if (pen !== last) pens[pen] += `M${prev.x} ${prev.z}`;
+    pens[pen] += `L${q.x} ${q.z}`;
+    prev = q;
+    last = pen;
+  }
+  const line =
+    (pens[0]
+      ? `<path data-other-floor="1" d="${pens[0]}" stroke="#a8c9f2" opacity=".76" stroke-width="1.18" stroke-dasharray="1.3 2.2"/>`
+      : '') +
+    (pens[1]
+      ? `<path data-on-floor="1" d="${pens[1]}" stroke="#ffdb68" stroke-width="1.65" stroke-dasharray="3 1"/>`
+      : '');
+  return { changes, line: `<g fill="none" pointer-events="none" stroke-linejoin="round">${line}</g>` };
+}
+export function overview(
+  g: Game,
+  layer: number,
+  cx: number,
+  cz: number,
+  zoom: number,
+  details: boolean,
+  exit?: Game['doors'][number],
+  route: Point[] = [],
+) {
+  const { player } = g;
+  const u = zoom / 310;
+  const left = cx - zoom / 2;
+  const top = cz - zoom / 2;
+  const rx = (x: number) => (x - left) / u;
+  const rz = (z: number) => (z - top) / u;
+  const occupied: Rect[] = [];
+  const on = (x: number, z: number) => x >= 0 && x <= 310 && z >= 0 && z <= 310;
+  const fits = (r: Rect) => r.x > 1 &&
+    r.z > 1 &&
+    r.x + r.w < 309 &&
+    r.z + r.h < 309 &&
+    !occupied.some((b) => r.x < b.x + b.w + 1 && r.z < b.z + b.h + 1 && r.x + r.w > b.x - 1 && r.z + r.h > b.z - 1);
+  let marks = '';
+  let labels = '';
+  const px = rx(player.x);
+  const pz = rz(player.z);
+  const ax = Math.max(8, Math.min(302, px));
+  const az = Math.max(8, Math.min(302, pz));
+  const same = on(px, pz);
+  const dx = ax > 240 || (ax > 65 && player.z > -33 && player.z < 53 && Math.abs(player.x) < 26) ? -1 : 1;
+  const dy = az < 48 || (az < 270 && player.z > 0 && player.z < 55) ? 1 : -1;
+  occupied.push({ x: ax - 10, z: az - 10, w: 20, h: 20 });
+  function selfLabel() {
+    let sx = dx;
+      let sz = dy;
+    // Pick a quadrant only after plotting all icons. The leader must not
+    // obscure the destination, a B1 exit or a neighbouring landmark.
+    for (const [a, b] of [
+      [dx, dy],
+      [-dx, dy],
+      [dx, -dy],
+      [-dx, -dy],
+    ]) {
+      if (fits({ x: ax + a * 33 - 22, z: az + b * 17 - 7, w: 44, h: 14 })) {
+        sx = a;
+        sz = b;
+        break;
+      }
+    }
+    const tx = ax + sx * 33;
+      const tz = az + sz * 17;
+    occupied.push({ x: tx - 22, z: tz - 7, w: 44, h: 14 });
+    const here = floorNumber(player);
+    const caption = !same ? '回到自己' : here === layer ? '你在这里' : `你在${levels[here]}`;
+    return `<g data-locate="1" style="cursor:pointer"><path d="M${ax} ${az}l${sx * 13} ${sz * 17}H${tx}" stroke="#fff" stroke-width="1.1" fill="none"/>
+ <rect x="${tx - 21}" y="${tz - 6.5}" width="42" height="13" rx="3" fill="#fff" stroke="#182a42" stroke-width="1"/>
+ <text x="${tx}" y="${tz + 2.4}" font-size="7.2" font-weight="900" text-anchor="middle" fill="#131c2f">${caption}</text>
+ <g transform="${tag(ax, az)}"><circle r="10" fill="#338bff44" stroke="#c0e8ff" stroke-width=".65" class="locatePulse"/>
+ <circle r="6.8" fill="#1473ec" stroke="white" stroke-width="1.5"/>
+ <path d="M0 -5.1L3.8 3.7L0 2L-3.8 3.7Z" fill="white" transform="rotate(${((same ? g.yaw : Math.atan2(px - ax, az - pz)) * 180) / Math.PI})"/></g></g>`;
+  }
+  const icons: Point[] = [];
+  const captions: (() => void)[] = [];
+  function pin(p: Point, name: string, glyph: string, color: string, solid = false, index = -1, switchTo = -1) {
+    const x = rx(p.x);
+    const z = rz(index === 0 ? 0 : p.z);
+    if (!on(x, z) || icons.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 9.9 * u)) return;
+    icons.push(p);
+    const id = index >= 0 ? `data-sight="${index}"` : `data-where="${p.x},${p.z},${p.y}"`;
+    const attrs = `${switchTo >= 0 ? `data-layer="${switchTo}"` : id} style="cursor:pointer"`;
+    marks += `<g transform="${tag(x, z)}" ${attrs}><title>${name}</title><circle r="4.8" fill="${solid ? color : bg}" stroke="${color}" stroke-width=".85"/><text text-anchor="middle" fill="${solid ? bg : color}" font-weight="900" font-size="6.3" y="2.28">${glyph}</text></g>`;
+    occupied.push({ x: x - 4.7, z: z - 4.7, w: 9.4, h: 9.4 });
+    if (!name) return;
+    captions.push(() => {
+      const width = name.length * 6.65 + 5;
+      const right = x + 6;
+      const west = x - width - 6;
+      const middle = x - width * 0.5;
+      const list = [
+        [right, z - 5],
+        [west, z - 5],
+        [middle, z + 6],
+        [middle, z - 16],
+      ];
+      if (Math.hypot(ax - x, az - z) < 13) list.push(
+          [Math.max(ax + 11, right), z - 5],
+          [Math.min(ax - width - 11, west), z - 5],
+          [middle, Math.max(az + 11, z + 6)],
+          [middle, Math.min(az - 21, z - 16)],
+        );
+      if (x > 235) list.unshift(...list.splice(1, 1));
+      for (const [l, t] of list) {
+        const box = { x: l, z: t, w: width, h: 10 };
+        if (!fits(box)) continue;
+        occupied.push(box);
+        labels += `<g ${attrs}><rect x="${l}" y="${t}" width="${width}" height="10" rx="2" fill="#0a1522e8"/><text x="${l + width * 0.5}" y="${t + 7.28}" text-anchor="middle" font-size="6.5" font-weight="750" fill="${color}">${name}</text></g>`;
+        break;
+      }
+    });
+  }
+  const { changes, line } = heightPath(g, route, layer);
+  if (g.focus) {
+    const f = g.focus;
+    const title = 'name' in f ? String(f.name) : '目的地';
+    pin(
+      f,
+      floorNumber(f) === layer || title.includes(levels[floorNumber(f)])
+        ? title
+        : `${title} · ${levels[floorNumber(f)]}`,
+      '◆',
+      honey,
+      true,
+    );
+  }
+  for (const { at, to } of changes) {
+    if (to === layer) continue;
+    const down = to === 3 || (layer !== 3 && to < layer);
+    pin(at, `去${levels[to]}`, down ? '↓' : '↑', '#bce3ff', true, -1, to);
+  }
+  if (layer === 3) {
+    landings.forEach((p) => pin(p, p.name, '↑', '#acdcff', true));
+    mines.forEach((p, i) => {
+      if (!g.dig.used[i]) pin(p, p.name, '矿', honey);
+    });
+  } else if (!details) {
+    if (g.objective && (!layer || floorNumber(g.objective) === layer)) pin(g.objective, g.powered ? '金库' : '通电', '◆', honey, true);
+    if (layer === 1 || layer === 2) {
+      highSites.forEach((q) => {
+        if (floorNumber(q) === layer) pin(q, q.name, q.icon, '#c5f6ff');
+      });
+      sights.forEach((q, i) => {
+        if (floorNumber(q) === layer) pin(q, q.name, q.icon, honey, false, i);
+      });
+    } else {
+      if (exit) pin(exit, exit.name, '↑', mint, true);
+      sights.forEach((q, i) => {
+        // E and the bridgehead use the same pavement. Let the stair own
+        // this icon so it cannot obscure the basement entrance.
+        if (q.name === '龙城路桥头') return;
+        if (layer === 0 && ['五星环廊', '步行街牌楼', '酒店天台', '星光影城'].includes(q.name) && zoom > 190) return;
+        pin(q, q.name, q.icon, i === 0 || q.name === '五星街' ? honey : '#f3e6cc', false, i);
+      });
+      g.doors.forEach((d) => {
+        if (d !== exit) pin(d, '', '↑', mint, true);
+      });
+      entries.forEach((q) => pin(q, zoom < 190 || Math.hypot(player.x - q.x, player.z - q.z) < 11 ? q.name : '', '↓', sky, true),);
+    }
+    for (const a of g.actors) if (a.boss && a.act !== 'out' && a.hp > 0 && floorNumber(a) === layer) pin(a, '夜巡魔王', '魔', '#ff846f');
+  }
+  const you = selfLabel();
+  for (const draw of captions) draw();
+  if (layer === 0 && !details && zoom <= 190) {
+    // Restrict minor road labels to zoomed views. Set them on their
+    // own verified stretch of pavement, never on a neighbouring block.
+    for (const [title, x, z, vertical] of [
+      ['中山中路', -48, 0, false],
+      ['龙城路', -88, 29, true],
+      ['解放南路', 0, 39, true],
+    ] as const) {
+      const a = rx(x);
+        const b = rz(z);
+        const len = title.length * 6.35;
+      const box = vertical
+        ? { x: a - 3.5, z: b - len / 2, w: 7, h: len }
+        : { x: a - len / 2, z: b - 3.5, w: len, h: 7 };
+      if (!fits(box)) continue;
+      occupied.push(box);
+      const chars = title
+        .split('')
+        .map((ch, j) => {
+          const d = (j - (title.length - 1) / 2) * 6.35;
+          return `<tspan x="${a + (vertical ? 0 : d)}" y="${b + 2 + (vertical ? d : 0)}">${ch}</tspan>`;
+        })
+        .join('');
+      labels += `<text pointer-events="none" text-anchor="middle" fill="#c5d7dc" font-size="5.7" font-weight="600" stroke="#1d3141" stroke-width="1" paint-order="stroke">${chars}</text>`;
+    }
+  }
+  return `${line}<g transform="${tag(left, top)} scale(${u})">${marks}${labels}${you}</g>`;
+}

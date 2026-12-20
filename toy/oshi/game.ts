@@ -123,6 +123,9 @@ export type Event = { p: Point; type: string; text: string; color: string; yaw?:
 export class Game {
   mode: Mode = 'title';
   seed = 1;
+  roaming = false;
+  stroll: { line: number; step: number } | null = null;
+  photo = false;
   tour = -1;
   stepNo = -1;
   ticket = '';
@@ -239,6 +242,21 @@ export class Game {
     p.weapon = this.save.gear;
     this.spare = p.weapon === 1 ? 0 : 1;
     p.yaw = angle(p, point(0, 0));
+    // Give each arrival a useful first landmark, without changing the spawn draw.
+    for (const [x, z, degrees, pitch] of [
+      [33, -54, -90, 0.12],
+      [43, 130, -135, 0.12],
+      [115, 119, -12, -0.116],
+      [27, 42, -67, 0.039],
+      [88, 46, 104, -0.12],
+      [-60, 28, 90, -0.086],
+      [58, 59, 263, 0.114],
+      [84, -48, -100.3, 0.032],
+      [65, -26, 15.7, 0.032],
+    ]) if (p.x === x && p.z === z) {
+        p.yaw = (degrees * Math.PI) / 180;
+        this.pitch = pitch;
+      }
     this.yaw = p.yaw;
     this.actors = [p, actor('imp', point(0, -56), 1)];
     const king = this.actors[1];
@@ -419,24 +437,33 @@ export class Game {
     p.charge = Math.min(100, old + n);
     if (p.charge === 100 && old < 100) this.fx(p, 'ready', 'C · 战技就绪', arts[p.weapon].color);
   }
+  navigateExit() {
+    if (this.dream || this.practice) return;
+    if (this.roaming) {
+      this.stroll = null;
+      this.focus = null;
+      this.say('已清除导航', 1.5);
+      return;
+    }
+    const t = this.focus;
+    const current = t && this.doors.some((d) => range(d, t) < 0.1);
+    const next = current ? null : quickExit(this.player, this.doors);
+    this.focus = next;
+    this.say(next ? `步行撤离 · ${next.name}` : '已取消导航', 1.55);
+  }
   key(button: string) {
     const code = jumpButton(this, button);
     const p = this.player;
     if (this.mode !== 'raid') return;
+    if (this.roaming && code === 'KeyN') return this.navigateExit();
+    if (this.roaming && !['KeyH', 'Space', 'Jump', 'heavy'].includes(code)) return;
     if (this.practice && lesson(this, code)) return;
     if (p.act === 'riposte' && p.elapsed < 0.65) return;
     if (p.zipping) {
       if (code === 'KeyH' || code === 'Space' || code === 'Jump') jumpOff(this);
       return;
     }
-    if (code === 'KeyN' && !this.dream && !this.practice) {
-      const t = this.focus;
-      const current = t && this.doors.some((d) => range(d, t) < 0.1);
-      const next = current ? null : quickExit(p, this.doors);
-      this.focus = next;
-      this.say(next ? `步行撤离 · ${next.name}` : '已取消导航', 1.55);
-      return;
-    }
+    if (code === 'KeyN' && !this.dream && !this.practice) return this.navigateExit();
     if (code === 'KeyH' && p.jumping) return;
     if (code === 'KeyH') {
       const i = dock(this);
@@ -646,6 +673,7 @@ export class Game {
     return { down, loot, door, shop, power, safe };
   }
   prompt() {
+    if (this.roaming) return '';
     if (this.player.zipping) return '';
     if (this.player.act === 'riposte' && this.player.elapsed < 0.65) return '';
     if (this.practice) return opening(this) ? '破势追击' : '';
@@ -1063,15 +1091,15 @@ export class Game {
     this.shake = Math.max(0, this.shake - 1.1 * dt);
     this.expiry -= dt;
     if (this.practice && spar(this, dt)) return;
-    if (!this.practice && this.remaining <= 0) {
+    if (!this.roaming && !this.practice && this.remaining <= 0) {
       this.finish(false, this.dream ? '闹钟响了' : '错过末班车');
       return;
     }
     supportTick(this, dt);
     tickAlbum(this, dt);
-    if (!this.practice && !this.dream?.trial) production(this.save, dt);
+    if (!this.roaming && !this.practice && !this.dream?.trial) production(this.save, dt);
     this.autosave += dt;
-    if (this.autosave > 8 && !this.practice && !this.dream?.trial) {
+    if (this.autosave > 8 && !this.roaming && !this.practice && !this.dream?.trial) {
       this.autosave = 0;
       this.persist();
     }
@@ -1102,6 +1130,8 @@ export class Game {
         if (range(p, a) < 28) this.say(a.machine ? '吸尘全开 · 长按 F 抵抗吸力，红色重击需翻滚' : '夜巡魔王狂暴 · 红色重击需翻滚', 2.9);
       }
       if (a.act === 'down') {
+        // A finishing knockback can carry a downed agent past the edge of a roof.
+        gravity(a, dt);
         a.down -= dt;
         if (a.down <= 0) {
           a.hp = Math.round(a.max * 0.55);
@@ -1241,6 +1271,7 @@ export class Game {
       dreaming(this, dt);
       return;
     }
+    if (this.roaming) return;
     pumping(this, dt);
     sending(this, dt);
     courier(this);

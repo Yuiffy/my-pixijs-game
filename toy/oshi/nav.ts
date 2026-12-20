@@ -1,6 +1,21 @@
+import { isBasement, shore } from './river-ground';
 import { slope, inside, depth } from './tunnel';
 import { tiny, origin } from './mini-plan';
-import { clear, dist, point, Point, range, trace, eye, candidates, walkable, half, floor } from './world';
+import {
+  clear,
+  dist,
+  point,
+  Point,
+  range,
+  trace,
+  eye,
+  candidates,
+  walkable,
+  half,
+  floor,
+  within,
+  footRadius,
+} from './world';
 // Quantize walkable surfaces instead of projecting every target onto the street.
 // Each cell can have multiple nodes, one for each floor.
 const size = half * 2 + 1;
@@ -23,7 +38,7 @@ for (const [cx, h] of [
         }
       };
       const ramp = slope(x, z);
-      add(ramp ?? 0);
+      add(ramp ?? shore(z));
       if (ramp === null && inside(x, z)) add(depth);
       for (const s of candidates(x, z)) {
         if (!walkable(s) || Math.abs(s.x - x) > s.w / 2 + 0.001 || Math.abs(s.z - z) > s.d / 2 + 0.001) continue;
@@ -56,13 +71,14 @@ nodes.forEach((p, i) => {
     }
 });
 export const navCount = nodes.length;
-function closest(p: Point) {
+function closest(p: Point, perched = false) {
   const i = idx(Math.round(p.x), Math.round(p.z));
   let best = Infinity;
   let j = -1;
   const check = (k: number) => {
     for (const n of cells[k] || []) {
       const q = nodes[n];
+      if (perched && (q.y > p.y + 0.31 || !clear(point(q.x, q.z, p.y), 0.43))) continue;
       const d = range(p, q) + Math.abs(p.y - q.y) * 0.8;
       if (d < best) {
         best = d;
@@ -72,8 +88,31 @@ function closest(p: Point) {
   };
   check(i);
   if (best < 0.78) return j;
-  for (let z = -3; z <= 3; z++) for (let x = -3; x <= 3; x++) check(i + x + size * z);
+  const r = perched ? 6 : 3;
+  for (let z = -r; z <= r; z++) for (let x = -r; x <= r; x++) check(i + x + size * z);
   return j;
+}
+// A click inside a shop wall should route to reachable pavement, never
+// the centre of a solid. Search only this floor; a quay is still street level.
+export function streetPin(player: Point, p: Point, layer: number) {
+  const candidatesOnLevel: { q: Point; cost: number }[] = [];
+  const radius = layer === 0 ? 22 : layer === 3 ? 14 : 24;
+  const k = idx(Math.round(p.x), Math.round(p.z));
+  for (let z = -radius; z <= radius; z++) for (let x = -radius; x <= radius; x++) {
+      if (x * x + z * z > radius * radius) continue;
+      for (const id of cells[k + x + z * size] || []) {
+        const q = nodes[id];
+        if (!adj[id].length || tiny(q.x) || Math.abs(q.x - p.x) > radius || isBasement(q) !== (layer === 3)) continue;
+        const grade = layer === 0 ? shore(q.z) : layer === 3 ? depth : 4.5 * layer;
+        if (Math.abs(q.y - grade) > 0.45) continue;
+        candidatesOnLevel.push({ q, cost: dist(q, p) + Math.abs(q.y - grade) });
+      }
+    }
+  candidatesOnLevel.sort((a, b) => a.cost - b.cost);
+  for (const { q } of candidatesOnLevel.slice(0, 8)) {
+    if (range(player, q) < 1.35 || route(player, q).length) return { ...q, name: dist(p, q) > 1.5 ? '附近可走处' : '自定标记' };
+  }
+  return null;
 }
 // A* with a reused binary heap. No frame-time allocation for the closed set.
 const cost = new Float64Array(nodes.length);
@@ -83,9 +122,15 @@ const weight = new Float64Array(ids.length);
 const closed = new Uint32Array(nodes.length);
 let run = 0;
 export function route(a: Point, b: Point) {
-  const first = closest(a);
+  // Knockback can strand an agent on a planter just below an elevated path.
+  // Start with a clear step off the prop before following the ground route.
+  const perched =
+    a.y > floor(a.x, a.z, a.y) + 0.31 &&
+    candidates(a.x, a.z).some((s) => !walkable(s) && Math.abs(s.y + s.h - a.y) < 0.011 && within(a, s, footRadius));
+  const first = closest(a, perched);
   const last = closest(b);
-  if (first < 0 || last < 0 || first === last) return [];
+  if (first < 0 || last < 0) return [];
+  if (first === last) return perched ? [nodes[first]] : [];
   const t = nodes[last];
   let n = 1;
   ids[1] = first;
@@ -135,6 +180,7 @@ export function route(a: Point, b: Point) {
   if (closed[last] !== run) return [];
   const path: Point[] = [];
   for (let i = last; i !== first; i = from[i]) path.push(nodes[i]);
+  if (perched) path.push(nodes[first]);
   return path.reverse();
 }
 export function walkingDistance(a: Point, path: Point[], b: Point) {
@@ -148,6 +194,9 @@ export function walkingDistance(a: Point, path: Point[], b: Point) {
   return n + range(prev, b);
 }
 export function quickExit<T extends Point>(p: Point, doors: T[]) {
+  return walkingExit(p, doors).door;
+}
+export function walkingExit<T extends Point>(p: Point, doors: T[]) {
   const order = doors.slice().sort((a, b) => range(p, a) - range(p, b));
   let best = Infinity;
   let choice = order[0];
@@ -159,7 +208,7 @@ export function quickExit<T extends Point>(p: Point, doors: T[]) {
       best = n;
     }
   }
-  return choice;
+  return { door: choice, meters: best };
 }
 export function shortcut(a: Point, b: Point) {
   if (Math.abs(a.y - b.y) > 0.18) return false;

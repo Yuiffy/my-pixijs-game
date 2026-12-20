@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons';
 import type { Game } from './game';
 import { kit } from './equipment';
 import { basic, blob, sign } from './materials';
-import { garage } from './mobility';
+import { garage, road } from './mobility';
 import { Point, range, visible } from './world';
 
 const pi = Math.PI;
@@ -102,18 +102,21 @@ export class Bikes {
       const here = v.id === g.mob.index;
       const pos = here ? g.player : v;
       item.position.set(pos.x, pos.y, pos.z);
-      item.rotation.set(0, pi - v.yaw, here ? g.mob.lean : -0.074, 'YXZ');
+      const dz = -Math.cos(v.yaw) * 0.6;
+      const pitch = Math.atan2(road(pos.x, pos.z - dz, pos.y) - road(pos.x, pos.z + dz, pos.y), 1.2);
+      item.rotation.set(pitch, pi - v.yaw, here ? g.mob.lean : -0.074, 'YXZ');
       this.wheels[v.id].forEach((w) => {
         w.rotation.x = v.wheels;
       });
       if (here) {
         const x = Math.sin(v.yaw);
         const z = -Math.cos(v.yaw);
-        this.beam.rotation.set(-pi * 0.5, -v.yaw, 0, 'YXZ');
+        this.beam.rotation.set(pitch - pi * 0.5, pi - v.yaw, 0, 'YXZ');
         this.beam.visible = true;
-        this.beam.position.set(pos.x + 3.14 * x, 0.039, pos.z + 3.14 * z);
+        const probe = road(pos.x + 3.14 * x, pos.z + 3.14 * z, pos.y - 3.14 * Math.tan(pitch));
+        this.beam.position.set(pos.x + 3.14 * x, probe + 0.049, pos.z + 3.14 * z);
         this.lamp.intensity = g.save.quality ? 6 : 0;
-        this.lamp.position.set(pos.x + x * 1.6, 1.02, pos.z + z * 1.6);
+        this.lamp.position.set(pos.x + x * 1.6, pos.y + 1.02, pos.z + z * 1.6);
       } else if (v.power > 0 && g.mob.index < 0 && r < 14 && visible(g.player, v)) mark(v, 1.57, 'H · 小电驴', 'scoot');
     });
   }

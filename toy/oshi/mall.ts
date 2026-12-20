@@ -1,3 +1,7 @@
+import { fleet } from './bus';
+import { marketStairs } from './market-plan';
+import { promenadeStairs } from './promenade-plan';
+import { inBook } from './book-plan';
 import * as T from 'three';
 import { Solid, random } from './world';
 import { links } from './elevated';
@@ -61,10 +65,10 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
       pool(x, 0.038, z, 8, 8, '#f7d38e');
     }
   for (const [x, z, yaw, name] of [
-    [-10.72, -39.5, pi / 2, '五 星 百 货\u3000★\u3000东 门'],
-    [-57.31, -39.5, -pi / 2, '五 星 百 货\u3000★\u3000西 门'],
-    [-31.5, -52.27, pi, '五 星 百 货\u3000★\u3000北 门'],
-    [-34.5, -25.69, 0, '五 星 百 货\u3000★\u3000南 门'],
+    [-10.72, -39.5, pi / 2, '星 环 百 货\u3000★\u3000东 门'],
+    [-57.31, -39.5, -pi / 2, '星 环 百 货\u3000★\u3000西 门'],
+    [-31.5, -52.27, pi, '星 环 百 货\u3000★\u3000北 门'],
+    [-34.5, -25.69, 0, '星 环 百 货\u3000★\u3000南 门'],
     [-17, -25.69, 0, '2F\u3000空 中 连 廊'],
   ] as const) {
     const upper = x === -17;
@@ -75,7 +79,7 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
   }
   for (const l of links) {
     const { x, z, dx, dz, width, y } = l;
-    if (z === 0) continue;
+    if (z === 0 || (x === 95 && z === 84) || (x === 134 && z === 117)) continue;
     const a = dx ? 0 : pi / 2;
     const dir = Math.sign(dx + dz);
     for (const s of [-1, 1]) {
@@ -86,13 +90,21 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
         const bar = new T.BoxGeometry(12.81, 0.07, 0.07);
         if (dx) bar.rotateZ(dir * Math.atan(0.375));
         else bar.rotateZ(-dir * Math.atan(0.375)).rotateY(a);
-        put(bar.translate(ox + dx * 6, y + elev + 0.02, oz + dz * 6), elev > 0.5 ? warm : iron);
+        put(bar.translate(ox + dx * 6, y + elev + 2.27, oz + dz * 6), elev > 0.5 ? warm : iron);
       }
     }
     const heading = Math.atan2(-dx, -dz);
     const bx = x + dx;
     const bz = z + dz;
-    if (z !== -14 && x !== 36) {
+    if (
+      x < 80 &&
+      z < 108 &&
+      z !== -14 &&
+      x !== 36 &&
+      !inBook(x, z) &&
+      !promenadeStairs.includes(l) &&
+      !marketStairs.includes(l)
+    ) {
       cube(black, bx, y + 3.18, bz, 3.38, 0.62, 0.15, heading);
       quad(
         board(y > 0 ? '↑\u30003F\u3000天台金库' : '↑\u30002F\u3000环廊', '#123632', '#91fff5'),
@@ -131,16 +143,18 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
   }
   for (let x = 14; x < 42; x += 6) cube(cream, x, 0.015, -15, 0.11, 0.02, 6.6);
   for (let x = 13; x < 42; x += 5) cube(lamp, x, 4.09, -15, 0.19, 0.05, 3.57);
+  const bus = fleet(cube, quad, pool, put, black, chrome, lamp, red, cream);
   const carPaint = [std('#863d31'), std('#c2c7c1'), std('#354552')];
   return (s: Solid) => {
     const { x, y, z, w, h, d, type } = s;
+    if (type === 'stair' && z > 108 && z < 120 && x === -88) return true;
     if (type === 'marketHall') {
       cube(iron, x, y + h * 0.5, z, w, h, d);
       for (let i = 0; i < Math.floor(w); i++) cube(i % 2 ? slate : chrome, x - w / 2 + i + 0.5, y + h, z, 1.03, 0.1, d);
       for (const side of [-1, 1]) {
         cube(lamp, x, y - 0.062, z + side * (d / 2 - 0.42), w, 0.052, 0.12);
         quad(
-          board(x < -70 ? '青 云 菜 市' : '柳 堤 码 头', '#12543f', '#f8ffed'),
+          board('客 运 码 头', '#12543f', '#f8ffed'),
           x,
           y + 0.19,
           z + side * (d / 2 + 0.06),
@@ -150,47 +164,7 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
         );
       }
     } else if (type === 'bus') {
-      const a = w > d ? 0 : pi / 2;
-      cube(cream, x, 1.94, z, 10.4, 3.06, 2.91, a);
-      cube(black, x, 2.33, z, 10.43, 1.43, 2.94, a);
-      cube(iron, x, 1.14, z, 10.48, 0.5, 2.97, a);
-      cube(blue, x, 1.45, z, 10.54, 0.11, 2.98, a);
-      for (const side of [-1, 1]) {
-        const u = x + side * (w > d ? 5.26 : 0);
-        const v = z - side * (d > w ? 5.26 : 0);
-        quad(
-          board('五星街\u3000·\u3000江滨公园', '#151518', '#ffd477'),
-          u,
-          3.12,
-          v,
-          2.35,
-          0.4,
-          a + (side * pi) / 2,
-        );
-        for (let i = -4; i <= 4; i++) {
-          const xx = x + (w > d ? i * 1.06 : side * 1.49);
-          const zz = z + (w > d ? side * 1.49 : -i * 1.06);
-          cube(chrome, xx, 2.32, zz, 0.087, 1.36, 0.055, a);
-        }
-        for (const e of [-1, 1]) {
-          const xx = x + (w > d ? e * 3.63 : side * 1.42);
-          const zz = z + (w > d ? side * 1.42 : -e * 3.63);
-          put(
-            new T.CylinderGeometry(0.54, 0.54, 0.31, 16)
-              .rotateX(pi / 2)
-              .rotateY(a)
-              .translate(xx, 0.56, zz),
-            black,
-          );
-          put(
-            new T.CylinderGeometry(0.31, 0.31, 0.35, 16)
-              .rotateX(pi / 2)
-              .rotateY(a)
-              .translate(xx, 0.56, zz),
-            chrome,
-          );
-        }
-      }
+      bus(x, z);
     } else if (type === 'freight') {
       const mat = carPaint[Math.floor(Math.abs(x)) % 3];
       cube(mat, x, 1.32, z, w, 2.64, d);

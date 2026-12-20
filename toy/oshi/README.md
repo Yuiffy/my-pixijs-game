@@ -23,6 +23,15 @@ node toy/oshi/regression.cjs
 - models.ts 进入主菜单前只解码原有的九个模型。出击、陪练、图鉴预览、回房各自只加载所需的干员。图鉴头像来自游戏模型，不会触发整套模型预加载。
 - 可用 `node toy/oshi/crew.cjs` 复核 27 人点名、冷启动陪练、图鉴、支援、换岗和六组屏幕尺寸。支援实战回放可用 `node toy/oshi/reinforcements.cjs --ui`。
 
+### 地图与实地参考
+
+[五星街地图参考](./五星街地图参考.md) 记录街区位置的来源、改编和标注规则。默认 M 地图用 atlas.ts 绘制地标简图，tactics.ts 处理分层、定位和导航，roam.ts 独立配置逛街的镜头起点。脚下位置与拍摄点各有用途，改地标要同步核对 world.ts 的区域名和三维招牌。
+
+- `node toy/oshi/atlas.cjs` 验证五种屏幕尺寸下的玩家箭头、北侧路名顺序、缩放拖动、不同楼层的目标、江岸台地与地下街。另在 59 个位置上各试四档缩放，检查「你在这里」是否压住地标图标。
+- `node toy/oshi/roam.cjs` 逐一检查自由逛街地标、载具、隐藏界面、退出和出击，校验存档及物资不变。纯模拟用 30、60、144 Hz 各走完北线和江线。
+- `node toy/oshi/population.cjs 256 240 streets` 回放 256 局，每局观察最初 5 名干员 240 秒，记录停滞和碰撞。等待空投落地的干员单独统计。
+- `node toy/oshi/terrain.cjs --stress` 检查通路和不同高度的地面。先完成 pack.cjs，再串行运行这些脚本。
+
 ### 生产与地图回归
 
 - 八名以上住客可组成协作班组。每个岗位一名负责人。其余人按专长加入已开工的岗位，缺少对应岗位时均匀分配。协作加成影响实际进度，预测和离线生产用相同的每秒速率。切换到自动排班会重新安排所有人，手动休息可单独保留。
@@ -36,6 +45,7 @@ node toy/oshi/regression.cjs
 - 自测使用临时浏览器上下文，静音并替换指针锁定和语音接口。截图取整个页面并检查明暗分布、画布、DOM 与脚本异常。用 `window.render_game_to_text()` 读当前状态，`window.advanceTime(ms)` 推进模拟。模拟指针锁定不代表已验证系统级鼠标或音频设备。
 - `node toy/oshi/stills.cjs` 可从已发布的游戏重新实拍六张路线卡封面。源图已随项目保留。
 - PowerShell 7 运行 `./toy/oshi/package.ps1` 生成离线包并逐项校验解压结果，随后 `node toy/oshi/portable.cjs` 断网验证解压包的追猎、撤离、读档和采矿。
+- `node toy/oshi/guide-walk.cjs --portable` 断网实走解压包。在浏览器中从主菜单进入自由逛街，模拟按 W，通过画面上箭头的角度转向。核对北线 5 站与江线 8 站的先后顺序，检查返回主菜单后存档不变。去掉参数可使用开发版。
 - 全仓检查与 Next.js 构建依次运行 `pnpm run check` 和 `pnpm run build`。这两个任务与独立 HTML 打包分开。
 
 ## 主要入口
