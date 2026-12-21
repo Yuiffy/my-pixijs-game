@@ -43,6 +43,76 @@
       "year": 2026,
       "softLimitBytes": 6442450944,
       "hardLimitBytes": 8589934592
+    },
+    "2027-a": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-a",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-b": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-b",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-c": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-c",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-d": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-d",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-e": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-e",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-f": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-f",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-g": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-g",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-h": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-h",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-i": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-i",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
+    },
+    "2027-j": {
+      "repo": "VirtualBeing-Hub/liver-streams-2027-j",
+      "branch": "main",
+      "year": 2027,
+      "softLimitBytes": 6442450944,
+      "hardLimitBytes": 8589934592
     }
   },
   "assignments": {
@@ -75,6 +145,29 @@
     "2026:sui": "2026-a",
     "2026:sumire": "2026-a",
     "2026:viridis": "2026-b",
-    "2026:yua": "2026-a"
+    "2026:yua": "2026-a",
+    "2027:azi": "2027-f",
+    "2027:chu2u": "2027-d",
+    "2027:harei": "2027-h",
+    "2027:hazel": "2027-d",
+    "2027:izayoi": "2027-f",
+    "2027:joi": "2027-c",
+    "2027:kloa": "2027-c",
+    "2027:komichi": "2027-i",
+    "2027:liko": "2027-e",
+    "2027:michiya": "2027-h",
+    "2027:mingqian-nailv": "2027-h",
+    "2027:mitsuri": "2027-j",
+    "2027:mizuki": "2027-g",
+    "2027:mofu": "2027-i",
+    "2027:nagisa": "2027-i",
+    "2027:nana7mi": "2027-j",
+    "2027:nightin": "2027-g",
+    "2027:rhea": "2027-f",
+    "2027:shiori": "2027-b",
+    "2027:sui": "2027-a",
+    "2027:sumire": "2027-e",
+    "2027:viridis": "2027-j",
+    "2027:yua": "2027-g"
   }
 }

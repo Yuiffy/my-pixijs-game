@@ -303,7 +303,7 @@ async function syncStreams() {
               id: dateTimeStr,
               startTime: startTime,
               title: titlePart,
-              date: startTime.toISOString().split('T')[0],
+              date: dateTimeStr.slice(0, 10).replaceAll('_', '-'),
               time: startTime.toTimeString().split(' ')[0],
               files: [],
               otherImages: [],
