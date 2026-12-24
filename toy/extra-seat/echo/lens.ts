@@ -113,6 +113,10 @@ vec3 scatter(sampler2D map,vec2 distanceUV){
 }
 void main(){
   vec3 c=max(vec3(0.),texture2D(colorTex,uv0).rgb);
+  if(dream.z>0.) {
+    vec2 offset=(uv0-.5)*dream.z*.028;
+    c=mix(c,scatter(colorTex,offset),.54*dream.z);
+  }
   float z=metres(uv0);
   if(fine>.5)c*=mix(1.,gatherContact(z),.92);
   vec3 light=scatter(nearGlow,quarter*.56)*.098+scatter(midGlow,quarter*1.23)*.132+
@@ -226,7 +230,7 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     const bright = (s.indoors && p.z > 49) || s.kind || p.echoes.arrived >= 0;
     const alert = clamp(s.shade + 0.73 * p.warning);
     uniforms.grade.value.set(s.city ? 1.138 : s.indoors ? 1.117 : 1.093, bright ? 0.816 : 0.744, alert, Number(bright));
-    uniforms.dream.value.set(s.flash, alert, 0);
+    uniforms.dream.value.set(s.flash, alert, Math.sin(Math.PI * clamp(s.falling / 1.92)));
     renderer.setRenderTarget(main);
     renderer.render(scene, camera);
     if (quality === "fine")render(shade, ao);

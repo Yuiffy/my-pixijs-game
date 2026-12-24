@@ -1,3 +1,4 @@
+import { bindSensitivity } from "./sensitivity";
 import { tablePlace, phonePlace } from "./lastMeal";
 import { extraHUD } from "./sideHud";
 import { lens } from "./lens";
@@ -14,6 +15,7 @@ import { audio } from "./audio";
 import { Play } from "./play";
 import {
   clamp,
+  inLobby,
   decoys,
   bells,
   panels,
@@ -47,7 +49,7 @@ document.body.prepend(canvas);
 const $ = (id: string) => document.getElementById(id)!;
 const sound = audio(p);
 p.sound = sound.fx;
-const worlds = chapters(camera);
+const worlds = chapters(camera, renderer);
 const ready = () => worlds.ready(p.story.district);
 function card(fraction:number) {
   const active = p.mode === "play" && !ready();
@@ -55,7 +57,7 @@ function card(fraction:number) {
   if (!active) return;
   const town = p.story.city;
   $("destination").textContent = town ? "南边二巷" : "汀岸里";
-  $("level").textContent = town ? "02" : "18";
+  $("level").textContent = town ? "02" : "03";
   $("crossing").style.transform = `scaleX(${fraction})`;
 }
 const project = projectiles();
@@ -76,12 +78,7 @@ let altHeld = false;
 let altRelease = false;
 let relock = false;
 let rightHeld = false;
-try {
-  const value = Number(localStorage.getItem("echo.mouse"));
-  if ([0.6, 1, 1.5, 2].includes(value)) sensitivity = value;
-} catch {
-  /* session only */
-}
+bindSensitivity((value) => { sensitivity = value });
 canvas.tabIndex = 0;
 canvas.style.outline = "none";
 let muted = false;
@@ -151,16 +148,6 @@ function menu() {
     if (p.legacy) button("继续旧档", () => start("legacy"), "legacy-btn");
     button("从老街开始", () => start("city"), "city-btn");
   }
-  if (paused) button(`灵敏度 ×${sensitivity}`, () => {
-      const values = [0.6, 1, 1.5, 2];
-      sensitivity = values[(values.indexOf(sensitivity) + 1) % values.length];
-      try {
-        localStorage.setItem("echo.mouse", String(sensitivity));
-      } catch {
-        /* session only */
-      }
-      menu();
-    });
   if (paused && optics.supported)button(`画面 ${optics.label}`, () => {
     optics.change();
     resize();
@@ -281,6 +268,7 @@ function hud() {
       : "";
   $("trace").textContent = p.traceTime > 0 ? p.trace : "";
   $("help").textContent =
+    inLobby(p.x, p.z) ? p.z < -0.54 ? "" : p.story.landing.hold > 0 ? "" : "Shift 跑动或掷币点亮声控灯" :
     p.story.time < 10 && p.stage === 0 && p.z < 4.1 && !doors[0].open
       ? "鼠标环视  ·  WASD 移动  ·  E 开门"
       : p.z > 4.2 && p.story.time < 48 && !gates[0].open && !p.listening
@@ -425,6 +413,11 @@ function hud() {
       "#ff8665",
     );
   }
+  if (p.story.landing.photo > 0.1) {
+    $("aimer").hidden = true;
+    $("cmd").textContent = "";
+    $("help").textContent = "E 收好照片";
+  }
   extraHUD(p, (...args) => placeMarker(marks.length - 1, ...args));
   if (p.traceTime > 0) $("help").textContent = "";
   $("veil").style.setProperty("--danger", `rgba(129,17,4,${p.warning * 0.85})`);
@@ -442,18 +435,25 @@ function draw() {
     camera.far = s.city ? 33 : s.indoors ? 40 : 53;
   }
   const rise = home ? 0 : s.rising;
-  const falling = Math.min(1.15, s.falling);
+  const stagger = s.falling;
+  const sink = ramp((stagger - 0.56) / 1.04);
+  const dizzy = ramp(stagger / 0.67) * (1 - ramp((stagger - 1.12) / 0.79));
   camera.position.set(p.x, p.y + bob, p.z);
   if (rise)camera.position.lerp(vec(reunionPillow.x, reunionPillow.y, reunionPillow.z), rise);
   if (s.indoors && s.homeLife.seated)camera.position.lerp(vec(100, 1.286, 55.36), s.homeLife.seated);
-  if (falling)camera.position.y -= 3.65 * falling ** 2;
+  if (stagger) {
+    // A short stumble, then the knees give way. Keep the eye above the carpet.
+    camera.position.z += 0.68 * (1 - Math.exp(-stagger * 3.4));
+    camera.position.x += 0.087 * dizzy * Math.sin(stagger * 4.1);
+    camera.position.y = T.MathUtils.lerp(camera.position.y, 0.68, sink);
+  }
   camera.rotation.set(
-    p.pitch + (home ? -0.052 : 0) + rise * 0.195 - ramp(falling) * 0.26,
+    p.pitch + (home ? -0.052 : 0) + rise * 0.195 - sink * 0.32 + dizzy * 0.04 * Math.sin(stagger * 5),
     p.yaw + pi + (home ? Math.sin(p.clock * 0.23) * 0.058 : 0),
-    p.walking * 0.005 * Math.sin(p.stride * 2.7) - rise * 0.1 + ramp(falling) * 0.05,
+    p.walking * 0.005 * Math.sin(p.stride * 2.7) - rise * 0.1 + sink * 0.071 + dizzy * 0.048 * Math.sin(stagger * 4.2),
     "YXZ"
   );
-  camera.fov = 70 - p.focus * 9 + p.rush * 3 + ramp(falling) * 5;
+  camera.fov = 70 - p.focus * 9 + p.rush * 3 + dizzy * 3.2;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   const fog = scene.fog as T.FogExp2;
@@ -642,7 +642,7 @@ function beginNight() {
           listen: p.listening,
         },
         story: storyState(p),
-        location: !p.story.city ? placeName(p) :
+        location: !p.story.city ? placeName(p) : inLobby(p.x, p.z) ? "二楼门厅" :
           p.z < 4
             ? "203"
             : p.z < 16

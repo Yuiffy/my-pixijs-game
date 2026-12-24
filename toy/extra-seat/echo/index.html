@@ -435,6 +435,46 @@
       #threshold .meter {width:min(15rem,48vw);height:1px}
       #threshold[hidden], #first-view[hidden] {display:none}
       #initial-line{display:grid;gap:.8em;align-content:center;min-height:49px;color:#b3c3be;font-size:.86em}
+      #sensitivity { display: none; }
+      #overlay:has(#resume) #sensitivity {
+        display: flex;
+        align-items: center;
+        gap: clamp(7px, 1vw, 16px);
+        width: min(470px, 84vw);
+        margin-top: clamp(8px, 3vh, 26px);
+        font-size: clamp(12px, 1.1vw, 16px);
+        color: #e8e0c7;
+      }
+      #sensitivity + nav:has(#resume) {
+        flex-wrap: wrap;
+        max-width: 88vw;
+        row-gap: 4px;
+        margin: 3vh 0;
+      }
+      #mouse-range {
+        flex: 1;
+        min-width: 45px;
+        height: 28px;
+        margin: 0;
+        cursor: pointer;
+        accent-color: #ef945d;
+      }
+      #mouse-number {
+        box-sizing: border-box;
+        width: 4.7em;
+        padding: .4em .12em .4em .42em;
+        border: 1px solid #b5ccbd88;
+        background: #061816bf;
+        color: #ffe4c2;
+        font: 16px Consolas, monospace;
+        user-select: text;
+      }
+      #sensitivity button { padding: 5px 0; letter-spacing: .04em; color: #c9dedb; }
+      #sensitivity :focus-visible { outline: 2px solid #ef945d; outline-offset: 3px; }
+      @media (max-height: 460px) {
+        #overlay:has(#resume) { overflow-y: auto; justify-content: safe center; }
+        #overlay:has(#resume) #guide { display: none; }
+      }
     </style>
   </head>
   <body>
@@ -465,6 +505,13 @@
       <div id="kicker">广 州　/　除 夕　　18 : 17</div>
       <h1>添双筷子<em>又一年</em></h1>
       <div id="desc">“小宁，菜都上齐了。”<br>“你今年，还是一个人来吗？”</div>
+      <div id="sensitivity">
+        <label for="mouse-range">鼠标灵敏度</label>
+        <input id="mouse-range" type="range" min="0.01" max="3" step="0.01" value="1">
+        <span aria-hidden="true">×</span>
+        <input id="mouse-number" type="number" inputmode="decimal" min="0.01" max="3" step="0.01" value="1.00" aria-label="鼠标灵敏度倍率" title="0.01 至 3.00">
+        <button id="mouse-reset" type="button" title="恢复到 1.00 倍">重置</button>
+      </div>
       <nav><span id="initial-line">出租屋　·　203<span class="meter"><i id="initial"></i></span></span></nav>
       <div id="guide">
         <span><b>WASD</b>　移动</span><span><b>Shift</b>　奔跑</span

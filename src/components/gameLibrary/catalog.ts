@@ -267,17 +267,18 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
       {
         title: '添双筷子 · 又一年',
         href: '/game/extra-seat-echo',
-        description: '除夕傍晚，妈妈催你回家吃饭。侧耳听脚步，抛硬币引开追兵，穿过广州的旧巷。',
+        description: '刚逃出催婚的年夜饭，妈妈又发来一条相亲语音。红衣女鬼追进雨廊，跑到尽头却又回到了原点。',
         image: '/games/extra-seat-echo/cover.png',
-        meta: '第一人称心理恐怖 · 潜行探索 · 键鼠',
+        meta: '相亲噩梦 · 第一人称恐怖追逐 · 键鼠',
         releaseDate: '2026-12-20',
+        updateDate: '2026-12-24',
       },
       {
         title: '添双筷子 · 广州来电',
         href: '/game/extra-seat',
-        description: '深夜刚下班，爸妈已替你约好看房。从棠下出租屋出发，在八节故事里走向三个结局。',
+        description: '深夜十一点四十七分，周宁刚下班，爸妈已经约好了看房。穿过棠下的出租屋和地铁站，你会在合同上签字吗？',
         image: '/games/extra-seat/cover.png',
-        meta: '心理恐怖短篇 · 互动叙事 · 键鼠',
+        meta: '买房压力 · 广州故事 · 八章三结局',
         releaseDate: '2026-12-20',
       },
       {
@@ -292,10 +293,9 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
       {
         title: '年关牌局：这婚，你催吗？',
         href: '/game/family-pressure',
-        description:
-          '从妈妈推来的微信名片开始，在工位、下班路上与出租屋里，慢慢认识一个人。',
+        description: '从一张微信名片开始，聊聊天、约顿饭。用 24 个季度经营工作和感情，决定要不要和对方一起生活。',
         image: '/images/marriage-pressure/reunion-dinner.jpg',
-        meta: '3D 日常 · 微信与电话 · 相识和共同生活',
+        meta: '相亲模拟 · 回合策略 · 单人或本地双人',
         releaseDate: '2026-09-20',
         updateDate: '2026-09-29',
       },
@@ -311,9 +311,9 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
       {
         title: '余席',
         href: '/game/remaining-seat',
-        description: '深夜回到旧宅，一桌饭永远多留一个位置。穿过三次家宴，给自己留一点空气。',
+        description: '每次回到旧宅，饭桌上都多摆了一副碗筷。穿过三场家宴，在旧信和空碗里寻找线索。',
         image: '/games/remaining-seat/preview.png',
-        meta: '3D 心理恐怖 · 第一人称探索 · 三幕 / 双结局原型',
+        meta: '旧宅解谜 · 心理恐怖原型 · 三幕双结局',
         releaseDate: '2026-10-26',
         updateDate: '2026-10-26',
       },

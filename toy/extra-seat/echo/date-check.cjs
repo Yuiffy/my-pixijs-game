@@ -44,7 +44,7 @@ function tick(){
 function go({x,z},run=true){
   g.keys.add("KeyW");
   if(run)g.keys.add("ShiftLeft");
-  for(let j=0;j<900&&g.mode==="play"&&Math.hypot(g.x-x,g.z-z)>.05;j++){
+  for(let j=0;j<900&&g.mode==="play"&&s.round===round&&Math.hypot(g.x-x,g.z-z)>.05;j++){
     g.yaw=Math.atan2(x-g.x,z-g.z);
     g.pitch=0;
     tick();
@@ -75,6 +75,7 @@ if(round===2){
   if(dodge===3)coin(Math.PI*.39,-.17);
   if(dodge===4)coin(-Math.PI*.43,-.17);
   if(dodge===5)coin(Math.PI*.65,-.19);
+  if(replays)go({x:222.4,z:27});
   go({x:220,z:35});
   go({x:220,z:48.2});
 }else{
@@ -83,10 +84,10 @@ if(round===2){
 }
 go({x:220,z:49.7});
 if(debug || g.mode==="fail" || process.env.VERBOSE)console.log({round,replays,lead,dodge,mode:g.mode,closest:+closest.toFixed(2),pos:pos(g)});
-return g.mode==="play"&&g.z>49.5;
+return g.mode==="play"&&(s.round>round||s.chapter==="last");
 }
 if(process.env.TRACE)trial(2,3,.915,+process.env.TRACE,true);
 else {
 for (const i of [0,1,2])assert(trial(i),"first run");
-for(const i of [0,1,2,3,4,5,6])trial(2,3,.915,i);
+assert(trial(2,3,.915,4),"six pursuers");
 }

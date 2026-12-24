@@ -1,3 +1,4 @@
+import { hotelHall } from "./hotelHall";
 import * as T from "three";
 // eslint-disable-next-line import/extensions
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -396,60 +397,6 @@ function landingSigns() {
     });
   };
 }
-function fallShaft() {
-  const pitch = bright(0x030305);
-  plane(pitch, 100, -2.173, 69.513, 2.43, 10.458, pi);
-  plane(pitch, 100, -7.215, 68.137, 2.428, 2.94, 0, 0, -half);
-  plane(pitch, 100, -3.654, 66.765, 2.411, 7.33);
-  plane(pitch, 100, 2.991, 68.149, 2.418, 2.899, 0, 0, half);
-  for (const side of [-1, 1]) {
-    plane(
-      pitch,
-      100 + side * 1.112,
-      -3.654,
-      68.149,
-      2.933,
-      7.333,
-      -side * half,
-    );
-    tube(
-      100 + side * 1.036,
-      -6.912,
-      68.174,
-      100 + side * 1.036,
-      0.013,
-      68.174,
-      0.027,
-      0x665135,
-    );
-  }
-  // A handful of drifting red paper scraps gives the black shaft a scale.
-  const scraps = new T.InstancedMesh(
-    new T.BoxGeometry(0.027, 0.003, 0.061),
-    new T.MeshBasicMaterial({ color: 0x74261a }),
-    19,
-  );
-  scraps.visible = false;
-  scraps.boundingSphere = new T.Sphere(new T.Vector3(100, -2.31, 68.22), 5.39);
-  scene.add(scraps);
-  const m = new T.Object3D();
-  return (clock: number, open: boolean) => {
-    scraps.visible = open;
-    if (!open) return;
-    for (let i = 0; i < scraps.count; i++) {
-      const a = i * 2.399 + clock * 0.266;
-      m.position.set(
-        100 + 0.797 * Math.sin(a),
-        0.632 - ((clock * (0.863 + 0.226 * Math.cos(i)) + i * 5.482) % 6.939),
-        68.265 + 0.675 * Math.cos(a * 1.453),
-      );
-      m.rotation.set(a * 4.87, clock * 2.77 + i, a * 3.392);
-      m.updateMatrix();
-      scraps.setMatrixAt(i, m.matrix);
-    }
-    scraps.instanceMatrix.needsUpdate = true;
-  };
-}
 export function thresholds(): ReunionFrame {
   const jambs = [
     { r: 4.1, h: 3.03, c: 0xd6cfbd },
@@ -508,15 +455,8 @@ export function thresholds(): ReunionFrame {
     "#c69f6a",
     "#34241e",
   );
-  for (const s of [-1, 1]) {
-    wall(100 + s * 1.215, 68.23, 0.21, 2.83, 3.03, 0x101211);
-  }
-  box(100, 1.54, 69.61, 2.68, 3.33, 0.12, 0x060809);
-  // A shallow sill gives way to a dark, unlit shaft on the other side.
-  box(100, -0.053, 67.005, 2.19, 0.103, 0.393, 0x252428, 2);
-  const fall = fallShaft();
-  return (clock, progress, second = false) => {
-    fall(clock, progress[2] > 0);
+  hotelHall();
+  return (_clock, progress, second = false) => {
     moving.forEach((door, i) => door(progress[i] || 0));
     landing(second);
   };

@@ -13,7 +13,7 @@ const set = (id:string, text:string) => {
 };
 export function placeName(p:Play) {
   const s = p.story;
-  return s.indoors ? (p.z < 5.5 ? "出租屋 203" : p.z < 46 ? "回字廊" : p.z < 50.5 ? "包厢洗手间" : "团年饭") :
+  return s.indoors ? (p.z < 5.5 ? "出租屋 203" : p.z < 46 ? "回字廊" : p.z < 50.5 ? "包厢洗手间" : p.z > 66.8 ? "春茗阁走廊" : "团年饭") :
     !s.last ? "汀岸里" : s.kind ? "同路人" : "雨廊";
 }
 export function storyState(p:Play) {
@@ -39,9 +39,9 @@ toast: q.toast,
 greeted: q.greeted,
 walk: q.walk,
     })) : [],
-    meetingAt:s.chapter==="date"?s.seat:null,
+    meetingAt: s.chapter === "date" ? s.seat : null,
     extraCalls: s.extraCalls,
-    lobby:s.city?{open:s.landing.open,light:s.landing.light,hold:s.landing.hold,photo:s.landing.photo}:null,
+    lobby: s.city ? { open: s.landing.open, light: s.landing.light, hold: s.landing.hold, photo: s.landing.photo } : null,
     clink: s.clink,
 phone: s.phone,
 phoneScroll: s.phoneScroll,
@@ -139,7 +139,7 @@ export function dreamHUD(p:Play, mark:Pin) {
     }
     if (s.homeLife.sitting)hint = "移动起身";
     if (p.z > 6 && p.z < 15 && s.time < 35)hint = "Shift  奔跑  ·  按住右键或 Q 侧耳";
-    if (p.listening) {
+    if (p.listening && p.z < 66.8) {
       const i = p.z < 5.5 ? 0 : p.z < 46 ? 1 : 2;
       point(0, reunionDoors[i], "门", i === 0 ? "203" : i === 1 ? s.second ? "雨声" : "碰杯声" : "离席");
     }
@@ -154,10 +154,10 @@ export function dreamHUD(p:Play, mark:Pin) {
         s.visibleThreats.forEach((q, i) => mark(i + 6, q, 1.84, "!", `${Math.round(dist(p, q))} m`, "#ff8062"));
       }
     } else {
-      const spot=["露台 · 圆桌","未晚咖啡 · 吧台","木棉花房 · 花墙"][s.round];
-      if (p.listening || (s.time>13.7 && dist(p,s.seat)>6.4 && !s.phone))point(0,s.seat,"灯",spot);
+      const spot = ["露台 · 圆桌", "未晚咖啡 · 吧台", "木棉花房 · 花墙"][s.round];
+      if (p.listening || (s.time > 13.7 && dist(p, s.seat) > 6.4 && !s.phone))point(0, s.seat, "灯", spot);
       if (s.time > 9 && p.z < 10 && !s.retry)hint = "按住右键或 Q，听她在哪";
-      if(s.round && s.time>3.2 && dist(p,s.seat)>4 && s.time<18)hint=spot+"  ·  按住 Q 侧耳";
+      if (s.round && s.time > 3.2 && dist(p, s.seat) > 4 && s.time < 18)hint = `${spot}  ·  按住 Q 侧耳`;
       if (s.retry)hint = "左键把硬币扔向别处  ·  C 轻步绕开追兵";
     }
   } else if (p.listening) {
@@ -175,12 +175,15 @@ export function dreamHUD(p:Play, mark:Pin) {
 }
 export function eyelids(p:Play) {
   const s = p.story;
-  const wake = s.indoors && p.mode === "play" ? (1 - ramp((s.wake - 0.13) / 0.86)) + 0.55 * Math.max(0, 1 - Math.abs(s.wake - 1.06) / 0.21) : 0;
-  const fade = Math.max(ramp(s.arrival / 0.6), ramp((s.falling - 0.64) / 0.48), ramp(s.transition / 0.38));
+  const opening = s.second ? 1 - ramp(s.wake / 0.47) : 1 - ramp((s.wake - 0.13) / 0.86);
+  const wake = s.indoors && p.mode === "play" ? opening + 0.55 * Math.max(0, 1 - Math.abs(s.wake - 1.06) / 0.21) : 0;
+  const droop = 0.39 * ramp((s.falling - 0.31) / 0.33) * (1 - ramp((s.falling - 0.64) / 0.39));
+  const closing = droop + ramp((s.falling - 1.38) / 0.54);
+  const fade = Math.max(ramp(s.arrival / 0.6), ramp(s.transition / 0.38));
   const lid = el("lids");
-  lid.hidden = (wake + fade === 0) || p.mode !== "play";
+  lid.hidden = (wake + fade + closing === 0) || p.mode !== "play";
   if (!lid.hidden) {
-    lid.style.setProperty("--eye", `${Math.round((1 - clamp(wake)) * 79)}%`);
+    lid.style.setProperty("--eye", `${Math.round((1 - clamp(wake + closing)) * 79)}%`);
     lid.style.backgroundColor = `rgba(3,7,10,${fade})`;
   }
 }

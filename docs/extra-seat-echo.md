@@ -1,4 +1,4 @@
-# 添双筷子 · 声控灯 ｜ 空间与玩法设计
+# 添双筷子 · 又一年 ｜ 空间与玩法设计
 
 ## 重做的判断标准
 
@@ -13,7 +13,7 @@
 
 ## 可玩的版本
 
-从仓库根目录打开 [完整离线版](../output/extra-seat/echo/play.html)。初版 [first-night.html](../output/extra-seat/echo/first-night.html) 留作迭代记录，止于 1804 门口。旧版《广州来电》仍在上级目录。三个文件互不覆盖。完整操作、路线与结局见[含剧透的试玩备忘](extra-seat-echo-guide.md)。
+[完整版](../public/games/extra-seat-echo/play.html)对应站内 `/game/extra-seat-echo`。除夕饭局和雨廊追逐之后接老街探索。另一个入口 `/game/extra-seat` 是以看房为主题的《广州来电》。完整操作、路线与结局见[含剧透的试玩备忘](extra-seat-echo-guide.md)。
 
 ### 哪些决定交给玩家
 
@@ -31,16 +31,16 @@
 
 ### 控制和公平性
 
-- 参考项目里的 [夜雨](../src/components/nightRain/controls.ts) 和 [柳州](../src/components/liuzhou/controls.ts)。点入夜或继续就尝试锁定鼠标。浏览器拒绝时，指针在窗口内移动仍能转头。右键和 Q 用于侧耳，Alt 暂放鼠标，Esc 暂停。灵敏度有四档并在本机记忆。
+- 参考项目里的 [夜雨](../src/components/nightRain/controls.ts) 和 [柳州](../src/components/liuzhou/controls.ts)。点入夜或继续就尝试锁定鼠标。浏览器拒绝时，指针在窗口内移动仍能转头。右键和 Q 用于侧耳，Alt 暂放鼠标，Esc 暂停。灵敏度可用滑块或数字框设为 0.01 到 3.00，默认 1.00，设置保存在本机。
 - 玩家和追赶者共享门、墙、桌椅的碰撞数据。跑动传播较远，日常脚步传播较近，轻步安静。对手会转向硬币，视野受墙体和姿势影响，跟丢时去上次听见声音的地方搜查。决定是否转身逃跑时，脚步、钥匙声、边缘红晕和听声标记都能提供线索。
 - 三枚硬币分别恢复。没投准可以重试。侧耳会收窄视野、放慢脚步，并显示投掷轨迹。办公室和宴会厅不断覆盖之前的足迹，失误后可以直接重走。
 - 八处落脚点自动记录进度。已拾旧物、已开通的门禁和脚印关会随存档保留。短时的灯、硬币、移动中的墙、追赶者与脚步回放会重置。没有远端账号或上传流程。
 
 ### 试制与回放
 
-最早一版只需约 22 秒就能从房间冲过两道闸。迭代时把第三灯移出必经路线，让通铺、绕行和警报各有价值。追兵曾卡在洗衣房转角，原因是移动和寻路用的净空不同。现在统一了半径，能追到停留的玩家，也会被投到侧面的硬币引开。整条路线没有加入强制读秒或剧情等待。
+最早一版只需约 22 秒就能从房间冲过两道闸。迭代时把第三灯移出必经路线，让通铺、绕行和警报各有价值。追兵曾卡在洗衣房转角，原因是移动和寻路用的净空不同。现在统一了半径，能追到停留的玩家，也会被投到侧面的硬币引开。
 
-第一次玩的设计目标为五至十分钟，未做真人盲测。已知解法的脚本可以瞬间转头、精确跑到目标点。最新版脚本从入夜到 1804 约 71 秒，直达第一个清晨结局约 148 秒，另一路走遍九件旧物、包括重试和读档约 233 秒。这是模拟游戏时间，不包含观察、推理、回看、加载与菜单停留。后续真人试玩重点看三处，第一次响动能不能让人明白因果，站台上能不能读懂视线，婚宴的足迹计时能不能让人自行修正路线。
+第一次玩的设计目标为五至十分钟，未做真人盲测。已知解法的脚本可以瞬间转头、精确跑到目标点。早期老街回放从 203 到 1804 约 71 秒，直达第一个清晨结局约 148 秒，另一路走遍九件旧物、包括重试和读档约 233 秒。这是模拟游戏时间，不包含观察、推理、回看、加载与菜单停留。后续真人试玩重点看三处，第一次响动能不能让人明白因果，站台上能不能读懂视线，婚宴的足迹计时能不能让人自行修正路线。
 
 ### 复现
 
@@ -50,6 +50,10 @@
 npm install --prefix tmp/seat --no-save esbuild@0.28.2 playwright@1.62.1
 node toy/extra-seat/echo/pack.cjs
 $env:PLAYWRIGHT_MODULE = (Resolve-Path tmp/seat/node_modules/playwright).Path
+node toy/extra-seat/echo/look-check.cjs
+$env:DREAM = '1'
+node toy/extra-seat/echo/verify.cjs
+Remove-Item -LiteralPath Env:DREAM
 node toy/extra-seat/echo/verify.cjs
 $env:EXPLORE = '1'
 node toy/extra-seat/echo/verify.cjs
@@ -64,4 +68,4 @@ node toy/extra-seat/echo/realtime.cjs
 
 ## 实机画面
 
-[开场](../output/extra-seat/echo/screens/start.png) · [楼梯](../output/extra-seat/echo/screens/stairs.png) · [雨巷](../output/extra-seat/echo/screens/lane.png) · [追赶者](../output/extra-seat/echo/screens/watcher.png) · [车厢](../output/extra-seat/echo/screens/car.png) · [样板间](../output/extra-seat/echo/screens/bedroom.png) · [夜班](../output/extra-seat/echo/screens/mark.png)
+[红衣追逐](../public/games/extra-seat-echo/cover.png) · [出租屋](../toy/extra-seat/echo/panoramas/rental.jpg)

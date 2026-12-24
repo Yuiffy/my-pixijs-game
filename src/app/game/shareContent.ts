@@ -9,11 +9,11 @@ export const gameShareContent: Record<string, { title: string; description: stri
   },
   '/game/extra-seat-echo': {
     title: '添双筷子 · 又一年',
-    description: '除夕傍晚，妈妈催你回家吃饭。侧耳听脚步，抛硬币引开追兵，穿过广州的旧巷。',
+    description: '刚逃出催婚的年夜饭，妈妈又发来一条相亲语音。红衣女鬼追进雨廊，跑到尽头却又回到了原点。',
   },
   '/game/extra-seat': {
     title: '添双筷子 · 广州来电',
-    description: '深夜刚下班，爸妈已替你约好看房。从棠下出租屋出发，在八节故事里走向三个结局。',
+    description: '深夜十一点四十七分，周宁刚下班，爸妈已经约好了看房。穿过棠下的出租屋和地铁站，你会在合同上签字吗？',
   },
   '/game/fanmine': {
     title: '挖到你的推！异形挖宝',
@@ -37,7 +37,7 @@ export const gameShareContent: Record<string, { title: string; description: stri
   },
   '/game/remaining-seat': {
     title: '余席：一场没有散席的家宴',
-    description: '门没有锁，饭还温着。穿过三次家宴，在旧信、空碗和雨声中找回自己的呼吸。原创 3D 心理恐怖短篇。',
+    description: '每次回到旧宅，饭桌上都多摆了一副碗筷。穿过三场家宴，在旧信和空碗里寻找线索。',
   },
   '/game/autochess': {
     title: '维阿自走棋：裂隙阵线',
@@ -93,7 +93,7 @@ export const gameShareContent: Record<string, { title: string; description: stri
   },
   '/game/family-pressure': {
     title: '年关牌局：这婚，你催吗？',
-    description: '从相识到共同生活，在 24 个季度里决定靠近、分开或一起渡过难关。',
+    description: '从一张微信名片开始，聊聊天、约顿饭。用 24 个季度经营工作和感情，决定要不要和对方一起生活。',
   },
   '/game/wuxia': {
     title: '武侠小说生成器',

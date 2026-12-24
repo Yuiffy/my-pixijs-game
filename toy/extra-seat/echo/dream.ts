@@ -1,3 +1,4 @@
+import { loopGate, loopOffset } from "./datePlan";
 import { Landing } from "./landing";
 import { LastFlight } from "./lastFlight";
 import { HomeLife, type RoomAction } from "./homeLife";
@@ -56,7 +57,7 @@ export class Dream implements DateSceneState {
   arrival = 0;
   next:Chapter = "feast";
   retry = 0;
-  landing=new Landing();
+  landing = new Landing();
   flight = new LastFlight();
   homeLife = new HomeLife();
   met = false;
@@ -92,7 +93,7 @@ export class Dream implements DateSceneState {
   get kind() { return this.chapter === "together" }
   get handover() { return this.umbrella ? ramp(this.exchange / 0.71) : 0 }
   get canLeave() { return this.kind && this.introduction >= 6.38 }
-  get seat(){return rendezvous[this.round]}
+  get seat() { return rendezvous[this.round] }
   get last() { return this.chapter === "last" || this.kind }
   get open() { return !this.last && this.chase }
   get rising() { return this.indoors ? 1 - ramp(this.wake / 2.25) : 0 }
@@ -101,14 +102,14 @@ export class Dream implements DateSceneState {
   get district():0 | 1 | 2 { return this.city ? 0 : this.indoors ? 1 : 2 }
   get visibleThreats() { return this.shades.filter(s => s.awake) }
   snapshot():DreamSave {
-    return { chapter: this.chapter, round: this.round, met: this.met, photo:this.landing.taken, packed: this.homeLife.umbrella, umbrella: this.umbrella, messages: this.messages.slice(), toasts: Array.from(this.toasts), retry: this.retry };
+    return { chapter: this.chapter, round: this.round, met: this.met, photo: this.landing.taken, packed: this.homeLife.umbrella, umbrella: this.umbrella, messages: this.messages.slice(), toasts: Array.from(this.toasts), retry: this.retry };
   }
   restore(v:DreamSave | undefined, city = false) {
     this.chapter = city ? "city" : v && aft.includes(v.chapter) ? v.chapter : "feast";
     this.round = clamp(Math.floor(v?.round || 0), 0, 2);
     this.met = !!v?.met;
     this.umbrella = !!v?.umbrella;
-    this.landing.taken=!!v?.photo;
+    this.landing.taken = !!v?.photo;
     this.homeLife.umbrella = !!(v?.packed || this.umbrella || (!this.indoors && !this.city));
     this.pendingAnswer = false;
     this.messages = v?.messages?.filter(id => lines[id]?.message) ?? [];
@@ -199,7 +200,7 @@ export class Dream implements DateSceneState {
     this.woman = new Walker(datePlan.finalSeat);
     if (this.kind) this.woman.place({ x: 220.14, z: 73.45, yaw: 0 });
     setDateGates(this);
-    this.landing.reset(game, this.city&&this.met&&game.stage===0);
+    this.landing.reset(game, this.city && this.met && game.stage === 0);
     if (this.city) return;
     const spawn = this.indoors ? reunionSpawn : this.kind ? { x: 220, z: 75.42, yaw: Math.PI } : this.last ? { x: 220, z: 51.19, yaw: 0 } : datePlan.spawn;
     Object.assign(game, spawn);
@@ -297,7 +298,7 @@ export class Dream implements DateSceneState {
     g.reset(true);
     if (was === "second" && this.chapter === "date") this.extraCalls = calls;
     if (this.city) {
-      if (words && ["both", "take", "share","seeYou","myReply"].includes(words.id)) {
+      if (words && ["both", "take", "share", "seeYou", "myReply"].includes(words.id)) {
         words.source = undefined;
         this.line = words;
       }
@@ -390,7 +391,7 @@ export class Dream implements DateSceneState {
       if ((this.time > 3.25 || g.z > 4) && !this.line && this.once("dinner")) this.say(g, "dinner", reunionDoors[0]);
       if (g.z > 28 && this.once("toast"))g.sound("feast", reunionDoors[1]);
       if (g.z > 49.5) this.table(g, dt);
-      if (g.z > 67.3) this.startFalling(g);
+      if (g.z > 71.6) this.startFalling(g);
     } else {
       if (this.time > 1.04 && this.once("mom")) this.say(g, "home");
       if ((this.time > 6.11 || g.z > 14) && this.once("first")) this.say(g, "one");
@@ -410,17 +411,17 @@ export class Dream implements DateSceneState {
     this.flash = 1;
     this.phone = false;
     g.sound(this.last ? "shatter" : "crack", this.last ? this.woman : this.seat);
-    if(!this.last){
-      if(this.round===1)this.shades[0].place({x:231.5,z:43.45,yaw:Math.PI});
-      if(this.round===2){
-        this.shades[0].place({x:208.5,z:35.86,yaw:Math.PI});
-        this.shades[1].place({x:200.5,z:23.5,yaw:Math.PI/2});
+    if (!this.last) {
+      if (this.round === 1) this.shades[0].place({ x: 231.5, z: 43.45, yaw: Math.PI });
+      if (this.round === 2) {
+        this.shades[0].place({ x: 208.5, z: 35.86, yaw: Math.PI });
+        this.shades[1].place({ x: 200.5, z: 23.5, yaw: Math.PI / 2 });
       }
       // If the table is approached from the far side, use a different
       // entrance rather than placing an apparition within arm's reach.
-      for(let i=0;i<=this.round;i++){
-        const q=this.shades[i];
-        if(dist(g,q)<6.3)q.place(datePlan.ghosts[3]);
+      for (let i = 0; i <= this.round; i++) {
+        const q = this.shades[i];
+        if (dist(g, q) < 6.3)q.place(datePlan.ghosts[3]);
       }
     }
     g.sound("alarm", this.last ? this.woman : this.shades[0]);
@@ -455,7 +456,7 @@ export class Dream implements DateSceneState {
       // commits to the table until she can see somebody leave the shop.
       // Otherwise pathfinding can send her to cut off the balcony exit
       // before the player even sees her pass through the café doors.
-      const charge=s.variant===0 && this.chaseTime<4.68 && distance>6;
+      const charge = s.variant === 0 && this.chaseTime < 4.68 && distance > 6;
       if (canSee || (!charge && (loud || s.lastSeen > 0)))s.attention = pointOf(g);
       if (canSee || loud) s.lastSeen = 1.16;
     }
@@ -486,9 +487,9 @@ export class Dream implements DateSceneState {
       if (this.round || !this.messages.includes("one")) this.say(g, invite[this.round]);
     }
     if (!this.chase) {
-      const distance=dist(g,this.seat);
-      if((distance<[2.75,2.46,2.32][this.round] && visible(g,this.seat,.02,1.278)) || (this.round===0&&g.z>13)) this.soundAlarm(g);
-      else if(distance<8 && this.once("cup"))g.sound(this.round===2?"fabric":"glass",this.seat);
+      const distance = dist(g, this.seat);
+      if ((distance < [2.75, 2.46, 2.32][this.round] && visible(g, this.seat, 0.02, 1.278)) || (this.round === 0 && g.z > 13)) this.soundAlarm(g);
+      else if (distance < 8 && this.once("cup"))g.sound(this.round === 2 ? "fabric" : "glass", this.seat);
       return;
     }
     this.chaseTime += dt;
@@ -504,10 +505,24 @@ export class Dream implements DateSceneState {
       if (g.mode === "fail") return;
     }
     g.warning = clamp(1 - nearest / 10.6);
-    if (g.z > 49.56) {
-      if (this.round < 2) {
-        this.pass(g, "date");
-      } else {
+    if (this.round < 2 && g.z >= loopGate) {
+      // Walk across the threshold in the same tick. Only the space changes:
+      // don't reset stride, posture, look, held keys or the remaining step.
+      const { x, z, yaw, pitch } = g;
+      const tint = this.shade;
+      this.round++;
+      this.retry = 0;
+      this.reset(g);
+      Object.assign(g, { x, z: z - loopOffset, yaw, pitch });
+      this.shade = tint;
+      g.warning = 0;
+      g.traceTime = 0;
+      g.shots = [];
+      g.rings = [];
+      g.ammo.fill(0);
+      g.sound("passage");
+      g.save();
+    } else if (this.round === 2 && g.z > 49.56) {
         this.chapter = "last";
         this.time = 0; this.chase = false;
         this.chaseTime = 0; this.retry = 0; this.approached = false;
@@ -519,7 +534,6 @@ export class Dream implements DateSceneState {
         setDateGates(this);
         g.sound("still");
         g.save();
-      }
     }
   }
   private meet(g:Play) {
@@ -554,8 +568,8 @@ export class Dream implements DateSceneState {
     if (this.pendingAnswer && !this.line) { this.pendingAnswer = false; this.say(g, "take") }
     if (this.introduction > 7.56 && !this.line && this.once("name")) this.say(g, "both", this.woman);
     if (this.introduction > 12.9 && !this.line && this.once("share")) this.say(g, "share", this.woman);
-    if(this.umbrella&&this.introduction>18.3&& !this.line && this.once("seeYou"))this.say(g,"seeYou",this.woman);
-    if(this.eventFlags.has("seeYou")&&!this.line&&this.once("reply"))this.say(g,"myReply");
+    if (this.umbrella && this.introduction > 18.3 && !this.line && this.once("seeYou")) this.say(g, "seeYou", this.woman);
+    if (this.eventFlags.has("seeYou") && !this.line && this.once("reply")) this.say(g, "myReply");
     if (distance > 1.64) {
       if (this.woman.approach(g, dt, Math.min(4.15, 1.35 + 0.49 * distance), 1.53, 0.22))g.sound("softStep", this.woman);
     } else {
@@ -597,7 +611,7 @@ export class Dream implements DateSceneState {
     const message = (id:Phrase) => { if (!this.messages.includes(id)) this.say(g, id) };
     if (g.stage === 0) {
       if (this.met && this.time > 2.6)message("msg");
-      if(!this.line && g.items.has(0) && !g.hunter.motion)message("tickets");
+      if (!this.line && g.items.has(0) && !g.hunter.motion)message("tickets");
       if (g.z > 6.8 && g.z < 13 && !this.line && g.hunter.state === "idle" && this.once("bulb")) {
         this.say(g, "bulb", { x: -7, z: 6.64 });
       }
@@ -613,7 +627,7 @@ export class Dream implements DateSceneState {
       if (this.met)message("quiet");
       if (!this.line && g.items.has(0))message("stationDad");
     } else if (g.stage === 4) {
-      if(this.met && g.x<0 && this.time>2.6 && !this.messages.includes("twin"))message("twin");
+      if (this.met && g.x < 0 && this.time > 2.6 && !this.messages.includes("twin"))message("twin");
       else if (g.side.measured && g.x > 15 && this.once("height")) this.say(g, "height");
       else if (g.items.has(5))message("savings");
       else if (g.z > 95 && g.x > 6.5 && this.once("floor")) this.say(g, "floor", { x: 14.1, z: 102.7 });
@@ -634,10 +648,14 @@ export class Dream implements DateSceneState {
     this.arrival = Math.max(0, this.arrival - dt);
     this.shade += (Number(this.chase) - this.shade) * clamp(dt * (this.chase ? 3.5 : 1.61));
     if (this.line && g.clock - this.line.start > lines[this.line.id].seconds + 0.26) this.line = null;
-    if (this.city) { this.landing.tick(g,dt);this.after(g);return }
+    if (this.city) { this.landing.tick(g, dt); this.after(g); return }
     if (this.falling > 0) {
       this.falling += dt;
-      if (this.falling > 1.35) { this.next = "second"; this.transfer(g) }
+      if (this.falling >= 1.92) {
+        this.next = "second";
+        this.transfer(g);
+        this.arrival = 0;
+      }
       return;
     }
     if (this.transition > 0) {

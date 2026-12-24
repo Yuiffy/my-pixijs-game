@@ -1,6 +1,9 @@
 import { block } from "./plan";
 
 // The central bridge runs toward +z. Positive offsets are on the left.
+// Paired thresholds on the two covered bridges.
+export const loopGate = 48.96;
+export const loopOffset = loopGate - 0.5;
 export const riverX = 220;
 const at = (x: number, z: number) => ({ x: riverX + x, z });
 const face = (x: number, z: number, yaw = Math.PI) => ({ ...at(x, z), yaw });

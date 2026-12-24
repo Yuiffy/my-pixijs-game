@@ -170,10 +170,19 @@ module.exports = async ({
     assert.equal((await state()).lost, 0);
     await go(100, 65.55);
     await door();
-    await through(100, 68, 930);
+    await shot("hotelDoor");
+    await go(100, 69.48);
+    await shot("hallway");
+    assert.equal((await story()).falling,0);
+    await through(100, 73, 890);
     assert((await story()).falling > 0);
-    await step(1290);
+    await step(928);
+    await shot("sinkDown");
+    await step(670);
+    await shot("blink");
+    await step(440);
     await chapter("second");
+    await shot("openEyes");
   }
   async function approach(round) {
     await look(0, -0.082);
@@ -261,11 +270,11 @@ module.exports = async ({
         [220,23.5],
       ]);
       if(process.env.REPEAT) {
-        await look(Math.PI/2, -.115);
+        await look(-Math.PI*.43, -.17);
         await press("Space");
       }
       await path([
-        [220,27],
+        [process.env.REPEAT?222.4:220,27],
         [220,35],
       ]);
       await shot("mist");
@@ -283,7 +292,27 @@ module.exports = async ({
       ]);
     }
     await go(220, 48.2, "Shift");
-    await through(220, 52, 744);
+    if(i<2){
+      await look(i ? .113 : 0, i ? .066 : -.07);
+      await shot("gate"+i);
+      await page.keyboard.down("Shift");
+      await page.keyboard.down("w");
+      await step(109);
+      await shot("beforeLoop"+i);
+      const a=await state();
+      await step(66);
+      await shot("afterLoop"+i);
+      const b=await state();
+      assert(a.player.z>48.5 && b.player.z>.45 && b.player.z<1);
+      assert.equal(a.player.yaw,b.player.yaw);
+      assert.equal(a.player.pitch,b.player.pitch);
+      assert(b.player.running && b.story.arrival===0 && b.story.transition===0);
+      assert(await page.evaluate(()=>document.getElementById("lids").hidden));
+      await step(480);
+      await page.keyboard.up("w");
+      await page.keyboard.up("Shift");
+      await shot("runOn"+i);
+    } else await through(220, 52, 744);
     await step(1060);
     await chapter(i === 2 ? "last" : "date");
   }
@@ -387,6 +416,20 @@ module.exports = async ({
     await step(3980);
   }
   await shot("return");
+  assert.equal((await story()).lobby.open,1);
+  await go(-6,1.75);
+  await go(-7.62,1.75);
+  await look(-Math.PI/2,-.205);
+  await shot("letter");
+  assert.equal((await state()).nearby?.kind,"photo");
+  await press("e");
+  await step(1200);
+  assert((await story()).photo);
+  await shot("photo");
+  await press("e");
+  await go(-6,1.75);
+  await go(-6,5.37,"Shift");
+  await shot("out");
   const s = await state();
   assert(s.story.met && s.story.messages.includes("msg"));
   assert.deepEqual(s.story.toasts, [0]);

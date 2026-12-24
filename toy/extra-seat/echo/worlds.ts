@@ -1,3 +1,4 @@
+import { arrivalHall } from "./lobby";
 import * as T from "three";
 import { fuse, scene } from "./art";
 import { build } from "./building";
@@ -23,7 +24,7 @@ type Visit = { group: T.Group; draw: Render };
 // Each step finishes a complete room, so construction can yield between rooms.
 // Rendered geometry and dynamic collision shapes are installed together once,
 // even if the player switches to a checkpoint partway through a transition.
-function* assemble(which: District, camera: T.Camera): Work {
+function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer): Work {
   if (which === 1) {
     const rental = yield* stagedReunion();
     yield 0.58;
@@ -42,7 +43,7 @@ function* assemble(which: District, camera: T.Camera): Work {
     };
   }
   if (which === 2) {
-    const terrace = yield* stagedDates(camera);
+    const terrace = yield* stagedDates(camera, renderer);
     yield 0.55;
     const cast = meetings();
     yield 0.9;
@@ -52,6 +53,7 @@ function* assemble(which: District, camera: T.Camera): Work {
     };
   }
   const building = build();
+  const lift = arrivalHall(camera);
   yield 0.18;
   const rain = street(camera);
   yield 0.384;
@@ -71,7 +73,7 @@ function* assemble(which: District, camera: T.Camera): Work {
   yield 0.966;
   return (p: Play) => {
     rooms(p);
-    if (!p.story.city) return;
+    if (!p.story.city) { lift(p); return; }
     const washers =
       Number(p.decoys[0].remaining > 0) + 2 * Number(p.decoys[1].remaining > 0);
     building(
@@ -84,6 +86,7 @@ function* assemble(which: District, camera: T.Camera): Work {
     );
     rain(p.clock, p);
     update(p);
+    lift(p);
     sub(p);
     interior(p);
     after(p);
@@ -93,7 +96,7 @@ function* assemble(which: District, camera: T.Camera): Work {
 }
 
 const names = ["南边二巷", "出租屋 · 203", "汀岸里"];
-export function chapters(camera: T.Camera) {
+export function chapters(camera: T.Camera, renderer:T.WebGLRenderer) {
   const rooms = new Map<District, Visit>();
   let active: Visit | undefined;
   let pending: { id: District; work: Work; group: T.Group } | undefined;
@@ -102,7 +105,7 @@ export function chapters(camera: T.Camera) {
     if (!pending) {
       pending = {
         id: which,
-        work: assemble(which, camera),
+        work: assemble(which, camera, renderer),
         group: new T.Group(),
       };
       pending.group.name = names[which];
