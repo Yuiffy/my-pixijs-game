@@ -16,6 +16,7 @@ export function opening(g: Game) {
   if ((p.act === 'light' || p.act === 'heavy') && !p.landed) return null;
   if (p.act === 'art' && p.contact === 0) return null;
   const valid = (a: Actor) => a !== p &&
+    !a.ally &&
     a.stun > 0.03 &&
     a.act === 'hurt' &&
     range(a, p) < (a.machine ? 5.5 : 3.98) &&

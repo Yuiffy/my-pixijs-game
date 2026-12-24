@@ -6,6 +6,7 @@ import { entries, landings } from './tunnel';
 // Deliberately pick viewpoints on clear ground facing the landmark.
 // Map pins are walking destinations and can be directly under an arch.
 export const views: Record<string, [number, number, number, number, number]> = {
+  人民广场: [0, -159, 0, 0, -0.06],
   五星广场: [1, 20, 0, -0.036, -0.136],
   新华书店: [0.3, 7.5, 0, 2.06, -0.237],
   五星街: [40, -44, 0, -0.83, -0.17],

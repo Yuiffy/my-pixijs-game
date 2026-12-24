@@ -24,6 +24,8 @@ import { Sparks } from './sparks';
 import { Game, Actor, actor, title } from './game';
 import { city } from './city';
 import { basic, box, std, blob, sign } from './materials';
+import { DispatchView } from './dispatch-view';
+import { OutingView } from './outing-view';
 import { Puppet } from './actors';
 import { strikeContacts } from './strike-pose';
 import { chest, lootTint as color } from './equipment';
@@ -126,6 +128,8 @@ export class View {
   cabinets = postBoxes(this.scene);
   drone = new Drone(this.scene);
   street = city(this.scene);
+  fleet = new DispatchView(this.scene);
+  outing = new OutingView(this.scene);
   concealed = 0;
   landing = ring(this.scene, 1, '#fffbd0', 0.93, 0.895);
   landingCore = ring(this.scene, 0.39, '#172531', 0.93, 0.77);
@@ -228,7 +232,7 @@ export class View {
     const { help: h, player: p, time } = this.game;
     this.shield.visible = h.protect > 0;
     this.shield.position.set(p.x, p.y + 0.08 + 0.07 * Math.cos(time * 7), p.z);
-    if (!h.cast || h.left <= 0) return;
+    if (!h.cast || h.left <= 0 || this.game.called.includes(h.cast)) return;
     if (!this.echo || !this.helper) {
       const e = new Puppet(this.scene, h.cast);
       this.echo = e;
@@ -544,6 +548,7 @@ export class View {
         shot?.roll ?? (g.save.cameraMotion ? g.mob.lean * 0.134 : 0),
         'YXZ',
       );
+      this.fleet.watch(this, cam);
       cam.updateMatrixWorld();
       screen.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
       const choice = downed(g).down;
@@ -572,7 +577,8 @@ export class View {
         }
         if (r < 16 && !this.danger[i]) this.danger[i] = new Danger(this.stage);
         if (i === 0 && b.bag) b.bag.visible = g.save.showPack && (!g.captive || g.carryStyle === 'cradle');
-        if (i === 0) b.carry(g.captive, g.carryStyle, g.secondRecovery?.role);
+        if (i === 0 && g.outing.role) b.carry(g.outing.bond === 'carry' ? g.outing.role : null, 'cradle');
+        else if (i === 0) b.carry(g.captive, g.carryStyle, g.secondRecovery?.role);
         else b.carry(a.cargo >= 0 ? g.actors[a.cargo].role : null);
         if (a.machine) {
           b.shadow.visible = false;
@@ -580,6 +586,7 @@ export class View {
         } else {
           if (i === 0 && g.dream && barAt(a) >= 0 && !a.jumping) b.groove = 1.5;
           b.update(a, g.time, dt);
+          this.fleet.enter(this, a, b);
         }
         if (i === 0) {
           b.root.visible = body;
@@ -588,6 +595,11 @@ export class View {
           return;
         }
         if (r > 24 || !visible(p, a)) return;
+        if (a.ally) {
+          if (g.finale.joined.length > 8 && r > 10 && a.hp > a.max * 0.42) return;
+          this.mark(a, mascot(a.role) ? 1.04 : 2.12, `<b style="color:#96ffdc">◆ ${title(a)}</b><i><u style="background:#63eab5;width:${(100 * a.hp) / a.max}%"></u></i>`, 'enemy');
+          return;
+        }
         const danger = a.act === 'light' || a.act === 'heavy';
         const down = a.act === 'down';
         if (down && !g.practice) {
@@ -686,8 +698,10 @@ export class View {
       this.lines.update(g, cam.position, (q, h, t, c) => this.mark(q, h, t, c));
       this.bikes.update(g, (q, h, t, c) => this.mark(q, h, t, c));
       this.drone.update(g, (q, h, t, c) => this.mark(q, h, t, c));
+      this.fleet.render(this, dt);
       this.events(dt);
     }
+    this.outing.render(this, dt);
     for (let i = this.count; i < this.labels.length; i++) this.labels[i].hidden = true;
     if (g.dream && g.mode !== 'title') {
       this.renderer.shadowMap.enabled = g.save.quality > 0;

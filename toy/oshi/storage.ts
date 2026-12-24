@@ -10,6 +10,7 @@ const key = 'oshi.wuxing.1';
 const undo = `${key}.previous`;
 const name = 'wuxing.raid';
 const limits: Record<string, number> = {
+  mopeds: 6,
   gear: 5,
   rota: 3,
   level: 8,
@@ -47,6 +48,7 @@ export function readSave(v: unknown): Save {
   if (!alloyFloors.includes(s.alloyFloor)) s.alloyFloor = 0;
   s.sensitivity = Math.max(0.25, s.sensitivity);
   s.owned = Array.isArray(v.owned) ? Array.from(new Set(v.owned.filter(role))) : [];
+  if (Array.isArray(v.dates)) s.dates = s.owned.filter(r => (v.dates as unknown[]).includes(r));
   const splits = v.octaveSplits;
   if (
     Array.isArray(splits) &&

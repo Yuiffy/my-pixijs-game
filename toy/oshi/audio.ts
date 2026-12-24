@@ -2,7 +2,7 @@ import { pitches, barAt } from './octave';
 import { Game, Event, Actor } from './game';
 import { range, angle, delta, clamp, random, visible } from './world';
 
-// All voices are synthesized locally. No background timers, remote samples or speech APIs.
+// Street effects are synthesized locally. Phone speech uses separate bundled clips. No background timers, remote samples or speech APIs.
 export class StreetAudio {
   ctx?: AudioContext;
   bus?: GainNode;

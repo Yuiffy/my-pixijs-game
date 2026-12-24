@@ -13,7 +13,7 @@ type Pulse = { kind: 'bloom' | 'stab' | 'hammer' | 'battery'; left: number; wait
 export const aidState = () => ({ pulse: null as Pulse | null, counter: 0 });
 
 export function vulnerable(a: Actor) {
-  return live(a) && a.hp > 0 && !a.zipping && a.immune <= 0 && a.act !== 'parry' && a.act !== 'block';
+  return !a.ally && live(a) && a.hp > 0 && !a.zipping && a.immune <= 0 && a.act !== 'parry' && a.act !== 'block';
 }
 const nearby = (g: Game, targets: Actor[], metres: number) => targets.filter((a) => range(g.player, a) <= metres);
 const attacking = (a: Actor) => !a.landed && (a.act === 'light' || a.act === 'heavy');
@@ -295,7 +295,7 @@ line: '抓到你啦！',
     line: '这里有动静，跟紧萤火。',
     prepare(g) {
       const rank = (b: Actor) => (b.act === 'down' ? 0 : b.cargo >= 0 ? 1 : b.role === 'imp' ? 3 : 2);
-      const a = g.actors.filter((b) => b !== g.player && b.act !== 'out')
+      const a = g.actors.filter((b) => b !== g.player && !b.ally && b.act !== 'out')
         .sort((b, c) => rank(b) - rank(c) || range(g.player, b) - range(g.player, c))[0];
       if (!a) return '街上已经没有追踪目标';
       return () => {

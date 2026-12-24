@@ -54,6 +54,15 @@ export const moves = {
 };
 export type Move = keyof typeof moves;
 export function pattern(a: Actor): Move[] {
+  if (a.chief) {
+    if (a.wave === 1) return a.phase === 1 ? ['shell', 'wave', 'crash'] : ['charge', 'crash', 'spin'];
+    if (a.wave === 2) {
+      if (a.breed === 2) return a.phase === 1 ? ['pulse', 'wave', 'flare'] : ['pulse', 'sweep', 'pulse'];
+      return a.phase === 1 ? ['ambush', 'draw', 'slam'] : ['ambush', 'spin', 'sweep'];
+    }
+    return a.phase === 1 ? ['charge', 'spin', 'pulse', 'crash'] : ['ambush', 'spin', 'fury', 'charge', 'sweep'];
+  }
+  if (a.ally && a.role === 'otter') return ['knife', 'rush', 'cross'];
   const custom = profile(a.role);
   if (custom) return a.elite ? custom.elite : custom.moves;
   if (a.elite) {
@@ -109,7 +118,8 @@ export function pattern(a: Actor): Move[] {
 }
 export const nextMove = (a: Actor) => {
   const list = pattern(a);
-  return list[a.sequence % list.length];
+  const next = list[a.sequence % list.length];
+  return a.ally && next === 'snatch' ? 'knife' : next;
 };
 export function initiate(a: Actor) {
   a.tech = nextMove(a);
@@ -120,7 +130,7 @@ export function initiate(a: Actor) {
   a.duration = m.wind + m.end;
   a.landed = false;
   const rapid = a.role === 'sui' && a.tech !== 'finale';
-  a.cooldown = a.duration + (rapid ? 0.04 : a.boss ? 0.25 : a.role === 'imp' ? 0.93 : 0.48);
+  a.cooldown = a.duration + (a.wave ? (a.boss ? 0.12 : 0.64) : rapid ? 0.04 : a.boss ? 0.25 : a.role === 'imp' ? 0.93 : 0.48);
 }
 export function timing(a: Actor) {
   return a.id === 0 ? (a.act === 'heavy' ? 0.54 : 0.36) : moves[a.tech].wind / a.duration;

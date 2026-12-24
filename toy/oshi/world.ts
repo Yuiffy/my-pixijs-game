@@ -26,7 +26,7 @@ export function random(seed: number) {
     return seed / 4294967296;
   };
 }
-export const half = 180;
+export const half = 216;
 export type Solid = Point & { w: number; d: number; h: number; type: string };
 export const solids: Solid[] = [];
 function rect(l: number, t: number, r: number, b: number, h: number, type = 'block', y = 0) {
@@ -318,6 +318,8 @@ export function zone(p: Point) {
   if (tiny(p.x)) return bedroomName(p.x, p.z, p.y);
   if (p.z >= 108 && p.z <= 153 && Math.abs(p.x + 88) <= 4.4 && p.y > 0.1) return '柳江大桥';
   if (p.y < -0.1 && p.z < 119) return undergroundName(p.x, p.z);
+  if (p.z < -137) return Math.abs(p.x + 26) < 3 && p.z >= -157 ? '人民广场 · F口' : '人民广场';
+  if (p.z < -120) return '五一路';
   // Street names are reserved for verified blocks. The nearest generic
   // neighbourhood below is deliberately not used to extrapolate a road.
   if (p.z > 136 && p.z < 148 && Math.abs(p.x) < 22 && p.y > 2.7) return '观江平台';

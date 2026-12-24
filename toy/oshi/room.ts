@@ -1,3 +1,4 @@
+import { carport } from './carport';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons';
 import { basic, blob, box, paint, sign, std, texture } from './materials';
@@ -366,7 +367,7 @@ export function apartment(scene: T.Scene, games: RecHall) {
     windows(g, cx, w);
     if (i > 0) {
       const side = i === 1 ? -1 : 1;
-      box(i === 2 ? endWall : g, wall, side * 14.55, 1.9, 0, 0.16, 3.8, 11);
+      if (i === 2) box(endWall, wall, side * 14.55, 1.9, 0, 0.16, 3.8, 11);
       for (const z of [-3.32, 3.32]) box(g, wall, side * 5.49, 1.9, z, 0.15, 3.8, 4.38);
       box(g, wall, side * 5.49, 3.28, 0, 0.15, 1.04, 2.28);
       const gate = gates[i - 1];
@@ -431,8 +432,10 @@ export function apartment(scene: T.Scene, games: RecHall) {
     box(main, steel, x, y, -2.33, 0.31, 0.62, 0.875);
   }
   const beltGlow = box(sections[1], mint, -8.64, 0.47, -3.79, 4.22, 0.054, 0.04);
+  const fleet = carport(sections[1]);
   const loft = upperFloor(scene, games);
   return (save: Save, t: number, occupied?: ReadonlySet<string>) => {
+    fleet(save);
     loft(save, t, occupied);
     stairs.visible = !!save.homeTech.loft;
     hall.visible = stairs.visible && save.room < 2;

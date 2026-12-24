@@ -26,7 +26,9 @@ const idx = (x: number, z: number) => (tiny(x) ? x - origin + half + (z + half +
 for (const [cx, h] of [
   [0, half],
   [origin, 58],
-]) for (let z = 1 - h; z < h; z++) for (let x = cx + 1 - h; x < cx + h; x++) {
+]) for (let z = 1 - h; z < Math.min(h, 177); z++) {
+    const width = cx ? h : z < -120 ? 55 : 151;
+    for (let x = cx + 1 - width; x < cx + width; x++) {
       const cell: number[] = [];
       cells[idx(x, z)] = cell;
       const add = (y: number) => {
@@ -38,13 +40,16 @@ for (const [cx, h] of [
         }
       };
       const ramp = slope(x, z);
-      add(ramp ?? shore(z));
+      // Surface traffic sweeps the road. Both AI and walking routes must
+      // enter the concourse; the F ramp and basement remain connected.
+      if (z > -125 || z < -135) add(ramp ?? shore(z));
       if (ramp === null && inside(x, z)) add(depth);
       for (const s of candidates(x, z)) {
         if (!walkable(s) || Math.abs(s.x - x) > s.w / 2 + 0.001 || Math.abs(s.z - z) > s.d / 2 + 0.001) continue;
         add(floor(x, z, s.y + s.h));
       }
     }
+}
 const link = (i: number, j: number) => {
   if (Math.abs(nodes[i].y - nodes[j].y) > 0.52) return;
   const a = nodes[i];
@@ -211,6 +216,7 @@ export function walkingExit<T extends Point>(p: Point, doors: T[]) {
   return { door: choice, meters: best };
 }
 export function shortcut(a: Point, b: Point) {
+  if (a.y >= 0 && Math.min(a.z, b.z) < -125 && Math.max(a.z, b.z) > -135) return false;
   if (Math.abs(a.y - b.y) > 0.18) return false;
   if (trace(eye(a, 0.58), eye(b, 0.58), 0.39) < 1) return false;
   // Cutting diagonally across a rooftop corner can step into a gap

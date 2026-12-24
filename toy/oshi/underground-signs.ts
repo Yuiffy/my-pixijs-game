@@ -107,8 +107,8 @@ export function guideSigns(
 
   // The canopy at E already carries the gold street name. Keep the nearest
   // board within the camera's header and the lower signs within the landing.
-  const street = ['百货北巷', '市场街', shafts[2].name, '滨江步道', '柳江大桥'];
-  const next = ['冷库后巷', '市场仓库', '东侧机房', '旧防空洞', '旧防空洞'];
+  const street = ['百货北巷', '市场街', shafts[2].name, '滨江步道', '柳江大桥', '人民广场'];
+  const next = ['冷库后巷', '市场仓库', '东侧机房', '旧防空洞', '旧防空洞', '龙城地下街'];
   for (const [i, s] of Array.from(shafts.entries())) {
     const { x, z, dx, dz } = s;
     const yaw = Math.atan2(dx, dz);
@@ -203,7 +203,20 @@ export function guideSigns(
   boards(-7.75, 34, 'east', [city('地下金街', 'left')], [city('仓储区')]);
   boards(-2, 34, 'north', [city('仓储区', 'left'), city('地下金街')], [city('仓储区', 'right')]);
   boards(-40, -32, 'north', [gate(0, 'left')], [city('地下金街')]);
-  boards(-47, -43, 'north', [gate(0)], [city('地下金街', 'left')]);
+  boards(-47, -43, 'north', [gate(0), gate(5, 'right')], [city('地下金街', 'left')]);
+  boards(-47, -60, 'north', [gate(0), gate(5, 'right')], [gate(5, 'left'), city('地下金街')]);
+  boards(-33, -62, 'east', [gate(5, 'left')], [gate(0, 'right'), city('地下金街', 'left')]);
+  boards(-26, -71, 'north', [gate(5)], [gate(0, 'right')]);
+  boards(-26, -109, 'north', [gate(5)], [gate(0)]);
+  const pink = lights[5];
+  cube(pink, -36.5, -5.968, -62, 21.14, 0.015, 0.14);
+  cube(pink, -26, -5.968, -100.5, 0.14, 0.015, 77);
+  for (const k of [-1, 1]) {
+    for (let i = 0; i < 15; i++) {
+      cube(pink, -26 + k * 0.31, -5.968, -64.5 - i * 5, 0.68, 0.015, 0.13, -k * 0.75);
+      if (i < 4) cube(pink, -45 + i * 5, -5.968, -62 + k * 0.31, 0.68, 0.015, 0.13, k * 0.75);
+    }
+  }
 
   // Continue the blue line from the bridge stairs in D's own colour. It
   // skirts the south stack and cuts back inside the pillars before the steps.

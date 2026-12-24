@@ -22,6 +22,7 @@ export const sights = [
   { ...point(58, 59), name: '骑楼里', icon: '拱' },
   { ...point(65, -26), name: '星光影城', icon: '映' },
   { ...point(-88, 87), name: '龙城路桥头', icon: 'E' },
+  { ...point(0, -174), name: '人民广场', icon: '光' },
 ];
 export const levels = ['街面', '二层', '天台', 'B1'];
 export const floorNumber = (q: Point) => (isBasement(q) ? 3 : Math.min(2, Math.max(0, Math.round(q.y / 4.5))));
@@ -57,6 +58,11 @@ export function highlights(y: number) {
 }
 export function streetPlan() {
   let out = `<rect x="-155" y="-125" width="310" height="310" fill="#283d4a"/>
+ <rect x="-54" y="-214" width="108" height="91" fill="#28514f"/>
+ <path d="M-54 -130H54" stroke="#734948" stroke-width="12"/>
+ <path d="M-54 -130H54" stroke="#ffb197" stroke-dasharray="5 2"/>
+ <path d="M-25 -142V-201H25V-142Z" fill="#486164"/>
+ <circle cx="0" cy="-174" r="18" fill="#536e71" stroke="#ebcb8e"/>
  <path d="M-155 116H155V153H-155Z" fill="#234d4c"/>
  <path d="M-155 131H155M-155 142H155M-155 149H155" stroke="#305b59" stroke-width="2"/>
  <path d="M7 -84H39V-59.75A42 42 0 0 0 14 -68H7Z M47 -84H61V-30H55.8A42 42 0 0 0 47 -52Z" fill="#142a34" stroke="#3f535e" stroke-width=".5"/>
@@ -262,7 +268,7 @@ export function overview(
       });
       entries.forEach((q) => pin(q, zoom < 190 || Math.hypot(player.x - q.x, player.z - q.z) < 11 ? q.name : '', '↓', sky, true),);
     }
-    for (const a of g.actors) if (a.boss && a.act !== 'out' && a.hp > 0 && floorNumber(a) === layer) pin(a, '夜巡魔王', '魔', '#ff846f');
+    for (const a of g.actors) if (a.boss && a.act !== 'out' && a.hp > 0 && floorNumber(a) === layer) pin(a, a.chief || '夜巡魔王', '魔', '#ff846f');
   }
   const you = selfLabel();
   for (const draw of captions) draw();

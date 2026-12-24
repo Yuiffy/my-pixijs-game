@@ -1,3 +1,4 @@
+import { bikeLimit, bikePrice, vanPrice } from './dispatch';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons';
 import { basic, blob, box, sign, std } from './materials';
@@ -20,6 +21,8 @@ export const decor = [
 ];
 export const themes = ['暖黄', '海盐蓝', '落日橘', '紫藤'];
 export function catalogue(s: Save) {
+  const cost = bikePrice(s);
+  const full = s.mopeds >= bikeLimit;
   const counts = decor.map((_, i) => s.layout.filter((o) => o.kind === i).length);
   return `<p>选择家具后走动调整，按 R 转向，E 放置，X 拆除并全额返还。最多 18 件。</p><div class="products">${decor
     .map(
@@ -27,7 +30,8 @@ export function catalogue(s: Save) {
           o.cost
         } 矿</span><b>${o.name}</b><p>${o.w} × ${o.d} m\u3000·\u3000已摆放 ${counts[i]} 件</p></button>`,
     )
-    .join('')}</div><p>灯光\u3000${themes
+    .join('')}<button data-park="bike" ${!s.room || full || s.bank < cost ? 'disabled' : ''}><span>${full ? '已满' : `${cost} 矿`}</span><b>电摩</b><p>${s.room ? `车库试坐 · 已停放 ${s.mopeds} 辆` : '需扩租工坊'}</p></button>
+<button data-park="van" ${!s.room || s.van || s.bank < vanPrice ? 'disabled' : ''}><span>${s.van ? '已停放' : `${vanPrice} 矿`}</span><b>面包车</b><p>${s.room ? '工坊尽头 · 固定车位' : '需扩租工坊'}</p></button></div><p>灯光\u3000${themes
     .map((t, i) => `<button data-theme="${i}" class="${i === s.style ? 'selected' : ''}">${t}</button>`)
     .join('')}</p>`;
 }

@@ -8,7 +8,9 @@ export const shafts = [
   { name: '东街口', x: 73, z: 0, dx: -1, dz: 0, letter: 'C', color: '#77caff' },
   { name: '曙光中路', x: -47, z: 108, dx: 0, dz: -1, letter: 'D', color: '#ff9baf' },
   { name: '龙城路桥头', x: -88, z: 86, dx: 0, dz: -1, letter: 'E', color: '#9ad9ff' },
+  { name: '人民广场', x: -26, z: -155, dx: 0, dz: 1, letter: 'F', color: '#fa89cf' },
 ];
+export const shaftHalfWidth = 2.18;
 export const depth = -6;
 export const entries = shafts.map((s) => ({ x: s.x - s.dx, z: s.z - s.dz, y: 0, name: `${s.letter} · ${s.name}` }));
 export const landings = shafts.map((s) => ({
@@ -35,6 +37,8 @@ export const halls = [
   [-39, 29, 4, 39],
   [-7, 9, 4, 34],
   [-18, 22, 13, 45],
+  [-46, -66, -22, -58],
+  [-31, -157, -21, -58],
 ];
 const spaces = new Set<number>();
 const id = (x: number, z: number) => x + z * 480;
@@ -50,14 +54,14 @@ function piece(x: number, z: number, w: number, d: number, h: number, type: stri
 for (const s of shafts) {
   const { x, z, dx, dz } = s;
   for (const k of [-1, 1]) {
-    const cx = x + 8 * dx + dz * k * 2.18;
-    const cz = z + 8 * dz - dx * k * 2.18;
+    const cx = x + 8 * dx + dz * k * shaftHalfWidth;
+    const cz = z + 8 * dz - dx * k * shaftHalfWidth;
     piece(cx, cz, dx ? 16 : 0.27, dz ? 16 : 0.27, 7.06, 'rim');
   }
   piece(x + dx * 16.11, z + dz * 16.11, dx ? 0.24 : 4.62, dz ? 0.24 : 4.62, 2.67, 'cap', -1.61);
 }
 // Emit just the outside perimeter of a union of floor plates. No interior seams.
-for (let z = -85; z <= 110; z++) {
+for (let z = -157; z <= 110; z++) {
   let start = 0;
   let building = false;
   for (let x = -118; x <= 75; x++) {
@@ -75,7 +79,7 @@ for (let z = -85; z <= 110; z++) {
 for (let x = -118; x <= 75; x++) {
   let start = 0;
   let building = false;
-  for (let z = -85; z <= 110; z++) {
+  for (let z = -157; z <= 110; z++) {
     const boundary = inside(x, z) !== inside(x - 1, z);
     if (boundary && !building) {
       start = z;
@@ -144,6 +148,7 @@ export function level(x: number, z: number, y: number) {
   return y < -0.09 ? depth : 0;
 }
 export function undergroundName(x: number, z: number) {
+  if (x > -42 && z < -57) return '龙城地下商业街';
   if (z < -15) return z < -56 ? '百货地下通道' : '冷库后巷';
   if (z >= 63 && x < -65) return '桥头地下街';
   if (z >= 49) return z >= 81 ? '曙光地道' : '旧防空洞';

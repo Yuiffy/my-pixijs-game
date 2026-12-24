@@ -7,6 +7,7 @@ import { overlooks } from './overlooks';
 import { market } from './market';
 import { promenade } from './promenade';
 import { northLane } from './north-lane';
+import { civic } from './civic';
 import { books } from './books';
 import { waterfront } from './waterfront';
 import { dongmen } from './dongmen';
@@ -188,6 +189,8 @@ export function city(scene: T.Scene) {
       s.type === 'arcWalk' ||
       s.type === 'basin' ||
       s.type === 'fixture' ||
+      s.type === 'outing' ||
+      s.type === 'callbox' ||
       buildArcade(s) ||
       buildBooks(s) ||
       buildFood(s) ||
@@ -433,7 +436,12 @@ export function city(scene: T.Scene) {
   }
   grade = 0;
   waterfront(cube, quad, pool, put);
-  const fountain = plaza(scene, put, pool);
+  const star = plaza(scene, put, pool);
+  const people = civic(scene, cube, quad, pool, put);
+  const fountain = (eye: T.Vector3, t: number, quality: number) => {
+    star(eye, t, quality);
+    people(eye, t, quality);
+  };
   overlooks(cube, quad, pool, put);
   for (const z of [66]) {
     for (const x of [-6, 6]) cube(iron, x, 3.2, z, 0.6, 6.4, 0.6);

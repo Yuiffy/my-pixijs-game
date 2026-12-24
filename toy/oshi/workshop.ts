@@ -18,6 +18,8 @@ import {
   purchasable,
   rates,
 } from './industry';
+import { outingMenu } from './square-menu';
+import { park, bikePrice, bikeLimit, vanPrice } from './dispatch';
 import { interestLabel } from './pastimes';
 import { techNodes, tree, unlockTech } from './home-tech';
 import { headshot } from './models';
@@ -61,6 +63,11 @@ export class Workshop {
     this.redraw = 0.1;
     const panel = document.querySelector<HTMLElement>('.workshop');
     if (!panel) return;
+    if (this.tab === 5) {
+      panel.querySelectorAll<HTMLButtonElement>('[data-park]').forEach(el => {
+        el.disabled = !s.room || (el.dataset.park === 'bike' ? s.mopeds >= bikeLimit || s.bank < bikePrice(s) : s.van || s.bank < vanPrice);
+      });
+    }
     if (this.tab === 6) {
       document.getElementById('plant')!.innerHTML = lines(s);
       if (this.review <= 0) {
@@ -208,12 +215,13 @@ export class Workshop {
       catalogue(s),
       this.tab === 6 ? factory(s) : '',
       this.tab === 7 ? tree(s) : '',
+      this.tab === 8 ? outingMenu(s) : '',
     ][this.tab];
     return `<div class="workshop"><div class="inventory"><em id="bankValue">${s.bank}</em> 矿石\u3000<em id="metalValue">${s.alloy}</em> 合金</div><small>柳州\u3000/\u3000${
       ['单间', '双间工坊', '整层据点'][s.room]
     }</small><h3>我的出租屋\u3000<span>${s.owned.length} 名住客\u3000·\u3000累计开采 <span id="totalMine">${
       s.produced + s.manual * 2 + Math.floor(s.manual / 5) * 3
-    }</span></span></h3>${belt}<nav>${['建设', '岗位', '战备', '支援', '工程', '布置', '生产', '科技树']
+    }</span></span></h3>${belt}<nav>${['建设', '岗位', '战备', '支援', '工程', '布置', '生产', '科技树', '约会']
       .map((n, i) => `<button data-tab="${i}" class="${i === this.tab ? 'selected' : ''}">${n}</button>`)
       .join('')}</nav><article>${
       content
@@ -229,6 +237,8 @@ export class Workshop {
     if (data.tab !== undefined) {
       this.tab = Number(data.tab);
       this.specialty = 0;
+    } else if (data.park !== undefined) {
+      if (!park(this.s, data.park)) return true;
     } else if (data.tech !== undefined) {
       if (!unlockTech(this.s, Number(data.tech))) return true;
     } else if (data.shift !== undefined) schedule(this.s, Number(data.shift));

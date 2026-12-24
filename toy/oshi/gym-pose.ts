@@ -75,6 +75,10 @@ function bars(b: Puppet, dip: boolean, elapsed: number) {
   b.turn('Spine', dip ? 0.14 + load * 0.28 : -0.023 + 0.065 * load);
   b.turn('Head', dip ? -0.09 - load * 0.14 : -0.19);
   b.pivot.position.z = dip ? -0.065 : -0.136 - 0.033 * load;
+  if (!dip) {
+    const lift = b.role === 'sui-cat' ? 0.6 : 0.32;
+    for (const side of sides)b.turn(side > 0 ? 'LeftShoulder' : 'RightShoulder', 0, 0, side * lift * (1 - 0.32 * load));
+  }
   if (localBone(b, 'LeftArm', tracked)) {
     const full = Math.min(dip ? 0.43 : 0.46, b.size * (dip ? 0.228 : 0.245));
     const y = dip ? 1.32 + lerp(full, 0.102, load) : 2.26 - lerp(full, 0.012, load);
@@ -127,6 +131,8 @@ export function gymPose(b: Puppet, act: string, elapsed: number, games?: RecHall
 
 export function clearGym(b: Puppet) {
   if (!active.delete(b)) return;
+  b.turn('LeftShoulder', 0);
+  b.turn('RightShoulder', 0);
   b.turn('LeftFoot', 0);
   b.turn('RightFoot', 0);
 }

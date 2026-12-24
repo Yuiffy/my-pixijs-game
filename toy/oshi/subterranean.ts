@@ -2,7 +2,7 @@ import { glazed, riverPanels, freight } from './underground-finishes';
 import { guideSigns } from './underground-signs';
 import * as T from 'three';
 import { basic, sign, std, texture, paint } from './materials';
-import { shafts, underground, edges, inside } from './tunnel';
+import { shafts, shaftHalfWidth, underground, edges, inside } from './tunnel';
 import { random } from './world';
 
 type M = T.Material;
@@ -28,14 +28,14 @@ export function streetPlane() {
   const shape = new T.Shape();
   shape.moveTo(-155, -108);
   shape.lineTo(155, -108);
-  shape.lineTo(155, 138);
-  shape.lineTo(-155, 138);
+  shape.lineTo(155, 235);
+  shape.lineTo(-155, 235);
   shape.closePath();
   for (const s of shafts) {
     const x = s.x + 8 * s.dx;
     const y = 15 - s.z - 8 * s.dz;
-    const w = s.dx ? 8 : 2.18;
-    const h = s.dz ? 8 : 2.18;
+    const w = s.dx ? 8 : shaftHalfWidth;
+    const h = s.dz ? 8 : shaftHalfWidth;
     const hole = new T.Path();
     hole.moveTo(x - w, y - h);
     hole.lineTo(x - w, y + h);
@@ -71,13 +71,13 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
   scene.add(ceiling);
   const tiles = texture('concrete_floor_02_diff_1k.jpg');
   const grit = texture('concrete_floor_02_nor_gl_1k.jpg', false);
-  tiles.repeat.set(33, 34);
+  tiles.repeat.set(33, 45);
   grit.repeat.copy(tiles.repeat);
   const flooring = new T.Mesh(
-    new T.PlaneGeometry(211, 210),
+    new T.PlaneGeometry(211, 280),
     new T.MeshStandardMaterial({ map: tiles, normalMap: grit, roughness: 0.63, color: '#738089' }),
   );
-  flooring.position.set(-22, -6, 13);
+  flooring.position.set(-22, -6, -22);
   flooring.rotation.x = -pi / 2;
   scene.add(flooring);
   const ads = basic('#ced8e0', texture('retail.png'));
@@ -114,6 +114,7 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
   }
   mural(-74.5, 73.752, pi, 14.8, false);
   mural(-53.756, 86.46, pi / 2, 13.4, true);
+  mural(-25.96, -58.25, pi, 9.45, true);
 
   for (const [i, s] of Array.from(shafts.entries())) {
     const { x, z, dx, dz, color } = s;
@@ -172,7 +173,7 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
         quad(stained, a, -3.1, b, l, 5.8, normal, l / 5.8, 1);
         quad(stripes, a + dx * 0.021, -5.53, b + dz * 0.021, l, 0.21, normal, l / 3.2);
         cube(steel, a, -4.29, b, l, 0.63, 0.086, rot);
-        if (l > 6 && (Math.abs(z) < 17 || (z > 22 && z < 45 && x > -38))) {
+        if (l > 6 && (Math.abs(z) < 17 || (z > 22 && z < 45 && x > -38) || (z < -88 && x > -32))) {
           const count = Math.max(1, Math.floor(l / 7));
           for (let j = 0; j < count; j++) {
             const n = next % 15;
@@ -306,4 +307,6 @@ export function basement(scene: T.Scene, cube: Cube, quad: Quad, pool: Pool, put
   path(-47, -64, 0, 1, 22);
   path(-37, 34, 1, 0, 42);
   path(-2, 9, 0, 1, 21);
+  path(-43, -62, 1, 0, 17);
+  path(-26, -62, 0, -1, 75);
 }

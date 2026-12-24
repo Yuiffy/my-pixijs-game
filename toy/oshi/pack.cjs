@@ -85,6 +85,9 @@ async function pack() {
     if (name in data) throw Error('Duplicate model ' + name);
     data[name] = fs.readFileSync('toy/oshi/models/crew/' + file).toString('base64');
   }
+  for (const file of fs.readdirSync('toy/oshi/phone')) {
+    if (file.endsWith('.mp3')) data['phone/' + file.slice(0,-4)] = fs.readFileSync('toy/oshi/phone/'+file).toString('base64');
+  }
   for (const file of fs.readdirSync('toy/oshi/heads')) {
     if (!file.endsWith('.webp')) continue;
     if (file === 'sui.webp') continue;

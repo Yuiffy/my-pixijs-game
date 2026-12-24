@@ -12,7 +12,7 @@ const rubber = '#15191c';
 const rim = '#a2aeb3';
 const cream = '#f7eed2';
 const red = '#ff3025';
-function tire() {
+export function tire() {
   const { add, done } = kit();
   add(new T.TorusGeometry(0.184, 0.064, 9, 29).rotateY(pi / 2), rubber, 0, 0, 0);
   add(new T.TorusGeometry(0.142, 0.023, 7, 24).rotateY(pi / 2), rim, 0, 0, 0);
@@ -20,7 +20,7 @@ function tire() {
   for (let j = 0; j < 6; j++) add(new T.BoxGeometry(0.029, 0.034, 0.278).rotateX((j * pi) / 6), rim, 0, 0, 0);
   return done();
 }
-function frame(color: string) {
+export function frame(color: string) {
   const { add, done, panel } = kit();
   const rod = (c: string, r: number, a: number[], b: number[]) => {
     const start = new T.Vector3(...a);

@@ -67,7 +67,7 @@ export function support(g: Game) {
     g.say(`${spec.name} · ${Math.ceil(help.cool)} 秒后可用`, 1.2);
     return;
   }
-  const enemies = g.actors.filter((b) => b !== p && live(b) && b.hp > 0);
+  const enemies = g.actors.filter((b) => b !== p && !b.ally && live(b) && b.hp > 0);
   const d = (b: Actor) => range(p, b);
   const score = (b: Actor) => d(b) + Math.abs(delta(g.yaw, angle(p, b))) * 4 - (g.lock === b.id ? 72 : 0);
   const targets = enemies
@@ -166,7 +166,7 @@ export function supportTick(g: Game, dt: number) {
   h.cool = Math.max(0, h.cool - dt);
   h.protect = Math.max(0, h.protect - dt);
   aidTick(g, dt);
-  if (h.cast && h.left > 0 && h.left <= 6) accompany(g, dt);
+  if (h.cast && !g.called.includes(h.cast) && h.left > 0 && h.left <= 6) accompany(g, dt);
   if (h.track < 0) return;
   h.tracking -= dt;
   const a = g.actors[h.track];

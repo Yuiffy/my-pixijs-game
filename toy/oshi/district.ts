@@ -1,6 +1,7 @@
 import { shore, waterline } from './river-ground';
 import { marketPlan, marketStairs } from './market-plan';
 import { links, Footprint } from './elevated';
+import { outingWalls } from './outing-plan';
 
 // Freely compressed extension around the original pedestrian blocks.
 // The plan leaves several lines of retreat at each choke point.
@@ -16,7 +17,32 @@ const ramp = (x: number, z: number, dx: number, dz: number, width = 4, y = 0) =>
 // Outer edge, with no gap through the backdrop.
 block(-155, -124, -150, 154, 36);
 block(150, -124, 155, 154, 29);
-block(-150, -125, 150, -120, 38);
+block(-150, -125, -54, -120, 38);
+block(54, -125, 150, -120, 38);
+// Open the axial view from Jiefang towards the fountain. The road
+// continues into underpasses, so vehicles never spawn in the open.
+for (const x of [-58, 58]) {
+  block(x - 4, -137, x + 4, -124, 10, 'fixture', 5);
+  block(x - 4, -213, x + 4, -137, 5, 'fixture');
+}
+block(-54, -220, 54, -213, 5, 'fixture');
+block(-15, -213, 15, -205, 1.12, 'fixture');
+block(-3, -212, 3, -206, 14, 'fixture');
+block(9.25, -147.7, 10.75, -146.3, 2.7, 'callbox');
+district.push(...outingWalls);
+export const pearlGardens: number[][] = [];
+for (const k of [-1, 1]) {
+  block(8.1 * k - 0.17, -139.74, 8.1 * k + 0.17, -139.4, 5.58, 'fixture');
+  block(5.6 * k - 0.09, -123.76, 5.6 * k + 0.09, -123.58, 4.52, 'fixture');
+  for (const x of [15, 31, 47]) block(x * k - 0.07, -136.99, x * k + 0.07, -136.85, 6.84, 'fixture');
+  for (const z of [-161, -174, -187, -200]) pearlGardens.push([46 * k, z, 5.8, 9.2]);
+  for (const x of [22, 34, 46]) pearlGardens.push([x * k, -209, 9.4, 5]);
+  pearlGardens.push([38 * k, -143.5, 11, 4.2]);
+}
+for (const [x, z, w, d] of pearlGardens) {
+  block(x - w / 2, z - d / 2, x + w / 2, z + d / 2, 0.68, 'fixture');
+  block(x - 0.27, z - 0.27, x + 0.27, z + 0.27, 4.36, 'fixture');
+}
 // Northern pedestrian plaza and bus terminus. Split approaches to the boss.
 block(-150, -120, -100, -81, 35);
 block(-95, -120, -56, -99, 24);
@@ -252,7 +278,8 @@ export const booths = [
 export const offset = (x: number) => x + (x < 0 ? -1.57 : 1.57);
 for (const [x, z, y] of booths) prop(offset(x), z, 'fixture', 1.26, 0.73, 1.83, y);
 export const onLand = (x: number, z: number) => {
-  if (x <= -150 || x >= 150 || z <= -120 || z > 175.85) return false;
+  if (x <= -150 || x >= 150 || z <= -213 || z > 175.85) return false;
+  if (z <= -120) return Math.abs(x) < 54;
   if (z < 153) return true;
   const a = Math.abs(x);
   return z >= 165 ? a < 24 : a > 12 && a < 20;

@@ -1,4 +1,8 @@
+import { traffic } from './traffic';
+import { createOuting, outingTick, outingPrompt } from './outing';
+import { canCall, dispatchState, dispatchTick } from './dispatch';
 import { lockTurnRate } from './lock-turn';
+import { finaleState, finaleTick, finaleKO } from './finale';
 import { cast } from './lineup';
 import { armament, profile } from './crew';
 import { startPlunge, guidePlunge, landPlunge, plungeReach, plungeDrop } from './plunge';
@@ -61,6 +65,12 @@ export const specs = [
 ];
 export const fresh = () => ({
   ...defaults(),
+  dates: [] as Role[],
+  mopeds: 0,
+  van: false,
+  foundPassage: false,
+  clears: 0,
+  soloClears: 0,
   pastimes: {} as Partial<Record<Role, import('./loft').Activity>>,
   homeTech: { carry: 0 } as Record<string, number>,
   version: 2,
@@ -100,6 +110,7 @@ export type Save = ReturnType<typeof fresh>;
 export type Mode =
   | 'title'
   | 'raid'
+  | 'phone'
   | 'pause'
   | 'map'
   | 'bag'
@@ -110,7 +121,7 @@ export type Mode =
   | 'archive'
   | 'book'
   | 'hunt';
-export const title = (a: Actor) => (a.machine
+export const title = (a: Actor) => a.chief || (a.machine
     ? '扫地机器人'
     : a.boss
       ? '夜巡魔王'
@@ -139,6 +150,10 @@ export class Game {
   rng = random(1);
   time = 0;
   actors: Actor[] = [];
+  outing = createOuting();
+  called:Role[] = [];
+  dispatch = dispatchState();
+  finale = finaleState();
   player = actor('cookie', point(0, 30), 0);
   loot: Loot[] = [];
   doors = exits.slice();
@@ -216,7 +231,7 @@ export class Game {
     public persist: () => void = () => {},
   ) {}
   get remaining() {
-    return Math.max(0, 720 - this.time);
+    return Math.max(0, 720 + this.finale.overtime - this.time);
   }
   reset() {
     Object.assign(this, new Game(this.save, this.persist));
@@ -403,6 +418,10 @@ export class Game {
     if (!won && this.earned) this.save.bank += this.earned;
     if (won) {
       this.save.wins++;
+      if (this.finale.won) {
+        this.save.clears++;
+        if (!this.finale.joined.length) this.save.soloClears++;
+      }
       this.save.bank += this.earned;
       if (this.visited.length === 3) this.save.triple++;
       this.save.deep += this.dig.completed;
@@ -446,7 +465,7 @@ export class Game {
     const p = this.player;
     const focus = this.actors[this.lock];
     const list = this.actors
-      .filter((a) => a !== p && live(a) && range(p, a) < 25 && visible(p, a))
+      .filter((a) => a !== p && !a.ally && live(a) && range(p, a) < 25 && visible(p, a))
       .sort((a, b) => angle(p, a) - angle(p, b) || a.id - b.id);
     if (list.length) this.lock = list[(list.indexOf(focus) + direction + list.length) % list.length].id;
   }
@@ -474,6 +493,7 @@ export class Game {
     const code = jumpButton(this, button);
     const p = this.player;
     if (this.mode !== 'raid') return;
+    if (this.outing.bond !== 'free') return;
     if (this.roaming && code === 'KeyN') return this.navigateExit();
     if (this.roaming && !['KeyH', 'Space', 'Jump', 'heavy'].includes(code)) return;
     if (this.practice && lesson(this, code)) return;
@@ -516,7 +536,7 @@ export class Game {
     if (code === 'KeyQ') {
       if (this.lock >= 0) this.lock = -1;
       else {
-        const list = this.actors.filter((a) => a !== p && live(a) && range(p, a) < 25 && visible(p, a));
+        const list = this.actors.filter((a) => a !== p && !a.ally && live(a) && range(p, a) < 25 && visible(p, a));
         const score = (a: Actor) => range(p, a) + Math.abs(delta(this.yaw, angle(p, a))) * 6;
         this.lock = list.sort((a, b) => score(a) - score(b))[0]?.id ?? -1;
         if (this.lock < 0) this.say('附近没有可锁定目标', 1);
@@ -574,6 +594,7 @@ export class Game {
     this.consume();
   }
   input() {
+    if (this.outing.bond === 'ride') return null;
     const z = +this.keys.has('KeyW') - +this.keys.has('KeyS');
     const x = +this.keys.has('KeyD') - +this.keys.has('KeyA');
     return x || z ? this.yaw + Math.atan2(x, z) : null;
@@ -618,6 +639,7 @@ export class Game {
         this.actors
           .filter(
             (a) => a !== p &&
+              !a.ally &&
               live(a) &&
               range(a, p) < art.reach + art.rush &&
               visible(a, p) &&
@@ -651,6 +673,7 @@ export class Game {
       const closest = this.actors
         .filter(
           (a) => a !== p &&
+            !a.ally &&
             live(a) &&
             range(a, p) < 4.2 &&
             visible(a, p) &&
@@ -662,12 +685,12 @@ export class Game {
     }
   }
   get objective() {
-    return this.practice || this.dream || this.open ? null : this.powered ? vault : circuits[this.power];
+    return this.practice || this.dream || this.open || this.finale.active ? null : this.powered ? vault : circuits[this.power];
   }
   alertStreet(p: Point, distance: number) {
     this.alarm = 9;
     for (const a of this.actors) {
-      if (a.id === 0 || !live(a) || range(a, p) > distance) continue;
+      if (a.id === 0 || a.ally || !live(a) || range(a, p) > distance) continue;
       a.alert = 9;
       a.target = 0;
       a.goal = point(p.x, p.z, p.y);
@@ -706,6 +729,9 @@ export class Game {
     return { down, loot, door, shop, power, safe };
   }
   prompt() {
+    if (canCall(this)) return '拨打电话';
+    const outing = outingPrompt(this);
+    if (outing) return outing;
     if (this.roaming) return '';
     if (this.player.zipping) return '';
     if (this.player.act === 'riposte' && this.player.elapsed < 0.65) return '';
@@ -825,6 +851,7 @@ export class Game {
   hit(a: Actor, b: Actor, heavy: boolean, art?: Art, burst = false, ally = false) {
     if (!live(b) || b.zipping) return;
     const p = this.player;
+    if ((a === p || a.ally) && (b === p || b.ally)) return;
     if (b === p && this.help.protect > 0) {
       this.fx(b, 'guard', '坚守', '#89e9ff');
       return;
@@ -923,6 +950,8 @@ export class Game {
           ? 22
           : Math.round(moves[a.tech].damage * (1 + a.elite * 0.105));
     let dmg = b === p ? absorbed(this, raw) : raw;
+    if (a.wave) dmg = Math.round(dmg * (a.boss ? 1.16 : 1.1));
+    if (a.ally) dmg = Math.round(dmg * (1 + a.potential / 100));
     if (ally) {
       const extra = this.help.fraction + (raw * this.help.rank) / 100;
       dmg += Math.floor(extra);
@@ -997,6 +1026,7 @@ export class Game {
         this.finish(false, `被${title(a)}击倒`);
         return;
       }
+      if (finaleKO(this, b)) return;
       if (a === p && !b.spent) {
         points(this, b.boss ? 84 : b.role === 'imp' ? 16 : 33);
         if (has(this, 4)) {
@@ -1093,7 +1123,7 @@ export class Game {
     if (target && live(target) && a.elapsed < art.times[0]) a.yaw += delta(a.yaw, angle(a, target)) * Math.min(1, dt * 13);
     if (a.elapsed < art.times[0] && art.rush) {
       const near = this.actors.some(
-        (b) => b !== a && live(b) && range(a, b) < 1.55 && Math.abs(delta(a.yaw, angle(a, b))) < 1.15,
+        (b) => b !== a && !b.ally && live(b) && range(a, b) < 1.55 && Math.abs(delta(a.yaw, angle(a, b))) < 1.15,
       );
       if (!near) this.travel(a, a.yaw, art.rush / art.times[0], dt);
     }
@@ -1130,6 +1160,7 @@ export class Game {
       this.finish(false, this.dream ? '闹钟响了' : '错过末班车');
       return;
     }
+    if (finaleTick(this, dt)) return;
     supportTick(this, dt);
     tickAlbum(this, dt);
     if (!this.roaming && !this.practice && !this.dream?.trial) production(this.save, dt);
@@ -1162,7 +1193,7 @@ export class Game {
         this.act(a, 'idle', 0);
         barrage(this, a);
         this.fx(a, 'boom', '第二阶段');
-        if (range(p, a) < 28) this.say(a.machine ? '吸尘全开 · 长按 F 抵抗吸力，红色重击需翻滚' : '夜巡魔王狂暴 · 红色重击需翻滚', 2.9);
+        if (range(p, a) < 28) this.say(a.machine ? '吸尘全开 · 长按 F 抵抗吸力，红色重击需翻滚' : `${title(a)}狂暴 · 红色重击需翻滚`, 2.9);
       }
       if (a.act === 'down') {
         // A finishing knockback can carry a downed agent past the edge of a roof.
@@ -1224,7 +1255,7 @@ export class Game {
           const approach =
             victim ||
             this.actors.find(
-              (b) => b !== p && live(b) && range(p, b) < 3.95 && Math.abs(delta(p.yaw, angle(p, b))) < 1,
+              (b) => b !== p && !b.ally && live(b) && range(p, b) < 3.95 && Math.abs(delta(p.yaw, angle(p, b))) < 1,
             );
           const speed = approach && range(a, approach) < 4.2 ? 4.6 : this.input() !== null ? 3.75 : 0.72;
           this.travel(a, a.yaw, a === p ? speed : moves[a.tech].step / duration, dt);
@@ -1259,7 +1290,7 @@ export class Game {
             noise(this, p, 12, 0);
             this.foot = 0.68;
           }
-          this.travel(p, dir, (sprint ? 8.6 : 5.15) * (this.captive && !quick ? 0.85 : 1), dt);
+          this.travel(p, dir, (sprint ? 8.6 : this.outing.role && this.outing.slow ? 1.64 : 5.15) * (this.captive && !quick ? 0.85 : 1), dt);
         } else if (this.lock >= 0) a.yaw = this.yaw;
       } else if (a !== p && this.practice?.style !== 1 && (!a.elite || !sidestep(this, a))) think(this, a, dt);
       gravity(a, dt);
@@ -1305,6 +1336,11 @@ export class Game {
     if (this.dream) {
       dreaming(this, dt);
       return;
+    }
+    if (!this.practice && !this.dream) {
+      traffic(this);
+      outingTick(this, dt);
+      dispatchTick(this);
     }
     if (this.roaming) return;
     pumping(this, dt);

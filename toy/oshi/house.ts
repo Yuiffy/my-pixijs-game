@@ -1,3 +1,4 @@
+import { parkingSpace, bays } from './carport';
 import { SparFinish } from './spar-finish';
 import { jumpButton } from './jump';
 import { HomeSpar } from './home-spar';
@@ -350,6 +351,7 @@ export class House {
   }
   free(x: number, z: number, y = 0, pad = 0.31) {
     const s = this.g.save;
+    if (x < -14.34 + pad) return parkingSpace(s, x, z, pad, pad < 0.2) && !this.decor.walls.some(o => overlaps(x, z, o, pad, y));
     const loft = !!s.homeTech.loft;
     const open = loft && Math.abs(z - stairZ) < 1.16 - pad && x > 14.33 - pad && x < 20.13 + pad;
     const hall =
@@ -366,6 +368,7 @@ export class House {
   }
   zone() {
     const { x } = this.player;
+    if (x < -14.5) return '车库';
     return x >= 20
       ? '二楼'
       : x > 14.5
@@ -578,7 +581,7 @@ export class House {
   private dodgeUntil = 0;
   private dodgeYaw = 0;
   traversalKey(key: string) {
-    if (this.using || this.decor.pick >= 0 || (key === 'KeyJ' && this.holding)) return false;
+    if (this.player.riding || this.using || this.decor.pick >= 0 || (key === 'KeyJ' && this.holding)) return false;
     const input = jumpButton(this.g, key);
     if (input !== 'Jump' && input !== 'Space') return false;
     const p = this.player;
@@ -700,7 +703,14 @@ export class House {
       Math.abs(delta(this.g.yaw, Math.PI)) < 1.22
     );
   }
+  get testRide() {
+    const p = this.player;
+    if (this.companion || this.using || p.jumping || this.decor.pick >= 0 || p.x > -14.5) return undefined;
+    return bays.find((b, i) => i < this.g.save.mopeds && Math.abs(b.x - p.x) <= 0.73 && Math.abs(b.z - p.z) < 1.83);
+  }
   lifeTip() {
+    if (this.player.riding) return '<kbd>F</kbd> 下车\u3000·\u3000室内仅可试坐';
+    if (this.testRide) return '<kbd>F</kbd> 试坐电摩';
     const aid = !this.using && !this.companion && this.finish?.hint();
     if (aid) return aid;
     if (this.spar?.manual) return this.spar.hint();
@@ -732,6 +742,16 @@ export class House {
   lifeKey(key: string, selected?: Worker) {
     const p = this.player;
     if ((p.jumping || this.time < this.dodgeUntil) && ['KeyT', 'KeyF', 'KeyG', 'KeyE'].includes(key)) return true;
+    if (key === 'KeyF' && p.riding) {
+      p.riding = false;
+      p.z += 1.42;
+      return true;
+    }
+    const bike = this.testRide;
+    if (key === 'KeyF' && bike) {
+      Object.assign(p, bike, { yaw: Math.PI, riding: true });
+      return true;
+    }
     if (this.using && this.games.game && (key === 'Space' || key === 'KeyE')) {
       this.games.hit();
       return true;
@@ -1077,7 +1097,7 @@ export class House {
     }
     this.bouts(dt);
     const rolling = this.time < this.dodgeUntil && !this.spar?.manual;
-    const dir = this.spar?.manual || this.finish?.has(p) ? null : rolling ? this.dodgeYaw : g.input();
+    const dir = p.riding || this.spar?.manual || this.finish?.has(p) ? null : rolling ? this.dodgeYaw : g.input();
     if (dir !== null || this.decor.pick >= 0) this.using = undefined;
     const speed = rolling ? 6.4 : (g.keys.has('ShiftLeft') ? 5.4 : 3.1) * (this.companion && this.holding ? 0.79 : 1);
     if (!this.spar?.manual) p.pace = dir === null ? 0 : speed;
@@ -1205,7 +1225,7 @@ export class House {
       if (!this.free(x, z, y, 0.13) || y > 3.58 || y < 0.24) break;
       d = j;
     }
-    this.puppet.root.visible = d > 0.73 || !!this.using;
+    this.puppet.root.visible = d > 0.73 || !!this.using || p.riding;
     cam.position.set(
       p.x - Math.sin(yaw) * d * Math.cos(up),
       1.46 + Math.sin(up) * d + 0.12 * d,

@@ -102,7 +102,7 @@ export function skyline(put: Parameters<typeof mall>[3]) {
     const a = (i * Math.PI) / 24;
     const r = 189 + rng() * 16;
     const x = Math.sin(a) * r;
-    const z = Math.cos(a) * r;
+    const z = Math.cos(a) * r - (Math.cos(a) < 0 && Math.abs(x) < 70 ? 91 : 0);
     if (z > 132 || (z < 0 && x > -67 && x < 10)) continue;
     const h = 25 + rng() * 39;
     const w = 15 + rng() * 10;
@@ -115,9 +115,9 @@ export function skyline(put: Parameters<typeof mall>[3]) {
   // The tallest group is just west of due north from the sculpture.
   // Its real footprint is near (-527,-1020) in the local Liuzhou project.
   for (const [x, z, h, w] of [
-    [-23, -211, 85, 18],
-    [-46, -224, 63, 15],
-    [-7, -236, 57, 16],
+    [-23, -259, 85, 18],
+    [-46, -253, 63, 15],
+    [-7, -262, 57, 16],
   ]) {
     const r = w / 2;
     box(x, h / 2, z, w, h, w, 1);

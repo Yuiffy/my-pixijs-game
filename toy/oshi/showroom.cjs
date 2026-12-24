@@ -7,6 +7,9 @@ const source = fs.readFileSync(path + 'dev.html', 'utf8');
 const key = 'oshi.wuxing.1';
 const display = {
   bank: 1000,
+  mopeds: 3,
+  van: true,
+  dates: roster.slice(0, 6),
   room: 2,
   owned: roster,
   autoTeam: false,
@@ -22,8 +25,8 @@ const pos = source.indexOf('<script>const assets=');
 const end = source.lastIndexOf('</script>');
 if (pos < 0 || end < pos || /window\.localStorage/.test(source.slice(pos))) throw Error('Check bundle format');
 const html =
-  source.slice(0, pos).replace('<title>', '<title>试住 · ') +
-  '<div style="position:fixed;z-index:999;pointer-events:none;left:50%;transform:translateX(-50%);top:0;color:#092531;font-weight:700;background:#80ffe1;padding:3px 14px;font-size:12px">江景公寓试住 · 进出租屋沿 2F 指示上楼 · 刷新复原</div>' +
+  source.slice(0, pos).replace('<body>', '<body data-showroom>').replace('<title>', '<title>试住 · ') +
+  '<div style="position:fixed;z-index:999;pointer-events:none;left:50%;transform:translateX(-50%);top:0;color:#092531;font-weight:700;background:#80ffe1;padding:3px 14px;font-size:12px">试住 · B 管理出租屋 · 刷新复原</div>' +
   '<script>((localStorage)=>{' +
   source.slice(pos + 8, end) +
   '})((()=>{const memory=new Map([[' +
@@ -43,7 +46,7 @@ if (process.argv.includes('--test')) {
       await page.reload();
       await page.click('#base');
       await step(450);
-      await require('./walk-home.cjs')(page,step,true);
+      await require('./walk-home.cjs')(page, step, true);
       await step(1000);
       assert.equal((await state()).house.staff.length, 31);
       assert.equal((await state()).save.homeTech.carry, 3);
@@ -63,6 +66,16 @@ if (process.argv.includes('--test')) {
       await page.reload();
       await page.waitForSelector('#base');
       assert.equal((await state()).save.hiddenResidents.length, 0);
+      await page.click('#tryFinale');
+      await step(260);
+      await page.keyboard.press('e');
+      await page.click('[data-call="all"]');
+      await step(5300);
+      await snap('trialRide40');
+      await step(15400);
+      const demo = await state();
+      assert.equal(demo.finale.joined.length, 31);
+      await snap('trialTeam40');
       assert.equal(await page.evaluate(() => localStorage.getItem('oshi.wuxing.1')), 'real-save-sentinel');
     },
     'showroom',

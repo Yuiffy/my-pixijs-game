@@ -1,4 +1,5 @@
 import { isBasement } from './river-ground';
+import { finaleThink } from './finale';
 import { guestField, profile } from './crew';
 import type { Actor, Game, Loot, Role } from './game';
 import { point, Point, angle, delta, range, visible, eye, trace, zone } from './world';
@@ -27,6 +28,8 @@ export function noise(g: Game, p: Point, r: number, source = -1) {
   for (const a of g.actors) {
     if (
       !a.id ||
+      a.ally ||
+      a.wave ||
       a.id === source ||
       a.act === 'down' ||
       a.act === 'out' ||
@@ -215,6 +218,10 @@ function extract(g: Game, a: Actor, dt: number) {
   }
 }
 export function think(g: Game, a: Actor, dt: number) {
+  if (a.wave || a.ally) {
+    finaleThink(g, a, dt);
+    return;
+  }
   const p = g.player;
   const guard = a.role === 'imp';
   a.brain -= dt;

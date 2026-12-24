@@ -79,9 +79,9 @@ export class Tactical {
   upper = [highlights(4.5), highlights(9)];
   nearest?: Game['doors'][number];
   warning = '';
-  zoom = 310;
+  zoom = 400;
   cx = 0;
-  cz = 30;
+  cz = -15;
   get bounds() {
     return [this.cx - this.zoom / 2, this.cz - this.zoom / 2, this.zoom, this.zoom].join(' ');
   }
@@ -111,7 +111,12 @@ export class Tactical {
       ? `最近撤离\u3000${door.name}\u3000${Math.round(meters)} m`
       : '按 M 查看出口';
   }
+  // The first crossing is learned on foot. Mark the location, not the solution.
+  unknown(q:Point) {
+    return !this.g.save.foundPassage && q.z < -122 && this.g.player.z > -123 && this.g.player.y > -1;
+  }
   meters(q: Point) {
+    if (this.unknown(q)) return '待探索';
     const key = [q.x, q.z, q.y].join(',');
     const p = this.g.player;
     if (!this.distances.has(key)) this.distances.set(key, walkingDistance(p, route(p, q), q));
@@ -121,9 +126,9 @@ export class Tactical {
   reset() {
     this.warning = '';
     this.detailed = false;
-    this.zoom = 310;
+    this.zoom = 400;
     this.cx = 0;
-    this.cz = 30;
+    this.cz = -15;
     this.layer = floorNumber(this.g.player);
     this.distances.clear();
     this.findExit();
@@ -133,10 +138,10 @@ export class Tactical {
     if (!m) return;
     const q = new DOMPoint(x, y).matrixTransform(m.inverse());
     const old = this.zoom;
-    this.zoom = clamp(old * (dir > 0 ? 1.26 : 0.79365), 68, 310);
+    this.zoom = clamp(old * (dir > 0 ? 1.26 : 0.79365), 68, 400);
     const r = this.zoom / old;
-    this.cx = clamp(q.x - (q.x - this.cx) * r, -155 + this.zoom / 2, 155 - this.zoom / 2);
-    this.cz = clamp(q.y - (q.y - this.cz) * r, -125 + this.zoom / 2, 185 - this.zoom / 2);
+    this.cx = clamp(q.x - (q.x - this.cx) * r, -200 + this.zoom / 2, 200 - this.zoom / 2);
+    this.cz = clamp(q.y - (q.y - this.cz) * r, -215 + this.zoom / 2, 185 - this.zoom / 2);
     this.repaint(svg);
   }
   repaint(svg: SVGSVGElement) {
@@ -224,9 +229,9 @@ export class Tactical {
         !a.id ||
         a.act === 'out' ||
         isBasement(a) !== lower ||
-        (!a.boss && g.scan <= g.time && (range(p, a) > 19 || !visible(p, a)))
+        (!a.boss && !a.ally && !a.wave && g.scan <= g.time && (range(p, a) > 19 || !visible(p, a)))
       ) continue;
-      s += marker(a, a.act === 'down' ? '#fff3b0' : '#ff6058', a.boss ? r * 2.8 : r * 1.4);
+      s += marker(a, a.ally ? '#52ffd5' : a.act === 'down' ? '#fff3b0' : '#ff6058', a.boss ? r * 2.8 : r * 1.4);
     }
     if (g.save.deep) s += marker(lifts[lower ? 0 : 1], '#73ffcf', 2);
     if (lower) {
@@ -288,6 +293,11 @@ export class Tactical {
   plan() {
     const p = this.g.player;
     const t = this.g.focus;
+    if (t && this.unknown(t)) {
+      this.cacheKey = '';
+      this.route = [];
+      return this.route;
+    }
     const k = t ? [p.x, p.y, p.z, t.x, t.y, t.z].map((n) => Math.round(1.5 * n)).join('/') : '';
     if (k !== this.cacheKey) {
       this.cacheKey = k;
@@ -360,13 +370,13 @@ export class Tactical {
       <div class="mapKey"><b>● 自己</b>${layer === 3 ? '<b>↑ 上楼</b><b>矿 矿点</b>' : layer && !this.detailed ? '<b>↗ 楼梯</b><b>■ 可行走</b>' : g.roaming ? '<b>◎ 地标</b><b>↓ 地下街</b>' : '<b>↑ 撤离</b><b>↓ 地下街</b>'}<b>◆ 目标</b>${goal && this.plan().some((q) => floorNumber(q) !== layer) ? '<b style="color:#a8c9f2">┄ 其他层</b>' : ''}</div>
      </div><aside><small>柳州\u3000/\u3000五星街</small><h3>${zone(p)} <small>· ${levels[floorNumber(p)] || '街面'}</small></h3>
       <nav>${levels.map((t, i) => `<button data-layer="${i}" class="${i === layer ? 'selected' : ''}">${t}</button>`).join('')}</nav>
-      <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : '步行不可达'}` : '点选导航 · 下方为步行距离')}</div>
+      <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : this.unknown(goal) ? '未探明过街路线' : '步行不可达'}` : '点选导航 · 下方为步行距离')}</div>
       <div class="pins">${g.roaming ? `<div class="strolls">${walksUI}</div>` : ''}${dest}</div>
       <p>${g.roaming ? '点地标导航，点直达换起点' : '滚轮缩放，拖动平移　·　N 找出口'}</p>
       <button id="resume" class="primary">M\u3000返回街区</button><button data-pin="-1">清除</button></aside></div>`;
   }
   pan(svg: SVGSVGElement, e: PointerEvent) {
-    if (e.button !== 0 || this.zoom >= 310 || !e.isPrimary) return;
+    if (e.button !== 0 || this.zoom >= 400 || !e.isPrimary) return;
     const { clientX, clientY } = e;
     const screen = this.zoom / svg.getBoundingClientRect().width;
     const { cx, cz } = this;
@@ -379,9 +389,9 @@ export class Tactical {
       if (!active) svg.setPointerCapture(e.pointerId);
       active = true;
       svg.style.cursor = 'grabbing';
-      const r = 155 - this.zoom * 0.5;
+      const r = 200 - this.zoom * 0.5;
       this.cx = clamp(cx + screen * dx, -r, r);
-      this.cz = clamp(cz + screen * dz, 30 - r, 30 + r);
+      this.cz = clamp(cz + screen * dz, -15 - r, -15 + r);
       this.repaint(svg);
     };
     const stop = (a: PointerEvent) => {
@@ -411,8 +421,8 @@ export class Tactical {
     if (data?.locate) {
       this.layer = floorNumber(this.g.player);
       this.zoom = 123;
-      this.cx = clamp(this.g.player.x, -93, 93);
-      this.cz = clamp(this.g.player.z, -63, 123);
+      this.cx = clamp(this.g.player.x, -138, 138);
+      this.cz = clamp(this.g.player.z, -153, 123);
       return true;
     }
     if (data?.sight !== undefined) {
@@ -438,9 +448,9 @@ export class Tactical {
     }
     if (data?.pin !== undefined) {
       this.g.focus = this.destinations[Number(data.pin)] || null;
-      this.zoom = 310;
+      this.zoom = 400;
       this.cx = 0;
-      this.cz = 30;
+      this.cz = -15;
       return true;
     }
     const svg = node.closest('svg');
@@ -474,6 +484,7 @@ export class Tactical {
     if (
       !g.focus &&
       !g.roaming &&
+      !(g.finale.active && p.z < -135 && p.y >= 0) &&
       (!this.lastSearch || this.lastDoors !== g.doors || range(this.lastSearch, p) > 2.5 || tier !== this.lastFloor)
     ) this.findExit();
     if (tier !== this.lastFloor || !document.getElementById('dynamic')) {
@@ -521,7 +532,7 @@ export class Tactical {
         ? `<em${exit ? ' style="color:#7cf4d9"' : ''}><b style="display:inline-block;transform:rotate(${
             dir
           }deg)">↑</b>\u3000${direction}${desc} ${Math.round(n)} m</em>`
-        : '标记处无法步行到达 · M 重新选点';
+        : this.unknown(t) ? '北面车流湍急 · 留意街边指示牌' : '标记处无法步行到达 · M 重新选点';
     } else this.hint = '';
   }
 }

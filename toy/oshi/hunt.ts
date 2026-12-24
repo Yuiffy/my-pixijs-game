@@ -56,7 +56,7 @@ export function tracking(g: Game) {
   if (!c) return;
   const p = g.player;
   const held = g.passengers.includes(c.role);
-  const target = held ? null : g.actors.find((a) => a.role === c.role && a.act !== 'out');
+  const target = held ? null : g.actors.find((a) => !a.ally && a.role === c.role && a.act !== 'out');
   const carrier =
     held || target
       ? null

@@ -63,6 +63,7 @@ export class Night {
   seeds: Float32Array;
   drops = new Float32Array(920 * 6);
   lights: T.PointLight[] = [];
+  sunrise = new T.Color(0xffc19c);
   hot: { p: Point; color: string; intensity: number }[] = [];
   glows: T.Sprite[] = [];
   constructor(
@@ -169,7 +170,7 @@ export class Night {
       (inBook(x, z) && y < 9) ||
       y - shore(z) < 0.58 ||
       (x > -57 && x < -11 && z > -52 && z < -26 && y < 9);
-    this.rain.visible = !inside && q > 0;
+    this.rain.visible = !inside && q > 0 && !g.outing.role && !g.finale.won;
     if (this.rain.visible) {
       const a = this.drops;
       const s = this.seeds;
@@ -218,6 +219,16 @@ export class Night {
     const fog = this.scene.fog as T.FogExp2;
     fog.density = inside ? 0.012 : g.weather === 2 ? 0.035 : g.weather === 1 ? 0.024 : 0.017;
     fog.color.set(g.weather === 2 ? '#536777' : '#2a405b');
+    if (g.outing.role) {
+      fog.density = 0.013;
+      fog.color.set('#544776');
+    } else if (g.finale.wave === 3 && g.mode !== 'title' && z < -136) {
+      const chief = g.actors.find(a => a.wave === 3 && a.chief);
+      const fraction = chief ? 1 - Math.max(0, chief.hp / chief.max) : 0;
+      const dawn = g.finale.won ? 1 : fraction * 0.83;
+      fog.density += (0.022 - fog.density) * dawn;
+      fog.color.lerp(this.sunrise, dawn);
+    }
   }
   render(cam: T.Camera, g: Game, stage = this.scene) {
     const r = this.renderer;

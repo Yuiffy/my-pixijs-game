@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { SkeletonUtils } from 'three/addons';
 import { timing, moves } from './combat';
-import { Actor, Role, names } from './game';
+import { Actor, Role, names, suiTeam } from './game';
 import { models, preload } from './models';
 import { blob } from './materials';
 import { pack } from './equipment';
@@ -244,17 +244,20 @@ export class Puppet {
     this.turn('Spine', heal ? 0.32 : heavy ? slash * 0.38 : 0.052, twist * 0.71 + stride * 0.12, parry ? 0.08 : 0);
     this.turn('Spine2', hurt ? -0.16 : 0, twist * 0.36);
     this.turn('Head', heal ? -0.38 : Math.sin(time * 2) * 0.026, -twist * 0.36);
-    const walking = role === 'cookie' && a.act === 'idle' && !a.jumping && !a.riding && !a.zipping;
+    const walking = (role === 'cookie' || suiTeam.includes(role)) && a.act === 'idle' && !a.jumping && !a.riding && !a.zipping;
     this.groove = Math.max(0, this.groove - dt);
-    const relaxed = walking && this.groove <= 0;
+    // The three pink-hood variants have a splayed bind stance and toes turned out 18 degrees.
+    const pink = role === 'sui' || role === 'sui-pony' || role === 'sui-jirai';
+    const relaxed = walking && (role !== 'cookie' || this.groove <= 0);
     for (const side of [-1, 1]) {
       const prefix = side === 1 ? 'Left' : 'Right';
       const s = stride * side;
+      if (pink) this.turn(`${prefix}Foot`, 0, relaxed ? -side * 0.28 : 0);
       this.turn(
         `${prefix}UpLeg`,
         roll ? -1.34 : relaxed ? -0.095 - s * 0.53 : -0.17 - s * 0.72,
         0,
-        relaxed ? -side * 0.039 : side * 0.05 + side * 0.017 * run,
+        relaxed ? -side * (pink ? 0.091 : 0.039) : side * 0.05 + side * 0.017 * run,
       );
       this.turn(
         `${prefix}Leg`,
