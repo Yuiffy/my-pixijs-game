@@ -23,7 +23,7 @@ import { arts } from './arts';
 import { StreetAudio } from './audio';
 import { agendas } from './intent';
 import { Tactical } from './tactics';
-import { original, Role, roster } from './entity';
+import { original, Role, roster, suiTeam } from './entity';
 import { missing, preload, models } from './models';
 import { House, present } from './house';
 import { Workshop } from './workshop';
@@ -45,6 +45,7 @@ const persist = () => journal.commit();
 const g = new Game(save, persist);
 const desk = new Workshop(save, persist);
 let house: House | undefined;
+let sparFromHome = false;
 let dossier: Dossier | undefined;
 let fromCollection = false;
 let portrait: Portrait | undefined;
@@ -59,7 +60,7 @@ const defaultGuide = $('guide').textContent || '';
 const overlay = $('overlay');
 const hud = $('hud');
 const button = (id: string, t: string, main = false, disabled = false) => `<button id="${id}" class="${main ? 'primary' : ''}" ${disabled ? 'disabled' : ''}>${t}</button>`;
-const controls = () => `<div class="keys"><kbd>WASD</kbd> 移动\u3000<kbd>Shift</kbd> 奔跑\u3000鼠标环视\u3000<kbd>Q</kbd> 锁定 / 滚轮切换\u3000<kbd>Space</kbd> ${spaceJumps(g) ? '跳跃' : '翻滚'}\u3000<kbd>Z</kbd> ${spaceJumps(g) ? '翻滚' : '跳跃'}<br>左键连击\u3000右键重击 / 蓄力 / 空中下砸\u3000<kbd>F</kbd> 弹反 / 长按防御\u3000<kbd>C</kbd> 战技\u3000<kbd>R</kbd> 治疗\u3000<kbd>E</kbd> 拾取 / 俘获 / 撤离<br><kbd>1 / 2</kbd> 换武器\u3000<kbd>M</kbd> 地图\u3000<kbd>Tab</kbd> 背包\u3000<kbd>V</kbd> 集章\u3000<kbd>Esc</kbd> 暂停\u3000<kbd>Alt</kbd> 释放鼠标</div>`;
+const controls = () => `<div class="keys"><kbd>WASD</kbd> 移动\u3000<kbd>Shift</kbd> 奔跑\u3000鼠标环视\u3000<kbd>Q</kbd> 锁定 / 滚轮切换\u3000<kbd>Space</kbd> ${spaceJumps(g) ? '跳跃' : '翻滚'}\u3000<kbd>Z</kbd> ${spaceJumps(g) ? '翻滚' : '跳跃'}<br>左键连击\u3000右键重击 / 蓄力 / 空中下砸\u3000<kbd>F</kbd> 弹反 / 长按防御\u3000<kbd>C</kbd> 战技\u3000<kbd>R</kbd> 治疗\u3000<kbd>E</kbd> 拾取 / 俘获 / 撤离<br><kbd>1 / 2</kbd> 换武器\u3000<kbd>M</kbd> 地图\u3000<kbd>Tab</kbd> 背包\u3000<kbd>Y</kbd> 放下干员\u3000<kbd>V</kbd> 集章\u3000<kbd>Esc</kbd> 暂停\u3000<kbd>Alt</kbd> 释放鼠标</div>`;
 const stats = (pairs: [string, string | number][]) => `<div class="stat">${pairs
     .map(([name, num]) => `<div><small>${name}</small><b>${num}</b></div>`)
     .join('')}</div>`;
@@ -116,7 +117,7 @@ function menu(mode: Mode) {
   if (mode === 'house') {
     if (!house) house = new House(g, v);
     house.prepare(present(save));
-    prepare(house.roster);
+    prepare(save.homeTech.pet ? [...house.roster, 'manqu'] : house.roster);
     if (old !== 'base') house.enter();
     sound.start();
     sound.volume(save.volume * 0.42);
@@ -169,7 +170,7 @@ function menu(mode: Mode) {
   let body = '';
   if (mode === 'title') body = `<small>01\u3000/\u3000LIUZHOU\u3000\u3000\u3000柳州 · 五星街</small><h1>猛攻<em>我推</em></h1><p>今夜，带谁回家？<br>搜取矿石，击倒干员，带着战利品赶上末班车。</p><div class="actions">${
       launch
-    }${button('hunt', '点名追猎')}${home}${dream}${button('archive', archive.label())}${button('full', '全屏')}</div><div class="shortcut"><button id="book">推荐路线\u3000F1</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${headline(save)}</div>${controls()}<footer>抢先试玩\u3000/\u300036\u3000\u3000© OpenStreetMap contributors · ODbL</footer>`;
+    }${button('hunt', '点名追猎')}${home}${dream}${button('archive', archive.label())}${button('full', '全屏')}</div><div class="shortcut"><button id="suiLooks">岁己小队</button><button id="book">推荐路线\u3000F1</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${headline(save)}</div>${controls()}<footer>抢先试玩\u3000/\u300036\u3000\u3000© OpenStreetMap contributors · ODbL</footer>`;
   if (mode === 'pause') body = `<small>暂停\u3000/\u3000${zone(p)}</small><h2>稍息片刻</h2>${controls()}<p>鼠标灵敏度\u3000<input id="sens" type="range" min="0.25" max="2.5" step=".05" value="${
       save.sensitivity
     }"><br>游戏音量\u3000<input id="volume" type="range" min="0" max="1" step=".05" value="${
@@ -184,7 +185,7 @@ function menu(mode: Mode) {
       dossier = new Dossier(g);
       dossier.select(0);
     }
-    prepare([dossier.role]);
+    prepare(dossier.group ? suiTeam : [dossier.role]);
     body = dossier.html();
     dossier.render(v.renderer, 0.02);
   }
@@ -194,7 +195,7 @@ function menu(mode: Mode) {
       ['备用', weapons[g.spare]],
       ['急救包', p.med],
       ['矿石', p.bag],
-      ['俘获', g.captive ? names[g.captive] : '无'],
+      ['俘获', g.captive ? g.passengers.map(r => names[r]).join('、') : '无'],
     ])}<p><kbd>C</kbd>\u3000${arts[p.weapon].name}\u3000${arts[p.weapon].tip}<br><small>备用\u3000${
       arts[g.spare].name
     }\u3000${
@@ -210,7 +211,7 @@ function menu(mode: Mode) {
       ['带回矿石', g.earned],
       ['合金', g.won ? g.bonus + (g.boss ? 3 : 0) : 0],
       ['命中', g.hitCount],
-      ['带回干员', g.won && g.captive ? names[g.captive] : '无'],
+      ['带回干员', g.won && g.captive ? g.passengers.map(r => names[r]).join('、') : '无'],
       ['库存', save.bank],
     ])}<p>${payout(g)}${g.won && g.dig.completed ? '已打通百货天台货梯。' : ''}${
       g.post.sent ? `已提前寄回 ${g.post.sent} 矿石。` : ''
@@ -272,7 +273,7 @@ function menu(mode: Mode) {
       ['合金', g.bonus],
     ])}<p>${gain}</p>${button('dream', d.rehearsal ? '进入完整梦境\u3000↗' : '再做一次梦\u3000↗', true)}${button('rehearse', '键盘练习')}${home}${button('title', '主菜单')}`;
   }
-  if (mode === 'base') body = desk.html();
+  if (mode === 'base') body = desk.html(house ? r => house!.whereabouts(r) : undefined);
   if (mode === 'title' && offlineSeconds > 0 && save.belt > 0) body += `<small>离线生产 ${clock(offlineSeconds)}\u3000${journal.report}</small>`;
   overlay.innerHTML = `<section>${body}${
     journal.stored ? '' : '<p>存档不可写或另一窗口已有新进度，本页暂不覆盖。可在街区档案里导出本页进度。</p>'
@@ -377,6 +378,13 @@ overlay.onclick = (e) => {
     menu('raid');
     return;
   }
+  if ((b.id === 'suiLooks' && g.mode === 'title') || (b.id === 'allSui' && g.mode === 'hunt')) {
+    if (!dossier) dossier = new Dossier(g);
+    dossier.select(0);
+    dossier.group = true;
+    menu('hunt');
+    return;
+  }
   if (b.id === 'roam' && g.mode === 'title') {
     roam(g);
     menu('raid');
@@ -444,6 +452,13 @@ overlay.onclick = (e) => {
     return;
   }
   if (g.mode === 'base' && house) {
+    const role = b.closest<HTMLElement>('[data-meet]')?.dataset.meet as Role | undefined;
+    if (role && save.owned.includes(role) && !save.hiddenResidents.includes(role)) {
+      house.meet = role;
+      house.decor.pick = -1;
+      menu('house');
+      return;
+    }
     const item = b.closest<HTMLElement>('[data-decor]');
     if (item) {
       house.decor.start(Number(item.dataset.decor));
@@ -461,6 +476,7 @@ overlay.onclick = (e) => {
       if (celebrating(g)) portrait?.souvenir(v.renderer);
       break;
     case 'hunt':
+      if (dossier?.group) dossier.select(0);
       fromCollection = false;
       menu('hunt');
       break;
@@ -476,7 +492,8 @@ overlay.onclick = (e) => {
       break;
     case 'endPractice':
       g.reset();
-      menu('hunt');
+      menu(sparFromHome ? 'house' : 'hunt');
+      sparFromHome = false;
       break;
     case 'accept':
       if (dossier) {
@@ -568,7 +585,7 @@ function hudUpdate() {
       p.charge === 100 ? '就绪' : `${Math.floor(p.charge)}%`
     }</div><b>${weapons[p.weapon]}</b>\u3000[${3 - g.slot}] ${weapons[g.spare]}<br>矿石 ${p.bag}\u3000急救包 ${
       p.med
-    }\u3000${g.captive ? `俘获 ${names[g.captive]}` : ''}`,
+    }\u3000${g.captive ? `俘获 ${g.passengers.map(r => names[r]).join('、')} · Y 放下${g.handsFull ? ' · 双手占用' : ''}` : ''}`,
   );
   const b = g.album;
   show(
@@ -692,8 +709,8 @@ function hudUpdate() {
     }
     if (hint) $('mission').textContent = hint;
     if (g.roaming) {
-      $('mission').textContent = strollLabel(g) || 'M 选择地标　·　P 隐藏界面';
-      show('center', tactical.hint || '自由探索　·　不计时，不结算');
+      $('mission').textContent = strollLabel(g) || 'M 选择地标\u3000·\u3000P 隐藏界面';
+      show('center', tactical.hint || '自由探索\u3000·\u3000不计时，不结算');
     }
     if (g.scan > g.time) $('mission').textContent += `\u3000侦察 ${Math.ceil(g.scan - g.time)}s`;
   }
@@ -753,7 +770,7 @@ window.addEventListener('keydown', (e) => {
       dossier.select(dossier.cursor + (k === 'ArrowRight' ? 1 : -1));
       menu('hunt');
     }
-    if (k === 'Enter') $('accept').click();
+    if (k === 'Enter' && !dossier.group) $('accept').click();
     if (k === 'Escape') menu(fromCollection ? 'archive' : 'title');
     return;
   }
@@ -809,6 +826,20 @@ window.addEventListener('keydown', (e) => {
   if (look.key(e)) return;
   g.keys.add(k);
   if (g.mode === 'house' && house) {
+    if (k === 'KeyU') {
+      house.decor.pick = -1;
+      desk.tab = 7;
+      menu('base');
+      return;
+    }
+    if (k === 'KeyR' && house.decor.pick < 0 && save.homeTech.spar && (house.companion || house.resident)) {
+      const partner = (house.companion || house.resident)!.actor.role;
+      sparFromHome = true;
+      practice(g, partner);
+      menu('raid');
+      return;
+    }
+    if (house.lifeKey(k)) return;
     if (k === 'KeyR' && house.decor.pick >= 0) house.decor.turn = (house.decor.turn + 1) % 4;
     if (k === 'KeyX' && house.decor.pick < 0) house.say(house.decor.remove(house.player));
     if (k === 'KeyE') {
@@ -859,7 +890,11 @@ window.addEventListener('wheel', (e) => {
 window.addEventListener('mousedown', (e) => {
   if (!playing() || look.altHeld) return;
   look.capture();
-  if (g.mode === 'house') return;
+  if (g.mode === 'house') {
+    if (e.button === 0 && house?.companion && house.holding) house.sendToSpot();
+    else if (e.button === 0 && house?.using && house.games.game) house.lifeKey('Space');
+    return;
+  }
   const code = ['light', 'KeyQ', 'heavy'][e.button];
   if (!code) return;
   g.keys.add(code);
@@ -887,10 +922,11 @@ function advance(dt: number) {
     for (let i = 0; i < n; i++) house.tick(dt / n);
     house.render();
     const current = house.nearby;
+    show('homeHint', `WASD 走动\u3000E 互动\u3000F 牵手\u3000G 抱起\u3000T 使用\u3000B 管理\u3000U 科技树${save.homeTech.loft ? '\u3000L 换楼' : ''}`);
     show(
       'homePlace',
       `<small>柳州\u3000/\u30001207</small><br><b>${
-        house.player.x < -5.5 ? '装备工坊' : house.player.x > 5.5 ? '侦察厅' : '我的出租屋'
+        house.zone()
       }</b>`,
     );
     show(
@@ -900,8 +936,10 @@ function advance(dt: number) {
       )} 矿 / 分</small>`,
     );
     const help =
-      house.decor.tip(house.player) ||
-      (current ? `<kbd>E</kbd>\u3000${current.label}` : house.resident ? '<kbd>E</kbd>\u3000调整岗位' : '');
+      house.decor.pick >= 0 ? house.decor.tip(house.player) : [house.lifeTip(), house.decor.tip(house.player),
+      (current ? `<kbd>E</kbd>\u3000${current.label}` : house.resident ? '<kbd>E</kbd>\u3000调整岗位' : '')].filter(Boolean).join('\u3000');
+    $('homeHint').hidden = !!house.using;
+    $('homeTip').style.bottom = house.using ? '3%' : '16%';
     $('homeTip').hidden = !help && house.ttl <= 0;
     show('homeTip', help + (house.ttl > 0 ? `\u3000${house.msg}` : ''));
     return;
@@ -935,6 +973,7 @@ Object.assign(window, {
         ready,
         loading: !!waiting,
         decoded: models.size,
+
         rosterSize: roster.length,
         mode: g.mode,
         house: house?.text(),
@@ -994,6 +1033,8 @@ Object.assign(window, {
         spare: g.spare,
         player: g.player,
         captive: g.captive,
+        passengers: g.passengers,
+        handsFull: g.handsFull,
         recovery: g.recovery,
         downChoice: downed(g).down?.role || null,
         celebrating: celebrating(g),

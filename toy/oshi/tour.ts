@@ -54,7 +54,7 @@ export function followTour(g: Game) {
     return step(8, null, '去绿圈按 E 呼叫撤离');
   }
   if (g.tour === 0) {
-    if (g.captive === 'sui' || g.hunt?.stage === '已脱离') return leave();
+    if (g.passengers.includes('sui') || g.hunt?.stage === '已脱离') return leave();
     if (g.hunt?.stage === '截击押送者') return '跟上押送者，先把她拦住';
     return step(0, null, 'Q 锁定 · 近身按 C · 倒地按 E');
   }

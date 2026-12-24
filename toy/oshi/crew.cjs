@@ -6,10 +6,10 @@ verify(async ({ page, step, state, snap, assert }) => {
   const key = (k) => page.keyboard.press(k);
   const boot = await state();
   assert.equal(boot.decoded, 9);
-  assert.equal(boot.rosterSize, 27);
+  assert.equal(boot.rosterSize, roster.length);
   await click('#hunt');
   const show = async (i) => {
-    await click('[data-face="' + i + '"]');
+    await click('.faces [data-face="' + i + '"]');
     await step(75);
     assert.equal(await page.locator('.fileHeading h2').innerText(), names[roster[i]]);
     assert.equal((await state()).loading, false);
@@ -39,7 +39,7 @@ verify(async ({ page, step, state, snap, assert }) => {
     await show(i);
     if (i >= 7) await snap('guest' + i);
   }
-  assert.equal((await state()).decoded, 29);
+  assert.equal((await state()).decoded, roster.length + 2);
   for (const [width, height] of [
     [1024, 600],
     [1280, 720],
@@ -62,12 +62,12 @@ verify(async ({ page, step, state, snap, assert }) => {
   await click('#archive');
   await click('#guestTab');
   await click('[data-owned="2"]');
-  assert.equal(await page.locator('[data-profile]').count(), 27);
+  assert.equal(await page.locator('[data-profile]').count(), roster.length);
   await click('[data-profile="26"] b');
   await step(120);
   assert.equal(await page.locator('.fileHeading h2').innerText(), names[roster[26]]);
   await key('Escape');
-  assert.equal(await page.locator('[data-profile]').count(), 27);
+  assert.equal(await page.locator('[data-profile]').count(), roster.length);
   await click('[data-profile="25"]');
   await click('#accept');
   await step(130);
@@ -82,7 +82,7 @@ verify(async ({ page, step, state, snap, assert }) => {
   await page.waitForSelector('#launch');
   await click('#archive');
   await click('#guestTab');
-  assert.equal(await page.locator('.resident').count(), 27);
+  assert.equal(await page.locator('.resident').count(), roster.length);
   await step(100);
   await snap('residents');
   await click('#backTitle');
@@ -91,7 +91,7 @@ verify(async ({ page, step, state, snap, assert }) => {
   await snap('crewFlat');
   await key('b');
   await click('[data-tab="3"]');
-  assert.equal(await page.locator('[data-support]').count(), 27);
+  assert.equal(await page.locator('[data-support]').count(), roster.length);
   await click('[data-support="' + roster[26] + '"] b');
   assert.equal((await state()).save.support, roster[26]);
   assert((await page.locator('.staff').evaluate((el) => el.scrollTop)) > 10);
@@ -99,7 +99,7 @@ verify(async ({ page, step, state, snap, assert }) => {
   await click('[data-duty="2"]');
   assert((await page.locator('[data-support]').count()) < 10);
   await click('[data-tab="1"]');
-  assert.equal(await page.locator('[data-role]').count(), 27);
+  assert.equal(await page.locator('[data-role]').count(), roster.length);
   await page.selectOption('[data-role="' + roster[26] + '"]', '采矿');
   assert.equal((await state()).save.jobs[roster[26]], '采矿');
   await snap('crewRota');
@@ -108,5 +108,5 @@ verify(async ({ page, step, state, snap, assert }) => {
   await key('b');
   await step(250);
   await snap('crewRoom');
-  console.log('All 27 browsed; cold-start drill, hunt, collection, staffing, support and return passed');
+  console.log('All agents browsed; cold-start drill, hunt, collection, staffing, support and return passed');
 });

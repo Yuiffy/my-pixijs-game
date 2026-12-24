@@ -32,7 +32,7 @@ function round(wanted = 'sui', save = fresh()) {
   g.finish(true, '成功撤离');
   assert.equal(g.save.arrivals[0], 1);
   const save = readSave(JSON.parse(JSON.stringify(g.save)));
-  assert(routeBook(save).includes('带回 岁己'));
+  assert(routeBook(save).includes('带回 ' + names.sui));
   const second = round('mofu', save);
   second.g.hit(second.p, second.a, true);
   second.g.interact();
@@ -128,3 +128,50 @@ console.log(
   assert.equal(g.captive, 'sui');
 }
 console.log('Active contract, manual switching, E spam, B swap, exit and X release passed.');
+for (const level of [0, 1, 2, 3]) {
+  const { g, p, a, b, boss } = round('mofu');
+  g.save.homeTech.carry = level;
+  g.hit(boss, a, true);
+  g.hit(boss, b, true);
+  g.key('KeyT');
+  g.key('KeyE');
+  assert.deepEqual(g.passengers, ['sui']);
+  assert.equal(g.handsFull, level === 0);
+  assert.equal(g.canCarry, level >= 2);
+  g.key('KeyE');
+  const pair = level >= 2;
+  assert.equal(g.carryStyle, ['cradle', 'back', 'mixed', 'twin'][level]);
+  if (level === 0 || level === 2) {
+    p.charge = 100;
+    for (const key of ['light', 'heavy', 'KeyC', 'KeyF', 'KeyH']) {
+      g.key(key);
+      assert.equal(p.act, 'idle');
+      assert.equal(p.riding, false);
+    }
+    assert.equal(p.charge, 100);
+  }
+  const dropped = pair ? b : a;
+  g.key('KeyY');
+  assert.equal(dropped.act, 'down');
+  assert(dropped.spent && dropped.down === 24 && !g.handsFull);
+  assert.deepEqual(g.passengers, pair ? ['sui'] : []);
+  g.key('light');
+  assert.equal(p.act, 'light');
+  g.act(p, 'idle', 0);
+  g.key('KeyE');
+  assert.deepEqual(g.passengers, pair ? ['sui', 'mofu'] : ['sui']);
+  if (!g.handsFull) {
+    g.key('light');
+    assert.equal(p.act, 'light');
+  }
+  g.finish(true, '成功撤离');
+  const saved = readSave(JSON.parse(JSON.stringify(g.save)));
+  assert.deepEqual(saved.owned, g.passengers);
+  assert.equal(saved.totalCaptures, g.passengers.length);
+  assert.equal(saved.arrivals[0], 1);
+  assert.equal(saved.arrivals[roster.indexOf('mofu')], Number(pair));
+  assert.equal(saved.orders[roster.indexOf('mofu')], Number(pair));
+  assert.equal(saved.history[0].second, pair ? 'mofu' : null);
+  assert(routeBook(saved).includes('带回 ' + g.passengers.map((r) => names[r]).join('、')));
+}
+console.log('All four carry tiers, drop, combat gating and double rewards passed.');

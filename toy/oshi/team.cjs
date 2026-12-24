@@ -48,6 +48,7 @@ for (let n = 0; n <= roster.length; n++)
         check.deepEqual(off, plain);
         if (n <= 7) check.deepEqual(rates(s), plain);
         const plan = teams(s);
+        check(plan.count.every((n, i) => i === 2 || n <= 2));
         const active = plan.leads.filter(Boolean).length;
         check.equal(plan.total, n <= 7 ? 0 : n - active);
         for (const [role, { job, index, points }] of Object.entries(plan.helpers)) {
@@ -68,13 +69,13 @@ const all = { ...fresh(), owned: roster.slice(), room: 2, bank: 30, alloy: 2, be
 schedule(all, 1);
 const support = Object.keys(teams(all).helpers)[0];
 manualAssignment(all, support, '休息');
-check.equal(teams(all).total, 19);
+check.equal(teams(all).total, roster.length - 8);
 check(!teams(all).helpers[support]);
 const copy = readSave({ ...all, onBreak: [support, support, 'unknown', 'sui'] });
 check.deepEqual(copy.onBreak, [support]);
-check.equal(teams(copy).total, 19);
+check.equal(teams(copy).total, roster.length - 8);
 manualAssignment(copy, support, '协作');
-check.equal(teams(copy).total, 20);
+check.equal(teams(copy).total, roster.length - 7);
 const burst = rates(copy);
 const slower = rates({ ...copy, autoTeam: false });
 const active = JSON.parse(JSON.stringify(copy));
@@ -91,7 +92,7 @@ for (let t = 0; t < 600; t++) {
 check(balanced.bank > base.bank);
 console.log(
   patterns,
-  'staffing combinations, explicit breaks and offline equality. Per minute, 27 residents, baseline vs team',
+  'staffing combinations, explicit breaks and offline equality. Per minute, 31 residents, baseline vs team',
   base.bank,
   balanced.bank,
   'belt 1',

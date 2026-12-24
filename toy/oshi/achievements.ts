@@ -1,3 +1,4 @@
+import { roster } from './entity';
 import type { Save } from './game';
 
 type Award = [string, string, number, (s: Save) => number, number, number];
@@ -23,7 +24,7 @@ export const medals: Award[] = [
   ['空中常客', '完整滑行四条不同的单向滑索', 4, (s) => s.routes.length, 54, 3],
   ['合租招募中', '累计带回 14 名不同的干员', 14, (s) => s.owned.length, 220, 14],
   ['楼上楼下', '累计带回 21 名不同的干员', 21, (s) => s.owned.length, 320, 21],
-  ['全员到齐', '点亮全部 27 位干员的图鉴', 27, (s) => s.owned.length, 520, 27],
+  ['全员到齐', `点亮全部 ${roster.length} 位干员的图鉴`, roster.length, (s) => s.owned.length, 520, 27],
   ['八音齐鸣', '踩响八块琴键，再通关正式梦境', 1, (s) => s.octaves, 82, 5],
 ];
 export const colors = [

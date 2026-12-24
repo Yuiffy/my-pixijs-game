@@ -23,10 +23,10 @@ esbuild.buildSync({
 const {
   Game, fresh, point, range, clear, visible, roster, names, actor, visitors, services, availableRole, supportTick, readSave,
 } = require(file);
-assert.equal(visitors.length, 20);
-assert.equal(roster.length, 27);
+assert.equal(visitors.length, 24);
+assert.equal(roster.length, 31);
 assert.deepEqual(Object.keys(services).sort(), [...roster].sort());
-assert.equal(new Set(roster.map((id) => services[id].name)).size, 27);
+assert.equal(new Set(roster.map((id) => services[id].name)).size, roster.length);
 assert.equal(availableRole(new Game({ ...fresh(), support: 'sui' })), null);
 
 function setup(role, enemy = 'nana') {
@@ -104,7 +104,7 @@ for (const role of roster) {
     unchanged(f.g, role + ' spent on an unavailable target ' + JSON.stringify(invalid));
   }
 }
-console.log('All 27 first recruits, saved selection, upgrade, cooldown and invalid targets passed');
+console.log('All 31 first recruits, saved selection, upgrade, cooldown and invalid targets passed');
 
 {
   const { b, extra, cast } = setup('rhea');
@@ -294,7 +294,7 @@ for (const target of [-1, 0]) {
   cast();
   assert.deepEqual([p.hp, p.stamina, p.charge, p.slow], [86, 64, 50, 0]);
 }
-console.log('20 unique abilities passed, including delayed hits, rescue, boss resistance and loot conservation');
+console.log('24 unique abilities passed, including delayed hits, rescue, boss resistance and loot conservation');
 
 // Optional full renderer pass: node toy/oshi/reinforcements.cjs --ui [--proof].
 // Select every call through the workshop and use the same real boss approach.
@@ -379,7 +379,7 @@ async function ui() {
       console.log(role, s.label, s.help.cool);
     }
     assert.deepEqual(errors, []);
-    console.log('All 27 workshop choices, HUD names, projections and battle calls passed');
+    console.log('All 31 workshop choices, HUD names, projections and battle calls passed');
   } finally {
     await browser.close();
   }

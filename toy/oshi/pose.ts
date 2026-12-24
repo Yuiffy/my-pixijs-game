@@ -11,6 +11,25 @@ const inv = new T.Quaternion();
 // World-aligned rotations in the bind pose work for the full-sized actors
 // and the independently cloned, smaller skeletons that ride in the pack.
 export class Rig extends Map<string, { b: T.Object3D; rest: T.Quaternion; axis: T.Quaternion }> {
+  private angle = 0;
+  private speed = 0;
+  private wasActive = false;
+
+  ears(time: number, dt: number, run: number, stride: number, active: boolean) {
+    if (!this.has('LeftEar')) return;
+    if (active && !this.wasActive) this.speed += 3.5;
+    this.wasActive = active;
+    const targetAngle = 0.024 * Math.sin(time * 3.6) + 0.075 * run + 0.1 * stride;
+    for (let remaining = Math.min(0.1, dt); remaining > 0;) {
+      const step = Math.min(remaining, 1 / 120);
+      this.speed += ((targetAngle - this.angle) * 330 - this.speed * 12) * step;
+      this.angle = T.MathUtils.clamp(this.angle + this.speed * step, -0.23, 0.23);
+      remaining -= step;
+    }
+    const flick = Math.sin(time * 4.7) * 0.027;
+    this.turn('LeftEar', this.angle, 0, this.angle * 0.32 + flick);
+    this.turn('RightEar', this.angle * 0.94, 0, -this.angle * 0.32 + flick);
+  }
   bind(b: T.Object3D) {
     if (!b.name.startsWith('mixamorig') || !b.parent) return;
     this.set(b.name.slice('mixamorig'.length), {
@@ -101,7 +120,11 @@ export function jumpPose() {
 // and the depth of the back vary with boots, tails and hair.
 const fit: Record<Role, { size: number; drop: number; toe: number; back: number }> = {
   cookie: { size: 1.62, drop: 0.471, toe: 0.11, back: 0.168 },
-  sui: { size: 1.81, drop: 0.631, toe: -0.019, back: 0.145 },
+  sui: { size: 1.81, drop: 0.537, toe: -0.019, back: 0.145 },
+  'sui-pony': { size: 1.81, drop: 0.537, toe: -0.019, back: 0.145 },
+  'sui-jirai': { size: 1.81, drop: 0.508, toe: -0.019, back: 0.16 },
+  'sui-blue': { size: 1.79, drop: 0.47, toe: 0, back: 0.17 },
+  'sui-cat': { size: 1.76, drop: 0.50, toe: 0, back: 0.23 },
   shiori: { size: 1.81, drop: 0.558, toe: 0.021, back: 0.157 },
   mofu: { size: 1.81, drop: 0.572, toe: 0.073, back: 0.099 },
   nana: { size: 1.81, drop: 0.616, toe: -0.015, back: 0.036 },
@@ -176,14 +199,15 @@ const perch: Partial<Record<Role, number>> = {
 
 // Anchor the shoulder line above the zipper. The models have different heights,
 // tails and headwear, so using a shared origin makes their hands clip through the flap.
-export function passenger(model: T.Group, carrier: Role, rider: Role) {
+export type Seat = 'pack' | 'cradle' | 'back' | 'left' | 'right';
+export function passenger(model: T.Group, carrier: Role, rider: Role, position: Seat = 'pack') {
   const rig = new Rig();
   const shoulder = new T.Vector3();
   let joined: number | undefined;
   const group = new T.Group();
   const seat = perch[carrier] ?? (1.382 * fit[carrier].size) / 1.81;
   const scale = carrier === 'cookie' ? 0.402 : 0.526;
-  model.scale.setScalar(rider === 'manqu' ? scale * 0.51 : scale);
+  model.scale.setScalar(position === 'pack' ? (rider === 'manqu' ? scale * 0.51 : scale) : actorSize(rider));
   model.rotation.y = -Math.PI / 2;
   model.updateMatrixWorld(true);
   model.traverse((o) => {
@@ -196,8 +220,46 @@ export function passenger(model: T.Group, carrier: Role, rider: Role) {
     left.b.getWorldPosition(shoulder);
     shoulder.lerp(right.b.getWorldPosition(new T.Vector3()), 0.5);
   } else shoulder.y = model.scale.y * (rider === 'manqu' ? 0.59 : 0.76);
+  // Keep the passenger at field scale, pivoting about the hips instead of the feet.
+  // Some of the animal models have no skeleton, in which case centre the mass.
+  if (position !== 'pack') {
+    const hips = rig.get('Hips');
+    if (hips) hips.b.getWorldPosition(shoulder);
+    else shoulder.set(0, model.scale.y * 0.47, 0);
+    model.position.sub(shoulder);
+  }
   group.add(model);
-  function update(time: number, stride: number, packed: boolean) {
+  const sideSeat = position === 'left' ? 1 : position === 'right' ? -1 : 0;
+  const front = position === 'cradle';
+  function lifeSize(time: number, dt: number, stride: number) {
+    const sway = Math.sin(time * 2.08 + sideSeat);
+    const breath = Math.sin(time * 3.6 + sideSeat);
+    const rise = Math.abs(stride) * 0.021 + breath * 0.007;
+    const animal = !rig.size;
+    if (front) {
+      group.position.set(animal ? 0 : -0.03, (animal ? 1.22 : 1.01) + rise, animal ? 0.52 : 0.39);
+      group.rotation.set(0.04 * stride, Math.PI / 2, (animal ? 1.24 : 0.86) + 0.015 * sway, 'ZXY');
+    } else {
+      const x = sideSeat * 0.38;
+      group.position.set(x, (animal ? 1.25 : 1.02) + rise, sideSeat ? -0.44 : animal ? -0.5 : -0.385);
+      group.rotation.set(0.07 + 0.033 * stride, -0.43 * sideSeat, 0.035 * stride - 0.021 * sideSeat);
+    }
+    if (!rig.size) return;
+    rig.ears(time, dt, Math.abs(stride), stride, false);
+    rig.turn('Spine', front ? 0.14 : 0.06, 0.025 * sway);
+    rig.turn('Head', 0.06 + 0.055 * breath, front ? -0.52 : -0.24 * (sideSeat || 1), 0.09 * sway);
+    for (const sign of [-1, 1]) {
+      const k = sign === 1 ? 'Left' : 'Right';
+      const outside = sign === sideSeat;
+      const reach = front ? sign > 0 : !outside;
+      rig.turn(`${k}Arm`, reach ? -1.2 : -0.49, reach ? -0.21 * sign : 0, -sign * 0.23);
+      rig.turn(`${k}ForeArm`, reach ? 0.46 : -1.25, 0, -0.37 * sign);
+      rig.turn(`${k}UpLeg`, (front ? -0.78 : -1.05) + sign * 0.07 * stride, 0, sign * (front ? 0.025 : sideSeat ? 0.12 : 0.36));
+      rig.turn(`${k}Leg`, (front ? 1.46 : 1.53) + sign * (0.072 * breath + 0.19 * stride));
+    }
+  }
+  function update(time: number, dt: number, stride: number, packed: boolean) {
+    if (position !== 'pack') return lifeSize(time, dt, stride);
     const sway = Math.sin(time * 2.16);
     const breath = Math.sin(time * 3.85);
     const bob = Math.abs(stride) * 0.008 + breath * 0.003;
@@ -214,6 +276,7 @@ export function passenger(model: T.Group, carrier: Role, rider: Role) {
       group.rotation.z = breath * 0.028 + stride * 0.055 + wave * Math.sin(time * 11) * 0.09;
       return;
     }
+    rig.ears(time, dt, Math.abs(stride), stride, false);
     const hello = Math.sin(time * 13.24) * wave;
     rig.turn('Head', -0.087 + 0.063 * breath, 0.25 * sway, 0.094 * sway + 0.084 * wave);
     rig.turn('Spine2', 0.046 + 0.024 * breath, 0.04 * sway, 0.039 * stride);

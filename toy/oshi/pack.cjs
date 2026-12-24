@@ -19,20 +19,24 @@ const pad = (b, c = 0) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 
 async function optimize(name, f) {
   const file = source + f + '.glb',
     dest = 'tmp/oshi/' + name + '.glb';
-  if (fs.existsSync(dest) && fs.statSync(dest).mtimeMs > fs.statSync(file).mtimeMs) return fs.readFileSync(dest);
+  if (fs.existsSync(dest) && fs.statSync(dest).mtimeMs > fs.statSync(file).mtimeMs)
+    return fs.readFileSync(dest);
   const b = fs.readFileSync(file),
     end = 20 + b.readUInt32LE(12),
     g = JSON.parse(b.subarray(20, end)),
     bin = b.subarray(end + 8);
   let chunks = [],
     offset = 0;
-  const views = g.bufferViews.map((v) => v.extensions?.EXT_meshopt_compression || v).filter((v) => v.buffer === 0);
+  const views = g.bufferViews
+    .map((v) => v.extensions?.EXT_meshopt_compression || v)
+    .filter((v) => v.buffer === 0);
   for (const v of views) {
     let part = bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength);
     const img = g.images.find((i) => g.bufferViews[i.bufferView] === v);
     if (img) {
       const color =
-        g.textures[g.materials[0].pbrMetallicRoughness.baseColorTexture.index].source === g.images.indexOf(img);
+        g.textures[g.materials[0].pbrMetallicRoughness.baseColorTexture.index].source ===
+        g.images.indexOf(img);
       part = await sharp(part)
         .resize({ width: color ? 1536 : 512, withoutEnlargement: true })
         .jpeg({ quality: color ? 90 : 80 })
@@ -57,13 +61,24 @@ async function optimize(name, f) {
   return result;
 }
 async function pack() {
-  const data = { sui: fs.readFileSync('toy/oshi/models/sui.glb').toString('base64') };
+  const data = {
+    sui: fs.readFileSync('toy/oshi/models/sui-rose.glb').toString('base64'),
+    ...Object.fromEntries(
+      ['pony', 'jirai', 'blue', 'cat'].map((k) => [
+        'sui-' + k,
+        fs.readFileSync('toy/oshi/models/sui-' + k + '.glb').toString('base64'),
+      ]),
+    ),
+  };
   for (const [name, f] of Object.entries(glbs)) {
     const local = 'toy/oshi/models/' + name + '.glb';
     const repaired = ['mofu', 'nagisa'].includes(name) && fs.existsSync(local);
     data[name] = (repaired ? fs.readFileSync(local) : await optimize(name, f)).toString('base64');
   }
   if (process.argv.includes('--models')) return;
+  for (const file of fs.readdirSync('toy/oshi/models/exhibits')) {
+    if (file.endsWith('.glb')) data['exhibits/' + file] = fs.readFileSync('toy/oshi/models/exhibits/' + file).toString('base64');
+  }
   for (const file of fs.readdirSync('toy/oshi/models/crew')) {
     if (!file.endsWith('.glb')) continue;
     const name = file.slice(0, -4);
@@ -72,12 +87,13 @@ async function pack() {
   }
   for (const file of fs.readdirSync('toy/oshi/heads')) {
     if (!file.endsWith('.webp')) continue;
-    const key = 'heads/' + file;
+    if (file === 'sui.webp') continue;
+    const key = 'heads/' + (file === 'sui-rose.webp' ? 'sui.webp' : file);
     data[key] = 'data:image/webp;base64,' + fs.readFileSync('toy/oshi/' + key).toString('base64');
   }
   const ids = Object.keys(data).filter((k) => !k.includes('/'));
-  if (ids.length !== 29 || ids.some((k) => !['cookie', 'imp'].includes(k) && !data['heads/' + k + '.webp'])) {
-    throw new Error('Expected the player, the boss, and 27 operators with matching portraits.');
+  if (ids.length !== 33 || ids.some((k) => !['cookie', 'imp'].includes(k) && !data['heads/' + k + '.webp'])) {
+    throw new Error('Expected the player, the boss, and 31 operators with matching portraits.');
   }
   for (const dir of ['toy/extra-seat/maps', 'toy/oshi/textures'])
     for (const file of fs.readdirSync(dir)) {

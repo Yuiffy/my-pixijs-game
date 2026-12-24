@@ -33,13 +33,13 @@ export function accept(g: Game, a: Actor) {
   return { ...level, role: a.role, ping, stage: '追猎', next: 10, source: a.id, paid: false, dashAt: 0 };
 }
 export type Hunt = ReturnType<typeof accept>;
-export const pursuing = (g: Game) => (g.hunt && g.hunt.stage !== '已脱离' && g.captive !== g.hunt.role ? g.hunt.ping : null);
+export const pursuing = (g: Game) => (g.hunt && g.hunt.stage !== '已脱离' && !g.passengers.includes(g.hunt.role) ? g.hunt.ping : null);
 export function nameplate(g: Game) {
   const c = g.hunt;
   if (!c) return '';
   const t = Math.max(0, Math.ceil(c.next - g.time));
   return `${names[c.role]} · ${
-    g.captive === c.role
+    g.passengers.includes(c.role)
       ? '已俘获，前往撤离点'
       : c.stage === '已脱离'
         ? '已脱离 · 可继续搜刮'
@@ -55,7 +55,7 @@ export function tracking(g: Game) {
   const c = g.hunt;
   if (!c) return;
   const p = g.player;
-  const held = g.captive === c.role;
+  const held = g.passengers.includes(c.role);
   const target = held ? null : g.actors.find((a) => a.role === c.role && a.act !== 'out');
   const carrier =
     held || target
@@ -122,7 +122,7 @@ export function sidestep(g: Game, a: Actor) {
 }
 export function collectOrder(g: Game) {
   const h = g.hunt;
-  if (!h || g.captive !== h.role || !g.won || h.paid) return;
+  if (!h || !g.passengers.includes(h.role) || !g.won || h.paid) return;
   h.paid = true;
   g.save.orders[roster.indexOf(h.role)]++;
   g.earned += h.ore;

@@ -10,8 +10,10 @@ const dep = createRequire(path.resolve('tmp/oshi/package.json'));
 const { chromium } = dep('playwright-core');
 const sharp = dep('sharp');
 const esbuild = dep('esbuild');
+const outfits = ['rose', 'pony', 'jirai', 'blue', 'cat'];
 const inputs = {
-  sui: 'toy/oshi/models/sui.glb',
+  ...Object.fromEntries(outfits.map((id) => ['sui-' + id, 'toy/oshi/models/sui-' + id + '.glb'])),
+
   mofu: 'toy/oshi/models/mofu.glb',
   nagisa: 'toy/oshi/models/nagisa.glb',
   ...Object.fromEntries(['shiori', 'nana', 'mizuki', 'otter'].map((id) => [id, `tmp/oshi/${id}.glb`])),
@@ -26,7 +28,11 @@ const inputs = {
 const output = 'toy/oshi/heads';
 // Per-model square width, horizontal centering, clear space above the highest ornament, neck pitch.
 const frames = {
-  sui: [0.282, 0, 0.046, -0.047],
+  'sui-rose': [0.267, 0, 0.026, -0.02],
+  'sui-pony': [0.29, 0, 0.035, -0.035],
+  'sui-jirai': [0.304, 0, 0.035, -0.035],
+  'sui-cat': [0.29, 0, 0.03, -0.025],
+  'sui-blue': [0.298, 0, 0.04, -0.025],
   shiori: [0.288, 0, 0.044, -0.015],
   nana: [0.26, -0.002, 0.047, -0.015],
   mofu: [0.303, 0.002, 0.045, -0.034],
@@ -141,9 +147,14 @@ async function main() {
     format: 'iife',
   }).outputFiles[0].text;
   fs.mkdirSync(output, { recursive: true });
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--disable-speech-api'] });
+  const browser = await chromium.launch({
+    channel: 'chrome',
+    args: ['--mute-audio', '--disable-speech-api'],
+  });
   try {
-    const page = await browser.newPage({ viewport: { width: 768, height: 768 } });
+    const page = await browser.newPage({
+      viewport: { width: 768, height: 768 },
+    });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
@@ -155,13 +166,23 @@ async function main() {
     await page.setContent('<body style="margin:0;background:transparent"></body>');
     await page.addScriptTag({ content: script });
     // Each screenshot must be taken before the same WebGL canvas is reused.
-    const completed = await Object.entries(inputs).reduce(async (pending, [id, file]) => {
+    const entries = Object.entries(inputs).filter(
+      ([id]) => !process.argv.includes('--outfits') || id.startsWith('sui-'),
+    );
+    const completed = await entries.reduce(async (pending, [id, file]) => {
       const previous = await pending;
       const source = fs.readFileSync(file).toString('base64');
       await page.evaluate((args) => window.drawHead(...args), [source, frames[id]]);
       const png = await page.screenshot({ omitBackground: true });
       const reduced = sharp(png).resize(256, 256);
-      const bytes = await reduced.webp({ quality: 94, alphaQuality: 100, smartSubsample: true, effort: 5 }).toBuffer();
+      const bytes = await reduced
+        .webp({
+          quality: 94,
+          alphaQuality: 100,
+          smartSubsample: true,
+          effort: 5,
+        })
+        .toBuffer();
       const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
       assert.equal(info.width, 256, id);
       assert.equal(info.height, 256, id);
@@ -179,7 +200,7 @@ async function main() {
       fs.writeFileSync(path.join(output, `${id}.webp`), bytes);
       return previous + bytes.byteLength;
     }, Promise.resolve(0));
-    console.log(Object.keys(inputs).length, 'portraits,', completed, 'bytes');
+    console.log(entries.length, 'portraits,', completed, 'bytes');
   } finally {
     await browser.close();
   }

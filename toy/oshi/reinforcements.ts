@@ -47,6 +47,42 @@ function hammer(g: Game, targets: Actor[]) {
 }
 
 export const guestServices: Record<Guest, Service & { prepare: Prepare }> = {
+  'sui-pony': {
+    name: '飞步追击',
+cd: 25,
+tip: '追击十四米内的一名敌人，同时恢复 30 点体力。',
+line: '跟上我！',
+    prepare: single(14, (g, b) => { strike(g, b, 55, 28); recover(g.player, 30); }),
+  },
+  'sui-jirai': {
+    name: '蔷薇爆裂',
+cd: 32,
+tip: '震击身边六米内的敌人，重创架势。',
+line: '小心脚下！',
+    prepare(g, targets) {
+      const victims = nearby(g, targets, 6);
+      if (!victims.length) return '六米内没有敌人';
+      return () => victims.forEach(b => strike(g, b, 32, 58));
+    },
+  },
+  'sui-blue': {
+    name: '蓝翼庇护',
+cd: 38,
+tip: '立即恢复 35 点生命和 45 点体力。',
+line: '到我身边来！',
+    prepare(g) {
+      const p = g.player;
+      if (p.hp >= p.max && p.stamina >= 100) return '生命与体力已满';
+      return () => { heal(p, 35); recover(p, 45); };
+    },
+  },
+  'sui-cat': {
+    name: '夜翼连击',
+cd: 28,
+tip: '对十二米内的一名敌人连续打击两次。',
+line: '抓到你啦！',
+    prepare: single(12, (g, b) => { strike(g, b, 34, 18); if (live(b) && b.hp > 0)strike(g, b, 34, 18); }),
+  },
   rhea: {
     name: '折光接力',
     cd: 30,

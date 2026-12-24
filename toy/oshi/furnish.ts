@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons';
 import { basic, blob, box, sign, std } from './materials';
 import type { Game, Save } from './game';
 import { point, Point } from './world';
+import { extraSeat, loftClear, loftSpots } from './loft';
 
 const pi = Math.PI;
 export type Furniture = { kind: number; x: number; z: number; turn: number };
@@ -15,6 +16,7 @@ export const decor = [
   { name: '直播灯牌', cost: 22, w: 1.38, d: 0.57, h: 1.86 },
   { name: '绒布沙发', cost: 28, w: 1.76, d: 0.87, h: 1.08 },
   { name: '五星街纪念柜', cost: 33, w: 1.29, d: 0.62, h: 1.93 },
+  { name: '云朵单人床', cost: 38, w: 1.33, d: 2.38, h: 1.02 },
 ];
 export const themes = ['暖黄', '海盐蓝', '落日橘', '紫藤'];
 export function catalogue(s: Save) {
@@ -44,7 +46,16 @@ function furnish(kind: number) {
   const old = templates.get(kind);
   if (old) return old.clone();
   const g = new T.Group();
-  const soft = (m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, r = 0.05) => {
+  const soft = (
+    m: T.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    r = 0.05,
+  ) => {
     const b = new T.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), m);
     b.position.set(x, y, z);
     g.add(b);
@@ -69,7 +80,8 @@ function furnish(kind: number) {
     if (kind === 1) {
       soft(wood, 0, 0.428, 0, w, 0.113, d);
       box(g, wood, 0, 0.158, 0, w - 0.125, 0.039, d - 0.13);
-      for (let i = 0; i < 3; i++) box(g, [milk, green, cloth][i], -0.35, 0.519 + 0.041 * i, 0.026, 0.32, 0.041, 0.4).rotation.y = 0.09 * i;
+      for (let i = 0; i < 3; i++) box(g, [milk, green, cloth][i], -0.35, 0.519 + 0.041 * i, 0.026, 0.32, 0.041, 0.4).rotation.y =
+          0.09 * i;
       cyl(milk, 0.38, 0.582, 0.1, 0.087, 0.19, 0.067);
       cyl(walnut, 0.38, 0.682, 0.1, 0.071, 0.008);
     }
@@ -106,7 +118,14 @@ function furnish(kind: number) {
     box(g, pine, 0, 0.87, 0.378, 0.724, 1.25, 0.025);
     for (let i = 0; i < 4; i++) {
       box(g, steel, 0, 0.262 + i * 0.298, 0.405, 0.716, 0.032, 0.046);
-      for (let j = 0; j < 5; j++) cyl([green, amber, milk, cloth][(i + j) % 4], -0.27 + j * 0.132, 0.398 + i * 0.298, 0.411, 0.045, 0.216);
+      for (let j = 0; j < 5; j++) cyl(
+          [green, amber, milk, cloth][(i + j) % 4],
+          -0.27 + j * 0.132,
+          0.398 + i * 0.298,
+          0.411,
+          0.045,
+          0.216,
+        );
     }
     box(g, aqua, 0, 1.48, 0.435, 0.71, 0.026, 0.04);
     panel('表 莲 华', 1.546, 0.394, 0.486, 0.142, '#bcfff3', '#14474a');
@@ -118,6 +137,13 @@ function furnish(kind: number) {
     }
     soft(steel, 0, 1.61, 0, 1.38, 0.51, 0.071);
     panel('●  开播中', 1.61, 0.047, 1.31, 0.451, '#ffdead', '#9c2816');
+  } else if (kind === 8) {
+    soft(walnut, 0, 0.24, 0, 1.31, 0.33, 2.37);
+    soft(wood, 0, 0.63, -1.11, 1.33, 0.8, 0.14);
+    soft(milk, 0, 0.46, 0, 1.31, 0.22, 2.16, 0.1);
+    soft(milk, 0, 0.64, -0.75, 0.89, 0.17, 0.39, 0.079);
+    soft(green, 0, 0.57, 0.4, 1.32, 0.11, 1.45);
+    soft(pine, 0, 0.625, -0.27, 1.32, 0.063, 0.18);
   } else {
     soft(walnut, 0, 0.962, 0, 1.29, 1.924, 0.62);
     for (let i = 0; i < 3; i++) {
@@ -224,7 +250,11 @@ export class Interior {
     const [x, z, w, d] = footprint;
     if (s.bank < decor[f.kind].cost) return '矿石不足';
     if (s.layout.length >= 18) return '布置已满';
-    if (
+    const loft = x > 17;
+    if (loft) {
+      if (!s.homeTech.loft || p.x < 17 || x - w < 20.22 || x + w > 30.75 || Math.abs(z) + d > 6.74) return '请在二楼西侧自由区布置';
+      if (Math.abs(z) < d + 0.97 || (Math.abs(x - 26) < w + 1.38 && z < d + 2.75)) return '预留上楼入口和过道';
+    } else if (
       Math.abs(z) + d > 5.23 ||
       x - w < (s.room >= 1 ? -14.23 : -5.17) ||
       x + w > (s.room >= 2 ? 14.23 : 5.17) ||
@@ -233,7 +263,19 @@ export class Interior {
     for (const o of [...this.obstacles, ...this.walls]) if (Math.abs(o[0] - x) < w + o[2] + 0.08 && Math.abs(o[1] - z) < d + o[3] + 0.08) return '已有家具';
     for (const q of [...this.routes, p, point(0, 2.28)]) if (overlaps(q.x, q.z, footprint, 0.49)) return '保留活动空间';
     if (Math.abs(z) < d + 0.58 && Math.abs(x) > 4.3 - w && Math.abs(x) < 6.7 + w) return '不要堵门';
-    return this.blockedRoute?.(footprint) || '';
+    if (loftSpots(s).some((q) => overlaps(q.x, q.z, footprint, 0.39))) return '需留出互动位置';
+    const seat = extraSeat(f, 'preview');
+    if (
+      seat &&
+      (loft
+        ? !loftClear(s, seat.x, seat.z)
+        : Math.abs(seat.z) > 4.92 ||
+          seat.x < (s.room >= 1 ? -14 : -5) ||
+          seat.x > (s.room >= 2 ? 14 : 5) ||
+          Math.abs(Math.abs(seat.x) - 5.5) < 0.47)
+    ) return '请将家具正面朝向空地';
+    if (seat && [...this.obstacles, ...this.walls].some((o) => overlaps(seat.x, seat.z, o, 0.39))) return '正面没有互动空间';
+    return loft ? '' : this.blockedRoute?.(footprint) || '';
   }
   place(p: Point) {
     if (this.pick < 0) return '';

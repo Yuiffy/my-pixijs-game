@@ -23,6 +23,10 @@ export const guestNames = {
   nightin: '南町',
   michiya: '未知夜',
   nailv: '明前奶绿',
+  'sui-pony': '马尾岁',
+  'sui-jirai': '地雷岁',
+  'sui-blue': '小蓝帽',
+  'sui-cat': '猫帽岁',
 };
 export type Guest = keyof typeof guestNames;
 export const visitors = Object.keys(guestNames) as Guest[];
@@ -60,6 +64,50 @@ const agent = (
   brief,
 });
 export const crew: Record<Guest, Profile> = {
+  'sui-pony': agent(
+    '侧击',
+    '侦察',
+    3,
+    112,
+    '#ff96bb',
+    ['rush', 'knife', 'cross'],
+    ['ambush', 'spin'],
+    '街角飞步',
+    '侧马尾岁己擅长从侧面突进。躲过第一刀，再弹反交叉斩。',
+  ),
+  'sui-jirai': agent(
+    '防反',
+    '制造',
+    1,
+    128,
+    '#ec84ba',
+    ['counter', 'delay', 'taffy'],
+    ['spin', 'slam'],
+    '蔷薇陷阱',
+    '地雷岁喜欢用糖浆封路。见到她摆出反击架势，停手拉开。',
+  ),
+  'sui-blue': agent(
+    '搜救',
+    '医务',
+    5,
+    116,
+    '#99d8ff',
+    ['wave', 'draw', 'pulse'],
+    ['shield', 'cross'],
+    '蓝翼守卫',
+    '小蓝帽会用横扫护住队友。等她拔刀，再向侧面翻滚。',
+  ),
+  'sui-cat': agent(
+    '突进',
+    '冶炼',
+    0,
+    115,
+    '#cba3ff',
+    ['ambush', 'rush', 'spin'],
+    ['knife', 'cross'],
+    '夜翼突袭',
+    '猫帽岁会从侧面绕进近身。等她旋身收招，再上前追击。',
+  ),
   rhea: agent(
     '侧击',
     '侦察',

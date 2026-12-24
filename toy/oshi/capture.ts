@@ -30,23 +30,33 @@ function account(g: Game, target: Actor) {
   return { award: '满载而归', story: `你带着${name}赶上了五星街的末班车。` };
 }
 
-// A swap drops the actual agent. Preserve her identity, fighting history and bounty.
-export function carry(g: Game, target: Actor) {
-  const previous = g.recovery && g.actors[g.recovery.id];
-  if (previous && previous.role === g.captive && previous !== target) {
-    Object.assign(previous, point(target.x, target.z, target.y));
-    previous.vy = 0;
-    previous.deal = 0;
-    previous.escaping = 0;
-    previous.path.length = 0;
-    previous.goal = null;
-    previous.repath = 0;
-    g.act(previous, 'down', 14);
-    previous.down = 14;
-    previous.spent = true;
+// Return the real actor, preserving her combat record and preventing repeat loot.
+// Last aboard leaves first, so the front passenger always frees the player's arms.
+export function putDown(g: Game, swap?: Actor) {
+  const record = g.secondRecovery ?? g.recovery;
+  if (!record) return;
+  const a = g.actors[record.id];
+  if (swap) Object.assign(a, point(swap.x, swap.z, swap.y));
+  else dropBeside(g, g.player, a);
+  a.vy = 0;
+  a.deal = 0;
+  a.escaping = 0;
+  a.repath = 0;
+  a.path.length = 0;
+  a.goal = null;
+  a.down = swap ? 14 : 24;
+  g.act(a, 'down', a.down);
+  if (g.secondRecovery) g.secondRecovery = null;
+  else {
+    g.recovery = null;
+    g.captive = null;
   }
-  g.captive = target.role;
-  g.recovery = {
+  g.chosenId = a.id;
+  return a;
+}
+export function carry(g: Game, target: Actor, swap: boolean) {
+  const previous = swap ? putDown(g, target) : null;
+  const record = {
     id: target.id,
     role: target.role,
     place: zone(target),
@@ -54,8 +64,14 @@ export function carry(g: Game, target: Actor) {
     ...account(g, target),
     first: !g.save.owned.includes(target.role),
   };
+  if (g.captive) g.secondRecovery = record;
+  else {
+    g.recovery = record;
+    g.captive = target.role;
+  }
   target.spent = true;
   target.act = 'out';
+  return previous;
 }
 
 // Keep the cycling order stable while the camera moves. Only the initial
@@ -85,7 +101,7 @@ export function nearbyChoice(g: Game) {
   if (g.player.riding || g.player.zipping || (g.player.act === 'riposte' && g.player.elapsed < 0.65)) return '';
   const { list, down } = downed(g);
   if (!down) return '';
-  const carried = g.captive ? `现携 ${names[g.captive]}\u3000→\u3000` : '';
+  const carried = g.captive ? `现携 ${g.passengers.map((r) => names[r]).join('、')}\u3000→\u3000` : '';
   const choices = list
     .map((a) => {
       const symbol = a.role === g.hunt?.role ? '◎ ' : !g.save.owned.includes(a.role) ? '✦ ' : '';
@@ -96,7 +112,7 @@ export function nearbyChoice(g: Game) {
     .join('');
   const cycle = list.length > 1 ? '<kbd>T</kbd> 切换\u3000' : '';
   return `<div>${carried}${choices}</div><div>${cycle}${
-    g.captive ? '<kbd>B</kbd> 换俘' : '<kbd>E</kbd> 俘获'
+    g.canCarry ? '<kbd>E</kbd> 俘获' : '<kbd>B</kbd> 换俘'
   }\u3000<kbd>X</kbd> ${down.spent ? '放走' : '搜身放走'}</div>`;
 }
 

@@ -9,12 +9,14 @@ export type Itinerary = {
   remote: boolean;
   owned: Role[];
   expanded?: boolean;
+  legacy27?: boolean;
 };
 export type Visit = {
   code: string;
   won: boolean;
   paid: boolean;
   captured: Role | null;
+  second?: Role | null;
   seconds: number;
   ore: number;
 };
@@ -43,7 +45,7 @@ export function encode(it: Itinerary) {
     const residents = it.owned.reduce((n, r) => n + 2 ** roster.indexOf(r), 0);
     const options = Number(it.first) + 2 * Number(it.remote) + 4 * (it.mark ? roster.indexOf(it.mark) + 1 : 0);
     const a = base(it.seed, 7);
-    const b = base(128 * residents + options, 7);
+    const b = base(128 * residents + options, it.legacy27 ? 7 : 8);
     return `WX-${a}-${b}${check(a + b)}`;
   }
   const residents = it.owned.reduce((n, r) => n * 8 + roster.indexOf(r) + 1, 0);
@@ -54,13 +56,15 @@ export function encode(it: Itinerary) {
 }
 export function decode(raw: string): Itinerary | null {
   const text = raw.toUpperCase().replace(/[-\s]/g, '');
-  if (/^WX[A-Z0-9]{15}$/.test(text)) {
+  if (/^WX[A-Z0-9]{15,16}$/.test(text)) {
+    const legacy27 = text.length === 17;
+    const limit = legacy27 ? 27 : roster.length;
     if (check(text.slice(2, -1)) !== text.slice(-1)) return null;
     const seed = parseInt(text.slice(2, 9), 36);
-    const value = parseInt(text.slice(9, 16), 36);
+    const value = parseInt(text.slice(9, -1), 36);
     const mask = Math.floor(value / 128);
     const index = Math.floor((value % 128) / 4);
-    if (seed >= 4294967296 || mask >= 2 ** roster.length || index > roster.length) return null;
+    if (seed >= 4294967296 || mask >= 2 ** limit || index > limit) return null;
     return {
       seed,
       first: value % 2 === 1,
@@ -68,6 +72,7 @@ export function decode(raw: string): Itinerary | null {
       mark: roster[index - 1] || null,
       owned: roster.filter((r, i) => Math.floor(mask / 2 ** i) % 2 === 1),
       expanded: true,
+      legacy27,
     };
   }
   if (!/^WX[A-Z0-9]{14}$/.test(text) || check(text.slice(2, -1)) !== text.slice(-1)) return null;
@@ -104,6 +109,7 @@ export function recent(v: unknown): Visit[] {
       won: obj.won === true,
       paid: obj.won === true && obj.paid === true,
       captured: obj.won === true && roster.includes(obj.captured) ? obj.captured : null,
+      second: obj.won === true && roster.includes(obj.captured) && roster.includes(obj.second) ? obj.second : null,
       ore: obj.ore,
       seconds: obj.seconds,
     });
@@ -129,6 +135,7 @@ export function logVisit(g: Game) {
     code: g.ticket,
     won: g.won,
     captured: g.won ? g.captive : null,
+    second: g.won ? g.secondRecovery?.role ?? null : null,
     paid,
     ore: g.earned,
     seconds: g.time,
@@ -173,7 +180,7 @@ export function routeBook(s: Save) {
       const status = r.paid ? '悬赏完成' : r.won ? '成功撤离' : '撤离失败';
       return `<div class="entry"><span class="${r.won ? 'escaped' : 'missed'}">${status}</span><b>${label(
         it,
-      )}${r.captured ? `<span class="arrived">带回 ${names[r.captured]}</span>` : ''}</b><span>${displayTime(r.seconds)}</span><span>+${r.ore} 矿石</span>${copyField(
+      )}${r.captured ? `<span class="arrived">带回 ${names[r.captured]}${r.second ? `、${names[r.second]}` : ''}</span>` : ''}</b><span>${displayTime(r.seconds)}</span><span>+${r.ore} 矿石</span>${copyField(
         r.code,
       )}<button data-replay="${r.code}">再战</button></div>`;
     })

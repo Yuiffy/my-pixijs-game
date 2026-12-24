@@ -55,6 +55,14 @@ const tasks = [
   'trail',
   'plant',
   'team',
+  'home-tech',
+  'residents',
+  'life',
+  'loft-tour',
+  'resident-play',
+  'resident-stations',
+  'pair-photo',
+  'wardrobe',
   'plunge',
   'pursuit',
   'strike-pose',
@@ -76,7 +84,7 @@ for (const t of tasks) {
   const report = spawnSync(process.execPath, ['toy/oshi/' + name + '.cjs', ...options], {
     env: { ...process.env, OSHI_BUILD: file },
     encoding: 'utf8',
-    timeout: 125000,
+    timeout: ['resident-play','resident-stations','loft-tour','crew','wardrobe'].includes(name) ? 260000 : 125000,
     windowsHide: true,
   });
   const transcript = dir + t.replaceAll(' ', '-') + '.log';

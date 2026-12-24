@@ -3,7 +3,7 @@ import { cast } from './lineup';
 import { armament, profile } from './crew';
 import { startPlunge, guidePlunge, landPlunge, plungeReach, plungeDrop } from './plunge';
 import { gravity, jumpButton, leap } from './jump';
-import { Recovery, carry, dropBeside, downed, selectDown } from './capture';
+import { Recovery, carry, dropBeside, downed, putDown, selectDown } from './capture';
 import { bulletin, draw, encode, Itinerary, logVisit, streetStarts, Visit } from './itinerary';
 import { quickExit } from './nav';
 import { dock, grab, jumpOff, zipState, zipStep } from './zip';
@@ -61,6 +61,8 @@ export const specs = [
 ];
 export const fresh = () => ({
   ...defaults(),
+  pastimes: {} as Partial<Record<Role, import('./loft').Activity>>,
+  homeTech: { carry: 0 } as Record<string, number>,
   version: 2,
   claims: [] as number[],
   history: [] as Visit[],
@@ -133,6 +135,7 @@ export class Game {
   extraDaily = false;
   first = false;
   expanded = false;
+  legacy27 = false;
   rng = random(1);
   time = 0;
   actors: Actor[] = [];
@@ -148,6 +151,21 @@ export class Game {
   events: Event[] = [];
   captive: Role | null = null;
   recovery: Recovery | null = null;
+  secondRecovery: Recovery | null = null;
+  get passengers(): Role[] {
+    return !this.captive ? [] : this.secondRecovery ? [this.captive, this.secondRecovery.role] : [this.captive];
+  }
+  get canCarry() {
+    return !this.captive || (!this.secondRecovery && this.save.homeTech.carry >= 2);
+  }
+  get carryStyle() {
+    const level = this.save.homeTech.carry;
+    if (this.secondRecovery) return level >= 3 ? 'twin' : 'mixed';
+    return level >= 1 ? 'back' : 'cradle';
+  }
+  get handsFull() {
+    return !!this.captive && (this.carryStyle === 'cradle' || this.carryStyle === 'mixed');
+  }
   chosenId = -1;
   extract = 0;
   extractAt = -1;
@@ -215,7 +233,8 @@ export class Game {
     this.expanded = prior
       ? !!prior.expanded
       : !first || (mark !== null && !original.includes(mark)) || owned.some((id) => !original.includes(id));
-    this.ticket = encode({ seed, mark, first, owned, remote: remotePlan, expanded: this.expanded });
+    this.legacy27 = !!prior?.legacy27;
+    this.ticket = encode({ legacy27: this.legacy27, seed, mark, first, owned, remote: remotePlan, expanded: this.expanded });
     const day = bulletin();
     this.daily = day.code === this.ticket ? day.day : 0;
     this.weather = first ? 0 : seed % 3;
@@ -262,7 +281,7 @@ export class Game {
     const king = this.actors[1];
     king.max = 490 + Math.min(200, 40 * this.save.boss);
     king.hp = king.max;
-    const chosen = cast(seed, owned, mark, first, this.expanded, this.rng);
+    const chosen = cast(seed, owned, mark, first, this.expanded, this.rng, this.legacy27);
     const starts = spawn
       .slice(1)
       .filter((v) => range(v, p) > 16 && range(v, this.actors[1]) > 10)
@@ -395,19 +414,19 @@ export class Game {
         this.save.boss++;
         this.save.alloy += 3;
       }
-      if (this.captive) {
+      for (const role of this.passengers) {
         this.save.totalCaptures++;
-        this.save.lastHome = this.captive;
-        const ix = roster.indexOf(this.captive);
+        this.save.lastHome = role;
+        const ix = roster.indexOf(role);
         if (ix >= 0) this.save.arrivals[ix]++;
+        if (!this.save.owned.includes(role)) {
+          this.save.owned.push(role);
+          if (!this.save.support) this.save.support = role;
+          place(this.save, role);
+        }
       }
       if (!this.save.unlock.includes(this.player.weapon)) this.save.unlock.push(this.player.weapon);
       if (!this.save.unlock.includes(this.spare)) this.save.unlock.push(this.spare);
-      if (this.captive && !this.save.owned.includes(this.captive)) {
-        this.save.owned.push(this.captive);
-        if (!this.save.support) this.save.support = this.captive;
-        place(this.save, this.captive);
-      }
       this.save.best = Math.max(this.save.best, this.earned);
     }
     this.persist();
@@ -464,6 +483,20 @@ export class Game {
       return;
     }
     if (code === 'KeyN' && !this.dream && !this.practice) return this.navigateExit();
+    if (this.handsFull && ['light', 'heavy', 'KeyC', 'KeyF', 'KeyH'].includes(code)) {
+      this.say('双手正抱着人 · Y 放下后可作战、骑车或挂索', 1.8);
+      return;
+    }
+    if (code === 'KeyY' && this.captive) {
+      if (p.jumping || p.vy || this.dig.ride > 0 || this.boat.boarding) {
+        this.say('落地后再放下', 1.2);
+        return;
+      }
+      if (p.riding) leaveBike(this);
+      const seated = putDown(this);
+      if (seated) this.say(`放下 ${title(seated)} · 24 秒内可按 E 再次带走`, 2.3);
+      return;
+    }
     if (code === 'KeyH' && p.jumping) return;
     if (code === 'KeyH') {
       const i = dock(this);
@@ -505,7 +538,7 @@ export class Game {
     if (code === 'KeyB') {
       if (this.captive) {
         const { down } = downed(this);
-        if (down) this.pickUpAgent(down);
+        if (down) this.pickUpAgent(down, true);
       }
       return;
     }
@@ -682,8 +715,8 @@ export class Game {
       const t = dreamPrompt(this);
       if (t) return t;
     }
-    if (down && !this.captive) return `俘获 ${title(down)}`;
-    const riposte = opening(this);
+    if (down && this.canCarry) return `俘获 ${title(down)}`;
+    const riposte = !this.handsFull && opening(this);
     if (riposte) return `破势追击 · ${title(riposte)}`;
     const water = dockPrompt(this);
     if (water) return water;
@@ -726,18 +759,20 @@ export class Game {
       this.fx(a, 'pick', text, '#97ffee');
     }
   }
-  pickUpAgent(down: Actor) {
+  pickUpAgent(down: Actor, swap = false) {
     const p = this.player;
-    const previous = this.captive;
+    if ((!swap && !this.canCarry) || down.act !== 'down') return;
     if (!down.spent) points(this, 24);
-    carry(this, down);
+    const previous = carry(this, down, swap);
+    if (this.handsFull) {
+      this.buffer = '';
+      if (['light', 'heavy', 'parry', 'block', 'art', 'plunge'].includes(p.act)) this.act(p, 'idle', 0);
+    }
     this.chosenId = -1;
     if (!this.focus || 'pursuit' in this.focus || range(this.focus, p) < 3) this.focus = quickExit(p, this.doors);
     noise(this, p, installed(this.save, 4) ? 9 : 26, 0);
     this.say(
-      previous
-        ? `放下 ${names[previous]} · 正在带走 ${title(down)}`
-        : `已俘获 ${title(down)} · 负重增加，前往绿色撤离点`,
+      `${previous ? '换俘' : '已俘获'} ${title(down)} · ${this.handsFull ? '公主抱 · Y 放下再战' : '背负中 · 可自由战斗'}`,
       4,
     );
     this.fx(p, 'pick', `俘获 ${title(down)}`);
@@ -752,12 +787,12 @@ export class Game {
     const p = this.player;
     const { down, loot, door, shop, power, safe } = this.nearby();
     if (this.dream && dreamPickup(this)) return;
-    const riposte = opening(this);
-    if ((!down || this.captive) && riposte) {
+    const riposte = !this.handsFull && opening(this);
+    if ((!down || !this.canCarry) && riposte) {
       startCounter(this, riposte);
       return;
     }
-    if (down && !this.captive) this.pickUpAgent(down);
+    if (down && this.canCarry) this.pickUpAgent(down);
     else if (call(this) || interactDrill(this) || mail(this) || claim(this)) {
       /* The active landmark consumed this interaction. */
     } else if (power) {
@@ -999,7 +1034,7 @@ export class Game {
         b.downBy = a.id;
         b.carrier = -1;
         b.liberator = -1;
-        if (a === p) this.say(this.captive ? `已携带 ${names[this.captive]} · B 换俘` : `靠近按 E 俘获 ${title(b)}`, 3);
+        if (a === p) this.say(this.canCarry ? `靠近按 E 俘获 ${title(b)}` : '已满员 · 靠近按 B 换俘', 3);
       }
       if (b.id === this.lock) this.lock = -1;
     } else if (b.posture >= 100) {

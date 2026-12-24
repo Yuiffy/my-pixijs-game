@@ -24,6 +24,10 @@ function build() {
  let index=0;
  window.poseTest=(action)=>{
    const p=g.player;
+   if(typeof action==='number')save.homeTech.carry=action;
+   if(action==='side')g.yaw=1.4;
+   if(action==='front')g.yaw=Math.PI;
+   if(action==='rear')g.yaw=0;
    if (['sui','mofu','otter'].includes(action)){
      for(const a of g.actors.slice(1))a.act='out';
      const f=g.actors.find(a=>a.role===action) || testActor(action,p,g.actors.length);
@@ -41,11 +45,12 @@ function build() {
    const wrist=guest?.rig.get('RightHand')?.b.getWorldPosition(new Vector3());
    const pack=new Box3().setFromObject(b.bag,true);
    return {visible:b.bag.visible, onSpine:b.bag.parent.parent===b.rig.get('Spine2').b,
+     scale:guest?.children[0].scale.y, hands:g.handsFull, armed:b.arm.visible,
      carried:b.carried, guest:!!guest?.visible && guest.parent===b.harness,
      waving:wrist?guest.worldToLocal(wrist).y:guest?.rotation.z,
      lo:box.min.y-p.y, hi:box.max.y-p.y, red:t.mats.some(m=>m.emissive.getHex()===0x992514),
      bottom:pack.min.y-p.y, width:pack.max.x-pack.min.x, act:g.actors[index].act,
-     weapon:t.arm.visible, guests:b.harness.children.length-1 };
+     weapon:t.arm.visible, guests:b.harness.children.filter(c=>c.rig).length };
  };
  `;
   const code = esbuild.buildSync({
@@ -121,7 +126,7 @@ async function run() {
       await step(870);
       const wave = await apply('read');
       console.log('wave', first.waving, wave.waving);
-      assert(Math.abs(wave.waving - first.waving) > (role === 'otter' ? 0.002 : 0.025));
+      assert(first.scale > 1.3 && first.hands && !first.armed);
       assert.equal((await snap(`${role}-carry`)).captive, role);
       await apply('hide');
       await step(60);
@@ -132,8 +137,42 @@ async function run() {
       await step(10);
     };
     await trial('sui');
+    await apply('front');
+    await step(300);
+    await snap('cradle-front');
+    await apply('side');
+    await step(300);
+    await snap('cradle-side');
+    await apply('rear');
     await trial('mofu');
     await trial('otter');
+    await page.keyboard.press('y');
+    await apply(1);
+    await apply('sui');
+    await step(700);
+    await page.keyboard.press('e');
+    await step(260);
+    await snap('back');
+    const single = await apply('read');
+    assert(!single.hands && single.armed && single.guests === 1);
+    await apply(2);
+    await apply('mofu');
+    await step(700);
+    await page.keyboard.press('e');
+    await apply('side');
+    await step(300);
+    await snap('mixed');
+    const mixed = await apply('read');
+    assert(mixed.hands && !mixed.armed && mixed.guests === 2);
+    await apply(3);
+    await apply('rear');
+    await step(300);
+    await snap('twin');
+    const twin = await apply('read');
+    assert(!twin.hands && twin.armed && twin.guests === 2);
+    await page.keyboard.press('y');
+    await step(150);
+    assert.equal((await apply('read')).guests, 1);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

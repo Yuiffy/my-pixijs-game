@@ -63,5 +63,5 @@ verify(async ({ page, step, snap, state, assert }) => {
   assert.equal((await state()).save.room, 0);
   await step(4000);
   await snap('wanderResidents');
-  console.log('27 residents, hide, restore, idle, production OK');
+  console.log('31 residents, hide, restore, idle, production OK');
 });

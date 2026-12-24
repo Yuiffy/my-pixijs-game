@@ -6,7 +6,7 @@ declare const assets: Record<string, string>;
 const current = new Map<Role, Promise<void>>();
 export const models = new Map<Role, T.Group>();
 
-async function decodeRole(k: Role) {
+export async function decode(k: string) {
   // Three exposes the Meshopt decoder directly under addons/libs.
   // eslint-disable-next-line import/extensions
   const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
@@ -16,7 +16,7 @@ async function decodeRole(k: Role) {
   const buf = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) buf[i] = s.charCodeAt(i);
   const { scene } = await loader.parseAsync(buf.buffer, '');
-  models.set(k, scene);
+  return scene;
 }
 
 // Coalesce a fast sequence of clicks on the same dossier. No request leaves
@@ -25,9 +25,13 @@ export function ensureModel(k: Role) {
   if (models.has(k)) return Promise.resolve();
   let job = current.get(k);
   if (!job) {
-    job = decodeRole(k).finally(() => {
-      current.delete(k);
-    });
+    job = decode(k)
+      .then((model) => {
+        models.set(k, model);
+      })
+      .finally(() => {
+        current.delete(k);
+      });
     current.set(k, job);
   }
   return job;
@@ -45,7 +49,7 @@ export async function preload(ids: Role[], onLoaded?: (n: number) => void) {
     }),
   );
 }
-const faces = new Map<Role, string>();
+const faces = new Map<string, string>();
 export function headshot(r: Role) {
   const existing = faces.get(r);
   if (existing) return existing;

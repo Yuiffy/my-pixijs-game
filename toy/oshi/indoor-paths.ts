@@ -2,11 +2,12 @@ import { point, Point, range } from './world';
 
 // Rebuild only after furniture changes. Walk in the same connected floor area
 // as the player, then remove unnecessary grid corners before animating.
-export function indoorPaths(free: (x: number, z: number) => boolean) {
+export function indoorPaths(free: (x: number, z: number) => boolean, upstairs = false) {
   const nodes: Point[] = [];
   const lanes: number[][] = [];
-  const width = 97;
-  for (let z = -17; z <= 17; z++) for (let x = -48; x <= 48; x++) {
+  const [left, right, depth] = upstairs ? [66, 220, 24] : [-48, 48, 17];
+  const width = right - left + 1;
+  for (let z = -depth; z <= depth; z++) for (let x = left; x <= right; x++) {
       const p = point(x * 0.3, z * 0.3);
       const i = nodes.push(p) - 1;
       lanes.push([]);
@@ -38,6 +39,7 @@ export function indoorPaths(free: (x: number, z: number) => boolean) {
     return k;
   }
   return (start: Point, end: Point) => {
+    if (free(end.x, end.z) && line(start, end)) return [end];
     const a = nearest(start);
     const b = nearest(end);
     if (a < 0 || b < 0) return [];

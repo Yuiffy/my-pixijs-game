@@ -95,7 +95,7 @@ async function run() {
   const offset = html.indexOf(opening);
   assert(offset > 0, 'Package the game first.');
   const data = JSON.parse(html.slice(offset + opening.length, html.indexOf('};', offset) + 1));
-  const models = Object.fromEntries(Object.entries(data).filter(([id]) => /^[a-z0-9]+$/.test(id)));
+  const models = Object.fromEntries(Object.entries(data).filter(([id]) => /^[a-z0-9-]+$/.test(id)));
   const script = esbuild.buildSync({
     stdin: { contents: probe, loader: 'ts', resolveDir: __dirname },
     bundle: true,
@@ -125,7 +125,7 @@ async function run() {
     });
     const count = new Set(rows.map((r) => r.role)).size;
     console.log(`${count} agents / ${rows.length} replays at 60 and 120 Hz`);
-    assert(count >= 27);
+    assert(count >= 31);
     assert.deepEqual(errors, []);
     assert.deepEqual(failed, []);
   } finally {

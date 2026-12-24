@@ -64,7 +64,7 @@ verify(async (ctx) => {
   await page.waitForTimeout(575);
   await snap('huntwin');
   const capturedName = await page.locator('.arrival h2 em').innerText();
-  assert.equal(capturedName, '岁己');
+  assert.equal(capturedName, '小粉帽');
   const photo = page.waitForEvent('download');
   await page.click('#souvenir');
   const download = await photo;

@@ -25,8 +25,15 @@ if (!process.argv.includes('--logic')) {
   verify(async ({ page, step, snap, state, assert }) => {
     await page.evaluate(() => (window.stage.g.save.runs = 3));
     await page.click('#launch');
-    await step(33200);
+    // Isolate the roof approach from combat before advancing the drop clock.
+    // A different roster can otherwise end the test while we wait at spawn.
+    await step(50);
+    await page.evaluate(() => {
+      for (const a of window.stage.g.actors.slice(1)) a.act = 'out';
+    });
+    await step(33150);
     const s = await state();
+    assert.equal(s.mode, 'raid');
     assert.deepEqual(s.parcel.drop, at);
     // Stand inside the south roof railing and walk through the drop radius.
     await page.evaluate(() => {

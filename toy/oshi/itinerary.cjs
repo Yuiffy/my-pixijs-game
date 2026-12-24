@@ -32,6 +32,33 @@ assert.deepEqual(
   ],
 );
 assert.deepEqual(pilot.parcel.reserve, ['mofu', 'mizuki']);
+// Seven-digit expanded tickets must keep the old 27-agent pool, including reserves.
+const oldWide = { seed: 234, first:false, remote:true, expanded:true, legacy27:true, mark:roster[26], owned:roster.slice(0,27) };
+const classic = new Game(fresh());
+classic.revisit(decode(encode(oldWide)));
+assert.equal(classic.ticket,encode(oldWide));
+const team = ['sui', ...roster.slice(27)];
+assert.equal(team.length,5);
+for(const id of team.slice(1)){
+  assert(!classic.actors.some(a=>a.role===id));
+  assert(!classic.parcel.reserve.includes(id));
+}
+let saved = readSave({owned:['sui'],runs:2,orders:[3],arrivals:[4]});
+for(const [i,id] of team.slice(1).entries()){
+  const raid = new Game(saved);
+  raid.start(77+i,id);
+  assert.deepEqual(raid.actors.slice(2,7).map(a=>a.role).sort(),[...team].sort());
+  assert(!saved.owned.includes(id));
+  raid.captive=id;
+  raid.finish(true,'撤离');
+  saved=readSave(JSON.parse(JSON.stringify(raid.save)));
+  assert.deepEqual(saved.owned,team.slice(0,i+2));
+  assert.equal(saved.arrivals[roster.indexOf(id)],1);
+  assert.equal(saved.arrivals[0],4);
+  assert.equal(saved.orders[0],3);
+}
+const full={...oldWide,legacy27:false,mark:roster[30],owned:roster};
+assert.deepEqual(decode(encode(full)),full);
 const rng = random(1939);
 const layout = (g) => [
   g.actors.map(({ role, x, y, z, breed }) => [role, x, y, z, breed]),

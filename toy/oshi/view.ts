@@ -571,8 +571,9 @@ export class View {
           this.bodies[i] = b;
         }
         if (r < 16 && !this.danger[i]) this.danger[i] = new Danger(this.stage);
-        if (i === 0 && b.bag) b.bag.visible = g.save.showPack;
-        b.carry(i === 0 ? g.captive : a.cargo >= 0 ? g.actors[a.cargo].role : null);
+        if (i === 0 && b.bag) b.bag.visible = g.save.showPack && (!g.captive || g.carryStyle === 'cradle');
+        if (i === 0) b.carry(g.captive, g.carryStyle, g.secondRecovery?.role);
+        else b.carry(a.cargo >= 0 ? g.actors[a.cargo].role : null);
         if (a.machine) {
           b.shadow.visible = false;
           b.root.visible = b.shadow.visible;

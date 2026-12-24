@@ -184,5 +184,6 @@ export function incoming(g: Game) {
     g.seed,
     g.actors.map((a) => a.role),
     g.expanded,
+    g.legacy27,
   );
 }

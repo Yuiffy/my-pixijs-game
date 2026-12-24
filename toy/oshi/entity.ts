@@ -4,7 +4,7 @@ import { point, Point } from './world';
 
 export const names = {
   cookie: '饼干人',
-  sui: '岁己',
+  sui: '小粉帽',
   shiori: '栞栞',
   nana: '海子姐',
   mofu: '犬绒',
@@ -15,6 +15,7 @@ export const names = {
   ...guestNames,
 };
 export type Role = keyof typeof names;
+export const suiTeam: Role[] = ['sui', 'sui-pony', 'sui-jirai', 'sui-blue', 'sui-cat'];
 export const original: Role[] = ['sui', 'shiori', 'nana', 'mofu', 'nagisa', 'mizuki', 'otter'];
 export const roster: Role[] = [...original, ...visitors];
 export type Action =

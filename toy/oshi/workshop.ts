@@ -18,6 +18,8 @@ import {
   purchasable,
   rates,
 } from './industry';
+import { interestLabel } from './pastimes';
+import { techNodes, tree, unlockTech } from './home-tech';
 import { headshot } from './models';
 import { factory, lines, forecast } from './plant';
 import { catalogue, decor } from './furnish';
@@ -74,6 +76,9 @@ export class Workshop {
       if (el) el.textContent = String(v);
     };
     update('bankValue', s.bank);
+    panel.querySelectorAll<HTMLButtonElement>('button.open[data-tech]').forEach(el => {
+      el.disabled = s.bank < techNodes[Number(el.dataset.tech)].cost;
+    });
     update('metalValue', s.alloy);
     update('totalMine', s.produced + s.manual * 2 + Math.floor(s.manual / 5) * 3);
     update('kitValue', s.kits);
@@ -103,7 +108,7 @@ export class Workshop {
     public s: Save,
     public persist: () => void,
   ) {}
-  html() {
+  html(where?: (role:Role)=>string) {
     const { s } = this;
     if (!s.owned.some((r) => skill[r] === jobs[this.specialty])) this.specialty = 0;
     const plan = teams(s);
@@ -159,7 +164,7 @@ export class Workshop {
             `<option ${waiting ? 'selected' : ''} value="协作">协作${help ? ` · ${help.job}` : ''}</option>`,
           );
         options.push(`<option value="隐藏" ${hidden ? 'selected' : ''}>隐藏</option>`);
-        return `<div class="employee">${face(r)}<select aria-label="${names[r]}岗位" data-role="${r}">${options.join('')}</select><b>${names[r]}</b> <small>${potential(s, r)}潜 · 擅长${skill[r]}</small><p class="${help ? 'helper' : ''}">${description}</p></div>`;
+        return `<div class="employee">${face(r)}<select aria-label="${names[r]}岗位" data-role="${r}">${options.join('')}</select><b>${names[r]}</b> <small>${potential(s, r)}潜 · 擅长${skill[r]}</small><p class="${help ? 'helper' : ''}">${description} · 喜欢${interestLabel(s, r)}</p>${!hidden && where ? `<button data-meet="${r}">去找她\u3000↗\u3000${where(r)}</button>` : ''}</div>`;
       })
       .join('');
     const instructions =
@@ -202,12 +207,13 @@ export class Workshop {
       construction(s),
       catalogue(s),
       this.tab === 6 ? factory(s) : '',
+      this.tab === 7 ? tree(s) : '',
     ][this.tab];
     return `<div class="workshop"><div class="inventory"><em id="bankValue">${s.bank}</em> 矿石\u3000<em id="metalValue">${s.alloy}</em> 合金</div><small>柳州\u3000/\u3000${
       ['单间', '双间工坊', '整层据点'][s.room]
     }</small><h3>我的出租屋\u3000<span>${s.owned.length} 名住客\u3000·\u3000累计开采 <span id="totalMine">${
       s.produced + s.manual * 2 + Math.floor(s.manual / 5) * 3
-    }</span></span></h3>${belt}<nav>${['建设', '岗位', '战备', '支援', '工程', '布置', '生产']
+    }</span></span></h3>${belt}<nav>${['建设', '岗位', '战备', '支援', '工程', '布置', '生产', '科技树']
       .map((n, i) => `<button data-tab="${i}" class="${i === this.tab ? 'selected' : ''}">${n}</button>`)
       .join('')}</nav><article>${
       content
@@ -223,6 +229,8 @@ export class Workshop {
     if (data.tab !== undefined) {
       this.tab = Number(data.tab);
       this.specialty = 0;
+    } else if (data.tech !== undefined) {
+      if (!unlockTech(this.s, Number(data.tech))) return true;
     } else if (data.shift !== undefined) schedule(this.s, Number(data.shift));
     else if (data.ore !== undefined && oreFloors.includes(Number(data.ore))) this.s.oreFloor = Number(data.ore);
     else if (data.alloy !== undefined && alloyFloors.includes(Number(data.alloy))) this.s.alloyFloor = Number(data.alloy);

@@ -10,7 +10,7 @@ export const celebrating = (g: Game) => g.mode === 'result' && g.won && !g.dream
 export function summaryOf(g: Game, role: Role) {
   const s = g.save;
   const count = s.arrivals[roster.indexOf(role)];
-  const record = g.recovery;
+  const record = g.secondRecovery?.role === role ? g.secondRecovery : g.recovery;
   const first = record?.first ?? count === 1;
   const post = duty(s, role);
   const work = first ? (post === '休息' ? '正在出租屋休息' : `已上岗 · ${post}`) : `支援伤害、工作效率 +${count - 1}% · ${post}`;
@@ -32,7 +32,14 @@ export function summaryOf(g: Game, role: Role) {
 
 export function introduction(g: Game, role: Role, buttons: string) {
   const t = summaryOf(g, role);
+  const other = g.secondRecovery && summaryOf(g, g.secondRecovery.role);
   const ability = services[role]!;
+  const guests = other
+    ? [t, other].map((who) => `<div class="newcomer" style="margin-block:.55em"><strong>${who.name} · ${who.status}</strong> ${who.work}</div>`).join('')
+    : `<div class="newcomer"><strong>${t.status}</strong> ${t.work}<i></i>擅长${skill[role]}<i></i>支援技「${ability.name}」</div>`;
+  const stories = other
+    ? [t, other].map((who) => `<div style="margin-block:.25em"><b>${who.name} · ${who.award}</b><time>${who.when} · ${who.where}</time></div>`).join('')
+    : `<div><b>${t.award}</b><time>${t.when} · ${t.where}</time></div><p>${t.story}</p>`;
   const actions = [
     payout(g),
     g.daily ? `今日追猎 · ${g.extraDaily ? '已含首胜 2 合金 · ' : ''}${dayInfo(g.save, g.daily)}` : '',
@@ -43,11 +50,11 @@ export function introduction(g: Game, role: Role, buttons: string) {
     .join(' ');
   return `<article class="arrival">
   <div class="boarding"><b>✓ 成功撤离</b><span>柳州 · 五星街</span><span>${t.route}</span><time>${clock(g.time)}</time></div>
-  <h2>俘获 <em>${t.name}</em></h2>
-  <div class="newcomer"><strong>${t.status}</strong> ${t.work}<i></i>擅长${skill[role]}<i></i>支援技「${ability.name}」</div>
-  <div class="anecdote"><div><b>${t.award}</b><time>${t.when} · ${t.where}</time></div><p>${t.story}</p></div>
+  <h2${other ? ' style="font-size:min(4vw,52px)"' : ''}>俘获 <em>${t.name}${other ? `、${other.name}` : ''}</em></h2>
+  ${guests}
+  <div class="anecdote">${stories}</div>
   <div class="numbers"><div><span>带回矿石</span><b>+${g.earned}</b></div><div><span>带回合金</span><b>+${t.alloy}</b></div><div><span>命中次数</span><b>${g.hitCount}</b></div><div><span>出租屋住客</span><b>${g.save.owned.length}<small> / ${roster.length}</small></b></div></div>
   ${actions ? `<p class="orders">${actions}</p>` : ''}
   <div class="slip">路线码 ${copyField(g.ticket)}<span>点击全选 · Ctrl+C 复制</span></div>
-  <div class="next">${buttons}</div></article><aside class="snapshot"><span>拖动旋转</span><button id="souvenir">保存纪念照 ↓</button></aside>`;
+  <div class="next">${buttons}</div></article><aside class="snapshot"><span>拖动旋转</span><button id="souvenir">${other ? '保存双人合影' : '保存纪念照'} ↓</button></aside>`;
 }

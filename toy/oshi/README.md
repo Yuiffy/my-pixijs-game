@@ -2,6 +2,19 @@
 
 第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
 
+## 岁己小队
+
+旧 ID sui 保留给小粉帽 R13，另四名干员追加在原名单之后。旧 27 人路线码沿用原阵容池，新码增加一位以容纳 31 人。常规打包直接读取已压缩的 GLB 和头像。需要从本地 Blender 源文件重制时，先在 tmp/oshi 安装 @gltf-transform/core、@gltf-transform/extensions、@gltf-transform/functions 和 meshoptimizer，再依次执行以下命令。源文件目录可替换为同结构的本地检出目录。
+
+    blender -b --factory-startup --disable-autoexec -noaudio --python-exit-code 2 -P toy/oshi/wardrobe-export.py -- ../phantom-blade-zero-sui-r13-release
+    node toy/oshi/wardrobe-prepare.cjs
+    node toy/oshi/blue-prepare.cjs
+    blender -b --factory-startup --disable-autoexec -noaudio --python-exit-code 2 -P toy/oshi/cat-export.py -- F:/fworkspace/workspace3d/tripo3d/sui_cat_hat_character/sui-cat-hat-character-clean.fbx
+    node toy/oshi/cat-prepare.cjs
+    node toy/oshi/headshots.cjs --outfits
+
+打包后用 node toy/oshi/wardrobe.cjs 检查五人预览、同局追猎和入住。猫耳回弹使用游戏自己的弹簧和骨骼，不依赖 UE 运行时。
+
 ## 本地构建
 
 从仓库根目录运行。开发机使用 Node 24、Three.js 和 @types/three 0.180.0。根目录需可解析这两个包。辅助依赖独立装在 tmp/oshi。
@@ -14,14 +27,14 @@ pnpm exec tsc --noEmit --skipLibCheck --strict --target es5 --lib "esnext,dom" -
 node toy/oshi/regression.cjs
 ```
 
-构建读取 output/tripo-characters 下的原始模型、本目录 models 和 heads 下的离线模型与头像，以及 toy/extra-seat/maps、本目录 textures、stills 的环境纹理与封面。pack.cjs 在生成游戏前核对主角、夜巡魔王和 27 名干员所需的模型和头像。角色处理见 sui-prepare.cjs、crew-prepare.cjs、legacy-prepare.cjs 与 headshots.cjs。犬绒与米米会优先读取离线修过绑骨的 models/mofu.glb 和 models/nagisa.glb。构建输出为 output/oshi/dev.html，所有模型和纹理内嵌，游玩无需服务器。已有的 play.html 与离线包可以在没有源素材的机器上运行。
+构建读取 output/tripo-characters 下的原始模型、本目录 models 和 heads 下的离线模型与头像，以及 toy/extra-seat/maps、本目录 textures、stills 的环境纹理与封面。pack.cjs 在生成游戏前核对主角、夜巡魔王和 31 名干员所需的模型和头像。角色处理见 sui-prepare.cjs、crew-prepare.cjs、legacy-prepare.cjs 与 headshots.cjs。犬绒与米米会优先读取离线修过绑骨的 models/mofu.glb 和 models/nagisa.glb。构建输出为 output/oshi/dev.html，所有模型和纹理内嵌，游玩无需服务器。已有的 play.html 与离线包可以在没有源素材的机器上运行。
 
 ### 干员和路线码
 
 - crew.ts 定义新增干员的名称、专长、战斗距离、武器与行为，reinforcements.ts 实现支援。entity.ts 的 roster 保持原先七人的顺序。存档与路线码都引用该顺序，新增角色时请向后追加。
 - 首次随机出击沿用教学阵容。从下一局起，lineup.ts 按未带回的干员优先分配初始名单与后续增援。旧版路线码按原来的七人规则复现，扩展版改为按位记录住客。
 - models.ts 进入主菜单前只解码原有的九个模型。出击、陪练、图鉴预览、回房各自只加载所需的干员。图鉴头像来自游戏模型，不会触发整套模型预加载。
-- 可用 `node toy/oshi/crew.cjs` 复核 27 人点名、冷启动陪练、图鉴、支援、换岗和六组屏幕尺寸。支援实战回放可用 `node toy/oshi/reinforcements.cjs --ui`。
+- 可用 `node toy/oshi/crew.cjs` 复核 31 人点名、冷启动陪练、图鉴、支援、换岗和六组屏幕尺寸。支援实战回放可用 `node toy/oshi/reinforcements.cjs --ui`。
 
 ### 地图与实地参考
 
@@ -59,3 +72,15 @@ node toy/oshi/regression.cjs
 | itinerary.ts、tour.ts | 路线码、每日追猎与带路开局 |
 | dream.ts、mini-room.ts | 五厘米梦境的关卡与美术 |
 
+
+## 江景公寓与携带
+
+出击携带与二楼项目共用 home-tech.ts 定义的解锁顺序与存档校验。运行 node toy/oshi/home-tech.cjs --logic 检查科技树和旧档，打包后运行 node toy/oshi/home-tech.cjs 测试离线购买及进出二楼。capture.cjs、pose.cjs、life.cjs 分别检查携带结算、实机姿势与住客互动。
+
+本地 Tripo 库 MCP-library-20261202-1212 中，36 个 GLB 包含既有角色、旧版和同一造型的无骨/绑定版本。62 为已收录的猫帽岁。二楼收藏柜使用 63、64 两顶帽子和 21、40、42、44、60 五个旧版造型（十六萤、礼墨、花礼、瑞娅、栞栞）。共用招募身份，不重复抽取。离线包使用 models/exhibits 下的压缩模型，可用 node toy/oshi/exhibits.cjs <tripo3d根目录> 从备份和两张原始帽子贴图重制。
+
+### 住客日常与试住
+
+- 住客有默认爱好，手动安排过的娱乐活动会写入 pastimes。按 B → 岗位能看位置、偏好和去找她，G 抱起后朝向设施按 J 或单击左键抛送。目标筛选会排除隔墙、占用和过远的位置。轮休占用按互动点编号预订，工作产量按整班平均结算。
+- node toy/oshi/resident-stations.cjs 遍历二楼所有可抛送项目。resident-play.cjs 验证住客记忆、约战、重载、31 人自主休息和座位独占。loft-tour.cjs 逐个验证玩家操作、球房、电脑和自由摆床。pair-photo.cjs 检查双人结算与导出合影。
+- node toy/oshi/showroom.cjs --test 从 dev.html 生成独立试玩文件 showroom.html 并检查存档隔离。它使用内存中的临时档，刷新复原。正式包只包含常规游戏，不加载试住档。

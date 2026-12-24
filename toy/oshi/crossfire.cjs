@@ -33,7 +33,7 @@ verify(
     if (s.downChoice !== 'sui') await key('t');
     await step(52);
     assert.equal((await state()).downChoice, 'sui');
-    assert.match(await page.locator('#downChoice .chosen').textContent(), /岁己/);
+    assert.match(await page.locator('#downChoice .chosen').textContent(), /小粉帽/);
     await key('e');
     await step(135);
     await key('e');

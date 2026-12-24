@@ -5,6 +5,8 @@ const file = path.resolve('tmp/oshi/modules.cjs');
 build.buildSync({
   stdin: {
     contents: [
+      'home-tech',
+      'loft',
       'atlas',
       'roam',
       'game',

@@ -1,0 +1,560 @@
+import { RecHall } from './rec-hall';
+import * as T from 'three';
+import { Reflector, RoundedBoxGeometry } from 'three/addons';
+import { basic, blob, box, boxGeo, sign, std, texture } from './materials';
+import { wings, equipment } from './loft';
+import { displayCase } from './display-case';
+import { finishes } from './loft-decor';
+import { displaySurface } from './loft-display';
+import type { Save } from './game';
+
+const pi = Math.PI;
+const milk = std('#fff1d5');
+const brass = std('#d8924f');
+const wood = std('#905539');
+const oak = std('#ce9768');
+const dark = std('#202d36');
+const steel = std('#85939a');
+const pearl = std('#e1ebe3');
+const tile = std('#82acb0');
+const fern = std('#226465');
+const sea = std('#3c8987');
+const rust = std('#b74831');
+const blue = std('#275699');
+const lemon = basic('#ffdf92');
+const mint = basic('#8bfdde');
+const light = basic('#fff2cc');
+const hot = basic('#ff5e3e');
+const clothes = [rust, sea, brass, pearl, blue];
+function node(parent: T.Object3D, x: number, y: number, z: number) {
+  const g = new T.Group();
+  parent.add(g);
+  g.position.set(x, y, z);
+  return g;
+}
+function rounded(
+  g: T.Object3D,
+  m: T.Material,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d: number,
+  r = 0.06,
+) {
+  const part = new T.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), m);
+  part.position.set(x, y, z);
+  g.add(part);
+  return part;
+}
+function rod(g: T.Object3D, m: T.Material, x: number, y: number, z: number, r: number, h: number, ax = 'y', top = r) {
+  const part = new T.Mesh(new T.CylinderGeometry(top, r, h, 20), m);
+  part.position.set(x, y, z);
+  g.add(part);
+  if (ax === 'x') part.rotation.z = pi / 2;
+  if (ax === 'z') part.rotation.x = pi / 2;
+  return part;
+}
+function ball(g: T.Object3D, m: T.Material, x: number, y: number, z: number, r: number) {
+  const part = new T.Mesh(new T.SphereGeometry(r, 16, 12), m);
+  part.position.set(x, y, z);
+  g.add(part);
+  return part;
+}
+function board(
+  g: T.Object3D,
+  text: string,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  yaw = 0,
+  bg = '#12333f',
+  fg = '#ffe8ba',
+) {
+  const part = new T.Mesh(
+    new T.PlaneGeometry(w, h),
+    basic('white', sign(text, fg, bg, 512, Math.round((512 * h) / w))),
+  );
+  part.position.set(x, y, z);
+  part.rotation.y = yaw;
+  g.add(part);
+  return part;
+}
+function floor(g: T.Object3D) {
+  const river = new T.Mesh(new T.PlaneGeometry(105, 49), basic('#ebedff', texture('river.png')));
+  river.position.set(43, -0.7, -25);
+  g.add(river);
+  const { parquet, masonry } = finishes(g, wings);
+  const trim = [sea, rust, fern, blue, wood];
+  for (let i = 0; i < wings.length - 1; i++) {
+    const w = wings[i + 1] - wings[i];
+    const x = wings[i] + w / 2;
+    const plate = node(g, x, 0, 0);
+    box(plate, i === 2 ? tile : parquet, 0, -0.09, 0, w, 0.18, 14);
+    box(plate, milk, 0, 3.92, 0, w, 0.17, 14);
+    box(plate, masonry, 0, 1.95, 7, w, 3.9, 0.19);
+    box(plate, trim[i], 0, 0.69, 6.88, w, 1.38, 0.12);
+    box(plate, brass, 0, 1.42, 6.85, w, 0.05, 0.16);
+    for (const z of [-3.8, 3.8]) {
+      box(plate, dark, 0, 3.78, z, w - 0.71, 0.08, 0.38);
+      box(plate, light, 0, 3.73, z, w - 0.8, 0.06, 0.25);
+    }
+    for (const z of [-0.91, 0.91]) {
+      box(plate, fern, 0, 0.01, z, w, 0.012, 0.085);
+      box(plate, brass, 0, 0.01, z * 1.13, w, 0.012, 0.032);
+    }
+    box(plate, trim[i], 0, 3.62, -6.9, w, 0.57, 0.18);
+    if (i === 1) {
+      box(plate, dark, -1.32, 0.98, -6.89, 6.37, 0.083, 0.12);
+      for (let k = 0; k < 21; k++) box(plate, dark, -4.45 + k * 0.31, 0.49, -6.89, 0.034, 0.98, 0.042);
+      box(plate, milk, 3.22, 1.89, -6.91, 2.63, 3.81, 0.18);
+      box(plate, fern, 1.85, 1.91, -5.65, 0.17, 3.79, 2.69);
+      box(plate, fern, -1.32, 3.27, -4.4, 6.35, 0.94, 0.17);
+      for (const j of [-1, 1]) {
+        box(plate, fern, -1.3 + j * 2.24, 0.45, -4.4, 1.85, 0.9, 0.16);
+        for (const k of [1.37, 2.99]) box(plate, dark, -1.3 + j * k, 1.64, -4.4, 0.074, 3.3, 0.17);
+      }
+    } else if (i === 0 || i === 2) {
+      box(plate, masonry, 0, 1.87, -7, w, 3.74, 0.18);
+      box(plate, trim[i], 0, 0.94, -6.85, w, 1.88, 0.12);
+    } else {
+      box(plate, trim[i], 0, 0.47, -6.91, w, 0.93, 0.15);
+      for (let k = 0; k <= 6; k++) box(plate, dark, w * (k / 6 - 0.5), 2.08, -6.91, 0.072, 2.76, 0.11);
+      box(plate, lemon, 0, 0.94, -6.91, w, 0.03, 0.15);
+    }
+  }
+  wings.forEach((x, i) => {
+    if (i === 0 || i === wings.length - 1) {
+      box(g, fern, x, 1.91, 0, 0.2, 3.83, 14);
+      if (!i) board(g, 'L   ↓   回 到 一 楼', x + 0.12, 2.64, 0, 2.75, 0.42, pi / 2);
+      return;
+    }
+    for (const j of [-1, 1]) {
+      box(g, masonry, x, 1.91, j * 4.37, 0.19, 3.82, 5.25);
+      box(g, trim[i], x, 0.54, j * 4.37, 0.21, 1.08, 5.25);
+      box(g, wood, x, 1.48, j * 1.75, 0.3, 2.96, 0.14);
+      box(g, lemon, x, 1.42, j * 1.67, 0.16, 2.83, 0.038);
+    }
+    box(g, dark, x, 3.36, 0, 0.28, 1.02, 3.66);
+    box(g, brass, x, 2.93, 0, 0.3, 0.035, 3.38);
+  });
+  const pad = node(g, 26, 0.022, 2);
+  rod(pad, fern, 0, 0, 0, 0.77, 0.025);
+  board(pad, 'L   ↓   一 楼', 0, 0.023, 0, 1.23, 0.34).rotation.set(-pi / 2, 0, -pi / 2);
+  for (let x = 27; x < 62; x += 4) for (const i of [-1, 1]) box(g, brass, x, 0.013, i * 0.17, 0.51, 0.012, 0.09).rotation.y = i * 0.73;
+  const hemi = new T.HemisphereLight('#ffe6c3', '#f9d7a8', 0.88);
+  const sun = new T.DirectionalLight('#ffe7ce', 1.39);
+  sun.position.set(33, 8, -11);
+  sun.target.position.set(39, 0, 0);
+  g.add(hemi, sun, sun.target);
+}
+function screen(g: T.Group, w: number, y: number, z: number, updates: Update[], games: RecHall, tv = false) {
+  const h = w * 0.563;
+  rounded(g, dark, 0, y, z, w, h, 0.09, 0.042);
+  const display = displaySurface(tv, games);
+  updates.push(display.update);
+  box(g, display.material, 0, y, z + 0.05, w * 0.963, h * 0.937, 0.009);
+  box(g, mint, w * 0.43, y - h * 0.455, z + 0.058, 0.038, 0.018, 0.012);
+}
+function living(g: T.Group, id: string, updates: Update[], games: RecHall) {
+  if (id === 'sofa') {
+    rounded(g, fern, 0, 0.25, 0, 3.07, 0.36, 1.1);
+    for (let j = -1; j <= 1; j++) {
+      rounded(g, sea, j * 0.88, 0.45, 0.06, 0.87, 0.15, 0.88);
+      rounded(g, sea, j * 0.88, 0.82, -0.397, 0.86, 0.68, 0.27, 0.11).rotation.x = -0.13;
+    }
+    for (const i of [-1, 1]) {
+      rounded(g, fern, i * 1.41, 0.52, 0, 0.22, 0.48, 1.09);
+      rounded(g, i === 1 ? brass : milk, i * 1.24, 0.73, -0.079, 0.22, 0.5, 0.51, 0.1).rotation.z = i * 0.27;
+    }
+  }
+  if (id === 'tv') {
+    g.rotation.y = pi;
+    screen(g, 2.92, 1.54, -0.1, updates, games, true);
+    box(g, wood, 0, 0.3, 0, 3.21, 0.5, 0.69);
+    for (const j of [-1, 0, 1]) {
+      box(g, oak, j * 1.04, 0.3, 0.35, 1, 0.41, 0.03);
+      box(g, brass, j * 1.04, 0.39, 0.38, 0.36, 0.026, 0.03);
+    }
+  }
+  if (id === 'pc') {
+    box(g, wood, 0, 0.79, -0.49, 1.83, 0.11, 0.95);
+    for (const i of [-1, 1]) box(g, dark, i * 0.79, 0.39, -0.49, 0.081, 0.77, 0.91);
+    box(g, dark, 0, 1.02, -0.68, 0.071, 0.46, 0.055);
+    screen(g, 1.14, 1.352, -0.64, updates, games);
+    box(g, dark, 0, 0.862, -0.18, 0.59, 0.04, 0.216);
+    for (let i = 0; i < 4; i++) box(g, [mint, lemon, hot, light][i], 0, 0.89, -0.24 + i * 0.042, 0.54, 0.012, 0.021);
+    for (const i of [-1, 1]) {
+      rounded(g, dark, 0.755 * i, 0.99, -0.655, 0.19, 0.34, 0.19);
+      rod(g, mint, 0.755 * i, 1, -0.55, 0.066, 0.022, 'z');
+      rod(g, dark, 0, 0.095, 0.39, 0.038, 0.75, 'x').rotation.y = (i * pi) / 4;
+    }
+    ball(g, pearl, 0.43, 0.848, -0.16, 0.07).scale.set(0.75, 0.7, 1.2);
+    rod(g, steel, 0, 0.232, 0.39, 0.064, 0.38);
+    rounded(g, dark, 0, 0.46, 0.39, 0.63, 0.147, 0.58);
+    rounded(g, fern, 0, 0.97, 0.7, 0.62, 0.97, 0.153);
+    rounded(g, brass, 0, 1.23, 0.612, 0.36, 0.16, 0.078);
+  }
+  if (id === 'bed') {
+    rounded(g, wood, 0, 0.23, 0, 1.57, 0.41, 2.41);
+    rounded(g, sea, 0, 0.64, 1.13, 1.6, 0.91, 0.2);
+    rounded(g, milk, 0, 0.478, 0, 1.58, 0.23, 2.22);
+    rounded(g, pearl, 0, 0.64, 0.76, 1.09, 0.16, 0.43);
+    rounded(g, rust, 0, 0.594, -0.48, 1.61, 0.106, 1.4);
+    rounded(g, brass, 0, 0.64, 0.21, 1.61, 0.08, 0.14);
+  }
+  if (id === 'closet') {
+    g.rotation.y = pi;
+    box(g, oak, 0, 1.23, -0.55, 1.71, 2.42, 0.06);
+    for (const i of [-1, 1]) {
+      box(g, wood, 0.81 * i, 1.23, 0, 0.09, 2.45, 1.16);
+      box(g, wood, 0, i * 1.158 + 1.222, 0, 1.71, 0.117, 1.16);
+    }
+    rounded(g, brass, 0, 0.21, 0, 1.55, 0.23, 1.07);
+    rod(g, steel, 0, 2.18, 0, 0.031, 1.6, 'x');
+    for (let i = 0; i < 4; i++) rounded(g, clothes[i], -0.67 + 0.13 * i, 1.88, 0, 0.116, 0.65, 0.59);
+  }
+  if (id === 'pet') {
+    rounded(g, brass, 0, 0.09, 0, 1.25, 0.18, 1.06);
+    rounded(g, pearl, 0, 0.18, 0, 1, 0.06, 0.83);
+    board(g, '满 区', 0, 0.097, 0.544, 0.47, 0.128);
+  }
+  if (id === 'balcony') {
+    rod(g, steel, 0, 2.21, 0, 0.032, 1.68, 'x');
+    for (const i of [-1, 1]) rod(g, steel, 0.78 * i, 1.1, 0, 0.04, 2.2);
+    for (let i = 0; i < 3; i++) {
+      const x = -0.48 + i * 0.48;
+      rounded(g, clothes[i + 1], x, 1.79, 0, 0.31, 0.7, 0.054);
+      box(g, milk, x, 1.56, 0, 0.311, 0.046, 0.061);
+      box(g, wood, x, 2.149, 0, 0.053, 0.148, 0.061);
+    }
+  }
+}
+type Update = (t: number, occupied: ReadonlySet<string>) => void;
+function basin(g: T.Group, x: number, z: number, y: number) {
+  rounded(g, pearl, x, y, z, 1.24, 0.15, 0.76);
+  rounded(g, steel, x, y + 0.078, z, 0.96, 0.053, 0.58);
+  rounded(g, tile, x, y + 0.089, z, 0.89, 0.052, 0.5);
+  rod(g, steel, x, y + 0.23, z - 0.31, 0.034, 0.38);
+  rod(g, steel, x, y + 0.42, z - 0.2, 0.035, 0.29, 'z');
+  rod(g, steel, x, y + 0.38, z - 0.08, 0.038, 0.12);
+}
+function wet(g: T.Group, id: string, updates: Update[]) {
+  if (id === 'fridge') {
+    g.rotation.y = pi;
+    rounded(g, pearl, 0, 1.14, 0, 1.35, 2.28, 1.32);
+    box(g, fern, 0, 1.29, 0.661, 1.19, 1.72, 0.03);
+    box(g, steel, 0, 0.36, 0.669, 1.22, 0.05, 0.021);
+    for (let k = 0; k < 4; k++) {
+      const y = 0.51 + k * 0.37;
+      box(g, steel, 0, y, 0.689, 1.16, 0.042, 0.059);
+      for (let i = 0; i < 5; i++) {
+        const x = i * 0.217 - 0.434;
+        rod(g, clothes[(i + k) % 5], x, y + 0.145, 0.716, 0.081, 0.24);
+        rod(g, pearl, x, y + 0.266, 0.716, 0.079, 0.019);
+      }
+    }
+    board(g, '冰 镇   /   2 °C', 0, 2.046, 0.697, 0.82, 0.161);
+  }
+  if (id === 'kitchen' || id === 'wash') {
+    const kitchen = id === 'kitchen';
+    const w = kitchen ? 4.71 : 1.72;
+    if (kitchen) g.rotation.y = pi;
+    box(g, fern, 0, 0.43, 0, w, 0.86, 0.943);
+    rounded(g, milk, 0, 0.89, 0, w, 0.1, 0.995);
+    const count = kitchen ? 6 : 2;
+    for (let i = 0; i < count; i++) {
+      const x = w * ((i + 0.5) / count - 0.5);
+      box(g, sea, x, 0.44, 0.477, w / count - 0.041, 0.693, 0.032);
+      box(g, brass, x, 0.736, 0.52, 0.24, 0.035, 0.036);
+    }
+    basin(g, kitchen ? -1.34 : 0, 0, 0.99);
+    if (kitchen) {
+      box(g, dark, 1, 0.96, 0, 1.72, 0.058, 0.75);
+      for (const x of [0.61, 1.35]) {
+        rod(g, hot, x, 1, 0, 0.265, 0.044);
+        rod(g, x === 0.61 ? dark : steel, x, 1.1, 0, 0.23, 0.18, 'y', 0.293);
+        rod(g, x === 0.61 ? rust : brass, x, 1.19, 0, 0.263, 0.02);
+        box(g, wood, x, 1.145, 0.434, 0.07, 0.06, 0.37);
+      }
+      box(g, steel, 1, 2.23, -0.23, 0.93, 1.07, 0.47);
+      rounded(g, dark, 1, 1.98, 0, 1.84, 0.24, 0.85);
+      box(g, light, 1, 1.84, 0.12, 1.42, 0.045, 0.33);
+    } else {
+      rounded(g, steel, 0, 1.96, -0.49, 1.52, 1.26, 0.052);
+      box(g, light, 0, 2.58, -0.428, 1.48, 0.049, 0.05);
+      rod(g, rust, -0.746, 1.031, 0, 0.074, 0.21);
+      for (const i of [-1, 1]) box(g, i === 1 ? mint : milk, -0.741 + i * 0.039, 1.211, 0, 0.02, 0.27, 0.022).rotation.z = -i * 0.143;
+      rod(g, wood, -0.49, 0.128, 0.89, 0.274, 0.246, 'y', 0.339);
+      rod(g, tile, -0.49, 0.248, 0.89, 0.292, 0.024);
+    }
+  }
+  if (id === 'wc' || id === 'bath') for (const key of id === 'wc' ? ['wc', 'squat'] : ['bath']) {
+      const room = node(g, key === 'wc' ? -0.84 : key === 'squat' ? 0.84 : 0, 0, 0);
+      box(room, fern, 0, 1.14, -1.17, 1.68, 2.28, 0.08);
+      for (const j of [-1, 1]) box(room, sea, j * 0.81, 1.14, 0, 0.058, 2.28, 2.36);
+      box(room, pearl, 0, 0.034, 0, 1.58, 0.067, 2.28);
+      if (key === 'wc') {
+        rod(room, milk, 0, 0.258, -0.16, 0.232, 0.39, 'y', 0.327).scale.z = 1.3;
+        rod(room, steel, 0, 0.458, -0.143, 0.236, 0.018).scale.z = 1.25;
+        rounded(room, pearl, 0, 0.546, -0.67, 0.73, 0.69, 0.29);
+        rod(room, steel, 0, 0.896, -0.66, 0.063, 0.025);
+      } else if (key === 'squat') {
+        rounded(room, steel, 0, 0.082, -0.155, 0.48, 0.049, 0.78);
+        rod(room, steel, 0, 0.46, -1.07, 0.036, 0.78);
+      } else {
+        rod(room, steel, 0, 1.26, -1.03, 0.036, 1.73);
+        rod(room, steel, 0, 2.08, -0.69, 0.038, 0.68, 'z');
+        rod(room, steel, 0, 2.05, -0.37, 0.235, 0.092);
+        const drops = node(room, 0, 0, 0);
+        for (let k = 0; k < 8; k++) rod(drops, mint, 0.16 * Math.sin(k), 1.19, -0.37 + 0.16 * Math.cos(k), 0.006, 1.3);
+        updates.push((t, o) => {
+          drops.visible = o.has(key);
+          drops.position.y = -((t * 1.84) % 0.34);
+        });
+      }
+      const shutter = node(room, 0, 0, 1.17);
+      box(shutter, fern, 0, -1.06, 0, 1.56, 2.13, 0.046);
+      board(shutter, '使 用 中', 0, -0.65, 0.03, 0.72, 0.24, 0, '#a74127');
+      board(room, key === 'wc' ? '坐 便' : key === 'squat' ? '蹲 位' : '淋 浴', 0, 2.36, 1.18, 1.57, 0.3);
+      updates.push((t, o) => {
+        shutter.visible = o.has(key);
+        shutter.position.y = 2.2;
+      });
+    }
+}
+function gym(g: T.Group, id: string, updates: Update[]) {
+  if (id === 'wheel') {
+    rounded(g, dark, 0, 0.1, 0, 3.16, 0.19, 1.82);
+    const hoop = node(g, 0, 1.79, 0);
+    for (const j of [-1, 1]) {
+      const rim = new T.Mesh(new T.TorusGeometry(1.53, 0.079, 8, 60), j === 1 ? lemon : steel);
+      hoop.add(rim);
+      rim.position.z = j * 0.783;
+    }
+    for (let i = 0; i < 48; i++) {
+      const a = (2 * pi * i) / 48;
+      box(hoop, i % 6 ? fern : brass, 1.53 * Math.sin(a), -1.53 * Math.cos(a), 0, 0.19, 0.09, 1.55).rotation.z = a;
+    }
+    updates.push((t, o) => {
+      if (o.has('wheel')) hoop.rotation.z = -t * 2.81;
+    });
+  }
+  if (id === 'cat') {
+    rounded(g, wood, 0, 0.086, 0, 2.06, 0.17, 1.76);
+    for (const j of [-1, 1]) {
+      rod(g, oak, 0.69 * j, 0.87, -0.24, 0.109, 1.51);
+      for (let i = 0; i < 11; i++) rod(g, milk, 0.69 * j, 0.25 + 0.116 * i, -0.24, 0.114, 0.042);
+      rod(g, brass, j * 0.58, 0.831 + j * 0.267, 0.43, 0.421, 0.124);
+    }
+    rounded(g, milk, 0, 1.611, 0.1, 1.99, 0.15, 1.4);
+    rounded(g, brass, 0, 1.828, -0.53, 1.99, 0.389, 0.17);
+    for (const i of [-1, 1]) rod(g, brass, 0.74 * i, 2.16, -0.53, 0.21, 0.37, 'y', 0.018);
+  }
+  if (id === 'pole') {
+    rod(g, steel, 0, 1.91, 0, 0.05, 3.82);
+    for (const j of [0.086, 3.74]) rod(g, brass, 0, j, 0, 0.281, 0.151);
+  }
+  if (id === 'bars') {
+    rounded(g, fern, 0, 0.022, 0, 3.93, 0.054, 2.14);
+    for (const i of [-1, 1]) {
+      rod(g, dark, -0.89 + 0.941 * i, 1.13, 0, 0.056, 2.26);
+      rod(g, brass, 1.29 + 0.368 * i, 1.32, 0, 0.045, 1.77, 'z');
+      for (const j of [-1, 1]) rod(g, dark, 1.29 + 0.368 * i, 0.66, j * 0.69, 0.047, 1.32);
+    }
+    rod(g, steel, -0.89, 2.26, 0, 0.037, 1.94, 'x');
+  }
+  if (id === 'dance') {
+    rounded(g, dark, 0, 1.59, 0, 4.36, 3.02, 0.3);
+    const mirror = new Reflector(new T.PlaneGeometry(4.07, 2.79), {
+      textureWidth: 512,
+      textureHeight: 512,
+      color: 0xbecadf,
+      clipBias: 0.004,
+    });
+    mirror.rotation.y = pi;
+    mirror.position.set(0, 1.59, -0.17);
+    g.add(mirror);
+    const reflect = mirror.onBeforeRender.bind(mirror);
+    mirror.onBeforeRender = (...args: Parameters<typeof reflect>) => {
+      if (args[2].position.distanceTo(mirror.getWorldPosition(new T.Vector3())) < 11) reflect(...args);
+    };
+    for (const j of [-1, 1]) box(g, mint, 2.12 * j, 1.59, -0.162, 0.033, 2.86, 0.04);
+  }
+}
+function sport(g: T.Group, id: string, updates: Update[], games: RecHall) {
+  if (id === 'spar') {
+    rod(g, dark, 0, 0.083, 0, 0.345, 0.166);
+    rod(g, steel, 0, 0.58, 0, 0.062, 1.01);
+    const bag = node(g, 0, 0.623, 0);
+    rod(bag, rust, 0, 0.717, 0, 0.307, 1.417);
+    for (const h of [0.13, 1.3]) rod(bag, dark, 0, h, 0, 0.322, 0.139);
+    const target = rod(bag, milk, -0.31, 0.77, 0, 0.151, 0.017, 'x');
+    updates.push((t, o) => {
+      if (games.game === 'spar') {
+        target.material = Math.abs(games.phase - 0.7) < 0.19 ? mint : milk;
+        bag.rotation.z = -0.25 * Math.sin((games.swing / 0.32) * pi);
+        return;
+      }
+      target.material = milk;
+      bag.rotation.z = o.has('spar') ? -0.19 * Math.sin(t * 4) ** 6 : 0;
+    });
+  }
+  if (id !== 'pool' && id !== 'ping') return;
+  const pool = id === 'pool';
+  const targets: T.Mesh[] = [];
+  for (const i of [-1, 1]) for (const j of [-1, 1]) rod(g, pool ? wood : dark, 1.21 * i, 0.36, 0.548 * j, pool ? 0.112 : 0.05, 0.72);
+  box(g, pool ? wood : dark, 0, 0.708, 0, 2.99, 0.136, 1.589);
+  box(g, pool ? fern : blue, 0, 0.779, 0, 3, 0.039, 1.61);
+  if (pool) {
+    for (const j of [-1, 1]) {
+      rounded(g, wood, 0, 0.82, j * 0.816, 3.14, 0.147, 0.117);
+      rounded(g, wood, j * 1.501, 0.82, 0, 0.121, 0.147, 1.66);
+      for (let i = -1; i <= 1; i++) rod(g, dark, i * 1.421, 0.849, j * 0.742, 0.088, 0.069);
+    }
+    for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) targets.push(ball(g, clothes[(i + j) % 5], 0.53 + 0.091 * i, 0.847, 0.099 * (j - i * 0.5), 0.047));
+  } else {
+    for (const j of [-1, 1]) {
+      box(g, milk, 0, 0.801, j * 0.767, 2.97, 0.006, 0.025);
+      box(g, milk, j * 1.479, 0.801, 0, 0.028, 0.007, 1.54);
+    }
+    box(g, milk, 0, 0.801, 0, 2.97, 0.005, 0.014);
+    box(g, dark, 0, 0.883, 0, 0.026, 0.162, 1.64);
+    box(g, milk, 0, 0.972, 0, 0.031, 0.026, 1.65);
+  }
+  const shot = ball(g, light, -1, 0.85, 0, pool ? 0.047 : 0.038);
+  const dots = pool ? Array.from({ length: 16 }, () => ball(g, mint, 0, 0.851, 0, 0.012)) : [];
+  const pieces = [shot, ...targets];
+  // An unattended table has its own session. Two residents can share opposite
+  // ends. Their break never resets the player's shot or personal high score.
+  const cpu = new RecHall();
+  const keys = new Set<string>();
+  let last = 0;
+  let ready = 0;
+  const rest = pieces.map((obj) => obj.position.clone());
+  updates.push((t, o) => {
+    const resident = o.has(id) || o.has(`${id}2`);
+    const table = games.game === id ? games : cpu;
+    if (table === cpu && resident) {
+      if (!cpu.game) {
+        cpu.start({ id: o.has(id) ? id : `${id}2`, label: '', act: pool ? 'pool' : 'ping' });
+        ready = t + 0.52;
+        last = t;
+      }
+      cpu.tick(Math.min(0.1, t - last), keys);
+      last = t;
+      if (pool && !cpu.rolling && t >= ready) {
+        const cue = cpu.balls[0];
+        const target = cpu.balls.slice(1).find((b) => !b.hidden);
+        if (target) cpu.aim = Math.atan2(target.z - cue.z, target.x - cue.x) + 0.021 * Math.sin(t);
+        cpu.hit();
+        ready = t + 3.45;
+      }
+      if (!pool && (!cpu.rally || cpu.phase >= 1.94)) cpu.hit();
+    } else if (cpu.game) cpu.start();
+    if (table.game === id) {
+      if (pool) {
+        pieces.forEach((mesh, i) => {
+          const b = table.balls[i];
+          mesh.position.set(b.x, 0.847, b.z);
+          mesh.visible = !b.hidden;
+        });
+        const cue = table.balls[0];
+        dots.forEach((dot, i) => {
+          const x = cue.x + Math.cos(games.aim) * (i + 1) * 0.087;
+          const z = cue.z + Math.sin(games.aim) * (i + 1) * 0.087;
+          dot.visible = table === games && !games.rolling && Math.abs(x) < 1.44 && Math.abs(z) < 0.75;
+          dot.position.set(x, 0.85, z);
+        });
+      } else {
+        const a = table.rally ? table.phase : 0;
+        const side = 1 - Math.abs(1 - a);
+        shot.position.set(
+          table.dir * (side * 3.32 - 1.66),
+          0.851 + Math.abs(Math.cos(a * 2 * pi)) * 0.42,
+          0.18 * Math.sin(a * pi),
+        );
+        shot.material = games.rally && games.incoming ? mint : light;
+      }
+      return;
+    }
+    dots.forEach((dot) => {
+      dot.visible = false;
+    });
+    pieces.forEach((mesh, i) => {
+      mesh.visible = true;
+      mesh.position.copy(rest[i]);
+    });
+    shot.material = light;
+    shot.position.set(-1, 0.85, 0);
+  });
+}
+// Batch only the rigid architecture. Keep interactive pieces in their own groups.
+function batch(group: T.Group) {
+  const batches = new Map<T.Material, T.Mesh[]>();
+  group.updateMatrixWorld(true);
+  group.traverse((part) => {
+    if (!(part instanceof T.Mesh) || part.geometry !== boxGeo || Array.isArray(part.material)) return;
+    const list = batches.get(part.material) || [];
+    list.push(part);
+    batches.set(part.material, list);
+  });
+  for (const [mat, list] of Array.from(batches)) {
+    if (list.length < 5) continue;
+    const inst = new T.InstancedMesh(boxGeo, mat, list.length);
+    list.forEach((part, i) => {
+      inst.setMatrixAt(i, part.matrixWorld);
+      part.removeFromParent();
+    });
+    group.add(inst);
+  }
+}
+function build(parent: T.Group, games: RecHall) {
+  const shell = node(parent, 0, 0, 0);
+  floor(shell);
+  batch(shell);
+  const spin = displayCase(parent);
+  const locked = node(parent, 34.18, 0, -4.4);
+  box(locked, fern, 0, 1.41, 0, 2.71, 2.82, 0.13);
+  board(locked, '待 开 通  /  阳 台', 0, 1.75, 0.084, 1.84, 0.34);
+  const items = new Map<string, T.Group>();
+  const updates: Update[] = [];
+  const empty = new Set<string>();
+  return (save: Save, t: number, occupied?: ReadonlySet<string>) => {
+    spin(t);
+    locked.visible = !save.homeTech.balcony;
+    for (const [id, x, z, w, d] of equipment) {
+      if (id === 'loft') continue;
+      const open = !!save.homeTech[id];
+      const group = items.get(id);
+      if (group) {
+        group.visible = open;
+        continue;
+      }
+      if (!open) continue;
+      const g = node(parent, x, 0, z);
+      items.set(id, g);
+      const shadow = blob(g, '#100701', w * 1.73, d * 1.76, 0.63);
+      shadow.position.y = 0.019;
+      living(g, id, updates, games);
+      wet(g, id, updates);
+      gym(g, id, updates);
+      sport(g, id, updates, games);
+    }
+    for (const tick of updates) tick(t, occupied || empty);
+  };
+}
+export function upperFloor(scene: T.Scene, games: RecHall) {
+  const upper = node(scene, 0, 0, 0);
+  upper.visible = false;
+  let render: ReturnType<typeof build> | undefined;
+  return (save: Save, t: number, occupied?: ReadonlySet<string>, upstairs = false) => {
+    upper.visible = !!(save.homeTech.loft && upstairs);
+    if (!upper.visible) return;
+    if (!render) render = build(upper, games);
+    render(save, t, occupied);
+  };
+}

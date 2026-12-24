@@ -59,7 +59,7 @@ export class Bedroom {
   usb = new T.Group();
   glow = new T.Group();
   constructor() {
-    const { root, scene, giant, usb, glow } = this;
+    const { root, scene, usb, glow } = this;
     root.position.x = origin;
     scene.add(root, usb, glow);
     scene.fog = new T.FogExp2('#544264', 0.0063);
@@ -70,7 +70,14 @@ export class Bedroom {
     key.target.position.set(origin + 6, 0, -6);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
-    Object.assign(key.shadow.camera, { left: -67, right: 67, top: 67, bottom: -67, near: 1, far: 149 });
+    Object.assign(key.shadow.camera, {
+      left: -67,
+      right: 67,
+      top: 67,
+      bottom: -67,
+      near: 1,
+      far: 149,
+    });
     key.shadow.camera.updateProjectionMatrix();
     key.shadow.normalBias = 0.07;
     key.shadow.bias = -0.00019;
@@ -96,7 +103,11 @@ export class Bedroom {
     usb.rotation.y = 0.49;
     const base = new T.Mesh(
       new T.RingGeometry(1.36, 1.46, 36),
-      new T.MeshBasicMaterial({ color: '#ffdf7f', transparent: true, side: T.DoubleSide }),
+      new T.MeshBasicMaterial({
+        color: '#ffdf7f',
+        transparent: true,
+        side: T.DoubleSide,
+      }),
     );
     base.rotation.x = -pi / 2;
     glow.add(base);
@@ -105,6 +116,10 @@ export class Bedroom {
     diamond.scale.y = 1.46;
     diamond.position.y = 1.97;
     glow.add(diamond);
+    this.seatGiant();
+  }
+  private seatGiant() {
+    const { giant } = this;
     giant.root.scale.setScalar(24.4);
     giant.indoor = true;
     // Relax the fingers once. The frame update only needs to move the wrists.
@@ -136,7 +151,13 @@ export class Bedroom {
       }
     });
   }
-  update(g: Game, dt: number, mark: (p: Point, h: number, t: string, cls: string) => void, aim = -1, bar = -1) {
+  update(
+    g: Game,
+    dt: number,
+    mark: (p: Point, h: number, t: string, cls: string) => void,
+    aim = -1,
+    bar = -1,
+  ) {
     this.instrument.update(g, dt, bar, mark);
     const d = g.dream!;
     const t = g.time;
@@ -152,6 +173,11 @@ export class Bedroom {
     brushes.children.forEach((o) => {
       o.rotation.y = t * 13;
     });
+    if (this.giant.outdated) {
+      this.giant.dispose();
+      this.giant = new Puppet(this.scene, 'sui');
+      this.seatGiant();
+    }
     const z = this.giant;
     const op = this.operator;
     z.update(op, t, Math.max(0.001, dt));

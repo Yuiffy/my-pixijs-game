@@ -164,18 +164,21 @@ export function teams(s: Save) {
     if (j && j !== '休息') leads[jobs.indexOf(j)] = r;
   }
   if (canAssist(s)) {
-    // A specialist joins their own station. With a station missing or closed,
-    // spread the other hands across occupied stations with the smallest team.
+    // Two assistants fit beside a fixed machine. The delivery team has no
+    // fixed station and can take surplus workers after those slots fill up.
     for (let pass = 0; pass < 2; pass++) for (const r of s.owned) {
         if (s.jobs[r] !== '休息' || s.onBreak.includes(r) || s.hiddenResidents.includes(r)) continue;
         let i = jobs.indexOf(skill[r] || '休息');
-        const trained = !!leads[i];
-        if (trained !== (pass === 0)) continue;
-        if (!trained) {
+        if (helpers[r]) continue;
+        if (!pass) {
+          if (!leads[i] || count[i] >= 2) continue;
+        } else {
           i = 0;
-          for (let j = 1; j < jobs.length; j++) if (leads[j] && (!i || count[j] < count[i])) i = j;
+          for (let j = 1; j < jobs.length; j++) if (leads[j] && count[j] < 2 && (!i || count[j] < count[i])) i = j;
+          if (!i && leads[2]) i = 2;
           if (!i) continue;
         }
+        const trained = skill[r] === jobs[i];
         const points = ((trained ? 20 : 10) * (100 + potential(s, r))) / 100;
         count[i]++;
         total++;

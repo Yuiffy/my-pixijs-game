@@ -3,6 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons';
 import { basic, blob, box, paint, sign, std, texture } from './materials';
 import { random } from './world';
 import { jobs } from './industry';
+import type { RecHall } from './rec-hall';
+import { upperFloor } from './loft-room';
 import type { Save } from './game';
 
 const pi = Math.PI;
@@ -312,7 +314,7 @@ function lounge(g: T.Object3D) {
   }
   plant(g, 13.54, -3.09);
 }
-export function apartment(scene: T.Scene) {
+export function apartment(scene: T.Scene, games: RecHall) {
   scene.background = new T.Color('#344968');
   scene.add(new T.HemisphereLight('#c6daff', '#ffbb7b', 0.84));
   const skyline = texture('river.png');
@@ -399,7 +401,9 @@ export function apartment(scene: T.Scene) {
     box(main, steel, x, y, -2.33, 0.31, 0.62, 0.875);
   }
   const beltGlow = box(sections[1], mint, -8.64, 0.47, -3.79, 4.22, 0.054, 0.04);
-  return (save: Save, t: number) => {
+  const loft = upperFloor(scene, games);
+  return (save: Save, t: number, occupied?: ReadonlySet<string>, upstairs = false) => {
+    loft(save, t, occupied, upstairs);
     sections[1].visible = save.room >= 1;
     sections[2].visible = save.room >= 2;
     gates[0].visible = save.room < 1;

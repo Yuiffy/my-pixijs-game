@@ -1,3 +1,6 @@
+import { hobbies } from './pastimes';
+import type { Activity } from './loft';
+import { readTech } from './home-tech';
 import { zips } from './zip';
 import { recent } from './itinerary';
 import { fresh, roster, Role, Save } from './game';
@@ -84,16 +87,23 @@ export function readSave(v: unknown): Save {
     s.arrivals[i] = Math.max(1, s.orders[i], valid(n, 1e8) ? Math.floor(n) : 0);
   });
   if (Array.isArray(v.progress)) for (let i = 0; i < 8; i++) if (valid(v.progress[i], 1)) s.progress[i] = v.progress[i];
+  s.homeTech = readTech(v.homeTech);
+  if (object(v.pastimes)) for (const r of s.owned) {
+    const pref = v.pastimes[r];
+    if (typeof pref === 'string' && Object.prototype.hasOwnProperty.call(hobbies, pref)) s.pastimes[r] = pref as Activity;
+  }
   if (Array.isArray(v.layout)) for (const f of v.layout.slice(0, 18)) {
       if (
         !object(f) ||
-        !valid(f.kind, 7) ||
+        !valid(f.kind, 8) ||
         !Number.isInteger(f.kind) ||
         !valid(f.turn, 3) ||
         !Number.isInteger(f.turn)
       ) continue;
       const { x, z } = f;
-      if (typeof x !== 'number' || typeof z !== 'number' || !valid(Math.abs(x), 14.25) || !valid(Math.abs(z), 5.24)) continue;
+      if (typeof x !== 'number' || typeof z !== 'number') continue;
+      const upstairs = s.homeTech.loft && x >= 20 && x <= 31 && valid(Math.abs(z), 7);
+      if (!upstairs && (!valid(Math.abs(x), 14.25) || !valid(Math.abs(z), 5.24))) continue;
       if (Math.hypot(x, z - 2.28) < 0.65) continue;
       s.layout.push({ x, z, kind: f.kind, turn: f.turn });
     }

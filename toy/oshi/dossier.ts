@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Game } from './game';
-import { Actor, actor, names, roster } from './entity';
+import { Actor, actor, names, roster, suiTeam } from './entity';
 import { profile } from './crew';
 import { headshot, hasModel } from './models';
 import { Puppet } from './actors';
@@ -21,6 +21,8 @@ export class Dossier {
   rim = new T.DirectionalLight('#ff91aa', 2.7);
   figure?: Puppet;
   body?: Actor;
+  group = false;
+  team: { figure: Puppet; body: Actor }[] = [];
   cursor = 0;
   facing = 0;
   movement = 0;
@@ -41,7 +43,10 @@ export class Dossier {
         const y = h * 0.509 + Math.cos((k * pi) / 32) * 231;
         c.beginPath();
         c.moveTo(x, y);
-        c.lineTo(x + Math.sin((k * pi) / 32) * (k % 4 ? 4 : 13), y + Math.cos((k * pi) / 32) * (k % 4 ? 4 : 13));
+        c.lineTo(
+          x + Math.sin((k * pi) / 32) * (k % 4 ? 4 : 13),
+          y + Math.cos((k * pi) / 32) * (k % 4 ? 4 : 13),
+        );
         c.stroke();
       }
     });
@@ -82,6 +87,9 @@ export class Dossier {
     }
   }
   select(i: number) {
+    this.group = false;
+    this.team.forEach(({ figure }) => figure.dispose());
+    this.team = [];
     this.cursor = (i + roster.length) % roster.length;
     this.figure?.dispose();
     this.figure = undefined;
@@ -100,6 +108,11 @@ export class Dossier {
   html() {
     const r = this.role;
     const s = this.g.save;
+    const count = suiTeam.filter((id) => s.owned.includes(id)).length;
+    if (this.group) return `<div class="suiTeam">
+      <header><strong>岁己小队</strong><span>${count} / ${suiTeam.length} 已入住</span><button id="backTitle">Esc\u3000返回</button></header>
+      <div>${suiTeam.map((id) => `<button data-face="${roster.indexOf(id)}"><b>${names[id]}</b><span>${s.owned.includes(id) ? '✓ 已入住' : '待招募'}\u3000↗</span></button>`).join('')}</div>
+      <p>选择干员查看档案 · 每次撤离可带回一人</p></div>`;
     const term = terms(s, r);
     const { accent } = this;
     const cards = roster
@@ -112,12 +125,51 @@ export class Dossier {
     <p class="facts">${s.owned.includes(r) ? '已入住' : '待招募'}\u3000·\u3000擅长${skill[r]}\u3000·\u3000支援技「${services[r]!.name}」</p>
     <p class="brief">${opponents[r]}</p>
     <div class="prize"><small>悬赏</small><strong>${term.ore}</strong> 矿石\u3000<strong>${term.alloy}</strong> 合金\u3000·\u3000完成 ${term.wins} 次</div>
-    <p class="tip">每 10 秒互报位置。对方 105 秒后会撤离。若被抢走，追踪押送者。</p>
+    <p class="tip">${suiTeam.includes(r) && r !== 'sui' ? '五人同场 · 点名目标每 10 秒报告位置，105 秒后撤离。' : '每 10 秒互报位置。对方 105 秒后会撤离。若被抢走，追踪押送者。'}</p>
     <div class="faces">${cards}</div>
     <div class="actions"><button id="accept" class="primary">追猎 ${names[r]}\u3000↗</button><button id="spar">免费陪练</button><button id="backTitle">Esc\u3000返回</button></div></div>
+    ${
+      suiTeam.includes(r)
+        ? `<div class="suiLooks" role="group" aria-label="岁己小队"><button id="allSui">小队 · ${count}/${suiTeam.length}</button>${suiTeam
+            .map(
+              (id) => `<button data-face="${roster.indexOf(id)}" aria-pressed="${r === id}"><img alt="" draggable="false" src="${headshot(id)}"><span>${names[id]}</span><small>${s.owned.includes(id) ? '已入住' : '待招募'}</small></button>`,
+            )
+            .join('')}</div>`
+        : ''
+    }
     <div class="spinInfo">←\u3000→\u3000切换干员\u3000\u3000拖动旋转</div>`;
   }
   render(renderer: T.WebGLRenderer, dt: number) {
+    this.stand.scale.set(this.group ? 1.94 : 1, 1, this.group ? 1.94 : 1);
+    if (this.group) {
+      const aspect = window.innerWidth / window.innerHeight;
+      const time = performance.now() * 0.001;
+      this.cam.clearViewOffset();
+      this.cam.aspect = aspect;
+      this.cam.position.set(0, 1.24, Math.max(5.25, 7.72 / aspect));
+      this.cam.lookAt(0, 0.91, 0);
+      this.cam.updateProjectionMatrix();
+      if (!this.team.length && suiTeam.every(hasModel)) {
+        this.team = suiTeam.map((id, i) => {
+          const figure = new Puppet(this.scene, id);
+          figure.indoor = true;
+          figure.yaw = pi;
+          return { figure, body: actor(id, point((i - 2) * 0.85, 0), i + 2) };
+        });
+      }
+      this.team.forEach(({ figure, body }, i) => {
+        body.yaw = pi + (i - 2) * 0.13 + Math.sin(time * 0.74 + i) * 0.08;
+        figure.update(body, time + i, dt);
+        figure.arm.visible = false;
+        figure.offhand.visible = false;
+      });
+      renderer.render(this.scene, this.cam);
+      return;
+    }
+    if (this.figure?.outdated) {
+      this.figure.dispose();
+      this.figure = undefined;
+    }
     if (!this.figure && hasModel(this.role)) {
       this.figure = new Puppet(this.scene, this.role);
       this.figure.indoor = true;

@@ -6,12 +6,12 @@ $three = Get-Content -Raw -LiteralPath 'node_modules/three/LICENSE' -Encoding ut
 $mesh = $three.Replace('Copyright © 2010-2025 three.js authors', 'Copyright (C) 2016-2024, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)')
 if ($mesh -eq $three) {throw 'Review bundled MeshoptDecoder copyright before packaging'}
 $credits = @"
-猛攻我推 · 五星街 ／ 第 36 版
+猛攻我推 · 五星街 ／ 第 37 版
 本地试玩。地标、建筑、通道和距离均按游戏节奏重新设计。
 柳州地理参考 © OpenStreetMap contributors · Open Database License
 https://www.openstreetmap.org/copyright
 
-角色模型使用本地 Tripo 作品，岁己采用双马尾地雷岁版本。门头、街景、住宅和植被使用项目内的 ImageGen 纹理。推荐路线封面来自本作实机。
+角色模型使用本地 Tripo 作品与项目自制模型。岁己小队收录小粉帽 R13、JK 侧马尾、地雷双马尾、小蓝帽和紫翼猫帽。二楼展柜收录原库的两顶猫耳帽及五款早期造型。小蓝帽源自本项目 After Hours 的蓝白裙模型。门头、街景、住宅和植被使用项目内的 ImageGen 纹理。推荐路线封面来自本作实机。
 基础材质沿用 extra-seat 的 Concrete Floor 02、Rough Plaster 03、Wood Table 001（Poly Haven，CC0）。
 街区使用自定义几何、骨骼动作、灯光与 Web Audio 合成音效。第三方代码的许可仅适用于相应组件。
 
