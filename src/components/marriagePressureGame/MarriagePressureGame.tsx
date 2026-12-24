@@ -38,7 +38,7 @@ const ImmersiveGame = dynamic(() => import("./immersive/ImmersiveGame"), {
 const VIEW_KEY = "marriage-pressure-view";
 type ViewMode = "immersive" | "classic";
 
-const SHARE_URL = "my-pixijs-game.vercel.app/game/family-pressure";
+const SHARE_URL = "www.suiji.site/game/family-pressure";
 const MODE_COPY: Record<GameMode, { title: string; subtitle: string }> = {
   child: { title: "我就是当事人", subtitle: "替自己做决定，也决定要不要靠近谁" },
   parent: { title: "我是家长", subtitle: "挑人、催进度，或真正提供支持" },
@@ -166,8 +166,8 @@ export default function MarriagePressureGame() {
         <div className={styles.redEnvelope}>相亲简历<br /><b>{CANDIDATES.length}</b> 份</div>
       </div>
       <div className={styles.lobbyCopy}>
-        <span className={styles.eyebrow}>V6 · 沉浸一周，再回牌桌</span>
-        <h1>{GAME_TITLE}<small>这婚，你催吗？</small></h1>
+        <span className={styles.eyebrow}>同人恋爱模拟 · 24 个季度</span>
+        <h1>{GAME_TITLE}</h1>
         <p>健身、理发、学点东西，再去认识喜欢的人。24 个季度里，经营自己的生活，也找到愿意双向靠近的人。</p>
         <div className={styles.modePicker} aria-label="选择扮演身份">
           {(Object.keys(MODE_COPY) as GameMode[]).map(id => (
@@ -237,6 +237,11 @@ export default function MarriagePressureGame() {
         )}
         <CandidateCatalog />
         <p className={styles.disclaimer}>虚构策略游戏。人物资料与对话均为玩法改编，不代表立绘角色或主播本人的真实经历、学历、婚恋观与言行。</p>
+        <details className={styles.archive}>
+          <summary>废作</summary>
+          <Link prefetch={false} href="/game/extra-seat">添双筷子 · 广州来电</Link>
+          <Link prefetch={false} href="/game/remaining-seat">余席</Link>
+        </details>
       </div>
     </section>
   );
@@ -274,7 +279,7 @@ export default function MarriagePressureGame() {
           </div>
           <div className={styles.endingCopy}>
             <div className={styles.endingBrand}>
-              <span>{GAME_TITLE} · 这婚，你催吗？</span>
+              <span>{GAME_TITLE}</span>
               <b>{SHARE_URL}</b>
             </div>
             <span className={styles.eyebrow}>FAMILY REPORT / {playerName} 的阶段记录</span>
@@ -347,7 +352,7 @@ export default function MarriagePressureGame() {
     <main ref={rootRef} className={styles.game} data-phase={state.phase} data-view={view}>
       <header className={styles.topbar}>
         <Link href="/demos#games" aria-label="返回小游戏列表" title="返回小游戏列表"><ArrowLeftOutlined /></Link>
-        <div><strong>{GAME_TITLE}</strong><small>V6 · 一季，一个代表性的一周</small></div>
+        <div><strong>{GAME_TITLE}</strong><small>每季度体验一周</small></div>
         <nav>
           <GameShareButton gamePath="/game/family-pressure" />
           {state.phase !== "lobby" && <span>{state.mode === "child" ? `我 · ${playerName}` : MODE_COPY[state.mode].title} · {DIFFICULTIES[state.difficulty].title}</span>}

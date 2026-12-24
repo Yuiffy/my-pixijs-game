@@ -230,10 +230,13 @@
 .lobbyCopy h1 {
   margin: 10px 0 16px;
   font-family: Georgia, "Noto Serif SC", serif;
-  font-size: clamp(54px, 6vw, 84px);
-  line-height: 0.98;
+  font-size: clamp(50px, 5.5vw, 78px);
+  line-height: 1.15;
 }
-.lobbyCopy h1 small { display: block; margin-top: 12px; color: var(--red); font-size: 0.32em; }
+.archive { margin-top: 10px; color: var(--muted); font-size: 12px; }
+.archive summary { width: fit-content; padding: 6px 0; cursor: pointer; }
+.archive a { display: inline-block; margin-right: 18px; padding: 6px 0; color: var(--red-dark); text-underline-offset: 3px; }
+.archive summary:hover, .archive a:hover { color: var(--red); }
 .lobbyCopy > p { max-width: 650px; margin: 0; color: #5c5852; font-size: 16px; line-height: 1.75; }
 
 .modePicker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 28px; }
@@ -580,9 +583,13 @@
   .actionGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+@media (min-width: 761px) and (max-width: 830px) {
+  .lobby { grid-template-columns: 40% 60%; }
+}
+
 @media (max-width: 760px) {
   .topbar { grid-template-columns: 38px 1fr auto; min-height: 56px; padding: 8px 12px; }
-  .topbar > div strong { font-size: 17px; }
+  .topbar > div strong { font-size: min(4.25vw, 17px); }
   .topbar > div small, .topbar nav > span { display: none; }
   .topbar nav button { width: 34px; height: 34px; }
   .lobby { display: block; min-height: auto; }
@@ -593,7 +600,7 @@
   .redEnvelope { right: 20px; bottom: 18px; width: 104px; padding: 12px; font-size: 11px; }
   .redEnvelope b { font-size: 28px; }
   .lobbyCopy { padding: 34px 18px 44px; }
-  .lobbyCopy h1 { font-size: 48px; }
+  .lobbyCopy h1 { font-size: min(12vw, 48px); }
   .lobbyCopy > p { font-size: 13px; }
   .nameField { grid-template-columns: 1fr; gap: 7px; }
   .nameField small { font-size: 11px; }
@@ -676,7 +683,6 @@
 
 @media (max-width: 370px) {
   .lobbyScene { min-height: 330px; }
-  .lobbyCopy h1 { font-size: 42px; }
   .candidateCard { grid-template-columns: 108px minmax(0, 1fr); }
   .candidatePortrait { min-height: 264px; }
   .candidateCard q, .candidateCard .tagRow { display: none; }
@@ -840,7 +846,7 @@
 /* 顶栏多了视图切换按钮，窄屏时收紧间距，避免标题折行 */
 @media (max-width: 370px) {
   .topbar { gap: 6px; padding: 8px 8px; }
-  .topbar > div strong { font-size: 15px; white-space: nowrap; }
+  .topbar > div strong { font-size: min(4.5vw, 15px); white-space: nowrap; }
   .topbar nav { gap: 4px; }
   .topbar > a, .topbar nav button { width: 30px; height: 30px; }
 }

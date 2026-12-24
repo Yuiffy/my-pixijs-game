@@ -9,7 +9,7 @@ import type {
   RelationshipStage,
 } from "./types";
 
-export const GAME_TITLE = "年关牌局";
+export const GAME_TITLE = "维阿相亲模拟器";
 
 export const DIFFICULTIES: Record<
   Difficulty,

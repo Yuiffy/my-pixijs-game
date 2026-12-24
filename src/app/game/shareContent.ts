@@ -92,8 +92,8 @@ export const gameShareContent: Record<string, { title: string; description: stri
     description: '醒来成了一块饼干，结识伙伴，在山河间寻找通往现实的路。',
   },
   '/game/family-pressure': {
-    title: '年关牌局：这婚，你催吗？',
-    description: '从一张微信名片开始，聊聊天、约顿饭。用 24 个季度经营工作和感情，决定要不要和对方一起生活。',
+    title: '维阿相亲模拟器',
+    description: '从妈妈推来的微信名片开始，和维阿角色聊天、约会。在 24 个季度里，你们会走到哪一步？',
   },
   '/game/wuxia': {
     title: '武侠小说生成器',
