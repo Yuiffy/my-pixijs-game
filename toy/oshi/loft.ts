@@ -2,7 +2,10 @@ import type { Save } from './game';
 import type { Point } from './world';
 import type { Furniture } from './furnish';
 
-// The upstairs interior uses a detached local floor. +X follows the central corridor.
+// Stair treads and navigation share a single rise profile. Furniture heights stay floor-relative.
+export const stairZ = 2.72;
+export const rise = 3.96;
+export const floorY = (x: number) => rise * Math.max(0, Math.min(1, (x - 14.5) / 5.5));
 export type Activity =
   | 'sit'
   | 'sleep'
@@ -13,6 +16,7 @@ export type Activity =
   | 'pull'
   | 'dip'
   | 'wash'
+  | 'soak'
   | 'shower'
   | 'wc'
   | 'drink'
@@ -30,6 +34,8 @@ export type Activity =
 export type Spot = Point & { id: string; act: Activity; yaw: number; label: string; seat?: Point };
 const pi = Math.PI;
 export const wings = [20, 31, 40, 48, 58, 66];
+// The foot bath and vanity unlock together but have independent approach points.
+export const footBath = { x: 47.24, z: -2.79, seat: 0.42, basin: 0.57 };
 type Block = [string, number, number, number, number, number];
 // Full widths, measured against the model extent. Leave the longitudinal aisle clear.
 export const equipment: Block[] = [
@@ -57,6 +63,7 @@ export const equipment: Block[] = [
 ];
 export function loftClear(s: Save, x: number, z: number, y = 0, pad = 0.31) {
   if (!s.homeTech.loft || x < 20.12 + pad || x > 65.88 - pad || Math.abs(z) > 6.88 - pad) return false;
+  if (s.homeTech.wash && y < 0.92 && Math.abs(x - (footBath.x - 0.28)) < 0.71 + pad && Math.abs(z - footBath.z) < 0.47 + pad) return false;
   for (let i = 1; i < wings.length - 1; i++) if (Math.abs(x - wings[i]) < pad + 0.14 && (Math.abs(z) > 1.72 - pad || y > 2.84)) return false;
   if (x < 37.35 && x > 31 && z < -4.4 + pad && !s.homeTech.balcony) return false;
   if (x > 31 && Math.abs(x - 37.35) < 0.1 + pad && z < -4.4 + pad) return false;
@@ -87,10 +94,7 @@ export function loftSpots(s: Save): Spot[] {
     const seat = extraSeat(f, `extra${i}`);
     if (!seat) return;
     if (seat.x > 17 && !loftClear(s, seat.x, seat.z)) return;
-    if (
-      seat.x <= 17 &&
-      (Math.abs(seat.z) > 4.96 || seat.x < (s.room >= 1 ? -14 : -5) || seat.x > (s.room >= 2 ? 14 : 5))
-    ) return;
+    if (seat.x <= 17 && (Math.abs(seat.z) > 4.96 || seat.x < (s.room >= 1 ? -14 : -5) || seat.x > (s.room >= 2 ? 14 : 5))) return;
     out.push(seat);
   });
   if (!s.homeTech.loft) return out;
@@ -117,13 +121,13 @@ export function loftSpots(s: Save): Spot[] {
     at('sofa', `sofa${i + 1}`, 'sit', s.homeTech.tv ? '看电视' : '坐沙发', x, 4.23, pi, x, 3.14, 0.5);
   }
   at('pc', 'pc', 'pc', '办公 / 玩游戏', 38.69, -3.94, 0, 38.69, -5.28, 0.52);
-  at('pet', 'pet', 'pet', '摸摸满区', 32.3, -1.7, 0, 32.3, -2.04);
   at('balcony', 'look', 'look', '眺望柳江', 32.85, -6, 0);
   at('balcony', 'dry', 'dry', '晒衣服', 36.19, -4.96, 0);
   at('wc', 'wc', 'wc', '使用坐便隔间', 41.12, -3.79, pi, 41.12, -5.71, 0.46);
   at('wc', 'squat', 'wc', '使用蹲位隔间', 42.8, -3.79, pi, 42.8, -5.75, 0.09);
   at('bath', 'bath', 'shower', '淋浴间冲洗', 44.74, -3.79, 0, 44.74, -5.65, 0.07);
-  at('wash', 'wash', 'wash', '刷牙 / 洗脸 / 泡脚', 46.83, -5.05, 0);
+  at('wash', 'wash', 'wash', '刷牙 / 洗脸', 46.83, -5.05, 0);
+  at('wash', 'soak', 'soak', '坐下泡脚', footBath.x - 1.67, footBath.z, -pi / 2, footBath.x, footBath.z, footBath.seat);
   at('fridge', 'fridge', 'drink', '拿雪糕 / 饮料', 41.31, 4.76, pi);
   at('kitchen', 'cook', 'cook', '下厨做饭', 44.05, 5.22, pi);
   at('kitchen', 'sink', 'wash', '洗手台清洗', 46.39, 5.22, pi);
@@ -133,6 +137,10 @@ export function loftSpots(s: Save): Spot[] {
   at('bars', 'pull', 'pull', '单杠引体', 49.7, 3.65, 0, 49.7, 5.31);
   at('bars', 'dip', 'dip', '双杠臂屈伸', 51.88, 3.65, 0, 51.88, 5.31);
   at('dance', 'dance', 'dance', '对镜跳舞', 55.39, 4.74, pi);
+  for (const side of [-1, 1]) {
+    at('dance', side < 0 ? 'danceLeft' : 'danceRight', 'dance', '对镜跳舞', 55.39 + side * 1.38, 4.74, pi);
+    at('dance', side < 0 ? 'danceBackLeft' : 'danceBackRight', 'dance', '对镜跳舞', 55.39 + side * 0.73, 3.31, pi);
+  }
   at('spar', 'spar', 'spar', '练习对战', 63.8, 0.3, pi / 2, 64.56, 0.3);
   for (const side of [-1, 1]) {
     const x = 62 + 2.18 * side;

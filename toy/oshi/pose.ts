@@ -1,4 +1,6 @@
+import { fieldBindings } from './bindings';
 import * as T from 'three';
+import { grip } from './home-grip';
 import type { Puppet } from './actors';
 import type { Actor, Role } from './entity';
 
@@ -92,13 +94,7 @@ export function jumpPose() {
       const lead = side * leadingFoot;
       const reach = lead * travel;
       const high = 0.81 + travel * (0.79 * lead - 0.15);
-      body.turn(
-        `${limb}UpLeg`,
-        -0.25 - 0.21 * reach - high * tuck - 0.54 * sink,
-        0,
-        side * (0.09 + 0.06 * tuck),
-        weight,
-      );
+      body.turn(`${limb}UpLeg`, -0.25 - 0.21 * reach - high * tuck - 0.54 * sink, 0, side * (0.09 + 0.06 * tuck), weight);
       body.turn(`${limb}Leg`, 0.39 + 0.98 * tuck + 0.98 * sink, 0, 0, weight);
       const ankle = (0.21 * reach - 0.14 - travel * 0.074) * (1 - tuck) - 0.44 * sink;
       body.turn(`${limb}Foot`, ankle * weight);
@@ -124,7 +120,7 @@ const fit: Record<Role, { size: number; drop: number; toe: number; back: number 
   'sui-pony': { size: 1.81, drop: 0.537, toe: -0.019, back: 0.145 },
   'sui-jirai': { size: 1.81, drop: 0.508, toe: -0.019, back: 0.16 },
   'sui-blue': { size: 1.79, drop: 0.47, toe: 0, back: 0.17 },
-  'sui-cat': { size: 1.76, drop: 0.50, toe: 0, back: 0.23 },
+  'sui-cat': { size: 1.76, drop: 0.5, toe: 0, back: 0.23 },
   shiori: { size: 1.81, drop: 0.558, toe: 0.021, back: 0.157 },
   mofu: { size: 1.81, drop: 0.572, toe: 0.073, back: 0.099 },
   nana: { size: 1.81, drop: 0.616, toe: -0.015, back: 0.036 },
@@ -200,7 +196,7 @@ const perch: Partial<Record<Role, number>> = {
 // Anchor the shoulder line above the zipper. The models have different heights,
 // tails and headwear, so using a shared origin makes their hands clip through the flap.
 export type Seat = 'pack' | 'cradle' | 'back' | 'left' | 'right';
-export function passenger(model: T.Group, carrier: Role, rider: Role, position: Seat = 'pack') {
+export function passenger(model: T.Group, carrier: Role, rider: Role, position: Seat = 'pack', source: T.Object3D = model) {
   const rig = new Rig();
   const shoulder = new T.Vector3();
   let joined: number | undefined;
@@ -230,32 +226,78 @@ export function passenger(model: T.Group, carrier: Role, rider: Role, position: 
   }
   group.add(model);
   const sideSeat = position === 'left' ? 1 : position === 'right' ? -1 : 0;
+  const skeleton = { rig, root: group, size: actorSize(rider) };
+  const anchor = new T.Vector3();
+  const wrist = new T.Vector3();
   const front = position === 'cradle';
+  const hint = new T.Vector3();
+  const inverse = new T.Quaternion();
+  // Palm goals and elbow planes are defined in the moving carrier's chest frame.
+  let fixed = false;
+  function tighten() {
+    if (position !== 'back' || fixed) return;
+    group.add(fieldBindings(source, model, group, rider));
+    fixed = true;
+  }
+  function embrace(host: Puppet) {
+    if (!rig.size) {
+      tighten();
+      return;
+    }
+    const neck = host.rig.get('Neck')?.b || host.rig.get('Head')?.b;
+    if (!neck) return;
+    host.harness.worldToLocal(neck.getWorldPosition(anchor));
+    inverse.copy(group.quaternion).invert();
+    function reach(side: number, x: number, y: number, z: number, hx: number, hy: number, hz: number) {
+      wrist.set(x, y, z).add(anchor).sub(group.position).applyQuaternion(inverse);
+      hint.set(hx, hy, hz).applyQuaternion(inverse);
+      const arm = side === 1 ? 'Left' : 'Right';
+      rig.turn(`${arm}Hand`, 0, 0, 0);
+      grip(skeleton, arm, wrist.x, wrist.y, wrist.z, hint.x, hint.y, hint.z);
+    }
+    if (front) {
+      // Inside forearm passes behind the neck; outside hand rests on the lapel.
+      reach(1, -0.077, 0.005, -0.16, -0.96, 0.52, -0.78);
+      reach(-1, 0.112, -0.068, 0.157, 0.94, 0.22, 0.84);
+    } else if (sideSeat) {
+      reach(-sideSeat, sideSeat * 0.105, -0.01, 0.116, -sideSeat, 0.63, 0);
+      reach(sideSeat, sideSeat * 0.166, -0.153, 0.096, sideSeat * 0.56, -1, 0.45);
+    } else {
+      for (const side of [-1, 1]) reach(side, side * 0.126, -0.138, 0.158, side, 0.62, 0.31);
+      tighten();
+    }
+  }
   function lifeSize(time: number, dt: number, stride: number) {
     const sway = Math.sin(time * 2.08 + sideSeat);
     const breath = Math.sin(time * 3.6 + sideSeat);
     const rise = Math.abs(stride) * 0.021 + breath * 0.007;
     const animal = !rig.size;
     if (front) {
-      group.position.set(animal ? 0 : -0.03, (animal ? 1.22 : 1.01) + rise, animal ? 0.52 : 0.39);
-      group.rotation.set(0.04 * stride, Math.PI / 2, (animal ? 1.24 : 0.86) + 0.015 * sway, 'ZXY');
+      group.position.set(animal ? 0 : -0.03, (animal ? 1.22 : 1.01) + rise, animal ? 0.52 : 0.33);
+      group.rotation.set(0.04 * stride, Math.PI / 2, (animal ? 1.24 : 0.76) + 0.015 * sway, 'ZXY');
     } else {
-      const x = sideSeat * 0.38;
-      group.position.set(x, (animal ? 1.25 : 1.02) + rise, sideSeat ? -0.44 : animal ? -0.5 : -0.385);
-      group.rotation.set(0.07 + 0.033 * stride, -0.43 * sideSeat, 0.035 * stride - 0.021 * sideSeat);
+      const x = sideSeat * (animal ? 0.38 : 0.324);
+      group.position.set(x, (animal ? 1.25 : 1.02) + rise, animal ? -0.45 : sideSeat ? -0.275 : -0.328);
+      group.rotation.set(0.165 + 0.024 * stride, -0.56 * sideSeat, 0.024 * stride + 0.09 * sideSeat);
     }
     if (!rig.size) return;
     rig.ears(time, dt, Math.abs(stride), stride, false);
     rig.turn('Spine', front ? 0.14 : 0.06, 0.025 * sway);
-    rig.turn('Head', 0.06 + 0.055 * breath, front ? -0.52 : -0.24 * (sideSeat || 1), 0.09 * sway);
+    if (front) rig.turn('Spine2', 0.09, 0.88, 0.025);
+    rig.turn('Head', 0.06 + 0.055 * breath, front ? -0.06 : sideSeat ? 0.19 * sideSeat : -0.24, 0.09 * sway);
     for (const sign of [-1, 1]) {
       const k = sign === 1 ? 'Left' : 'Right';
       const outside = sign === sideSeat;
       const reach = front ? sign > 0 : !outside;
       rig.turn(`${k}Arm`, reach ? -1.2 : -0.49, reach ? -0.21 * sign : 0, -sign * 0.23);
       rig.turn(`${k}ForeArm`, reach ? 0.46 : -1.25, 0, -0.37 * sign);
-      rig.turn(`${k}UpLeg`, (front ? -0.78 : -1.05) + sign * 0.07 * stride, 0, sign * (front ? 0.025 : sideSeat ? 0.12 : 0.36));
-      rig.turn(`${k}Leg`, (front ? 1.46 : 1.53) + sign * (0.072 * breath + 0.19 * stride));
+      rig.turn(
+        `${k}UpLeg`,
+        (front ? -0.78 : sideSeat ? (outside ? -1.16 : -0.53) : -1.05) + sign * 0.07 * stride,
+        0,
+        sign * (front ? 0.025 : sideSeat ? (outside ? 0.33 : -0.09) : 0.36),
+      );
+      rig.turn(`${k}Leg`, (front ? 1.46 : sideSeat && !outside ? 1.06 : 1.53) + sign * (0.072 * breath + 0.19 * stride));
     }
   }
   function update(time: number, dt: number, stride: number, packed: boolean) {
@@ -296,5 +338,5 @@ export function passenger(model: T.Group, carrier: Role, rider: Role, position: 
       rig.turn(`${k}Leg`, packed ? 0.069 : 0.94 + side * (0.18 * breath + 0.24 * stride));
     }
   }
-  return Object.assign(group, { rig, update });
+  return Object.assign(group, { rig, update, embrace });
 }

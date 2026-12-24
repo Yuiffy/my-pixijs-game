@@ -123,10 +123,11 @@ for (const hz of [30, 60, 120]) {
   const g = new Game(fresh());
   g.start(40);
   const p = g.player;
-  g.key('Space');
+  g.save.jumpMode=0;
+  g.key('KeyZ');
   assert.equal(p.act, 'roll');
   tick(g, 34);
-  g.key('KeyZ');
+  g.key('Space');
   tick(g, 20);
   assert(p.jumping && p.y > 1);
   tick(g, 30);
@@ -169,7 +170,7 @@ if (!process.argv.includes('sim'))
       assert.equal((await state()).player.act, 'roll');
       await step(460);
       await key('Escape');
-      await page.selectOption('#jumpMode', '0');
+      await page.selectOption('#jumpMode', '1');
       await page.click('#resume');
       const go = (q) => move(q.x, q.z, q.y, true, 60);
       await go(point(codes[2].x, codes[2].z + 3.8, codes[2].y));

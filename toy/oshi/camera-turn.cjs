@@ -125,7 +125,7 @@ function strike(fps, theta, key, weapon) {
     g.hit(f, p, false);
     g.key('KeyE');
   } else if (key === 'plunge') {
-    g.key('KeyZ');
+    g.key('Space');
     tick(g, dt);
     g.key('heavy');
   } else g.key(key);
@@ -197,7 +197,7 @@ function jump(name, fps, pitch, kind) {
   let lastArm = rig.arm;
   if (kind !== 'still') g.keys.add('KeyW');
   if (kind === 'sprint' || kind === 'plunge') g.keys.add('ShiftLeft');
-  g.key(g.dream ? 'Space' : 'KeyZ');
+  g.key('Space');
   assert(p.jumping, 'failed to jump ' + label);
   let rest = 0;
   for (let i = 0; i < fps * 4; i++) {

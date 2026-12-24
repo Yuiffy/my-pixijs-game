@@ -9,9 +9,9 @@ const acceleration = 21;
 // Subtract half of that first step to match its arc at any frame rate.
 const jumpSpeed = 7.9 - acceleration / 120;
 
-// Classic street dodge stays on Space. The platforming room starts with Space to jump.
+// Legacy automatic saves now use the same binding in every scene.
 export function spaceJumps(g: Game) {
-  return g.save.jumpMode === 1 || (g.save.jumpMode === 0 && !!g.dream);
+  return g.save.jumpMode !== 2;
 }
 export function leapKeys(g: Game) {
   return spaceJumps(g) ? '空格 跳跃\u3000Z 翻滚' : '空格 翻滚\u3000Z 跳跃';

@@ -25,8 +25,9 @@ function build() {
  window.poseTest=(action)=>{
    const p=g.player;
    if(typeof action==='number')save.homeTech.carry=action;
+   if(action==='over'){g.yaw=2.32;g.pitch=.77;}
    if(action==='side')g.yaw=1.4;
-   if(action==='front')g.yaw=Math.PI;
+   if(action==='front'){g.yaw=Math.PI;g.pitch=.22;}
    if(action==='rear')g.yaw=0;
    if (['sui','mofu','otter'].includes(action)){
      for(const a of g.actors.slice(1))a.act='out';
@@ -39,6 +40,13 @@ function build() {
      g.hit(p,f,true);
    }
    if(action==='hide' || action==='show')save.showPack=action==='show';
+   if(action==='fit'){
+     const b=v.bodies[0], coords=(o)=>b.harness.worldToLocal(o.getWorldPosition(new Vector3())).toArray().map(n=>+n.toFixed(3));
+     return [b,b.guest,b.secondGuest].filter(Boolean).map(obj=>{
+       const joints=['Hips','Spine2','Neck','LeftArm','LeftForeArm','LeftHand','RightArm','RightForeArm','RightHand'].map(k=>obj.rig.get(k)?.b).filter(Boolean);
+       return Object.fromEntries(joints.map(j=>[j.name.slice(9),coords(j)]));
+     });
+   }
    if(action!=='read')return;
    const b=v.bodies[0], t=v.bodies[index], guest=b.guest;
    const box=new Box3().setFromObject(t.body,true);
@@ -89,7 +97,8 @@ async function run() {
         true,
       );
       const raf = requestAnimationFrame;
-      window.requestAnimationFrame = (fn) => raf((t) => {
+      window.requestAnimationFrame = (fn) =>
+        raf((t) => {
           if (!window.render_game_to_text || !JSON.parse(window.render_game_to_text()).ready) fn(t);
         });
     });
@@ -137,6 +146,10 @@ async function run() {
       await step(10);
     };
     await trial('sui');
+    console.log('cradle fit', JSON.stringify(await apply('fit')));
+    await apply('over');
+    await step(150);
+    await snap('cradle-over');
     await apply('front');
     await step(300);
     await snap('cradle-front');
@@ -153,6 +166,11 @@ async function run() {
     await page.keyboard.press('e');
     await step(260);
     await snap('back');
+    console.log('single fit', JSON.stringify(await apply('fit')));
+    await apply('side');
+    await step(170);
+    await snap('single-side');
+    await apply('rear');
     const single = await apply('read');
     assert(!single.hands && single.armed && single.guests === 1);
     await apply(2);
@@ -168,6 +186,18 @@ async function run() {
     await apply('rear');
     await step(300);
     await snap('twin');
+    console.log('pair fit', JSON.stringify(await apply('fit')));
+    for (const angle of ['side', 'front', 'rear']) {
+      await apply(angle);
+      await step(180);
+      await snap('twin-' + angle);
+    }
+    await page.keyboard.down('w');
+    await page.keyboard.down('Shift');
+    await step(350);
+    await snap('twin-run');
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('w');
     const twin = await apply('read');
     assert(!twin.hands && twin.armed && twin.guests === 2);
     await page.keyboard.press('y');

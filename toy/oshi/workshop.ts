@@ -217,7 +217,7 @@ export class Workshop {
       .map((n, i) => `<button data-tab="${i}" class="${i === this.tab ? 'selected' : ''}">${n}</button>`)
       .join('')}</nav><article>${
       content
-    }</article><div class="actions"><button class="primary" id="launch">出击五星街\u3000↗</button><button id="house">B\u3000回房间</button><button id="title">主菜单</button></div></div>`;
+    }</article><div class="actions"><button class="primary" id="house">返回</button><button id="launch">出击五星街\u3000↗</button><button id="title">主菜单</button></div></div>`;
   }
   handle(b: HTMLElement) {
     const data = b.closest('button')?.dataset;

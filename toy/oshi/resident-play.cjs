@@ -51,7 +51,6 @@ verify(
     };
     await save(['sui', 'shiori']);
     await check('sui');
-    await use('l');
     await visit(50.4, -0.7, 0);
     assert.equal((await state()).house.aim, 'wheel');
     await snap('aimWheel');
@@ -81,7 +80,7 @@ verify(
     assert.equal((await state()).house.staff.find((w) => w.role === 'sui').using, 'pc');
     await snap('friendPC');
     await check('sui');
-    await use('r');
+    await use('Shift+r');
     assert.equal((await state()).practice.role, 'sui');
     await use('Escape');
     await page.click('#endPractice');
@@ -91,8 +90,8 @@ verify(
     await page.click('#base');
     await step(220);
     assert.equal((await state()).save.pastimes.sui, 'pc');
-    await use('l');
-    for (let i = 0; i < 35; i++) {
+    await visit(0,2,0);
+    for (let i = 0; i < 65; i++) {
       await step(1000);
       const free = (await state()).house.staff;
       if (free.some((w) => w.using === 'cat') && free.some((w) => w.using === 'pc')) break;
@@ -107,7 +106,6 @@ verify(
     assert.equal(free.find((w) => w.role === 'shiori').using, 'cat');
     await snap('selfDirected');
     await save(roster);
-    await use('l');
     await visit(32, 0, Math.PI / 2);
     const activities = new Set();
     for (let i = 0; i < 12; i++) {

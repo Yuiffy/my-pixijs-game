@@ -32,7 +32,7 @@ for (const hz of [30, 60, 90, 120])
     for (const seconds of [0, 0.12, 0.37, 0.5, 0.66]) {
       const { g, p, target } = duel(w);
       const hp = target.hp;
-      g.key('KeyZ');
+      g.key('Space');
       tick(g, Math.round(seconds * hz), hz);
       g.key('heavy');
       assert.equal(p.act, 'plunge');
@@ -59,7 +59,7 @@ for (const hz of [30, 60, 90, 120])
     }
 {
   const { g, p, target } = duel();
-  g.key('KeyZ');
+  g.key('Space');
   p.stamina = 20;
   g.key('heavy');
   assert.equal(p.act, 'idle');
@@ -82,7 +82,7 @@ for (const y of [0, 3.6, 7.2]) {
 }
 {
   const { g, p, target } = duel();
-  g.key('KeyZ');
+  g.key('Space');
   g.key('heavy');
   tick(g, 14);
   g.act(p, 'hurt', 0.21);
@@ -211,7 +211,7 @@ if (!process.argv.includes('--logic')) {
     await aim(0, 0.29);
     await page.keyboard.down('w');
     await step(520);
-    await key('z');
+    await key('Space');
     await step(250);
     await attack();
     await step(175);

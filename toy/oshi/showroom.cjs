@@ -23,7 +23,7 @@ const end = source.lastIndexOf('</script>');
 if (pos < 0 || end < pos || /window\.localStorage/.test(source.slice(pos))) throw Error('Check bundle format');
 const html =
   source.slice(0, pos).replace('<title>', '<title>试住 · ') +
-  '<div style="position:fixed;z-index:999;pointer-events:none;left:50%;transform:translateX(-50%);top:0;color:#092531;font-weight:700;background:#80ffe1;padding:3px 14px;font-size:12px">江景公寓试住 · 进出租屋按 L 上楼 · 刷新复原</div>' +
+  '<div style="position:fixed;z-index:999;pointer-events:none;left:50%;transform:translateX(-50%);top:0;color:#092531;font-weight:700;background:#80ffe1;padding:3px 14px;font-size:12px">江景公寓试住 · 进出租屋沿 2F 指示上楼 · 刷新复原</div>' +
   '<script>((localStorage)=>{' +
   source.slice(pos + 8, end) +
   '})((()=>{const memory=new Map([[' +
@@ -43,7 +43,7 @@ if (process.argv.includes('--test')) {
       await page.reload();
       await page.click('#base');
       await step(450);
-      await page.keyboard.press('l');
+      await require('./walk-home.cjs')(page,step,true);
       await step(1000);
       assert.equal((await state()).house.staff.length, 31);
       assert.equal((await state()).save.homeTech.carry, 3);

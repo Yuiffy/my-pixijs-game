@@ -4,7 +4,7 @@ import { timing, moves } from './combat';
 import { Actor, Role, names } from './game';
 import { models, preload } from './models';
 import { blob } from './materials';
-import { kit, pack } from './equipment';
+import { pack } from './equipment';
 import { actorSize, fallen, jumpPose, passenger, Rig, Seat } from './pose';
 import { mascot } from './crew';
 import { strikes } from './strike-pose';
@@ -19,28 +19,6 @@ export function load(done: (n: number) => void, roles = Object.keys(names) as Ro
   return preload(roles, done);
 }
 const pi = Math.PI;
-// A rigid crossbar and two folding seats keep the pair attached even when
-// the carrier needs both hands. Share the geometry across successive swaps.
-let twinFrame: T.Group | undefined;
-function litter() {
-  if (!twinFrame) {
-    const { panel, done } = kit();
-    panel('#2d4352', 0, 1.12, -0.174, 0.26, 0.43, 0.11, 0.03);
-    for (const y of [0.94, 1.23]) panel('#4a626e', 0, y, -0.205, 0.86, 0.061, 0.066, 0.016);
-    for (const sign of [-1, 1]) {
-      const x = sign * 0.38;
-      panel('#223647', x, 0.891, -0.412, 0.385, 0.092, 0.45, 0.033);
-      panel('#ffa42c', x, 0.893, -0.632, 0.306, 0.035, 0.025, 0.01);
-      panel('#fce898', x, 0.894, -0.646, 0.107, 0.021, 0.012, 0.002, true);
-      for (const edge of [-1, 1]) {
-        panel('#243946', x + 0.171 * edge, 0.987, -0.418, 0.04, 0.245, 0.06, 0.015);
-      }
-      panel('#596f79', x, 1.109, -0.212, 0.087, 0.45, 0.073, 0.019);
-    }
-    twinFrame = done();
-  }
-  return twinFrame.clone();
-}
 const v = new T.Vector3();
 export class Puppet {
   root = new T.Group();
@@ -70,7 +48,6 @@ export class Puppet {
   star?: T.Group;
   guest?: ReturnType<typeof passenger>;
   secondGuest?: ReturnType<typeof passenger>;
-  private rack?: T.Group;
   private carryStyle: 'pack' | 'back' | 'cradle' | 'mixed' | 'twin' = 'pack';
   private secondRole: Role | null = null;
   carried: Role | null = null;
@@ -81,7 +58,16 @@ export class Puppet {
     paint = 0,
   ) {
     this.source = models.get(role)!;
-    this.relaxedArm = role === 'sui-cat' ? -0.48 : role === 'sui-blue' ? 0.18 : role === 'sui-jirai' ? -0.11 : role === 'sui-pony' || role === 'sui' ? -0.25 : -0.335;
+    this.relaxedArm =
+      role === 'sui-cat'
+        ? -0.48
+        : role === 'sui-blue'
+          ? 0.18
+          : role === 'sui-jirai'
+            ? -0.11
+            : role === 'sui-pony' || role === 'sui'
+              ? -0.25
+              : -0.335;
     this.body = SkeletonUtils.clone(this.source) as T.Group;
     this.body.rotation.y = -pi / 2;
     this.size = boss ? 3.42 : actorSize(role);
@@ -130,24 +116,18 @@ export class Puppet {
     }
     this.guest = undefined;
     this.secondGuest = undefined;
-    this.rack?.removeFromParent();
-    this.rack = undefined;
     this.carried = role;
     this.carryStyle = style;
     this.secondRole = second;
     if (!role) return;
     const add = (rider: Role, seat: Seat) => {
       const m = SkeletonUtils.clone(models.get(rider)!) as T.Group;
-      const guest = passenger(m, this.role, rider, seat);
+      const guest = passenger(m, this.role, rider, seat, models.get(rider)!);
       this.harness.add(guest);
       return guest;
     };
     this.guest = add(role, style === 'mixed' ? 'back' : style === 'twin' ? 'left' : style);
     if (second) this.secondGuest = add(second, style === 'mixed' ? 'cradle' : 'right');
-    if (style === 'twin') {
-      this.rack = litter();
-      this.harness.add(this.rack);
-    }
   }
   dispose() {
     this.scene.remove(this.root, this.shadow);
@@ -198,8 +178,7 @@ export class Puppet {
           : 0;
     const signal = attack ? Math.min(1, t * 1.45) * clamp((1 - t) * 4, 0, 1) : 0;
     const wind = duel ? 0 : signal;
-    const slash =
-      attack && !duel ? Math.min(1, Math.max(0, (t - 0.78) * 3.5)) * Math.min(1, (1 - phase) * 4) : 0;
+    const slash = attack && !duel ? Math.min(1, Math.max(0, (t - 0.78) * 3.5)) * Math.min(1, (1 - phase) * 4) : 0;
     const rev = art ? (count % 2 ? -1 : 1) : a.combo === 1 ? -1 : 1;
     const turn = delta(this.yaw, a.yaw);
     if (duel) {
@@ -217,7 +196,7 @@ export class Puppet {
     this.secondGuest?.update(time, dt, stride, false);
     const bob = Math.sin(time * 3 + a.id) * 0.012 + Math.abs(Math.sin(a.walk)) * 0.062 * run;
     root.position.set(a.x, a.y + (down ? 0 : bob), a.z);
-    const { ground, head } = verticalContact(a);
+    const { ground, head } = this.indoor ? { ground: 0, head: 3.8 } : verticalContact(a);
     shadow.position.set(a.x, ground + (down ? 0.005 : 0.034), a.z);
     pivot.position.set(
       0,
@@ -228,11 +207,7 @@ export class Puppet {
           : 0,
       0,
     );
-    pivot.rotation.set(
-      roll ? phase * 2 * pi : hurt ? -0.21 : run * 0.11,
-      art && a.weapon === 2 ? phase * 6 * pi : 0,
-      0,
-    );
+    pivot.rotation.set(roll ? phase * 2 * pi : hurt ? -0.21 : run * 0.11, art && a.weapon === 2 ? phase * 6 * pi : 0, 0);
     if (role === 'imp' || mascot(role)) {
       const leap = heavy && attack ? Math.sin(Math.PI * clamp(t, 0, 1)) * 0.6 : 0;
       if (role === 'manqu') {
@@ -266,12 +241,7 @@ export class Puppet {
       pivot.rotation.y += (wind * 0.68 - slash * 0.61) * rev;
     }
     const twist = (slash - wind) * (heavy ? 1.45 : 1.07) * rev;
-    this.turn(
-      'Spine',
-      heal ? 0.32 : heavy ? slash * 0.38 : 0.052,
-      twist * 0.71 + stride * 0.12,
-      parry ? 0.08 : 0,
-    );
+    this.turn('Spine', heal ? 0.32 : heavy ? slash * 0.38 : 0.052, twist * 0.71 + stride * 0.12, parry ? 0.08 : 0);
     this.turn('Spine2', hurt ? -0.16 : 0, twist * 0.36);
     this.turn('Head', heal ? -0.38 : Math.sin(time * 2) * 0.026, -twist * 0.36);
     const walking = role === 'cookie' && a.act === 'idle' && !a.jumping && !a.riding && !a.zipping;
@@ -288,9 +258,7 @@ export class Puppet {
       );
       this.turn(
         `${prefix}Leg`,
-        roll
-          ? 1.95
-          : (relaxed ? 0.15 : 0.24) + Math.max(0, -Math.cos(a.walk) * side) * run * (relaxed ? 0.76 : 0.92),
+        roll ? 1.95 : (relaxed ? 0.15 : 0.24) + Math.max(0, -Math.cos(a.walk) * side) * run * (relaxed ? 0.76 : 0.92),
       );
       this.turn(
         `${prefix}Arm`,
@@ -383,6 +351,11 @@ export class Puppet {
         this.turn('Spine', -0.065, stride * 0.025);
         this.turn('Head', 0.14, -0.12);
       }
+      (this.carryStyle === 'mixed' ? this.secondGuest : this.guest)?.embrace(this);
+    }
+    if (this.carryStyle === 'twin' || this.carryStyle === 'mixed' || this.carryStyle === 'back') {
+      this.guest?.embrace(this);
+      if (this.carryStyle === 'twin') this.secondGuest?.embrace(this);
     }
     for (const m of this.mats) {
       m.emissive.setHex(

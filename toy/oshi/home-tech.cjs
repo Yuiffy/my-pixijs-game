@@ -58,9 +58,9 @@ verify(
     await page.click('#base');
     await step(200);
     assert.deepEqual((await state()).save.homeTech, clean.homeTech);
-    await press('l');
+    await require('./walk-home.cjs')(page,step,true);
     await step(700);
-    assert((await state()).house.player.x > 19);
+    assert((await state()).house.player.y > 3.9);
     await snap('upperArrival');
     await press('b');
     await page.click('[data-tab="5"]');
@@ -68,9 +68,9 @@ verify(
     await press('b');
     await step(250);
     assert((await state()).house.player.x > 19);
-    await press('l');
+    await require('./walk-home.cjs')(page,step,false);
     await step(200);
-    assert((await state()).house.player.x < 17);
+    assert((await state()).house.player.y === 0);
     console.log('Old save, tech purchases, floors and reload OK');
   },
   'dev',

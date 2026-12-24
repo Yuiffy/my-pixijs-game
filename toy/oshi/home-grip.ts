@@ -30,7 +30,7 @@ function aim(bone: T.Object3D, source: T.Vector3, oldTip: T.Vector3, newTip: T.V
 }
 
 export function grip(
-  b: Puppet,
+  b: Pick<Puppet, 'rig' | 'root' | 'size'>,
   arm: string,
   x: number,
   y: number,
@@ -53,7 +53,7 @@ export function grip(
   direction.subVectors(goal, origin);
   const d = T.MathUtils.clamp(direction.length(), Math.abs(a - c) + 0.001, a + c - 0.0001);
   direction.normalize();
-  out.set(hintX, hintY, hintZ).applyQuaternion(b.root.quaternion);
+  out.set(hintX, hintY, hintZ).applyQuaternion(b.root.getWorldQuaternion(parent));
   out.addScaledVector(direction, -out.dot(direction)).normalize();
   const reach = (a * a + d * d - c * c) / (2 * d);
   joint

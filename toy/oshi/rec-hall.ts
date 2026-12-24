@@ -7,7 +7,78 @@ function rack(dir: number) {
   for (let i = 0; i < 4; i++) for (let j = 0; j <= i; j++) balls.push(makeBall(dir * (0.53 + 0.091 * i), 0.099 * (j - i * 0.5)));
   return balls;
 }
+
+const halfX = 1.93;
+const halfZ = 1.24;
+const perimeter = 4 * (halfX + halfZ);
+const wrap = (s: number) => ((s % perimeter) + perimeter) % perimeter;
+const noKeys = new Set<string>();
+const automatic = new WeakMap<RecHall, Map<string, RecHall>>();
 export class RecHall {
+  // Distance along the walking rectangle, never a chord through the table.
+  rail = 0;
+  walk = 0;
+  stride = 0;
+  crouch = 0;
+  delay = 0;
+  pending = 0;
+  travel = 1;
+  reach = 0.93;
+
+  get railPoint() {
+    const p = wrap(this.rail);
+    if (p < 2 * halfX) return { x: p - halfX, z: -halfZ, yaw: 0 };
+    if (p < 2 * (halfX + halfZ)) return { x: halfX, z: p - 2 * halfX - halfZ, yaw: Math.PI / 2 };
+    if (p < 4 * halfX + 2 * halfZ) return { x: 3 * halfX + 2 * halfZ - p, z: halfZ, yaw: Math.PI };
+    return { x: -halfX, z: perimeter - p - halfZ, yaw: -Math.PI / 2 };
+  }
+  private behindCue() {
+    const b = this.balls[0];
+    const dx = -Math.cos(this.aim);
+    const dz = -Math.sin(this.aim);
+    const tx = (halfX - Math.sign(dx) * b.x) / Math.max(1e-6, Math.abs(dx));
+    const tz = (halfZ - Math.sign(dz) * b.z) / Math.max(1e-6, Math.abs(dz));
+    if (tx < tz) return dx > 0 ? 2 * halfX + halfZ + b.z + dz * tx : perimeter - halfZ - b.z - dz * tx;
+    return dz > 0 ? 3 * halfX + 2 * halfZ - b.x - dx * tz : halfX + b.x + dx * tz;
+  }
+  private moveToShot(dt: number) {
+    const diff = wrap(this.behindCue() - this.rail + perimeter / 2) - perimeter / 2;
+    const step = clamp(diff, -dt * 2.65, dt * 2.65);
+    if (Math.abs(step) > 0.00001) this.travel = Math.sign(step);
+    this.rail = wrap(this.rail + step);
+    this.walk += Math.abs(step);
+    this.stride += (Math.min(1, Math.abs(step) / Math.max(0.0001, dt * 1.45)) - this.stride) * Math.min(1, dt * 12);
+    this.crouch = clamp(this.crouch + dt * (Math.abs(diff) < 0.24 ? 2.6 : -5), 0, 1);
+  }
+  table(id: string) {
+    return this.game === id ? this : automatic.get(this)?.get(id);
+  }
+  residents(dt: number, spots: string[]) {
+    let tables = automatic.get(this);
+    if (!tables) automatic.set(this, (tables = new Map()));
+    for (const game of ['pool', 'ping'] as const) {
+      const anchor = spots.includes(game) ? game : spots.includes(`${game}2`) ? `${game}2` : '';
+      if (!anchor || this.game === game) {
+        tables.delete(game);
+        continue;
+      }
+      let cpu = tables.get(game);
+      if (!cpu) {
+        tables.set(game, (cpu = new RecHall()));
+        cpu.start({ act: game, id: anchor, label: '' });
+        cpu.delay = 1.2;
+      }
+      if (!spots.includes(cpu.anchor)) cpu.anchor = anchor;
+      cpu.tick(dt, noKeys);
+      cpu.delay -= dt;
+      if (game === 'pool' && cpu.delay < 0 && !cpu.rolling && cpu.crouch > 0.96) {
+        cpu.hit();
+        cpu.delay = 2.7;
+      }
+      if (game === 'ping' && cpu.delay < 0 && (!cpu.rally || cpu.phase >= 1.96)) cpu.hit();
+    }
+  }
+
   game = '';
   anchor = '';
   balls = rack(1);
@@ -28,6 +99,20 @@ export class RecHall {
   basket = 0.5;
   star = 0.5;
   missed = 0;
+  // Contact lanes are shared by the ball, footwork, and paddle animations.
+  lane(index: number) {
+    return [0.41, -0.59, 0.61, 0.28, -0.44, -0.67, 0.56, -0.39][index % 8] * this.dir;
+  }
+  get flight() {
+    const a = this.rally ? Math.min(this.phase, 2) : 0;
+    const returning = a >= 1;
+    const f = returning ? a - 1 : a;
+    const start = this.lane(this.score * 2 + Number(returning));
+    const end = this.lane(this.score * 2 + Number(returning) + 1);
+    const bounce = 0.77;
+    const arc = f < bounce ? 0.29 + 0.58 * f - 1.33 * f * f : 1.65 * (f - bounce) - 1.7 * (f - bounce) ** 2;
+    return { x: this.dir * (returning ? -1 : 1) * (f * 3.26 - 1.63), z: start + (end - start) * f, y: 0.845 + arc };
+  }
   get incoming() {
     return this.phase >= 1.72 && this.phase <= 2.14;
   }
@@ -48,6 +133,12 @@ export class RecHall {
     this.rally = false;
     this.message = '';
     this.balls = rack(this.dir);
+    this.rail = this.behindCue();
+    this.reach = 0.93;
+    this.walk = 0;
+    this.stride = 0;
+    this.crouch = 0;
+    this.pending = 0;
   }
   hit() {
     if (this.game === 'tv') {
@@ -74,8 +165,15 @@ export class RecHall {
         return;
       }
       const b = this.balls[0];
+      if (this.crouch < 0.85) {
+        this.pending = this.power;
+        return;
+      }
+
       b.vx = Math.cos(this.aim) * this.power;
       b.vz = Math.sin(this.aim) * this.power;
+      const at = this.railPoint;
+      this.reach = Math.hypot(at.x - b.x, at.z - b.z);
       this.rolling = true;
       this.shots++;
       this.message = '';
@@ -117,10 +215,17 @@ export class RecHall {
     if (this.game === 'pool') {
       this.power = 3.55 + 1.95 * Math.sin(this.elapsed * 3);
       if (this.rolling) {
+        if (this.swing < 0.16) this.crouch = Math.max(0, this.crouch - dt * 2.6);
         const n = Math.ceil(dt * 180);
-        for (let i = 0; i < n; i++) this.step(dt / n);
+        for (let i = 0; i < n && this.rolling; i++) this.step(dt / n);
       } else {
         this.aim += (+keys.has('ArrowRight') - +keys.has('ArrowLeft')) * dt * (keys.has('ShiftLeft') ? 0.28 : 1.6);
+        this.moveToShot(dt);
+        if (this.pending && this.crouch > 0.96) {
+          this.power = this.pending;
+          this.pending = 0;
+          this.hit();
+        }
       }
     } else if (this.game === 'ping' && this.rally) {
       this.phase += dt * Math.min(2.45, 1.28 + this.score * 0.084);
@@ -195,6 +300,27 @@ export class RecHall {
           }
         }
       }
+      const cue = balls[0];
+      // Choose an accessible line for the next shot. Penalize a stretched
+      // reach across the long rail and an immediate full-table walk.
+      let best = Infinity;
+      let next = this.aim;
+      for (const ball of balls.slice(1)) {
+        if (ball.hidden) continue;
+        this.aim = Math.atan2(ball.z - cue.z, ball.x - cue.x);
+        const p = this.rail;
+        this.rail = this.behindCue();
+        const at = this.railPoint;
+        const reach = Math.hypot(at.x - cue.x, at.z - cue.z);
+        const walk = Math.abs(wrap(this.rail - p + perimeter / 2) - perimeter / 2);
+        this.rail = p;
+        const cost = Math.hypot(ball.x - cue.x, ball.z - cue.z) + 2 * Math.max(0, reach - 1.26) + 0.075 * walk;
+        if (cost < best) {
+          best = cost;
+          next = this.aim;
+        }
+      }
+      this.aim = next;
     }
   }
   hint() {
@@ -207,9 +333,13 @@ export class RecHall {
     if (this.game === 'pool') {
       const status = this.rolling
         ? '球在滚动'
-        : this.score === 10
-          ? '清台！空格再来'
-          : `← → 瞄准 · Shift 微调 · 空格击球 ${Math.round((this.power / 5.5) * 100)}%`;
+        : this.crouch < 0.85
+          ? this.pending
+            ? '移步就位 · 已准备出杆'
+            : '绕台选位 · ← → 调整方向'
+          : this.score === 10
+            ? '清台！空格再来'
+            : `← → 瞄准 · Shift 微调 · 空格击球 ${Math.round((this.power / 5.5) * 100)}%`;
       return `台球\u3000${this.shots} 杆 · 进球 ${this.score}/10\u3000${this.message} ${status}`;
     }
     if (this.game === 'ping') {
@@ -218,7 +348,9 @@ export class RecHall {
           ? '<em>现在回球！</em>'
           : this.phase < 1
             ? '对侧接球'
-            : '准备回球'
+            : this.lane(2 * this.score + 2) * this.dir > 0
+              ? '正手上旋'
+              : '反手回击'
         : `${this.message} 空格发球`;
       return `乒乓球\u3000连续 ${this.score} · 最佳 ${this.record}\u3000${status}`;
     }

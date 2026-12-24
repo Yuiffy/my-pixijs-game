@@ -1,3 +1,4 @@
+import { spaceJumps } from './jump';
 import { armament } from './crew';
 import type { Game } from './game';
 import { actor, Actor, Role, names } from './entity';
@@ -59,7 +60,7 @@ export function practice(g: Game, role: Role) {
   g.mob.rides = [];
   g.actors = [g.player, actor(role, circle, 1)];
   prepare(g);
-  g.say('蓝光按 F 弹反，破势后按 E 追击。红光用空格翻滚。', 4);
+  g.say(`蓝光按 F 弹反，破势后按 E 追击。红光用${spaceJumps(g) ? 'Z' : '空格'}翻滚。`, 4);
 }
 export function lesson(g: Game, code: string) {
   const c = g.practice!;
@@ -112,7 +113,7 @@ export function coach(g: Game) {
   if (opening(g)) return '现在按 E 追击';
   if ((a.act === 'light' || a.act === 'heavy') && !a.landed) {
     const move = moves[a.tech];
-    if (move.red) return '红光 · 空格翻滚';
+    if (move.red) return `红光 · ${spaceJumps(g) ? 'Z' : '空格'}翻滚`;
     if (move.wind - a.elapsed < 0.25) return '现在按 F';
     return '准备弹反 · 等蓝光';
   }

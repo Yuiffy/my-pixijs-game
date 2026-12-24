@@ -165,12 +165,12 @@ for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
   }
 
   const counter = scene(point(-55.375, -48), hz);
-  counter.g.key('KeyZ');
+  counter.g.key('Space');
   counter.walk(1, 0, 2.4);
   counter.step(hz);
   assert(Math.abs(counter.p.y - 1.07) < eps);
   for (let j = 0; j < 6; j++) {
-    counter.g.key('KeyZ');
+    counter.g.key('Space');
     assert(counter.p.jumping);
     let peak = 0;
     for (let i = 0; i < hz; i++) {
@@ -184,7 +184,7 @@ for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
   // The arcade canopy is low enough to stop a jump even at the reference 60 Hz.
   const roof = scene(point(-121, 55, 2.48), hz);
   for (let j = 0; j < 6; j++) {
-    roof.g.key('KeyZ');
+    roof.g.key('Space');
     assert(roof.p.jumping);
     let peak = 0;
     for (let i = 0; i < hz; i++) {

@@ -8,121 +8,6 @@ const bronze = std('#edb271');
 const cream = basic('#fff2c9');
 const rice = basic('#ffce76');
 
-function landscape(c: CanvasRenderingContext2D, w: number, h: number, variant: number) {
-  const palettes = [
-    ['#fff2c7', '#e7945f', '#f65229', '#ab8561', '#99664b', '#764238', '#502f2c', '#431f26'],
-    ['#ffe8b3', '#9fc7b9', '#f87a46', '#70a697', '#3b8382', '#22636c', '#14424a', '#122e3a'],
-    ['#cee5ef', '#7287be', '#fffad4', '#6a78a5', '#465586', '#354073', '#262750', '#151e38'],
-    ['#fff1af', '#d2b467', '#c4512a', '#b39b61', '#947e54', '#665940', '#4a4737', '#363d36'],
-    ['#efc2b4', '#c2847a', '#fff5cf', '#a25761', '#823857', '#5a2d48', '#401e37', '#34192d'],
-  ];
-  const p = palettes[variant];
-  const [paper, sky, sun, , water, ripples, , ink] = p;
-  const top = c.createLinearGradient(0, 0, 0, h);
-  top.addColorStop(0, sky);
-  top.addColorStop(0.5, paper);
-  top.addColorStop(1, water);
-  c.fillStyle = top;
-  c.fillRect(0, 0, w, h);
-  let seed = variant + 2;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  const x = variant % 2 ? 625 : 392;
-  c.fillStyle = sun;
-  c.beginPath();
-  c.arc(x, 169, 84, 0, pi * 2);
-  c.fill();
-  c.strokeStyle = paper;
-  c.lineWidth = 2;
-  for (const r of [92, 98, 138]) {
-    c.beginPath();
-    c.arc(x, 169, r, 0, 2 * pi);
-    c.stroke();
-  }
-  c.fillStyle = paper;
-  for (let i = 0; i < 43; i++) c.fillRect(w * rand(), 35 + rand() * 160, rand() * 170, 1 + rand() * 3);
-  // Layered limestone peaks, broken reflections and lights along the river.
-  for (let k = 0; k < 4; k++) {
-    const y = 265 + k * 25;
-    c.fillStyle = p[k + 3];
-    for (let i = -1; i < 12; i++) {
-      const a = 94 * i + rand() * 33;
-      const b = y - (80 + rand() * 171) * Math.min(1, 0.07 + Math.abs(a - x) / 335);
-      const d = 38 + rand() * 62;
-      c.beginPath();
-      c.moveTo(a - d, y);
-      c.bezierCurveTo(a - d * 0.47, y - 24, a - d * 0.62, b, a - 6, b + 4);
-      c.bezierCurveTo(a + 38, b - 11, a + d * 0.33, y - 26, a + d, y);
-      c.fill();
-    }
-    c.fillRect(0, y - 12, w, 16);
-    for (let j = 0; j < 19; j++) c.fillRect(rand() * w, y + 9 + rand() * 18, 65 + rand() * 80, 2);
-  }
-  for (let i = 0; i < 74; i++) {
-    const a = rand() * w;
-    const b = rand() * h * 0.12 + 344;
-    c.fillStyle = i % 4 === 0 ? paper : ripples;
-    c.fillRect(a, b, 31 * rand() + 4, 2 + rand() * 3);
-  }
-  c.fillStyle = ink;
-  c.strokeStyle = ink;
-  c.fillRect(0, 303, w, 11);
-  for (let a = 6; a < 1100; a += 188) {
-    c.fillRect(a, 309, 14, 72);
-    c.lineWidth = 7;
-    c.beginPath();
-    c.moveTo(a, 354);
-    c.quadraticCurveTo(a + 101, 284, a + 192, 354);
-    c.stroke();
-    c.fillStyle = paper;
-    c.fillRect(a, 301, 188, 3);
-    c.fillStyle = ink;
-  }
-  for (let i = 0; i < 10; i++) {
-    const a = x - 203 + rand() * 116;
-    const b = 73 + rand() * 41;
-    c.lineWidth = 2;
-    c.beginPath();
-    c.moveTo(a, b);
-    c.lineTo(a + 6, b + 4);
-    c.lineTo(a + 13, b - 1);
-    c.stroke();
-  }
-  for (const side of [-1, 1]) {
-    c.save();
-    if (side === -1) {
-      c.translate(w, 0);
-      c.scale(-1, 1);
-    }
-    for (let i = 0; i < 29; i++) {
-      const a = i * i * 0.58;
-      const b = 245 + i * 8 + rand() * 39;
-      c.fillStyle = ink;
-      c.beginPath();
-      c.arc(a, b + 30, 26 + rand() * 36, 0, 2 * pi);
-      c.fill();
-      c.fillRect(a, b + 39, 41, 200);
-      for (let j = 0; j < 9; j++) {
-        c.fillStyle = j % 2 === 1 ? sun : paper;
-        c.beginPath();
-        c.arc(a + rand() * 30, b + rand() * 37, 1 + rand() * 3, 0, pi * 2);
-        c.fill();
-      }
-    }
-    c.restore();
-  }
-  const names = ['灯 火', '江 岸', '月 色', '暖 阳', '暮 云'];
-  c.fillStyle = paper;
-  c.font = '600 26px Microsoft YaHei';
-  c.textAlign = 'center';
-  c.fillText(`柳 江   ·   ${names[variant]}`, 512, 482);
-  c.strokeStyle = paper;
-  c.lineWidth = 2;
-  c.strokeRect(14, 14, w - 28, h - 28);
-}
-
 function woodenFloor() {
   const boards = paint(1024, 1024, (c) => {
     for (let row = 0; row < 16; row++) {
@@ -169,13 +54,7 @@ function halo(g: T.Object3D, x: number, y: number, z: number, w: number, h: numb
   glow.rotation.x = 0;
   glow.position.set(x, y, z);
 }
-function picture(g: T.Group, art: T.Material) {
-  box(g, shell, 0, 2.24, 0.028, 3.18, 1.68, 0.065);
-  box(g, bronze, 0, 2.24, 0.066, 3.095, 1.585, 0.022);
-  box(g, walnut, 0, 2.24, 0.081, 3.042, 1.53, 0.02);
-  const poster = new T.Mesh(new T.PlaneGeometry(2.957, 1.466), art);
-  poster.position.set(0, 2.24, 0.096);
-  g.add(poster);
+function sconces(g:T.Group) {
   for (const side of [-1, 1]) {
     const x = side * 1.98;
     box(g, walnut, x, 2.17, 0.029, 0.18, 0.979, 0.062);
@@ -197,10 +76,6 @@ function panel(parent: T.Object3D, x: number, z: number, yaw: number, width: num
   return g;
 }
 export function finishes(g: T.Object3D, wings: number[]) {
-  const art = Array.from({ length: 5 }, (_, i) => basic(
-      '#fffcf2',
-      paint(1024, 512, (c, w, h) => landscape(c, w, h, i)),
-    ),);
   const masonry = wall();
   const parquet = woodenFloor();
   const runner = std('#204e50');
@@ -227,7 +102,7 @@ export function finishes(g: T.Object3D, wings: number[]) {
       for (const side of [-1, 1]) for (const j of [-1, 1]) {
           const p = panel(g, wings[i + 1] + side * 0.105, j * 4.37, (side * pi) / 2, 5.19, 1.086);
           if ((i === 0 && side === -1) || j === (i % 2 ? 1 : -1)) {
-            picture(p, art[(i + (side > 0 ? 2 : 0) + (j > 0 ? 1 : 0)) % 5]);
+            sconces(p);
           } else {
             for (const a of [-1, 1]) {
               box(p, shell, 1.046 * a, 2.265, 0.03, 1.82, 1.934, 0.06);
@@ -245,12 +120,7 @@ export function finishes(g: T.Object3D, wings: number[]) {
     }
     const south = panel(g, x, 6.82, pi, w - 0.25, 1.404);
     if (i === 0) {
-      for (const dx of [-1, 1]) {
-        const frame = new T.Group();
-        south.add(frame);
-        frame.position.set(dx * 2.622, 0.174, -0.04);
-        picture(frame, art[dx < 0 ? 3 : 2]);
-      }
+      sconces(south);
       panel(g, x, -6.789, 0, w - 0.28, 1.842);
     }
     if (i === 2) {

@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons';
 import { basic, blob, box, sign, std } from './materials';
 import type { Game, Save } from './game';
 import { point, Point } from './world';
-import { extraSeat, loftClear, loftSpots } from './loft';
+import { extraSeat, floorY, loftClear, loftSpots } from './loft';
 
 const pi = Math.PI;
 export type Furniture = { kind: number; x: number; z: number; turn: number };
@@ -179,7 +179,7 @@ export function overlaps(x: number, z: number, b: number[], r: number, y = 0) {
   return Math.abs(x - b[0]) < b[2] + r && Math.abs(z - b[1]) < b[3] + r && y < b[4];
 }
 function at(g: T.Group, f: Furniture) {
-  g.position.set(f.x, 0.018, f.z);
+  g.position.set(f.x, 0.018 + floorY(f.x), f.z);
   g.rotation.y = (f.turn * pi) / 2;
 }
 export class Interior {
@@ -250,6 +250,7 @@ export class Interior {
     const [x, z, w, d] = footprint;
     if (s.bank < decor[f.kind].cost) return '矿石不足';
     if (s.layout.length >= 18) return '布置已满';
+    if (x + w > 10.9 && x - w < 22.35 && Math.abs(z - 2.72) < d + 1.12) return '请留出楼梯通道';
     const loft = x > 17;
     if (loft) {
       if (!s.homeTech.loft || p.x < 17 || x - w < 20.22 || x + w > 30.75 || Math.abs(z) + d > 6.74) return '请在二楼西侧自由区布置';

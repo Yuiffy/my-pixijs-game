@@ -4,6 +4,7 @@ import { basic, blob, box, paint, sign, std, texture } from './materials';
 import { random } from './world';
 import { jobs } from './industry';
 import type { RecHall } from './rec-hall';
+import { rise, stairZ } from './loft';
 import { upperFloor } from './loft-room';
 import type { Save } from './game';
 
@@ -47,16 +48,7 @@ function cushion(
   group.add(m);
   return m;
 }
-function cylinder(
-  group: T.Object3D,
-  mat: T.Material,
-  x: number,
-  y: number,
-  z: number,
-  r: number,
-  h: number,
-  top = r,
-) {
+function cylinder(group: T.Object3D, mat: T.Material, x: number, y: number, z: number, r: number, h: number, top = r) {
   const m = new T.Mesh(new T.CylinderGeometry(top, r, h, 24), mat);
   m.position.set(x, y, z);
   group.add(m);
@@ -169,8 +161,7 @@ function kitchen(g: T.Object3D) {
   for (let i = 0; i < 5; i++) cylinder(g, i % 2 ? cream : green, -2.73 + i * 0.22, 1.19, 5, 0.084, 0.33, 0.072);
   cushion(g, cream, 4.59, 1, 4.91, 1.09, 2, 0.94);
   box(g, black, 4.59, 1.33, 4.428, 1.05, 0.032, 0.038);
-  for (let i = 0; i < 3; i++) box(g, i === 1 ? orange : mint, 4.5 + i * 0.13, 1.655 - i * 0.08, 4.436, 0.113, 0.13, 0.018).rotation.z =
-      0.22 * i;
+  for (let i = 0; i < 3; i++) box(g, i === 1 ? orange : mint, 4.5 + i * 0.13, 1.655 - i * 0.08, 4.436, 0.113, 0.13, 0.018).rotation.z = 0.22 * i;
 }
 function bed(g: T.Object3D) {
   const blanket = std('#345060');
@@ -323,6 +314,45 @@ export function apartment(scene: T.Scene, games: RecHall) {
   const floor = surface('wood_table_001_diff_1k', 5, 6, '#a88b6b');
   const workers: Record<string, T.Group> = {};
   const sections = [new T.Group(), new T.Group(), new T.Group()];
+  const endWall = new T.Group();
+  const stairs = new T.Group();
+  const hall = new T.Group();
+  scene.add(stairs, hall);
+  sections[2].add(endWall);
+  // Even before the east wing is leased, the stairs have their own access hall.
+  box(hall, floor, 10, -0.09, 0, 9, 0.18, 11);
+  box(hall, cream, 10, 3.85, 0, 9, 0.12, 11.2);
+  for (const sideDir of [-1, 1]) {
+    box(hall, wall, 10, 1.9, sideDir * 5.59, 9, 3.8, 0.18);
+    box(hall, wall, 5.49, 1.9, sideDir * 3.32, 0.15, 3.8, 4.38);
+    box(hall, green, 10, 0.58, sideDir * 5.45, 9, 1.16, 0.12);
+    box(hall, wood, 10, 1.18, sideDir * 5.45, 9, 0.06, 0.15);
+  }
+  box(hall, wall, 5.49, 3.28, 0, 0.15, 1.04, 2.28);
+  rug(hall, 9.9, 0, 6, 2.32);
+  lamp(hall, 10, 3.45, 0, '#ffcc91', 18, 9);
+  for (const sideDir of [-1, 1]) {
+    const edge = stairZ + sideDir * 1.23;
+    box(stairs, wall, 14.55, 1.9, (edge + sideDir * 5.5) / 2, 0.16, 3.8, 5.5 - sideDir * edge);
+    box(stairs, wood, 14.5, 1.9, edge, 0.24, 3.8, 0.12);
+    const slant = Math.atan2(rise, 5.5);
+    const length = Math.hypot(rise, 5.5);
+    for (let k = 0; k < 22; k++) box(stairs, green, 14.625 + k * 0.25, 1.81 + (k + 0.5) * (rise / 22), edge, 0.251, 4.26, 0.16);
+    box(stairs, wood, 17.25, 0.95 + rise / 2, edge - sideDir * 0.15, length, 0.085, 0.093).rotation.z = slant;
+    box(stairs, warm, 17.25, 0.83 + rise / 2, edge - sideDir * 0.094, length, 0.033, 0.034).rotation.z = slant;
+    for (let i = 0; i <= 10; i++) box(stairs, steel, 14.5 + i * 0.55, 0.87 + i * (rise / 10), edge - sideDir * 0.14, 0.05, 0.17, 0.17);
+  }
+  box(stairs, cream, 17.25, 3.84 + rise / 2, stairZ, Math.hypot(5.5, rise), 0.16, 2.52).rotation.z = Math.atan2(rise, 5.5);
+  for (let i = 0; i < 22; i++) {
+    const x = 14.625 + i * 0.25;
+    const y = (i + 1) * (rise / 22);
+    box(stairs, wood, x, y - 0.175, stairZ, 0.25, 0.32, 2.46);
+    box(stairs, floor, x, y - 0.022, stairZ, 0.268, 0.044, 2.46);
+    box(stairs, warm, x - 0.133, y - 0.035, stairZ, 0.016, 0.018, 2.25);
+  }
+  lamp(stairs, 17.25, 5.13, stairZ, '#ffdb9f', 9, 6);
+  label(stairs, '2 F   ↗', 14.43, 2.15, 0.72, 1.14, 0.36, '#174238', '#f5d898', -pi / 2);
+  label(stairs, '2 F   →', 5.38, 2.31, 1.84, 1.12, 0.33, '#174238', '#f5d898', -pi / 2);
   const gates = [new T.Group(), new T.Group()];
   for (let i = 0; i < 3; i++) {
     const g = sections[i];
@@ -336,7 +366,7 @@ export function apartment(scene: T.Scene, games: RecHall) {
     windows(g, cx, w);
     if (i > 0) {
       const side = i === 1 ? -1 : 1;
-      box(g, wall, side * 14.55, 1.9, 0, 0.16, 3.8, 11);
+      box(i === 2 ? endWall : g, wall, side * 14.55, 1.9, 0, 0.16, 3.8, 11);
       for (const z of [-3.32, 3.32]) box(g, wall, side * 5.49, 1.9, z, 0.15, 3.8, 4.38);
       box(g, wall, side * 5.49, 3.28, 0, 0.15, 1.04, 2.28);
       const gate = gates[i - 1];
@@ -402,12 +432,15 @@ export function apartment(scene: T.Scene, games: RecHall) {
   }
   const beltGlow = box(sections[1], mint, -8.64, 0.47, -3.79, 4.22, 0.054, 0.04);
   const loft = upperFloor(scene, games);
-  return (save: Save, t: number, occupied?: ReadonlySet<string>, upstairs = false) => {
-    loft(save, t, occupied, upstairs);
+  return (save: Save, t: number, occupied?: ReadonlySet<string>) => {
+    loft(save, t, occupied);
+    stairs.visible = !!save.homeTech.loft;
+    hall.visible = stairs.visible && save.room < 2;
+    endWall.visible = !stairs.visible;
     sections[1].visible = save.room >= 1;
     sections[2].visible = save.room >= 2;
     gates[0].visible = save.room < 1;
-    gates[1].visible = save.room < 2;
+    gates[1].visible = save.room < 2 && !stairs.visible;
     drum.rotation.x = t * (save.worker === 'cookie' ? 0.34 : 2.7 + 0.22 * save.rig);
     beltGlow.visible = save.belt > 0;
     belt.children.forEach((o, i) => {

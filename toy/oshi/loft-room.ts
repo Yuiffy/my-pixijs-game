@@ -1,8 +1,8 @@
-import { RecHall } from './rec-hall';
+import type { RecHall } from './rec-hall';
 import * as T from 'three';
 import { Reflector, RoundedBoxGeometry } from 'three/addons';
 import { basic, blob, box, boxGeo, sign, std, texture } from './materials';
-import { wings, equipment } from './loft';
+import { wings, equipment, rise, stairZ, footBath } from './loft';
 import { displayCase } from './display-case';
 import { finishes } from './loft-decor';
 import { displaySurface } from './loft-display';
@@ -32,17 +32,7 @@ function node(parent: T.Object3D, x: number, y: number, z: number) {
   g.position.set(x, y, z);
   return g;
 }
-function rounded(
-  g: T.Object3D,
-  m: T.Material,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  h: number,
-  d: number,
-  r = 0.06,
-) {
+function rounded(g: T.Object3D, m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, r = 0.06) {
   const part = new T.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), m);
   part.position.set(x, y, z);
   g.add(part);
@@ -74,10 +64,7 @@ function board(
   bg = '#12333f',
   fg = '#ffe8ba',
 ) {
-  const part = new T.Mesh(
-    new T.PlaneGeometry(w, h),
-    basic('white', sign(text, fg, bg, 512, Math.round((512 * h) / w))),
-  );
+  const part = new T.Mesh(new T.PlaneGeometry(w, h), basic('white', sign(text, fg, bg, 512, Math.round((512 * h) / w))));
   part.position.set(x, y, z);
   part.rotation.y = yaw;
   g.add(part);
@@ -127,9 +114,17 @@ function floor(g: T.Object3D) {
     }
   }
   wings.forEach((x, i) => {
-    if (i === 0 || i === wings.length - 1) {
+    if (i === 0) {
+      for (const sideDir of [-1, 1]) {
+        const edge = stairZ + sideDir * 1.23;
+        box(g, fern, x, 1.91, (edge + sideDir * 7) / 2, 0.2, 3.83, 7 - sideDir * edge);
+        box(g, wood, x, 1.91, edge, 0.28, 3.83, 0.1);
+      }
+      board(g, '↙   1 F', x + 0.12, 2.18, stairZ - 1.98, 1.22, 0.37, pi / 2);
+      return;
+    }
+    if (i === wings.length - 1) {
       box(g, fern, x, 1.91, 0, 0.2, 3.83, 14);
-      if (!i) board(g, 'L   ↓   回 到 一 楼', x + 0.12, 2.64, 0, 2.75, 0.42, pi / 2);
       return;
     }
     for (const j of [-1, 1]) {
@@ -141,9 +136,6 @@ function floor(g: T.Object3D) {
     box(g, dark, x, 3.36, 0, 0.28, 1.02, 3.66);
     box(g, brass, x, 2.93, 0, 0.3, 0.035, 3.38);
   });
-  const pad = node(g, 26, 0.022, 2);
-  rod(pad, fern, 0, 0, 0, 0.77, 0.025);
-  board(pad, 'L   ↓   一 楼', 0, 0.023, 0, 1.23, 0.34).rotation.set(-pi / 2, 0, -pi / 2);
   for (let x = 27; x < 62; x += 4) for (const i of [-1, 1]) box(g, brass, x, 0.013, i * 0.17, 0.51, 0.012, 0.09).rotation.y = i * 0.73;
   const hemi = new T.HemisphereLight('#ffe6c3', '#f9d7a8', 0.88);
   const sun = new T.DirectionalLight('#ffe7ce', 1.39);
@@ -242,6 +234,63 @@ function basin(g: T.Group, x: number, z: number, y: number) {
   rod(g, steel, x, y + 0.42, z - 0.2, 0.035, 0.29, 'z');
   rod(g, steel, x, y + 0.38, z - 0.08, 0.038, 0.12);
 }
+function bathChair(vanity: T.Group, updates: Update[]) {
+  const g = node(vanity, footBath.x - vanity.position.x, 0, footBath.z - vanity.position.z);
+  g.rotation.y = -pi / 2;
+  const shadow = blob(g, '#28160e', 1.8, 2.83, 0.69);
+  shadow.position.set(0, 0.021, 0.28);
+  rounded(g, wood, 0, 0.306, 0, 0.84, 0.086, 0.63, 0.025);
+  rounded(g, sea, 0, footBath.seat - 0.053, 0, 0.79, 0.106, 0.6, 0.05);
+  for (const side of [-1, 1]) {
+    for (const z of [-0.24, 0.24]) {
+      const h = z < 0 ? 0.92 : 0.3;
+      rod(g, oak, side * 0.35, h / 2, z, 0.038, h);
+      rod(g, brass, side * 0.35, 0.055, z, 0.04, 0.058);
+    }
+  }
+  rounded(g, wood, 0, 0.771, -0.255, 0.86, 0.285, 0.09);
+  rounded(g, fern, 0, 0.767, -0.191, 0.742, 0.239, 0.089);
+  rounded(g, milk, 0.242, 0.926, -0.219, 0.193, 0.039, 0.237, 0.015);
+  rounded(g, milk, 0.242, 0.794, -0.108, 0.193, 0.271, 0.038, 0.016);
+  box(g, sea, 0.242, 0.692, -0.086, 0.192, 0.018, 0.009);
+  const tub = node(g, 0, 0, footBath.basin);
+  const rim = (r: number, thickness: number, y: number, material: T.Material) => {
+    const part = new T.Mesh(new T.TorusGeometry(r, thickness, 6, 40), material);
+    part.rotation.x = -pi / 2;
+    part.position.y = y;
+    tub.add(part);
+    return part;
+  };
+  for (let i = 0; i < 28; i++) {
+    const angle = (i * pi) / 14;
+    const plank = box(
+      tub,
+      i % 3 === 0 ? wood : oak,
+      0.36 * Math.sin(angle),
+      0.141,
+      0.36 * Math.cos(angle),
+      0.084,
+      0.277,
+      0.03,
+    );
+    plank.rotation.set(0.107, angle, 0, 'YXZ');
+  }
+  rim(0.369, 0.016, 0.066, brass);
+  rim(0.383, 0.016, 0.217, brass);
+  rim(0.375, 0.019, 0.273, wood);
+  rod(tub, tile, 0, 0.113, 0, 0.34, 0.215, 'y', 0.362);
+  const ripples = [-1, 1].map((side) => {
+    const ripple = rim(0.12, 0.004, 0.223, pearl);
+    ripple.position.set(side * 0.104, 0.223, 0.032);
+    return ripple;
+  });
+  updates.push((time, occupied) => {
+    ripples.forEach((ripple, i) => {
+      ripple.visible = occupied.has('soak');
+      ripple.scale.setScalar(1 + 0.47 * Math.sin(time * 3.1 + i * pi));
+    });
+  });
+}
 function wet(g: T.Group, id: string, updates: Update[]) {
   if (id === 'fridge') {
     g.rotation.y = pi;
@@ -284,12 +333,24 @@ function wet(g: T.Group, id: string, updates: Update[]) {
       rounded(g, dark, 1, 1.98, 0, 1.84, 0.24, 0.85);
       box(g, light, 1, 1.84, 0.12, 1.42, 0.045, 0.33);
     } else {
-      rounded(g, steel, 0, 1.96, -0.49, 1.52, 1.26, 0.052);
+      rounded(g, steel, 0, 1.88, -0.49, 1.52, 1.37, 0.052);
+      const mirror = new Reflector(new T.PlaneGeometry(1.445, 1.3), {
+        textureWidth: 384,
+        textureHeight: 384,
+        color: 0xc8d0d3,
+        clipBias: 0.004,
+      });
+      mirror.position.set(0, 1.88, -0.454);
+      g.add(mirror);
+      const center = new T.Vector3();
+      const reflect = mirror.onBeforeRender.bind(mirror);
+      mirror.onBeforeRender = (...args: Parameters<typeof reflect>) => {
+        if (args[2].position.distanceTo(mirror.getWorldPosition(center)) < 5) reflect(...args);
+      };
       box(g, light, 0, 2.58, -0.428, 1.48, 0.049, 0.05);
       rod(g, rust, -0.746, 1.031, 0, 0.074, 0.21);
       for (const i of [-1, 1]) box(g, i === 1 ? mint : milk, -0.741 + i * 0.039, 1.211, 0, 0.02, 0.27, 0.022).rotation.z = -i * 0.143;
-      rod(g, wood, -0.49, 0.128, 0.89, 0.274, 0.246, 'y', 0.339);
-      rod(g, tile, -0.49, 0.248, 0.89, 0.292, 0.024);
+      bathChair(g, updates);
     }
   }
   if (id === 'wc' || id === 'bath') for (const key of id === 'wc' ? ['wc', 'squat'] : ['bath']) {
@@ -422,40 +483,18 @@ function sport(g: T.Group, id: string, updates: Update[], games: RecHall) {
       box(g, milk, j * 1.479, 0.801, 0, 0.028, 0.007, 1.54);
     }
     box(g, milk, 0, 0.801, 0, 2.97, 0.005, 0.014);
-    box(g, dark, 0, 0.883, 0, 0.026, 0.162, 1.64);
+    for (const side of [-1, 1]) rod(g, dark, 0, 0.883, 0.82 * side, 0.018, 0.206);
+    for (let i = 0; i < 5; i++) box(g, dark, 0, 0.804 + i * 0.033, 0, 0.008, 0.006, 1.64);
+    for (let i = -22; i <= 22; i++) box(g, dark, 0, 0.884, i * 0.037, 0.008, 0.158, 0.005);
     box(g, milk, 0, 0.972, 0, 0.031, 0.026, 1.65);
   }
   const shot = ball(g, light, -1, 0.85, 0, pool ? 0.047 : 0.038);
   const dots = pool ? Array.from({ length: 16 }, () => ball(g, mint, 0, 0.851, 0, 0.012)) : [];
   const pieces = [shot, ...targets];
-  // An unattended table has its own session. Two residents can share opposite
-  // ends. Their break never resets the player's shot or personal high score.
-  const cpu = new RecHall();
-  const keys = new Set<string>();
-  let last = 0;
-  let ready = 0;
   const rest = pieces.map((obj) => obj.position.clone());
-  updates.push((t, o) => {
-    const resident = o.has(id) || o.has(`${id}2`);
-    const table = games.game === id ? games : cpu;
-    if (table === cpu && resident) {
-      if (!cpu.game) {
-        cpu.start({ id: o.has(id) ? id : `${id}2`, label: '', act: pool ? 'pool' : 'ping' });
-        ready = t + 0.52;
-        last = t;
-      }
-      cpu.tick(Math.min(0.1, t - last), keys);
-      last = t;
-      if (pool && !cpu.rolling && t >= ready) {
-        const cue = cpu.balls[0];
-        const target = cpu.balls.slice(1).find((b) => !b.hidden);
-        if (target) cpu.aim = Math.atan2(target.z - cue.z, target.x - cue.x) + 0.021 * Math.sin(t);
-        cpu.hit();
-        ready = t + 3.45;
-      }
-      if (!pool && (!cpu.rally || cpu.phase >= 1.94)) cpu.hit();
-    } else if (cpu.game) cpu.start();
-    if (table.game === id) {
+  updates.push(() => {
+    const table = games.table(id);
+    if (table?.game === id) {
       if (pool) {
         pieces.forEach((mesh, i) => {
           const b = table.balls[i];
@@ -470,14 +509,9 @@ function sport(g: T.Group, id: string, updates: Update[], games: RecHall) {
           dot.position.set(x, 0.85, z);
         });
       } else {
-        const a = table.rally ? table.phase : 0;
-        const side = 1 - Math.abs(1 - a);
-        shot.position.set(
-          table.dir * (side * 3.32 - 1.66),
-          0.851 + Math.abs(Math.cos(a * 2 * pi)) * 0.42,
-          0.18 * Math.sin(a * pi),
-        );
-        shot.material = games.rally && games.incoming ? mint : light;
+        const { x, y, z } = table.flight;
+        shot.position.set(x, y, z);
+        shot.material = table === games && games.rally && games.incoming ? mint : light;
       }
       return;
     }
@@ -548,11 +582,11 @@ function build(parent: T.Group, games: RecHall) {
   };
 }
 export function upperFloor(scene: T.Scene, games: RecHall) {
-  const upper = node(scene, 0, 0, 0);
+  const upper = node(scene, 0, rise, 0);
   upper.visible = false;
   let render: ReturnType<typeof build> | undefined;
-  return (save: Save, t: number, occupied?: ReadonlySet<string>, upstairs = false) => {
-    upper.visible = !!(save.homeTech.loft && upstairs);
+  return (save: Save, t: number, occupied?: ReadonlySet<string>) => {
+    upper.visible = !!save.homeTech.loft;
     if (!upper.visible) return;
     if (!render) render = build(upper, games);
     render(save, t, occupied);

@@ -1,3 +1,4 @@
+import type { RecHall } from './rec-hall';
 import type { PerspectiveCamera } from 'three';
 import type { Spot } from './loft';
 import { clamp } from './world';
@@ -13,7 +14,8 @@ const views: Record<string, number[]> = {
   pet: [-0.95, 0.65, 2.35, 0.8],
   dry: [1.5, 1.25, 2.6, 0.36],
   look: [-0.74, 1.23, 1.86, 0.42],
-  wash: [0.25, 1, 2.7, 0.68],
+  wash: [0.29, 1.25, 2.06, 0.55],
+  soak: [0.86, 0.73, 2.39, 0.72],
   sink: [2.4, 1, 2.6, 0.85],
   fridge: [3.96, 1.02, 2.88, 0.76],
   cook: [2.36, 1.09, 2.8, 0.83],
@@ -22,10 +24,8 @@ const views: Record<string, number[]> = {
   pole: [0.52, 1.84, 3.13, 0.42],
   pull: [3.46, 1.31, 3.18, 0.54],
   dip: [2.48, 1.18, 2.76, 0.47],
-  dance: [3.46, 1.05, 3.16, 0.49],
+  dance: [3.32, 1.02, 4.51, 1.46],
   spar: [1, 1.1, 2.89, 0.47],
-  ping: [2.28, 0.98, 3.53, 1.29],
-  ping2: [-2.28, 0.98, 3.53, 1.29],
 };
 export function homeCamera(
   cam: PerspectiveCamera,
@@ -33,14 +33,15 @@ export function homeCamera(
   orbit: number,
   pitch: number,
   clear: (x: number, z: number, y: number, pad: number) => boolean,
+  games?: RecHall,
 ) {
   const { act, seat, id } = q;
   const closed = act === 'wc' || act === 'shower';
   const anchor = closed ? q : seat || q;
-  const offset = act === 'pet' || act === 'ping' ? (act === 'pet' ? 0.26 : 0.83) : 0;
-  const x = anchor.x + Math.sin(q.yaw) * offset;
-  const z = anchor.z - Math.cos(q.yaw) * offset;
-  let spec = views[id];
+  const offset = act === 'pet' ? 0.26 : 0;
+  const x = act === 'dance' ? 55.39 : anchor.x + Math.sin(q.yaw) * offset;
+  const z = act === 'dance' ? 4.12 : anchor.z - Math.cos(q.yaw) * offset;
+  let spec = act === 'dance' ? views.dance : views[id];
   if (id === 'pc' && Math.abs(orbit) < 0.38) {
     cam.position.set(38.69 - 0.25 * orbit, 1.407, -5.56);
     cam.lookAt(38.69, 1.352, -6.24);
@@ -51,11 +52,22 @@ export function homeCamera(
     cam.lookAt(35.55, 1.48, 6.46);
     return;
   }
-  if (act === 'pool') {
-    // Frame the complete felt from either end. Keep both long rails in shot.
-    const side = id === 'pool' ? -1 : 1;
-    cam.position.set(62 + 2.68 * side, 3.38, -3.75);
-    cam.lookAt(62 + 0.49 * side, 0.8, -3.75);
+  if (act === 'pool' || act === 'ping') {
+    // Keep both rails visible, bias framing slightly towards the active end.
+    const pool = act === 'pool';
+    const side = id.endsWith('2') ? 1 : -1;
+    const az = (pool ? 0.54 : Math.PI - 0.44) * side + orbit;
+    const height = clamp((pool ? 2.98 : 1.96) + pitch * 2.5, 1.05, 3.55);
+    const at = pool ? games?.railPoint : undefined;
+    const cz = pool ? -3.75 : 3.8;
+    const cx = 62 + (at ? at.x * 0.17 : side * 0.46);
+    const d = Math.min(
+      3.95,
+      Math.abs(3.48 / Math.sin(az)),
+      Math.abs((Math.cos(az) > 0 ? 6.66 - cz : -6.66 - cz) / Math.cos(az)),
+    );
+    cam.position.set(62 + d * Math.sin(az), height, cz + d * Math.cos(az));
+    cam.lookAt(cx, 0.84, cz + (at?.z || 0) * 0.14);
     return;
   }
   if (closed) spec = [0, 1.2, 2.8, 0.42];

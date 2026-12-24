@@ -81,6 +81,11 @@ node toy/oshi/regression.cjs
 
 ### 住客日常与试住
 
-- 住客有默认爱好，手动安排过的娱乐活动会写入 pastimes。按 B → 岗位能看位置、偏好和去找她，G 抱起后朝向设施按 J 或单击左键抛送。目标筛选会排除隔墙、占用和过远的位置。轮休占用按互动点编号预订，工作产量按整班平均结算。
+- 两层共用场景和寻路，走右侧楼梯。R 在房间内切磋，Shift + R 进入街头陪练。满区只使用真实住客，小窝不生成替身。
+- 镜前舞蹈使用本地小粉帽 MMD 工程导出的 Milk Tea Twist、Rise、Celeste 和 Little Comet 骨骼帧。游戏直接读取 dances.json，重烘焙才需要 output/sui-mmd 下原始 PMX/VMD 和 Python 的 NumPy、SciPy。import-dance.py 只导出骨骼数据。
+- 新增测试 home38.cjs、home-spar.cjs、motion-review.cjs、sports.cjs 和 wash.cjs。请先运行 node toy/oshi/pack.cjs。
+
+
+- 住客有默认爱好，手动安排过的娱乐活动会写入 pastimes。按 B → 岗位能看位置、偏好和去找她，按 F 牵手、长按 F 抱起，再按 F 就地松开或安置。左键向设施或空地抛送。目标筛选会排除隔墙、占用和过远的位置。轮休占用按互动点编号预订，工作产量按整班平均结算。
 - node toy/oshi/resident-stations.cjs 遍历二楼所有可抛送项目。resident-play.cjs 验证住客记忆、约战、重载、31 人自主休息和座位独占。loft-tour.cjs 逐个验证玩家操作、球房、电脑和自由摆床。pair-photo.cjs 检查双人结算与导出合影。
 - node toy/oshi/showroom.cjs --test 从 dev.html 生成独立试玩文件 showroom.html 并检查存档隔离。它使用内存中的临时档，刷新复原。正式包只包含常规游戏，不加载试住档。

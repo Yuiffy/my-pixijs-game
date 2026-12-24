@@ -16,35 +16,35 @@ const groups = [
     title: '救援装备',
     tip: '出击时按 E 带走，Y 放下。双手抱人时无法攻击。',
     nodes: [
-      project('carry', '单人背带', 180, '背一人，空出双手战斗', '', 1),
+      project('carry', '单人绑带', 180, '用交叉绑带固定一人，腾手战斗', '', 1),
       project('carry', '前抱后背', 1800, '再抱一人，放下后恢复攻击', 'carry', 2),
-      project('carry', '双人背架', 6800, '同时背两人，保持战斗能力', 'carry', 3),
+      project('carry', '左右双背', 6800, '两人各攀一肩，仍可战斗', 'carry', 3),
     ],
   },
   {
     title: '扩建楼层',
-    tip: '在屋里按 L 上下楼。购买后自动安装，也可在「布置」里添床。',
+    tip: '沿右侧 2F 指示走楼梯。购买后自动安装，也可在「布置」里添床。',
     nodes: [project('loft', '扩建二楼', 1500, '上楼布置家具、查看收藏', '')],
   },
   {
     title: '休闲家具',
-    tip: '靠近住客按 F 牵手或 G 抱起，到家具旁按 T 安置。',
+    tip: '轻按 F 牵手，长按抱起，在家具旁按 F 安置。',
     nodes: [
       project('sofa', '长沙发', 240, '坐下歇脚'),
       project('tv', '电视', 480, '坐在沙发上看电视', 'sofa'),
       project('bed', '舒适大床', 360, '安置住客，躺下睡觉'),
       project('closet', '衣柜', 320, '蜷起双腿藏进柜子'),
       project('pc', '电脑角', 800, '办公和玩游戏'),
-      project('pet', '满区小窝', 280, '蹲下摸摸满区'),
+      project('pet', '满区小窝', 280, '满区累了可回窝休息'),
     ],
   },
   {
     title: '日用设施',
-    tip: '按 T 体验家具，住客休息时也会自己使用。',
+    tip: '按 F 体验家具，住客休息时也会自己使用。',
     nodes: [
       project('kitchen', '开放厨房', 650, '洗菜、开火做饭'),
       project('fridge', '双门冰箱', 420, '拿雪糕和冷饮'),
-      project('wash', '盥洗池', 260, '刷牙、洗脸、洗脚'),
+      project('wash', '盥洗池与足浴椅', 260, '站着刷牙洗脸，另设座位泡脚'),
       project('bath', '淋浴间', 580, '独立沐浴隔间'),
       project('wc', '双卫', 350, '坐便与蹲便隔间'),
       project('balcony', '江景阳台', 900, '看风景、晾衣服'),
@@ -58,7 +58,7 @@ const groups = [
       project('wheel', '巨型跑轮', 850, '在轮中跑步'),
       project('pole', '练习杆', 380, '交替攀爬'),
       project('bars', '单双杠', 650, '引体向上、双杠支撑'),
-      project('dance', '舞蹈镜', 760, '对镜练舞'),
+      project('dance', '舞蹈镜', 760, '最多五人同步练舞'),
       project('spar', '对练垫', 780, '练习交手'),
       project('pool', '台球桌', 1250, '俯身瞄准击球'),
       project('ping', '乒乓球桌', 980, '挥拍接球'),
@@ -105,5 +105,5 @@ export function tree(s: Save) {
     })
     .join('');
   return `<div class="research"><div class="techStatus"><b>科技树\u3000${techNodes.filter((n) => has(t, n)).length} / ${techNodes.length}</b>
-    <span>当前携带\u3000${['公主抱', '单人背带', '前抱后背', '双人背架'][t.carry]}</span>点击消耗矿石，永久解锁</div>${cards}</div>`;
+    <span>当前携带\u3000${['公主抱', '单人绑带', '前抱后背', '左右双背'][t.carry]}</span>点击消耗矿石，永久解锁</div>${cards}</div>`;
 }

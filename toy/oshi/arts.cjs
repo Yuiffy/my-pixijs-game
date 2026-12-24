@@ -58,7 +58,7 @@ for (const id of [0, 3, 4]) {
 {
   const { g, p, enemy, step } = setup(0);
   p.charge = 0;
-  g.key('Space');
+  g.key('KeyZ');
   step(3);
   enemy.tech = 'slam';
   g.hit(enemy, p, true);

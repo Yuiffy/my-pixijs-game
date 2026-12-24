@@ -13,7 +13,6 @@ verify(
     await page.reload();
     await page.click('#base');
     await step(200);
-    await page.keyboard.press('l');
     await step(500);
     const visit = async (x, z, yaw, pitch = 0.14) => {
       await page.evaluate(
@@ -32,7 +31,7 @@ verify(
     await step(160);
     await snap('loftCollection');
     const spots = (await state()).house.choices.filter((q) => q.x > 17);
-    assert.equal(spots.length, 29);
+    assert.equal(spots.length, 33);
     for (const q of spots) {
       await visit(q.x, q.z, q.yaw, 0.23);
       await page.keyboard.press('t');

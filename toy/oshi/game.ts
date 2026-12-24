@@ -77,7 +77,7 @@ export const fresh = () => ({
   cameraMotion: true,
   arrows: true,
   showPack: true,
-  jumpMode: 0,
+  jumpMode: 1,
   orders: roster.map(() => 0),
   arrivals: roster.map(() => 0),
   bank: 0,

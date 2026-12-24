@@ -31,7 +31,6 @@ verify(
       assert((await state()).house.holding);
     };
     await approach();
-    await tap('l');
     const spots = (await state()).house.choices.filter((s) => s.x > 17);
     let throws = 0;
     const pictures = [
@@ -42,7 +41,7 @@ verify(
       'ping',
       'pool',
       'wash',
-      'pet',
+      'soak',
       'pole',
       'dance',
       'sofa1',
@@ -83,7 +82,7 @@ verify(
       await approach();
     }
     console.log('Completed', spots.length, 'resident handoffs,', throws, 'aimed throws');
-    assert.equal(spots.length, 29);
+    assert.equal(spots.length, 33);
   },
   'dev',
   1200,

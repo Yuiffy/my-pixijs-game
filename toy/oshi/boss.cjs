@@ -46,7 +46,7 @@ verify(async (ctx) => {
         b.elapsed > (wind[b.tech] || 1.2) - 0.22 &&
         b.elapsed < (wind[b.tech] || 1.2) + 0.04
       ) {
-        if (red.includes(b.tech)) await key('Space');
+        if (red.includes(b.tech)) await key('KeyZ');
         else await key('f');
       } else if (p.charge >= 100 && d < 6) {
         await key('c');
