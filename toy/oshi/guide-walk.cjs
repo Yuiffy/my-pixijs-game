@@ -4,7 +4,7 @@ process.env.FIXED = '36';
 const { verify } = require('./verify.cjs');
 const packaged = process.argv.includes('--portable');
 const lines = [
-  ['五星广场', '步行街牌楼', '五星街弯道', '公园路', '金鱼巷'],
+  ['五星广场', '五星美食街', '五星街弯道', '公园路', '金鱼巷'],
   ['新华书店', '骑楼里', '东门城楼', '客运码头', '柳江大桥', 'E · 龙城路桥头', 'E 口地下街', 'D 口街面'],
 ];
 verify(

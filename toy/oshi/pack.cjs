@@ -19,6 +19,20 @@ const pad = (b, c = 0) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 
 async function optimize(name, f) {
   const file = source + f + '.glb',
     dest = 'tmp/oshi/' + name + '.glb';
+  // A clean checkout can reuse the published GLBs without the local Tripo archive.
+  if (!fs.existsSync(file)) {
+    const entry = 'public/games/oshi/play.html';
+    if (fs.existsSync(entry)) {
+      const doc = fs.readFileSync(entry, 'utf8');
+      const match = doc.match(/const assets=(\{.*?\});<\/script>/);
+      const url = match && JSON.parse(match[1])[name];
+      if (url && url.startsWith('./assets/models/' + name + '.') && /^\.\/assets\/models\/[\w-]+\.[a-f0-9]{20}\.glb$/.test(url)) {
+        const bytes = fs.readFileSync(path.join(path.dirname(entry), url));
+        if (digest(bytes) === url.split('.').at(-2)) return bytes;
+      }
+    }
+    throw Error('Missing original and published GLB for ' + name);
+  }
   if (fs.existsSync(dest) && fs.statSync(dest).mtimeMs > fs.statSync(file).mtimeMs)
     return fs.readFileSync(dest);
   const b = fs.readFileSync(file),
@@ -59,6 +73,50 @@ async function optimize(name, f) {
   fs.writeFileSync(dest, result);
   console.log(name, result.length);
   return result;
+}
+// Only the tiny HTML manifest changes when an individual asset is replaced.
+// Hash the exact output bytes, independent of build path and timestamps.
+const digest = (bytes) => require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0, 20);
+function publishWeb(data, code, shell) {
+  const root = 'public/games/oshi';
+  const entry = root + '/play.html';
+  const old = fs.existsSync(entry) ? fs.readFileSync(entry, 'utf8') : '';
+  const manifest = {};
+  const sizes = new Map();
+  function emit(folder, name, ext, bytes) {
+    const hash = digest(bytes);
+    const dir = root + '/assets/' + folder;
+    const file = name.replace(/[^a-zA-Z0-9_-]+/g, '-') + '.' + hash + '.' + ext;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(dir + '/' + file, bytes);
+    const url = './assets/' + folder + '/' + file;
+    sizes.set(url, bytes.length);
+    return url;
+  }
+  for (const [key, value] of Object.entries(data)) {
+    const image = value.startsWith('data:image/');
+    const phone = key.startsWith('phone/');
+    const folder = image ? (key.startsWith('heads/') ? 'heads' : 'textures') :
+      phone ? 'phone' : key.startsWith('exhibits/') ? 'exhibits' : 'models';
+    const ext = image ? (value.startsWith('data:image/webp') ? 'webp' : 'jpg') : phone ? 'mp3' : 'glb';
+    const base = path.parse(key).name;
+    const bytes = Buffer.from(value.slice(value.indexOf(',') + 1), 'base64');
+    manifest[key] = emit(folder, base, ext, bytes);
+  }
+  const script = emit('runtime', 'game', 'js', Buffer.from(code));
+  const html = shell + '<script>const assets=' + JSON.stringify(manifest) +
+    ';</script><script src="' + script + '"></script></body></html>';
+  fs.writeFileSync(entry + '.tmp', html);
+  fs.renameSync(entry + '.tmp', entry);
+  // Retire only unchanged generated files referenced by the previous manifest.
+  const pattern = /\.\/assets\/(?:runtime|models|textures|heads|exhibits|phone)\/[\w-]+\.([a-f0-9]{20})\.(?:glb|jpg|webp|mp3|js)"/g;
+  for (const [quoted, hash] of old.matchAll(pattern)) {
+    const url = quoted.slice(0, -1);
+    const file = path.join(root, url);
+    if (!sizes.has(url) && fs.existsSync(file) && digest(fs.readFileSync(file)) === hash) fs.unlinkSync(file);
+  }
+  console.log('web', { files: sizes.size, shell: Buffer.byteLength(html),
+    total: [...sizes.values()].reduce((a,b)=>a+b, Buffer.byteLength(html)), largest: Math.max(...sizes.values()) });
 }
 async function pack() {
   const data = {
@@ -127,8 +185,10 @@ async function pack() {
     legalComments: 'inline',
     write: false,
   }).outputFiles[0].text;
+  const shell = fs.readFileSync('toy/oshi/index.html', 'utf8').split('</body>')[0];
+  if (process.argv.includes('--web')) publishWeb(data, code, shell);
   const html =
-    fs.readFileSync('toy/oshi/index.html', 'utf8').split('</body>')[0] +
+    shell +
     '<script>const assets=' +
     JSON.stringify(data) +
     ';' +

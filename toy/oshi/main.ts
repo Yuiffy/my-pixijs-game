@@ -31,6 +31,7 @@ import { StreetAudio } from './audio';
 import { agendas } from './intent';
 import { Tactical } from './tactics';
 import { original, Role, roster, suiTeam } from './entity';
+import { external } from './resources';
 import { missing, preload, models } from './models';
 import { House, present } from './house';
 import { Workshop } from './workshop';
@@ -137,11 +138,15 @@ function menu(mode: Mode) {
   }
   if (mode === 'raid') {
     const active = g.actors.map((a) => a.role);
+    if (g.dream) active.push('sui');
     if (!g.dream && !g.practice) {
-      active.push(...g.parcel.reserve);
       if (g.outing.role) active.push(g.outing.role);
-      else if (!g.roaming) active.push(...save.dates, ...g.called);
-      if (save.support) active.push(save.support);
+      if (!g.roaming) {
+        active.push(...g.parcel.reserve, ...g.called);
+        if (g.finale.active || !external('cookie')) active.push(...save.dates);
+      }
+      const helper = availableRole(g);
+      if (helper) active.push(helper);
     }
     prepare(active);
     const race = !!g.dream?.music.race;
@@ -1088,8 +1093,13 @@ function advance(dt: number) {
     return;
   }
   if (g.mode === 'raid') {
+    const atSquare = g.finale.active;
     const n = Math.ceil(dt * 60);
     for (let i = 0; i < n; i++) g.tick(dt / n);
+    if (!atSquare && g.finale.active && g.mode === 'raid' && missing(save.dates).length) {
+      prepare(save.dates);
+      return;
+    }
     if (g.mode !== before) menu(g.mode);
     else {
       hudUpdate();
@@ -1230,12 +1240,10 @@ async function boot() {
     () => v.renderer.domElement,
     () => menu(g.mode === 'house' ? 'base' : 'pause'),
   );
-  await load(
-    (n) => {
-      $('progress').textContent = `干员就位\u3000${n} / 9`;
-    },
-    ['cookie', 'imp', ...original],
-  );
+  const starters: Role[] = external('cookie') ? ['cookie'] : ['cookie', 'imp', ...original];
+  await load((n) => {
+    $('progress').textContent = `干员就位 ${n} / ${starters.length}`;
+  }, starters);
   ready = true;
   menu('title');
   advance(0);

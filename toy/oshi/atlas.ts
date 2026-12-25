@@ -1,3 +1,4 @@
+import { foodGate } from './promenade-plan';
 import { point, solids, ramps, walkable, type Point } from './world';
 import { entries, landings, mines } from './tunnel';
 import { isBasement } from './river-ground';
@@ -17,7 +18,7 @@ export const sights = [
   { ...point(35, -111), name: '金鱼巷', icon: '巷' },
   { ...point(42, -56, 4.5), name: '五星环廊', icon: '廊' },
   { ...point(-45.5, 27.4), name: '夜市', icon: '食' },
-  { ...point(0, -49), name: '步行街牌楼', icon: '门' },
+  { ...point(foodGate.x, foodGate.z), name: foodGate.name, icon: '门' },
   { ...point(104, 61, 9), name: '酒店天台', icon: '台' },
   { ...point(58, 59), name: '骑楼里', icon: '拱' },
   { ...point(65, -26), name: '星光影城', icon: '映' },
@@ -72,10 +73,10 @@ export function streetPlan() {
  <path d="M-88 108V185M-117.5 142H-88M43.5 142H14V155" stroke="#8292a0" stroke-width="7" fill="none"/><path d="M-88 108V185" stroke="#e5edfa" stroke-width=".65" stroke-dasharray="4 3"/><path d="M-20 153V176H24V165H20V153H12V165H-12V153Z" fill="#36586b"/>
  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
  <path d="M35 -111V-87H43V-58 M-87 44H-115V84H-88M-57 0V44H-26M88 0V81H113V118 M-46 0V27H-40V44" stroke="#3b525c" stroke-width="4"/>
- <path d="M0 -109L4 -111H55V-87M-48 -87H93M-145 0H145 M-87 -73V112 M-145 117H145" stroke="#49616b" stroke-width="7"/>
- <path d="M0 -109V84 M0 -60H14A34 34 0 0 1 48 -26V0" stroke="#876d4b" stroke-width="9"/>
- <path d="M0 -109L4 -111H55V-87M-48 -87H93M-145 0H145 M-87 -73V112 M-145 117H145" stroke="#9cc5d177" stroke-width=".6" stroke-dasharray="3 2"/>
- <path d="M0 -109V84 M0 -60H14A34 34 0 0 1 48 -26V0" stroke="#ffe4a188" stroke-width=".8" stroke-dasharray="3 2"/>
+ <path d="M0 -109L4 -111H55V-87M-48 -87H93M-145 0H145 M43.5 -26.9H65 M-87 -73V112 M-145 117H145" stroke="#49616b" stroke-width="7"/>
+ <path d="M0 -109V84 M0 -60H14C30 -60 43.5 -47 43.5 -26.9V0" stroke="#876d4b" stroke-width="9"/>
+ <path d="M0 -109L4 -111H55V-87M-48 -87H93M-145 0H145 M43.5 -26.9H65 M-87 -73V112 M-145 117H145" stroke="#9cc5d177" stroke-width=".6" stroke-dasharray="3 2"/>
+ <path d="M0 -109V84 M0 -60H14C30 -60 43.5 -47 43.5 -26.9V0" stroke="#ffe4a188" stroke-width=".8" stroke-dasharray="3 2"/>
  </g>`;
   for (const s of solids) {
     if (s.y > 0.3 || s.h < 3 || s.type === 'fixture' || s.type === 'stair') continue;
@@ -154,28 +155,22 @@ export function overview(
   const dy = az < 48 || (az < 270 && player.z > 0 && player.z < 55) ? 1 : -1;
   occupied.push({ x: ax - 10, z: az - 10, w: 20, h: 20 });
   function selfLabel() {
-    let sx = dx;
-      let sz = dy;
-    // Pick a quadrant only after plotting all icons. The leader must not
-    // obscure the destination, a B1 exit or a neighbouring landmark.
-    for (const [a, b] of [
-      [dx, dy],
-      [-dx, dy],
-      [dx, -dy],
-      [-dx, -dy],
-    ]) {
-      if (fits({ x: ax + a * 33 - 22, z: az + b * 17 - 7, w: 44, h: 14 })) {
-        sx = a;
-        sz = b;
-        break;
+    // On the full map all four near quadrants can be occupied around the sculpture.
+    function chooseAnchor() {
+      for (const [width, height] of [[33, 17], [0, 23], [35, 0], [33, 32], [0, 39], [53, 18], [33, 48]]) {
+        for (const [a, b] of [[dx, dy], [-dx, dy], [dx, -dy], [-dx, -dy]]) {
+          const x = ax + a * width;
+          const z = az + b * height;
+          if (fits({ x: x - 22, z: z - 7, w: 44, h: 14 })) return [x, z];
+        }
       }
+      return [ax + dx * 33, az + dy * 17];
     }
-    const tx = ax + sx * 33;
-      const tz = az + sz * 17;
+    const [tx, tz] = chooseAnchor();
     occupied.push({ x: tx - 22, z: tz - 7, w: 44, h: 14 });
     const here = floorNumber(player);
     const caption = !same ? '回到自己' : here === layer ? '你在这里' : `你在${levels[here]}`;
-    return `<g data-locate="1" style="cursor:pointer"><path d="M${ax} ${az}l${sx * 13} ${sz * 17}H${tx}" stroke="#fff" stroke-width="1.1" fill="none"/>
+    return `<g data-locate="1" style="cursor:pointer"><path d="M${ax} ${az}l${Math.sign(tx - ax) * 13} ${tz - az}H${tx}" stroke="#fff" stroke-width="1.1" fill="none"/>
  <rect x="${tx - 21}" y="${tz - 6.5}" width="42" height="13" rx="3" fill="#fff" stroke="#182a42" stroke-width="1"/>
  <text x="${tx}" y="${tz + 2.4}" font-size="7.2" font-weight="900" text-anchor="middle" fill="#131c2f">${caption}</text>
  <g transform="${tag(ax, az)}"><circle r="10" fill="#338bff44" stroke="#c0e8ff" stroke-width=".65" class="locatePulse"/>
@@ -260,7 +255,7 @@ export function overview(
         // E and the bridgehead use the same pavement. Let the stair own
         // this icon so it cannot obscure the basement entrance.
         if (q.name === '龙城路桥头') return;
-        if (layer === 0 && ['五星环廊', '步行街牌楼', '酒店天台', '星光影城'].includes(q.name) && zoom > 190) return;
+        if (layer === 0 && ['五星环廊', '酒店天台', '星光影城'].includes(q.name) && zoom > 190) return;
         pin(q, q.name, q.icon, i === 0 || q.name === '五星街' ? honey : '#f3e6cc', false, i);
       });
       g.doors.forEach((d) => {
@@ -277,6 +272,8 @@ export function overview(
     // own verified stretch of pavement, never on a neighbouring block.
     for (const [title, x, z, vertical] of [
       ['中山中路', -48, 0, false],
+      ['中山东路', 56, -26.5, false],
+      ['解放南路', 0, -32, true],
       ['龙城路', -88, 29, true],
       ['解放南路', 0, 39, true],
     ] as const) {

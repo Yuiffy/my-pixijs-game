@@ -18,13 +18,13 @@ const g = new Game(fresh());
 g.start(36);
 let positions = 0;
 for (const p of [...spawns, ...outposts, ...sights, ...highSites, ...entries, ...landings]) {
-  for (const zoom of [310, 190, 123, 68]) {
+  for (const zoom of [400, 310, 190, 123, 68]) {
     Object.assign(g.player, p);
-    const cx = Math.min(155 - zoom / 2, Math.max(-155 + zoom / 2, p.x));
-    const cz = Math.min(185 - zoom / 2, Math.max(-125 + zoom / 2, p.z));
+    const cx = Math.min(200 - zoom / 2, Math.max(-200 + zoom / 2, p.x));
+    const cz = Math.min(185 - zoom / 2, Math.max(-215 + zoom / 2, p.z));
     const text = overview(g, floorNumber(p), cx, cz, zoom, false, g.doors[0]);
     const box = text.match(/<rect x="([-.\d]+)" y="([-.\d]+)" width="42" height="13"/);
-    check(box && text.includes('你在这里'));
+    check(box && text.includes('你在这里'), JSON.stringify({p,zoom}));
     if (p.name && zoom === 123) check(text.includes(p.name + '</text>'), p.name);
     const x = +box[1],
       z = +box[2];
@@ -54,8 +54,8 @@ verify(async ({ page, state, step, snap, assert }) => {
     const arrow = await you.boundingBox();
     const px = arrow.x + arrow.width / 2,
       pz = arrow.y + arrow.height / 2;
-    assert(Math.abs(px - bounds.x - (bounds.width * (155 + x)) / 310) < 2);
-    assert(Math.abs(pz - bounds.y - (bounds.height * (125 + z)) / 310) < 2);
+    assert(Math.abs(px - bounds.x - (bounds.width * (200 + x)) / 400) < 2);
+    assert(Math.abs(pz - bounds.y - (bounds.height * (215 + z)) / 400) < 2);
     assert(
       await page.evaluate(({ px, pz }) => !!document.elementFromPoint(px, pz)?.closest('[data-locate]'), {
         px,

@@ -6,7 +6,7 @@ import {
   kiosks,
   promenadeStairs,
   arc,
-  archZ,
+  foodGate,
   columns,
   end,
   gardens,
@@ -45,11 +45,11 @@ function entrance() {
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.lineJoin = 'round';
-      c.font = '1000 236px "Microsoft YaHei", sans-serif';
-      Array.from('五星商业步行街').forEach((s, i) => {
-        const x = (i - 3) * 269;
+      c.font = '1000 329px "Microsoft YaHei", sans-serif';
+      Array.from(foodGate.name).forEach((s, i) => {
+        const x = (i - 2) * 375;
         c.save();
-        c.translate(x, x * x * 0.000167 - 37);
+        c.translate(x, x * x * 0.00015 - 42);
         c.rotate(Math.atan(0.000334 * x));
         c.shadowBlur = 28;
         c.shadowColor = '#fe3708';
@@ -63,10 +63,10 @@ function entrance() {
         c.strokeStyle = '#ff8c1b';
         c.lineWidth = 4;
         c.strokeText(s, 0, 0);
-        const glow = c.createLinearGradient(0, -118, 0, 118);
-        glow.addColorStop(0, '#fff7bf');
-        glow.addColorStop(0.64, '#ffac36');
-        glow.addColorStop(1, '#ff6716');
+        const glow = c.createLinearGradient(0, -160, 0, 160);
+        glow.addColorStop(0, '#ffb390');
+        glow.addColorStop(0.64, '#ff3824');
+        glow.addColorStop(1, '#f7190b');
         c.fillStyle = glow;
         c.fillText(s, 0, 0);
         c.restore();
@@ -86,7 +86,7 @@ const panels = {
   supply: ['柳江记忆供销社', '#12352f', '#ff6133'],
   rice: ['云   片   糕', '#7c2111', '#fbeac8'],
   osmanthus: ['小 桂 花', '#663022', '#ffe699'],
-  photo: ['青   山   影   社', '#23323f', '#ffefc3'],
+  eastRoad: ['中 山 东 路   →', '#123662', '#fffbe7'],
   pickles: ['阿 姐 酸 嘢', '#045c4d', '#efff99'],
   grill: ['百 味 烧 烤', '#6b2b18', '#ffc775'],
   club: ['夜   舞   台', '#311137', '#ff8bdb'],
@@ -95,14 +95,14 @@ const panels = {
   busWest: ['← 北 口 车 站', '#173660', '#fffbe7'],
   jinyu: ['↖ 金 鱼 巷', '#173660', '#fffbe7'],
   herbal: ['百 草 药 房', '#042e32', '#92f8da'],
-  citrus: ['柳 城 蜜 橘', '#396630', '#ffe891'],
+  backWest: ['五星广场  →', '#163764', '#fffbe7'],
   fashion: ['云  裳  衣  坊', '#292022', '#ffe3ac'],
   bbq: ['公 园 烧 烤', '#5c2114', '#ffb759'],
   sweets: ['桂  花  糖  铺', '#4d2f19', '#ffe199'],
-  galleryEast: ['五星环廊  →', '#0c393b', '#9dffe7'],
-  bus: ['↑  北口车站', '#173660', '#fffbe7'],
-  galleryWest: ['←  五星环廊', '#0c393b', '#9dffe7'],
-  plaza: ['↑  五星广场', '#173660', '#fffbe7'],
+  tofu: ['豆 腐 花', '#741d13', '#ffedaa'],
+  snail: ['炒 螺 蛳', '#8e1713', '#ffe8ac'],
+  ice: ['木 薯 羹', '#713325', '#ffe6af'],
+  fruit: ['柳 州 酸 嘢', '#21594c', '#ffec9a'],
 } as const;
 type Panel = keyof typeof panels;
 const marquees = Object.values(panels);
@@ -186,21 +186,18 @@ export function promenade(cube: Cube, quad: Quad, pool: Pool, put: Put, lane: M,
   };
   // The lettering follows a shallow steel truss, with clear space for the night patrol below.
   const crown = entrance();
-  for (const dx of [-7, 7]) {
-    cylinder(dark, dx, 0.47, archZ, 0.72, 0.85, 0.94);
-    cylinder(cream, dx, 0.5, archZ, 0.75, 0.8, 0.65);
-    cylinder(amber, dx, 0.87, archZ, 0.74, 0.74, 0.07);
-    cylinder(brass, dx, 3.74, archZ, 0.22, 0.38, 5.65);
-    for (let j = 0; j < 10; j++) {
-      const a = (j * pi) / 5;
-      cylinder(j % 2 ? dark : cream, dx + 0.32 * sin(a), 3.77, archZ + 0.32 * cos(a), 0.056, 0.056, 5.65, 6);
-    }
-    for (const h of [1.17, 5.47, 5.65, 6.31]) cylinder(amber, dx, h, archZ, 0.44, 0.44, 0.08);
-    pool(dx, 0.024, archZ, 6, 6, '#fa8429');
+  const { x: gateX, z: archZ, half } = foodGate;
+  for (const side of [-1, 1]) {
+    const x = gateX + side * half;
+    cylinder(dark, x, 0.32, archZ, 0.38, 0.41, 0.64);
+    cylinder(brass, x, 3.2, archZ, 0.14, 0.19, 5.62);
+    for (const offset of [-0.21, 0.21]) cube(red, x + offset, 3.25, archZ, 0.05, 5.5, 0.06);
+    for (const h of [0.56, 0.73, 5.55, 5.85]) cylinder(amber, x, h, archZ, 0.275, 0.275, 0.07);
+    pool(x, 0.024, archZ, 4, 4, '#fa4829');
   }
   const truss = (i: number, y: number, z: number) => {
-    const x = ((i - 12) * 7) / 12;
-    return new T.Vector3(x, 7.9 - x * x * 0.029 + y, archZ + z);
+    const x = ((i - 12) * half) / 12;
+    return new T.Vector3(gateX + x, 6.56 - x * x * 0.036 + y, archZ + z);
   };
   for (let i = 0; i < 24; i++) {
     for (const h of [-0.37, 0.37]) {
@@ -210,7 +207,7 @@ export function promenade(cube: Cube, quad: Quad, pool: Pool, put: Put, lane: M,
     }
     beam(dark, truss(i, -0.37, 0.08), truss(i + 1, 0.37, 0.08), 0.055);
   }
-  for (const side of [-1, 1]) quad(crown, 0, 7.49, archZ + 0.54 * side, 13.71, 3.43, side > 0 ? 0 : pi);
+  for (const side of [-1, 1]) quad(crown, gateX, 6.29, archZ + 0.47 * side, 10.62, 2.66, side > 0 ? 0 : pi);
   const star = new T.Shape();
   for (let i = 0; i < 10; i++) {
     const a = (i * pi) / 5;
@@ -219,30 +216,30 @@ export function promenade(cube: Cube, quad: Quad, pool: Pool, put: Put, lane: M,
     else star.moveTo(0, 1);
   }
   for (let j = -2; j <= 2; j++) {
-    const s = 0.99 - Math.abs(j) * 0.19;
-    const y = 9.87 - 0.222 * j * j;
-    cylinder(dark, j * 2, 8.55 - 0.16 * j * j, archZ, 0.055, 0.055, 1.94, 6);
+    const s = 0.77 - Math.abs(j) * 0.1;
+    const y = 8.17 - 0.145 * j * j;
+    cylinder(brass, gateX + j * 1.72, y - 0.85, archZ, 0.055, 0.055, 1.7, 6);
     put(
       new T.ExtrudeGeometry(star, { depth: 0.31, bevelSegments: 1, bevelSize: 0.034, bevelThickness: 0.036 })
         .scale(s, s, 1)
-        .translate(j * 2, y, archZ - 0.15),
+        .translate(gateX + j * 1.72, y, archZ - 0.15),
       amber,
     );
     for (const side of [-1, 1]) put(
         new T.ShapeGeometry(star)
           .scale(s * 0.86, s * 0.86, 1)
           .rotateY(side > 0 ? 0 : pi)
-          .translate(j * 2, y, archZ + 0.21 * side),
+          .translate(gateX + j * 1.72, y, archZ + 0.21 * side),
         pearl,
       );
   }
-  for (const side of [-1, 1]) {
-    cube(brass, side * 3.45, 6.394, archZ, 0.063, 2, 0.066);
-    cube(dark, side * 2.07, 5.45, archZ, 4.13, 0.965, 0.23);
-    ad(side > 0 ? 'galleryEast' : 'bus', side * 2.07, 5.45, archZ + 0.132, 3.99, 0.826, 0);
-    ad(side > 0 ? 'galleryWest' : 'plaza', side * 2.07, 5.45, archZ - 0.132, 3.99, 0.826, pi);
-  }
-  pool(0, 0.02, archZ, 17, 8, '#ff7028');
+  pool(gateX, 0.02, archZ, 12, 6, '#ff4028');
+  // At the stair landing the cross street continues east. From the reverse
+  // side the westbound route to the sculpture is on the pedestrian's right.
+  cube(dark, 50.52, 3.71, -25.88, 2.59, 0.7, 0.12);
+  ad('eastRoad', 50.52, 3.71, -25.8, 2.5, 0.62, 0);
+  ad('backWest', 50.52, 3.71, -25.96, 2.5, 0.62, pi);
+  for (const x of [49.61, 51.43]) cube(brass, x, 4.09, -25.88, 0.05, 0.24, 0.05);
 
   // Three stepped facades share one arc. The middle bay bridges a real through lane.
   const curve = (a: number, b: number, n: number, r = 42) => Array.from({ length: n + 1 }, (_, i) => arc(a + ((b - a) * i) / n, r));
@@ -553,10 +550,10 @@ export function promenade(cube: Cube, quad: Quad, pool: Pool, put: Put, lane: M,
     [lane, 8, 11],
     [retail, 5, 2, 'club', 'pickles'],
     [lane, 7, 1, 'grill', 'herbal'],
-    [lane, 4, 0, 'photo'],
-    [retail, 1, 3, 'citrus'],
-    [lane, 1, 4, 'osmanthus'],
-    [lane, 6, 5],
+    [lane, 4, 0, 'tofu'],
+    [retail, 1, 3, 'snail'],
+    [lane, 1, 4, 'ice'],
+    [lane, 6, 5, 'fruit'],
   ];
   function frontage(a: XZ, b: XZ, h: number, id: number) {
     const { w, rot, X, Z } = chord(a, b);

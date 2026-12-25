@@ -1,3 +1,4 @@
+import { external } from './resources';
 import * as T from 'three';
 
 declare const assets: Record<string, string>;
@@ -5,7 +6,7 @@ const pi = Math.PI;
 export const loader = new T.TextureLoader();
 // The apartment and bedroom are built lazily. Decode their repeating materials during the title load.
 const warm = new Map<string, T.Texture>();
-for (const f of Object.keys(assets)) if (f.endsWith('_1k.jpg') || f === 'river.png') warm.set(f, loader.load(assets[f]));
+for (const f of Object.keys(assets)) if (!external(f) && (f.endsWith('_1k.jpg') || f === 'river.png')) warm.set(f, loader.load(assets[f]));
 export function texture(file: string, color = true) {
   const base = warm.get(file);
   const t = base?.image ? base.clone() : loader.load(assets[file]);

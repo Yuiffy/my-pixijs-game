@@ -2,6 +2,12 @@
 
 第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
 
+## 网页与离线打包
+
+从仓库根目录执行 `node toy/oshi/pack.cjs --web --release`。网页入口是 `public/games/oshi/play.html`，和同级 assets 目录一起发布。入口每次重新验证，脚本、GLB、贴图和 MP3 使用内容哈希与一年缓存。只用静态文件服务时也应照 next.config.mjs 设置响应头。离线单文件另存到 `output/oshi/play.html`，不覆盖网站入口。未提供本地 Tripo 原件时，构建器校验并复用上次网页发布的对应模型。
+
+生产服务启动后运行 `node toy/oshi/web-test.cjs http://127.0.0.1:3000`，检查首屏、二次访问缓存、出击、梦境、基地和约会。运行 `node toy/oshi/gate42.cjs` 检查五星美食街和北线入口。
+
 ## 岁己小队
 
 旧 ID sui 保留给小粉帽 R13，另四名干员追加在原名单之后。旧 27 人路线码沿用原阵容池，新码增加一位以容纳 31 人。常规打包直接读取已压缩的 GLB 和头像。需要从本地 Blender 源文件重制时，先在 tmp/oshi 安装 @gltf-transform/core、@gltf-transform/extensions、@gltf-transform/functions 和 meshoptimizer，再依次执行以下命令。源文件目录可替换为同结构的本地检出目录。

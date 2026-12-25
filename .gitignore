@@ -61,3 +61,6 @@ next-env.d.ts
 *.stackdump
 __pycache__/
 *.py[cod]
+
+# Local Oshi offline builds and test captures
+/output/oshi/

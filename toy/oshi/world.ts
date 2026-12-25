@@ -1,6 +1,6 @@
 import { arcadeWalls } from './arcade-plan';
 import { shore } from './river-ground';
-import { promenadePlan } from './promenade-plan';
+import { foodGate, promenadePlan } from './promenade-plan';
 import { bookWalls, bookRamps, bookName } from './book-plan';
 import { level, inside, edges, underground, surfaceTrace, undergroundName } from './tunnel';
 import { parts, tiny, origin, bedroomName } from './mini-plan';
@@ -102,7 +102,7 @@ for (const x of [-21, -12.25, 12.25, 21]) for (const z of [-1.9, 1.9]) rect(x - 
 for (const [x, z] of [
   [-5, -35],
   [4, -16],
-  [46, -17],
+  [48, -14],
   [-42, 5],
   [-42, -5],
   [29, 5],
@@ -338,6 +338,8 @@ export function zone(p: Point) {
   if (p.z >= 111 && p.z <= 119 && p.x >= -83 && p.x < -42) return '曙光中路';
   if (p.x >= 31 && p.x <= 79 && p.z >= 33 && p.z <= 84) return '骑楼里';
   if (p.x >= 30 && p.x <= 39 && p.z > -107 && p.z < -90) return '金鱼巷口';
+  if (p.y < 3 && Math.abs(p.x - foodGate.x) < foodGate.half && Math.abs(p.z - foodGate.z) < 5) return foodGate.name;
+  if (p.y < 3 && p.x >= 49 && p.x < 65 && p.z > -30 && p.z < -23) return '中山东路';
   if (p.x >= 62 && p.x <= 87 && p.z >= -48 && p.z <= -23) return '星光影城外';
   const bookstore = bookName(p);
   if (bookstore) return bookstore;
@@ -358,7 +360,7 @@ export function zone(p: Point) {
   if (p.x > 86 && p.x < 142 && p.z > 84 && p.z < 115) return p.y > 3 ? '东门城墙' : '东门城楼';
   if (p.x >= -57 && p.x <= -11 && p.z >= -52 && p.z <= -26) return p.y > 7.5 ? '百货天台' : p.y > 2.6 ? '百货二楼' : '百货中庭';
   if (p.z >= -22 && p.z <= -10 && p.x > 11 && p.x < 42) return p.y > 2 ? '东侧停车楼顶' : '五星街停车场';
-  if (Math.abs(p.x) < 10 && p.z >= -53 && p.z < -12 && p.y < 3) return '五星商业步行街';
+  if (Math.abs(p.x) < 8 && p.z >= -68 && p.z <= -12 && p.y < 3) return '解放南路';
   if (Math.abs(p.x) < 11 && Math.abs(p.z) < 12) return '五星广场';
   if (Math.abs(p.x) <= 8 && p.z >= 12 && p.z < 61) return '解放南路';
   if (Math.abs(p.z) <= 7 && p.x <= -11 && p.x > -83) return '中山中路';

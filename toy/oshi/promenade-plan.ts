@@ -28,7 +28,8 @@ export const gardens: [number, number, 'palm' | 'basket' | 'bed'][] = [
   [5, -35, 'bed'],
 ];
 export const columns = [0.21, 0.53, 0.74, 1.09, 1.35].map((a) => arc(a, 38.3));
-export const archZ = -50.4;
+// Between the parking ramp and the east gallery stair, facing the street to the south.
+export const foodGate = { x: 43.5, z: -26.9, half: 5.18, name: '五星美食街' };
 export const landing = { x: 45.1, z: -58, width: 3.4 };
 
 export const promenadeStairs: typeof links = [
@@ -98,5 +99,8 @@ export function promenadePlan(solids: Solid[], stairs: typeof links) {
     rect(x - r, z - r, x + r, z + r, kind === 'basket' ? 1.83 : 4.1, 'fixture', 0.82);
   }
   for (const [x, z] of columns) rect(x - 0.38, z - 0.38, x + 0.38, z + 0.38, 4.12);
-  for (const x of [-7, 7]) rect(x - 0.66, archZ - 0.66, x + 0.66, archZ + 0.66, 6.65);
+  for (const side of [-1, 1]) {
+    const x = foodGate.x + side * foodGate.half;
+    rect(x - 0.39, foodGate.z - 0.39, x + 0.39, foodGate.z + 0.39, 5.95);
+  }
 }

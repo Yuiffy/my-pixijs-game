@@ -1,7 +1,8 @@
 import type { Game, Role } from './game';
 import type { StreetAudio } from './audio';
 
-declare const assets: Record<string, string>;
+import { binaryAsset } from './resources';
+
 const substitutes: Partial<Record<Role, string>> = { otter: 'shiori', manqu: 'hazel' };
 function voice(role: Role) {
   return role.startsWith('sui-') ? 'sui' : substitutes[role] || role;
@@ -22,9 +23,7 @@ export class Receiver {
   private async load(key: string, c: AudioContext) {
     const prev = this.clips.get(key);
     if (prev) return prev;
-    const binary = atob(assets[`phone/${key}`]);
-    const bytes = Uint8Array.from(binary, (s) => s.charCodeAt(0));
-    const buffer = await c.decodeAudioData(bytes.buffer);
+    const buffer = await c.decodeAudioData(await binaryAsset(`phone/${key}`));
     this.clips.set(key, buffer);
     return buffer;
   }

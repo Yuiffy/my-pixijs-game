@@ -71,6 +71,19 @@ function bench(b: Puppet, s: DateSpot, t: number, partner: boolean) {
   const tree = s.act === 'tree';
   const chat = tree || s.act === 'chat';
   const small = mascot(b.role);
+  // Rigid mascots have no Head joint. Anchor the face, not the feet, to the lap.
+  if (small && s.act === 'lap') {
+    const curled = b.role === 'manqu';
+    anchor(b, s, curled ? -0.308 : -0.406, 0.245);
+    b.shadow.visible = false;
+    // The curled tail and the oversized head share a single rigid mesh.
+    // Puppet.update restores Manqu's stride scale when leaving the bench.
+    if (curled) b.pivot.scale.setScalar(0.64);
+    b.pivot.rotation.set(-0.38 + breath * 0.016, 0, curled ? 1.27 : 1.35);
+    v.set(0, b.size * b.pivot.scale.y * (curled ? 0.65 : 0.805), 0).applyQuaternion(b.pivot.quaternion);
+    b.pivot.position.set(-v.x, (curled ? 0.957 : 0.9) + breath * 0.005 - v.y, -v.z);
+    return;
+  }
   const left = chat ? side * 0.493 : s.act === 'lean' ? side * 0.305 : -0.476 + (small ? 0.67 : 0);
   anchor(b, s, left, tree ? 0.965 : 0.043, chat ? -side * 0.275 : 0);
   sit(b, tree ? 0.564 : 0.506, t);
@@ -299,6 +312,11 @@ export class OutingView {
         const swap = o.site.act === 'lap' && o.restingHero && !mascot(partner.role);
         activity(hero, o.site, t, swap);
         activity(partner, o.site, t, !swap);
+        if (o.site.act === 'lap' && mascot(partner.role)) {
+          const pet = Math.sin(t * 1.74);
+          const curled = partner.role === 'manqu';
+          grip(hero, 'Left', 0.18 + 0.065 * pet, (curled ? 1.226 : 1.127) + 0.005 * pet, 0.22, 1, -0.5, -1);
+        }
         const line = swap && t < 6 ? '累了吧？躺一会儿，我陪着你。' : swap ? '' : speech(o.site, t, o.first);
         if (line) view.mark(o.site, o.site.act === 'pull' ? 2.98 : o.site.act === 'snack' ? 2.38 : 1.94, line, 'goal');
       }

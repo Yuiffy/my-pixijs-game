@@ -56,6 +56,12 @@ const nextConfig = isEsaStaticExport
     }
   : {
       ...(distDir ? { distDir } : {}),
+      async headers() {
+        return [
+          { source: '/games/oshi/assets/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+          { source: '/games/oshi/play.html', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+        ];
+      },
       async redirects() {
         return [{ source: '/game', destination: '/demos', permanent: true }];
       },
