@@ -105,7 +105,7 @@ const back: Brush = (c, w, h) => {
 };
 
 // The same faded green slip, number 017, that was lying in the show flat.
-const appointment: Brush = (c, w, h) => {
+const appointment = (reserved: boolean): Brush => (c, w, h) => {
   paper(c, w, h, "#cbbd99");
   c.fillStyle = "#335751";
   c.fillRect(0, 0, w, 76);
@@ -126,9 +126,9 @@ const appointment: Brush = (c, w, h) => {
   c.save();
   c.translate(76, 434);
   c.rotate(-0.055);
-  c.font = script(87);
+  c.font = script(reserved ? 80 : 87);
   c.fillStyle = "#24303c";
-  c.fillText("爸爸补牙复诊", 0, 0);
+  c.fillText(reserved ? "小宁陪我来的" : "爸爸补牙复诊", 0, 0);
   c.lineWidth = 4;
   c.strokeStyle = "#384651ae";
   c.beginPath();
@@ -136,6 +136,25 @@ const appointment: Brush = (c, w, h) => {
   c.quadraticCurveTo(428, 19, 528, 26);
   c.stroke();
   c.restore();
+  if (reserved) {
+    c.save();
+    c.translate(654, 414);
+    c.rotate(-0.22);
+    c.strokeStyle = "#983b2acf";
+    c.fillStyle = "#983b2ac9";
+    c.lineWidth = 6;
+    c.beginPath();
+    c.arc(0, 0, 82, 0, 2 * pi);
+    c.stroke();
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(0, 0, 73, 0, 2 * pi);
+    c.stroke();
+    c.textAlign = "center";
+    c.font = type(49);
+    c.fillText("已诊", 0, 21);
+    c.restore();
+  }
   c.fillStyle = "#72511e47";
   c.fillRect(0, 305, w, 5);
   c.fillStyle = "#fff7c05e";
@@ -173,16 +192,24 @@ function keepsake(k: Room) {
   k.sheet(book.x, 0.7972, book.z, book.w, book.d, paint(940, 466, back), pi + book.yaw, -half);
 
   // A loose upper edge reaches the wood. The corner caught in the clip stays flat.
+  const unclaimed = paint(800, 568, appointment(false));
+  let visited: T.Texture | undefined;
   const tag = k.sheet(
     slip.x,
     0.798,
     slip.z,
     slip.w,
     slip.d,
-    paint(800, 568, appointment),
+    unclaimed,
     pi + slip.yaw,
     -half,
   );
+  // The room is reused after a rewind. Only swap this sheet, including
+  // when the player has since taken a different path through the show flat.
+  k.steps.push(h => {
+    if (h.clinic.held) visited ??= paint(800, 568, appointment(true));
+    tag.material.map = h.clinic.held && visited ? visited : unclaimed;
+  });
   tag.geometry = new T.PlaneGeometry(1, 1, 26, 32);
   const a = tag.geometry.attributes.position;
   for (let i = 0; i < a.count; i++) {

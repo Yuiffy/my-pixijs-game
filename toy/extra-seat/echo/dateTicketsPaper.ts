@@ -192,6 +192,7 @@ export function printedSeat(seat: 8 | 9) {
   const flex = position.clone();
   const tint = new T.BufferAttribute(new Float32Array(position.count * 3), 3);
   const clean = new Float32Array(position.count);
+  const rim = new Float32Array(position.count);
   const shadow = new Float32Array(position.count);
   for (let i = 0; i < position.count; i++) {
     const u = uv.getX(i);
@@ -204,6 +205,8 @@ export function printedSeat(seat: 8 | 9) {
     position.setZ(i, curl + bend);
     flex.setXYZ(i, position.getX(i), position.getY(i), curl + bend - 0.019 * free * free * (0.45 + v));
     clean[i] = shade;
+    // The bright edge bends with the paper and disappears under the fingers.
+    rim[i] = Math.min(1, Math.max(0, 1 - Math.min(u, 1 - u, (1 - v) * 0.45, v * 0.45) * 38));
     const x = (side * position.getX(i) - 0.05) / 0.015;
     const y = (position.getY(i) + (seat === 8 ? 0.029 : 0.025)) / 0.013;
     shadow[i] = 0.38 * Math.exp(-x * x - y * y);
@@ -221,12 +224,15 @@ export function printedSeat(seat: 8 | 9) {
     }),
   );
   let previous = -1;
-  function press(weight: number) {
-    if (Math.abs(weight - previous) < 0.008) return;
+  let lastShine = 0;
+  function press(weight: number, shine: number) {
+    if (Math.abs(weight - previous) < 0.008 && shine === lastShine) return;
+    lastShine = shine;
     previous = weight;
     for (let i = 0; i < tint.count; i++) {
       const shade = clean[i] - shadow[i] * weight;
-      tint.setXYZ(i, shade, shade, shade);
+      const light = rim[i] * shine;
+      tint.setXYZ(i, shade + 1.5 * light, shade + 0.82 * light, shade + 0.21 * light);
     }
     tint.needsUpdate = true;
   }

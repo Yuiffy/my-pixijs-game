@@ -1,4 +1,5 @@
-import { Schedule, lastKnob, offset, threshold } from "./schedule";
+import { Clinic } from "./clinic";
+import { Schedule, lastKnob, offset } from "./schedule";
 import { block, clamp, dist, type Point } from "./plan";
 import { facing, ramp } from "./walker";
 import type { Play } from "./play";
@@ -8,6 +9,9 @@ import type { Phrase } from "./lines";
 // Nothing about a date's answer or how the player treats her buys a free evening.
 export const hallX = 300;
 export const exitZ = 26.65;
+// The shape projected on the carpet is the exact footprint of the lamp.
+// The two tables are outside it, including at the ends of the swing.
+export const sweep = { z: 12.335, rx: 0.8, rz: 2.01 };
 const at = (x: number, z: number) => ({ x: hallX + x, z });
 export const stops = {
   desk: at(0, 8.33),
@@ -32,7 +36,7 @@ export const errands = [
     time: "周六　16:10",
     item: "取款回执",
     ask: "试算月供",
-    red: "用爸的存折交定金",
+    red: "交定金",
     green: "把存折还给爸",
     spill: "还贷",
   },
@@ -40,20 +44,20 @@ export const errands = [
     where: "春茗阁",
     time: "除夕　18:17",
     item: "我的席签",
-    ask: "取下写着自己名字的席签",
-    red: "把席签插进主婚台",
-    green: "把席签放回家属桌",
+    ask: "拿起席签",
+    red: "插入席签",
+    green: "放下席签",
     spill: "入席",
   },
 ];
 export type Outcome = "rest" | "loop" | "loan";
-export type HoursSave = { inside: boolean; kept: (boolean | null)[] };
+export type HoursSave = { inside: boolean; kept: (boolean | null)[]; reserved?: true };
 type Mark = keyof typeof stops;
 export const endings = {
   rest: {
     name: "自然醒",
     time: "明天　 /　 没定闹钟",
-    words: "周宁关了闹钟，回了句「我明天也回来吃饭」。\n一个人的晚上，还剩好几个钟头。",
+    words: "你没定闹钟。第二天六点，妈连打了四通电话。\n「你答应回来吃饭的。人家姑娘已经出门了。」",
   },
   loop: {
     name: "这个男孩，你见一下",
@@ -64,6 +68,7 @@ export const endings = {
     name: "第三百六十期",
     time: "三十年后　 /　 06 : 42",
     words: "房贷还清了。客厅很大，连按键音也有回声。\n存折上夹着一张爸爸没去复诊的挂号单。",
+    reserved: "房贷还清了。客厅很大，连按键音也有回声。\n爸留着那张号单，在上面写了「小宁陪我来的」。",
   },
 };
 export const cubes = [
@@ -74,7 +79,13 @@ export const cubes = [
 ];
 const gate = block(hallX - 1.72, hallX + 1.72, 18.88, 19.12, 3.4, "hoursGate");
 const far = block(hallX - 1.72, hallX + 1.72, 24.62, 24.82, 3.4, "hoursDoor");
-const clearTo = (g: Play, q: Point, range: number) => dist(g, q) < range && (dist(g, q) < 0.92 || Math.cos(g.yaw - facing(g, q)) > 0.33);
+function clearTo(g: Play, q: Point, range: number) {
+  const d = dist(g, q);
+  if (d >= range || g.pitch > 0.53) return false;
+  // A close prop can fill the screen. Still let the player turn away
+  // to look elsewhere without committing to a choice behind them.
+  return Math.cos(g.yaw - facing(g, q)) > (d < 0.92 ? 0.08 : 0.5);
+}
 export function hoursBounds() {
   const wall = (x: number, z: number, w: number, d: number, h = 3.65) => block(hallX + x - w / 2, hallX + x + w / 2, z - d / 2, z + d / 2, h, "hours");
   wall(0, -0.64, 14, 0.2);
@@ -105,6 +116,7 @@ export class AfterHours {
   kept: (boolean | null)[] = [null, null, null];
   round = 0;
   schedule = new Schedule(hallX);
+  clinic = new Clinic(hallX);
   age = 0;
   clock = 0;
   started = false;
@@ -124,6 +136,7 @@ export class AfterHours {
   private noise = 0;
   private marker: Mark | null = null;
   private trigger = true;
+  private foundGuide = false;
   private countdown = 0;
   private fading = false;
   private decisionAge = 0;
@@ -169,13 +182,16 @@ export class AfterHours {
     return this.clock % 2.9 < 1.84;
   }
   get scan() {
-    return -2.6 + 2.82 * Math.sin(this.clock * 1.42);
+    return -0.34 + 1.47 * Math.sin(this.clock * 1.42);
   }
   get stamped() {
     return this.smudge > 0.03;
   }
   get carried() {
     return this.round === 2 && this.started && !this.done;
+  }
+  get needsRelease() {
+    return !this.trigger;
   }
   get charging() {
     return this.marker;
@@ -195,11 +211,13 @@ export class AfterHours {
   }
   snapshot(): HoursSave | undefined {
     return this.inside || this.kept.some((x) => x != null)
-      ? { inside: this.inside, kept: [...this.kept] }
+      ? { inside: this.inside, kept: [...this.kept], reserved: this.clinic.held || undefined }
       : undefined;
   }
   restore(data: HoursSave | undefined, inside: boolean, round: number) {
     this.inside = inside && !!data?.inside;
+    this.clinic.held = data?.reserved === true;
+    this.clinic.reset();
     this.round = round;
     this.kept = [0, 1, 2].map((i) => (typeof data?.kept?.[i] === "boolean" && (!inside || i <= round) ? data.kept[i] : null),);
     this.end = null;
@@ -208,6 +226,7 @@ export class AfterHours {
   reset(round: number) {
     this.round = round;
     this.schedule.reset();
+    this.clinic.reset();
     this.age = 0;
     this.clock = 0;
     this.heat = 0;
@@ -235,6 +254,7 @@ export class AfterHours {
     this.end = null;
     this.marker = null;
     this.trigger = true;
+    this.foundGuide = false;
     this.sync();
   }
   private sync() {
@@ -303,18 +323,28 @@ export class AfterHours {
   hint(g: Play) {
     const q = this.aim(g);
     if (q === "desk") return this.info.ask;
-    if (q === "home") return "自己回家";
-    if (q === "scheduled") return "按家里排的日子走";
+    if (q === "home") return "推开家门";
+    if (q === "scheduled") return "推开门";
     if (q === "next") return "末班船开走了";
     if (q === "assign") return this.info.red;
     if (q === "release") return this.info.green;
+    if (this.clinic.near(g) >= 0) return "替爸应一声";
     return "";
   }
   use(g: Play) {
-    if (this.aim(g) === "desk") this.start(g);
+    const q = this.aim(g);
+    if (q === "desk") this.start(g);
+    else if (!q) {
+      const i = this.clinic.near(g);
+      if (i >= 0) {
+        this.trigger = false;
+        this.clinic.answer(g, i);
+      }
+    }
   }
   private decide(g: Play, kept: boolean) {
     this.kept[this.round] = kept;
+    this.clinic.reset();
     this.decisionAge = 0;
     this.releaseAt = this.age;
     this.held = 0;
@@ -351,13 +381,18 @@ export class AfterHours {
     const key = g.keys.has("KeyE") || g.keys.has("Space") || g.keys.has("MouseLeft");
     const q = this.aim(g);
     if (!key) this.trigger = true;
+    else if (!q || (this.marker && this.marker !== q)) this.trigger = false;
     if (!q || q === "desk" || q === "next" || this.marker !== q) {
       this.held = 0;
       this.marker = q;
     }
     if (!q || q === "desk" || q === "next" || !this.trigger) return;
     const green = q === "release";
-    if (green && this.round === 2 && this.stamped) return;
+    if (this.carried && this.stamped) {
+      this.held = 0;
+      this.trigger = !key;
+      return;
+    }
     const cut = green && this.round === 0;
     if (!key) {
       if (!cut) this.held = 0;
@@ -386,21 +421,20 @@ export class AfterHours {
       else this.decide(g, green);
     }
   }
+  private lit(g: Play) {
+    const dx = (g.x - hallX - this.scan) / sweep.rx;
+    const dz = (g.z - sweep.z) / sweep.rz;
+    return dx * dx + dz * dz < 1;
+  }
   private inspect(g: Play, dt: number) {
     // The registrar's light can stamp a blank seat card, never the player.
     // There is no forced consent. Peel off the mark low down in the shadows.
     this.grace = Math.max(0, this.grace - dt);
-    const across =
-      this.grace <= 0 &&
-      dist(g, stops.release) > 2.12 &&
-      g.z > 10.08 &&
-      g.z < 14.61 &&
-      Math.abs(g.x - hallX - this.scan) < 0.82;
+    const across = this.grace <= 0 && this.lit(g);
     if (across && !g.low) {
       if (!this.stamped) {
         g.sound("stamp");
         if (g.story.once("hall-mark")) this.line(g, "hallMark");
-        g.flash("章盖歪了。按住 C 蹲下，把贴纸揭掉。", 2.55);
       }
       this.smudge = 1;
     } else if (this.stamped && g.low) {
@@ -458,6 +492,7 @@ export class AfterHours {
   }
   step(g: Play, dt: number) {
     this.age += dt;
+    if (g.guided) this.foundGuide = true;
     this.readout = Math.max(0, this.readout - dt);
     this.speak(g);
     if (this.end) {
@@ -480,6 +515,7 @@ export class AfterHours {
       if (this.credit) {
         if (!g.story.phone) this.compare(g, dt);
       }
+      if (this.round === 1 && this.confirmed && !this.readout && (!this.held || this.clinic.age)) this.clinic.step(g, dt);
       if (this.carried) this.inspect(g, dt);
       this.spill = clamp(this.spill + dt * (0.048 + 0.011 * this.pressure));
       if (!this.fading && this.clock > 10.1 && this.round !== 1) {
@@ -502,38 +538,28 @@ export class AfterHours {
     return this.open > 0.78 && this.unlocked && Math.abs(g.x - hallX) < 2 && g.z >= exitZ;
   }
   cue(g: Play) {
-    if (this.end) return "";
-    if (this.credit) return !this.short && !this.long
-        ? "把两种年限都拨到底，看看还剩多少钱"
-        : this.short
-          ? "往右拨到三十年"
-          : "往左拨到二十年";
-    if (!this.started) return this.age > 3 ? `靠近正中亮着的${["打印机", "沙盘", "签到台"][this.round]}` : "";
-    if (this.done) {
-      if (this.schedule.active && g.x > hallX + 2.41 && g.z > 20.46) {
-        if (g.z < threshold) return "门开了。你还可以回头。";
-        if (g.z > lastKnob - 4.8) return "再往前，日子就定了";
-        if (g.z > threshold + 4.1 && !g.listening) return "";
-        return "往前走，或转身走回连廊";
-      }
-      if (this.open < 0.75) return this.choice ? "今晚由你自己安排" : "下一次已经安排好了";
-      if (g.z < 19.3) return "门开了，穿过去";
-      if (this.round < 2) return "沿着连廊走";
-      return this.allowed ? "中间去江边。两边的门也能走。" : "左右各有一扇门。船已经开走了。";
+    if (this.end || g.story.phone) return "";
+    if (this.credit) {
+      if (this.clock < 5 && !g.listening) return "";
+      return !this.short && !this.long ? "拨到两端，试算月供" : this.short ? "再试试三十年" : "再试试二十年";
     }
-    if (this.carried && this.stamped) return "按住 C，揭掉席签上的「本人自愿」";
-    if (this.aim(g) === "release" && this.round === 0) return !this.trigger
-        ? "先松手，再按下。"
-        : this.quiet
-          ? "绿灯时按住，红灯时松手。进度保留。"
-          : "红灯亮了，松开，等它停一停";
-    if (this.aim(g) === "assign") return ["接下来两个周末都得改稿", "按三十年还，周末得接活补月供", "除夕的座位就这么定了"][this.round];
-    if (this.aim(g) === "release") return this.round === 1 ? "把首付退回去，周末不用接活了" : "这一晚可以自己安排";
-    return [
-      "左边签排班，或沿黄线去右边找插头",
-      "左边交定金，或把存折带到右边的候客椅",
-      "左边是主婚台。也能按 C 蹲着把席签送回右边家属桌",
-    ][this.round];
+    if (this.schedule.active && g.x > hallX + 2.41 && g.z > 20.46) {
+      // Give fair warning at the last reversible step, without naming the ending.
+      if (g.z > lastKnob - 4.8) return "再往前，日子就定了";
+      return g.listening ? "脚步能退回去" : "";
+    }
+    if (this.carried && this.stamped) return "";
+    const aim = this.aim(g);
+    if (aim && aim !== "desk" && aim !== "next" && this.needsRelease) return "先松手，再按住";
+    if (aim === "release" && this.round === 0) {
+      if (!this.quiet) return this.held || this.heat ? "松手，等灯变绿" : "等电流停下";
+      return g.guided || this.clock > 21 ? "绿灯按住，红灯松手" : "";
+    }
+    if (aim || g.story.line || g.listening || this.foundGuide || this.readout || this.clinic.near(g) >= 0) return "";
+    // Remind only players who have not used listening. No automatic
+    // directions, including in the hall after making a decision.
+    const age = this.done ? this.decisionAge : this.started ? this.clock : this.age;
+    return (age > 12 && age < 16) || (age > 36 && age < 40) ? "按住 Q 侧耳" : "";
   }
   state(g: Play) {
     return {
@@ -550,6 +576,8 @@ export class AfterHours {
       months: this.months,
       profit: salary - food - this.payment,
       stain: this.smudge,
+      beam: this.carried ? { x: hallX + this.scan, ...sweep, under: this.lit(g), protected: g.low || this.grace > 0 } : null,
+      clinic: this.clinic.state(g),
       pressure: this.pressure,
       years: this.schedule.active
         ? {

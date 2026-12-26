@@ -110,7 +110,7 @@ export class FamilyVisit {
     }
     const k = g.region - 5;
     if (k < 0 || k > 1) return null;
-    if (!g.echoes.open[k] && !this.covers(k, 0) && canCheckIn(g, k)) return { kind: "extra", activity: "badge", index: k, label: "留下工牌，让影子值班" };
+    if (!g.echoes.open[k] && !this.covers(k, 0) && canCheckIn(g, k)) return { kind: "extra", activity: "badge", index: k, label: "刷工牌" };
     if (k === 1 && this.helper < 0 && !g.side.carried) {
       const index = seats.findIndex(
         (seat, i) => this.offered(g, i) &&
@@ -124,7 +124,7 @@ export class FamilyVisit {
           index,
           label:
             seats[index].pad === 1
-              ? "碰杯，托人照应这桌"
+              ? "碰一下杯"
               : this.drawing
                 ? "把画摊给家里人看"
                 : "接过那碗汤",

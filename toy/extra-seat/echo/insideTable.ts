@@ -90,7 +90,7 @@ function householdPapers(sheet: Prints) {
       c.fillText(["认购意向书", "续租一年", "广州南 → 棉川南"][j], 31, 130);
       c.font = "23px Microsoft YaHei";
       c.fillText(
-        ["2 栋   18 层   04 户", "地址　永顺里 302", "03 车    05 A 号"][j],
+        ["2 栋   18 层   04 户", `地址\u3000${door.place} ${door.unit}`, "03 车    05 A 号"][j],
         31,
         186,
       );

@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { serial } = require("./browser-check.cjs");
 
 module.exports = async ({
   page,
@@ -15,15 +16,15 @@ module.exports = async ({
   const route = process.env.EXTRA;
   const check = async (stage) => {
     if (stage !== undefined) {
-      await page.evaluate((stage) => {
+      await page.evaluate((value) => {
         localStorage.setItem(
-          "chopsticks.echo.reunion",
+          document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion",
           JSON.stringify({
-            stage,
+            stage: value,
             items: [],
             time: 129,
             lost: 0,
-            open: [true, stage > 1, stage > 2],
+            open: [value > 0, value > 1, value > 2],
           }),
         );
       }, stage);
@@ -37,7 +38,7 @@ module.exports = async ({
     await step(50);
     await start("load");
     if (stage !== undefined) assert.equal((await state()).stage, stage);
-    await shot("spawn" + (await state()).stage);
+    await shot(`spawn${(await state()).stage}`);
   };
   const use = async (name) => {
     const s = await state();
@@ -56,7 +57,7 @@ module.exports = async ({
     await page.keyboard.up("q");
   };
   if (route === "all" || route === "sew") {
-    await start();
+    await check(0);
     await go(0, 2.89);
     await door();
     await go(0, 5.55);
@@ -114,7 +115,7 @@ module.exports = async ({
       await shot("snap");
       assert.equal((await state()).side.hook, -1);
       // A reset makes noise; lure the listener past the door before going back.
-      await toward(9,98,.051);
+      await toward(9, 98, 0.051);
       await press("Space");
       await step(960);
       await shot("bait");
@@ -229,19 +230,19 @@ module.exports = async ({
     await toward(21.9, 132.15, -0.395);
     await step(460);
     await shot("carried");
-    for (const [i, [x, z]] of [
+    await serial([
       [21.9, 132.15],
       [24.71, 135.07],
       [21.47, 137.14],
       [19.99, 140.2],
       [23.46, 140.22],
-    ].entries()) {
+    ], async ([x, z], i) => {
       await go(x, z);
       const s = await state();
       assert.equal(s.side.lullaby, i + 1, JSON.stringify([s.side, s.player]));
       await toward(s.side.target.x, s.side.target.z, -0.38);
-      await shot("star" + (i + 1));
-    }
+      await shot(`star${i + 1}`);
+    });
     await toward(24.21, 140.51, -0.56);
     await use("盖好小被子");
     await step(110);

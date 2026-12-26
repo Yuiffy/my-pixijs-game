@@ -1,6 +1,6 @@
 import * as T from "three";
 import { paint, pi } from "./art";
-import { hallX, type AfterHours } from "./afterHours";
+import { hallX, sweep, type AfterHours } from "./afterHours";
 
 declare const scans: Record<string, string>;
 export const flat = 0;
@@ -42,7 +42,7 @@ type Contact = { x: number; z: number; w: number; d: number; alpha: number };
 const sources = `
   varying vec3 P,N,base;
   varying float material;
-  uniform float t, shade, room, scanX, origin, startZ;
+  uniform float t, shade, room, scanX, origin, startZ, clinic;
   uniform sampler2D luma,glints,grain,stone,wall,night,contacts;
   vec2 uvLamp(vec2 p){return vec2(p.x/16.+.5,(p.y+1.)/30.);}
   float sat(float k){return clamp(k,0.,1.);}
@@ -116,8 +116,16 @@ const sources = `
     }
     if(m==3.)col=base*1.2;
     if(m==10.)col=base*.055;
+    if(clinic>.001){
+      // The brochure turns the colour of a waiting room, from the carpet up.
+      float cool=smoothstep(.04,.94,clinic*1.2-.13*p.y);
+      float luma=dot(col,vec3(.299,.587,.114));
+      vec3 hospital=mix(col,vec3(luma),.56)*vec3(.6,1.14,1.26)+vec3(.014,.044,.037);
+      col=mix(col,hospital,cool);
+    }
     if(room>1.5&&scanX<9.){
-      float spot=exp(-1.98*pow(abs(p.x-scanX),2.)-.45*pow(abs(p.z-12.32),2.));
+      vec2 xy=(p.xz-vec2(scanX,${sweep.z}))/vec2(${sweep.rx},${sweep.rz});
+      float spot=(1.-smoothstep(.9,1.055,length(xy)))*(.64+.36*exp(-2.*dot(xy,xy)));
       col+=spot*vec3(.8,.035,.006)*sat(2.-p.y);
     }
     float haze=1.-exp(-.00098*dist*dist);
@@ -163,6 +171,7 @@ export class Room {
     shade: { value: 0 },
     room: { value: 0 },
     scanX: { value: 20 },
+    clinic: { value: 0 },
     drop: { value: 0 },
   };
   constructor(
@@ -409,6 +418,7 @@ export class Room {
     this.mood.t.value = t;
     this.mood.drop.value = shift ? 0.69 * pressure + 0.08 * h.pressure : 0;
     this.mood.scanX.value = h.carried ? h.scan : 20;
+    this.mood.clinic.value = shift && this.id === 1 ? h.clinic.light : 0;
     for (const step of this.steps) step(h, t);
   }
 }

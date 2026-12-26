@@ -679,6 +679,9 @@ export function audio(p: Play) {
       rasp = p.clock + 2.31 + Math.random() * 1.36 - p.warning;
       fx("breath");
     }
+    // Let the knock pattern and the voices carry the visits. The dawn
+    // birds belong to the rented room on the other side of this chapter.
+    if (p.years) return;
     if (p.coffee !== null) {
       if (p.clock > details) {
         details = p.clock + 4.54 + Math.random() * 2.6;

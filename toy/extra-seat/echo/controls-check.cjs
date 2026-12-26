@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 
 // Check the rendered grouping and distances. Text alone doesn't catch
 // whitespace collapse, or a correct command hidden by a stale timer.
-async function checkAtSize(page, selector, keys, separate, hold = false) {
+async function checkAtSize(page, selector, keys, separate, hold = false, overlaps = null) {
   const result = await page.locator(selector).evaluate((el) => {
     const cap = (n) => {
       const { x, y, width, height } = n.getBoundingClientRect();
@@ -11,7 +11,10 @@ async function checkAtSize(page, selector, keys, separate, hold = false) {
     };
     const list = (query) => Array.from(el.querySelectorAll(query), cap);
     const bar = el.querySelector(".key-strip");
-    const sub = document.getElementById("subtitle");
+    const spoken = el.closest("#years") && document.querySelector("#year-line:not([hidden])");
+    const sub = el.closest("#years")
+      ? document.querySelector("#year-pages:not([hidden]) #year-ledger") || document.getElementById("year-line")
+      : document.getElementById("subtitle");
     return {
       keys: list("kbd"),
       groups: list(".key-action"),
@@ -19,6 +22,7 @@ async function checkAtSize(page, selector, keys, separate, hold = false) {
       or: !!el.querySelector(".key-or"),
       bar: bar && cap(bar),
       sub: sub && !sub.hidden && cap(sub),
+      ledgerCaption: sub?.id === "year-ledger" && spoken && cap(spoken),
       width: window.innerWidth,
       height: window.innerHeight,
     };
@@ -32,6 +36,10 @@ async function checkAtSize(page, selector, keys, separate, hold = false) {
   assert.equal(result.hold, hold, info);
   assert.equal(result.groups.length, separate ? 2 : 1, info);
   const { bar, sub } = result;
+  if (result.ledgerCaption) {
+    const c = result.ledgerCaption;
+    assert(c.width > 0 && c.height > 0 && c.y >= 0 && c.y + c.height < sub.y, info);
+  }
   assert(bar && bar.width && bar.height && bar.y >= 0 && bar.y + bar.height <= result.height + 1, info);
   for (const key of result.keys) {
     assert(key.width >= 20 && key.height >= 20 && key.x >= 0 && key.x + key.width <= result.width, info);
@@ -47,7 +55,12 @@ async function checkAtSize(page, selector, keys, separate, hold = false) {
   } else if (result.keys.length === 2) {
     assert(result.or && distance(...result.keys) > 17, info);
   }
-  if (sub && sub.width && sub.height) assert(distance(sub, bar) >= -1 || distance(bar, sub) >= -1, info);
+  if (sub && sub.width && sub.height) {
+    const gap = Math.max(distance(sub, bar), distance(bar, sub));
+    if (overlaps && gap < -1) {
+      overlaps.push({ keys, hold, size: [result.width, result.height], gap, sub, bar });
+    } else assert(gap >= -1, info);
+  }
 }
 
 module.exports = async function checkKeys(page, ...args) {
@@ -61,5 +74,15 @@ module.exports = async function checkKeys(page, ...args) {
     });
   } finally {
     await page.setViewportSize(normal);
+    // The verifier pauses requestAnimationFrame. Let Chrome finish its
+    // resize (which clears the WebGL buffer), then redraw the same instant.
+    await page.evaluate(() => new Promise((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        window.advanceTime(0);
+        resolve();
+      });
+      observer.observe(document.documentElement);
+    }));
   }
 };

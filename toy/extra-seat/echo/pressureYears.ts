@@ -1,0 +1,611 @@
+import { clamp } from "./plan";
+import type { Play } from "./play";
+import type { PressureFrame } from "./pressureFrame";
+import {
+  age, atDoor, endLength, endLines, filmSounds, mouth, names, openVisit, say,
+  type Break, type Cue, type Visit, type Year, type YearSave,
+} from "./pressureBook";
+import { actions, closest, moveInRoom, onLine, props, type ObjectId } from "./pressurePlan";
+
+const isVisit = (v: Visit) => v === "work" || v === "left" || v === "sat" || v === "spoke";
+const dealtWith = (v: Visit) => v === "sat" || v === "spoke";
+const bellLength = 3.82;
+const invitation = say("dad", "yrSeventhA");
+const question = say("dad", "yrSeventhB");
+const pickUp = 5;
+const askAt = pickUp + invitation.length + 0.26;
+
+// A checkpoint belongs to the start of a visit. Walking out, pausing,
+// loading and replaying a film can never credit the same action twice.
+export function enterYears(p: Play, data: YearSave) {
+  if (!Number.isInteger(data.address) || data.address < 0 || data.address > 2 ||
+      !Array.isArray(data.past) || data.past.length > 3 || !data.past.every(isVisit)) return;
+  if (data.past.length === 3 && !data.past.every(dealtWith)) return;
+  p.echoes.arrived = data.address;
+  p.echoes.ending = -1;
+  p.echoes.doors.fill(0);
+  p.mode = "play";
+  p.keys.clear();
+  p.listening = false;
+  p.story.phone = false;
+  p.story.line = null;
+  p.hunter.state = "idle";
+  p.focus = 0;
+  p.rings = [];
+  p.shots = [];
+  p.laststep = 0;
+  p.walking = 0;
+  p.traceTime = 0;
+  p.rush = 0;
+  p.warning = 0;
+  p.sprint = false;
+  p.low = false;
+  p.eye = 1.57;
+  p.yaw = 0;
+  if (data.past.length === 3) {
+    p.years = null;
+    p.echoes.meal.history = [...data.past];
+    p.echoes.meal.returned = p.clock;
+    p.x = (data.address - 1) * 12;
+    p.z = 170.32;
+    p.pitch = -0.065;
+  } else {
+    p.x = 0;
+    p.z = -2.12;
+    p.pitch = -0.167;
+    p.years = new FamilyYears(p, data.address, data.past);
+  }
+}
+
+export class FamilyYears {
+  readonly year: Year;
+  readonly past: Visit[];
+  readonly address: number;
+  readonly backed: boolean;
+  readonly savedPay: boolean;
+  readonly reserved: boolean;
+  time = 0;
+  heat = 0;
+  door = 0;
+  holding: ObjectId | null = null;
+  held = 0;
+  mobile = false;
+  packed = false;
+  bank = false;
+  read = false;
+  accounted = false;
+  visit = false;
+  sent = false;
+  proof = 0;
+  zoom = 0;
+  flash = 0;
+  private agreedAt = -1;
+  private sendAway: Cue | null = null;
+  private lastWords = 0;
+  resolved = false;
+  ledger: { index: number; target: number } | null = null;
+  closing: Visit | null = null;
+  skipping = 0;
+  elapsed = 0;
+  ending: Break | null = null;
+  film = 0;
+  speaking = 0;
+  cue: Cue | null = null;
+  private queue: Cue[] = [];
+  private ringAt = -1;
+  private visual = 0;
+  private delay = 0.4;
+  private cueAt = 0;
+  private filmIndex = 0;
+  private soundIndex = 0;
+  private nextBell = 11.8;
+  private times = 0;
+  private missed = 0;
+  private since = 0;
+  private coached = false;
+  private tense = 0;
+  private showedCar = false;
+  private readonly p: Play;
+
+  constructor(p: Play, address: number, past: Visit[]) {
+    this.p = p;
+    this.address = address;
+    this.past = past.slice();
+    this.year = past.length as Year;
+    this.reserved = p.story.hours.clinic.held;
+    this.backed = p.side.visit.helper >= 0;
+    this.savedPay = p.items.has(6);
+    this.queue = openVisit(p, this.year, past);
+    this.heat = this.year * 0.23;
+  }
+  get stamp() { return { address: this.address, past: [...this.past] }; }
+  get rolling() { return !!this.ending && this.film < endLength; }
+  get busy() { return !!this.closing || this.time < 0.87 || !!this.ending; }
+  get near() { return closest(this.p, actions(this)); }
+  get fromOutside() { return this.time < 1.14 && !this.ending; }
+  get ring(): number {
+    if (this.ringAt < 0 || this.resolved || this.busy) return 0;
+    const index = Math.floor((this.time - this.ringAt) / bellLength);
+    return index % 2 === 0 && this.missed < 2 ? 3 : 2;
+  }
+  get burst() { return (this.time - this.ringAt) % bellLength; }
+  get count() {
+    if (!this.ring) return 0;
+    return Math.min(this.ring, Math.floor(this.burst / 0.414) + 1);
+  }
+  get pulse() { return this.visual; }
+  get inFocus() { return this.framing && onLine(this.p, this.proof); }
+  get framing() { return this.year === 2 && this.read && this.mobile && !this.sent && this.near?.id === "form"; }
+  get cleared() {
+    return this.year === 2 && this.agreedAt >= 0 ? clamp((this.time - this.agreedAt - 1.94) / 1.36) : 0;
+  }
+  get ringReady() {
+    return this.ring > 0 && this.burst > 1.03 && this.burst < bellLength - 0.03;
+  }
+  get task(): ObjectId | "" {
+    if (this.busy || this.ledger) return "";
+    if (this.resolved) return "bowl";
+    if (this.packed) return "pouch";
+    if (!this.year) return this.mobile ? "dial" : "phone";
+    if (this.year === 1) {
+      if (!this.bank) return "book";
+      if (!this.accounted) return "pay";
+      return this.visit ? "book" : "dial";
+    }
+    if (!this.read) return "form";
+    if (!this.mobile) return "phone";
+    return this.sent ? "dial" : "form";
+  }
+  get scene(): PressureFrame["scene"] {
+    if (this.ending === "low") return this.film < 8 ? "flat" : "clinic";
+    return this.ending ?? "home";
+  }
+  get who() {
+    const v = this.cue?.by;
+    return v === "mom" || v === "dad" || v === "me" ? v : "";
+  }
+  frame(): PressureFrame {
+    const mood = this.ending === "fight" ? "fight" : this.packed || this.closing === "left"
+      ? "hurt" : this.resolved ? this.seventh && this.cleared === 1 ? "soft" : "listen"
+        : this.p.listening || this.ledger || this.sent ? "listen" : "push";
+    return {
+      year: this.year,
+      time: this.time,
+      clock: this.p.clock,
+      x: this.p.x,
+      z: this.p.z,
+      speaker: this.who,
+      speaking: this.speaking,
+      mouth: mouth(this.cue, this.speaking),
+      mood,
+      heat: this.heat,
+      scene: this.scene,
+      film: this.film,
+      door: this.ending ? 0 : this.door,
+      cleared: this.cleared,
+    };
+  }
+  private line(cue: Cue | null) {
+    const { p } = this;
+    if (cue && cue === this.sendAway) {
+      this.agreedAt = this.time;
+      this.sendAway = null;
+    }
+    this.cue = cue;
+    this.speaking = 0;
+    this.cueAt = p.clock;
+    const source = this.callLog >= 0 ? undefined :
+      cue?.by === "mom" ? { x: -0.57, z: 1.48 } : cue?.by === "dad" ? { x: 0.57, z: 1.48 } : undefined;
+    p.story.line = cue ? { id: cue.id, start: p.clock, source, person: -1 } : null;
+  }
+  private respond(first: Cue, ...later: Cue[]) {
+    // Fast hands shouldn't cut off a voice, or skip the discovery that
+    // makes the next call necessary. Drop directions that no longer apply.
+    const discoveries = this.queue.filter(cue => ["yrMe07", "yrMe08", "yrMe11", "yrMe15"].includes(cue.id));
+    this.queue = [...discoveries, first, ...later];
+    if (this.cue) {
+      this.delay = 0.14;
+      return;
+    }
+    this.line(this.queue.shift()!);
+    this.delay = 0.35;
+  }
+  private talk(dt: number) {
+    if (this.cue) {
+      this.speaking = this.p.clock - this.cueAt;
+      if (this.speaking >= this.cue.length) this.line(null);
+    } else if (this.queue.length) {
+      this.delay -= dt;
+      if (this.delay <= 0) {
+        this.delay = 0.34;
+        this.line(this.queue.shift()!);
+      }
+    }
+  }
+  private touch() {
+    this.since = 0;
+    this.coached = false;
+    this.p.traceTime = 0;
+  }
+  private resolvedNow() {
+    this.resolved = true;
+    this.visual = 0;
+    this.p.sound("porcelain", { x: 0, z: 0.18 });
+  }
+  private answer() {
+    if (this.ring !== 2 || !this.ringReady) {
+      if (this.ringReady) {
+        this.missed++;
+        this.p.sound("cafeStrike");
+        this.respond(say("aunt", "yrAunt01"));
+      } else this.p.flash("先让它响完。", 1.42);
+      return;
+    }
+    this.p.sound("phoneTap");
+    this.resolvedNow();
+    this.respond(
+      say("caller", "yrCaller01"),
+      say("me", "yrMe06"),
+      atDoor(0, true, false),
+    );
+  }
+  turn(delta: number) {
+    if (!this.ledger || !delta) return;
+    const n = clamp(this.ledger.index + Math.sign(delta), 0, 5);
+    if (n !== this.ledger.index) this.p.sound("meter");
+    this.ledger.index = n;
+    this.p.traceTime = 0;
+  }
+  putAway() {
+    this.ledger = null;
+    this.p.sound("fabric");
+    this.p.traceTime = 0;
+  }
+  private lineUp() {
+    if (!this.ledger) return;
+    if (this.ledger.index !== this.ledger.target) {
+      this.p.sound("tap");
+      this.p.flash("红线下面得是「实发」，税前工资到不了卡上。", 3.1);
+      return;
+    }
+    this.ledger = null;
+    this.p.sound("stamp");
+    this.accounted = true;
+    this.visit = this.reserved;
+    this.respond(
+      say("me", this.savedPay ? "yrMe07" : "yrMe08"),
+      this.reserved ? say("me", "yrMe09") : say("dad", "yrDad12"),
+    );
+  }
+  beginPress() {
+    if (this.busy || this.holding) return;
+    if (this.ledger) { this.lineUp(); return; }
+    const n = this.near;
+    if (!n) return;
+    if (n.hold) this.holding = n.id;
+    else this.interact(n.id);
+  }
+  release() {
+    this.held = 0;
+    this.holding = null;
+  }
+  private interact(id: ObjectId) {
+    const { p } = this;
+    this.touch();
+    if (id === "door") {
+      p.sound("latch");
+      this.door = 0.001;
+      if (this.packed) this.respond(say("coach", "yrCoach04"), say("me", "yrMe10"));
+      else if (!this.resolved) this.respond(say("mom", "yrMom10"));
+    } else if (id === "bowl") this.close("sat");
+    else if (id === "work") this.close("work");
+    else if (id === "phone") {
+      this.mobile = true;
+      p.sound("phoneTap");
+      if (this.year === 0) {
+        this.ringAt = this.time;
+        this.respond(
+          say("me", "yrMe11"),
+          say("caller", "yrCaller02"),
+        );
+      } else if (!this.read) {
+        this.respond(say("coach", "yrCoach05"));
+      } else this.respond(say("me", "yrMe12"));
+    } else if (id === "book") {
+      p.sound("envelope");
+      if (this.bank) {
+        this.resolvedNow();
+        this.respond(say("me", "saleKeep"), atDoor(1, true, false));
+      } else {
+        this.bank = true;
+        this.respond(
+          say("me", p.items.has(5) ? "yrMe13" : "yrMe14"),
+          say("dad", "yrDad13"),
+        );
+      }
+    } else if (id === "pay") {
+      p.sound("reelTooth");
+      this.ledger = { index: this.savedPay ? 2 : 0, target: 4 };
+    } else if (id === "form") {
+      if (!this.read) {
+        this.read = true;
+        p.sound("envelope");
+        this.respond(say("me", "yrMe15"), say("mom", "yrMom11"));
+      } else if (!this.proof) {
+        this.proof = 1;
+        this.flash = 0.14;
+        p.sound("kept");
+        p.flash("九十天。再看最下面，是谁签的字。", 2.9);
+      } else {
+        this.proof = 2;
+        this.flash = 0.14;
+        this.sent = true;
+        p.sound("kept");
+        this.respond(
+          say("me", this.backed ? "yrMe16" : "yrMe17"),
+          say("coach", "yrCoach06"),
+        );
+      }
+    } else if (id === "pouch") {
+      this.packed = !this.packed;
+      this.mobile = !this.packed;
+      p.sound("fabric");
+      if (this.packed) {
+        this.respond(say("coach", this.door ? "yrCoach07" : "yrCoach08"), say("mom", "yrMom12"));
+      } else this.respond(say("me", "yrMe18"));
+    } else if (id === "dial") {
+      if (!this.year) this.answer();
+      else if (this.year === 1) {
+        this.visit = true;
+        p.sound("phoneTap");
+        this.respond(say("caller", "yrCaller03"), say("dad", "yrDad14"));
+      } else {
+        this.resolvedNow();
+        p.sound("phoneTap");
+        this.sendAway = say("mom", this.past.every(dealtWith) ? "yrMom13" : "yrMom14");
+        this.respond(
+          say("me", "yrMe19"),
+          say("friend", this.backed ? "yrFriend01" : "yrFriend02"),
+          this.sendAway,
+        );
+      }
+    }
+  }
+  get bridge() {
+    if (this.closing === "work") return ["初一 03:14　发了第九版。", "那晚你在改稿。妈进了二姨拉的家长群。", "这个月，你第三回睡在了办公室。"][this.year];
+    if (this.year === 2) {
+      if (this.packed) return "刚跨出门，两个人一左一右架住了你。";
+      if ([...this.past, this.closing].filter(a => a === "work").length >= 2) return "新的一年，闹钟还是每天六点响。";
+      if (!this.resolved || !this.past.every(dealtWith)) return "第二年除夕。还是这张桌子。";
+      if (this.interludeTime < 3.1) return "六次都吵到挂断。\n第七次，是爸先打来的。";
+      if (this.interludeTime < pickUp) return "我连拒绝的话\n都背熟了。";
+      const words = this.interludeTime < askAt ? invitation.text.replace("姑娘", "姑娘\n") : question.text.replace("。", "。\n");
+      return `「${words}」`;
+    }
+    if (this.resolved) return this.year ? "陪爸看牙那天，妈在车上听了一路二姨发的家长课。" : "隔天，二姨又发来一张名片。";
+    return this.year ? "你换了两次号码。妈开始上二姨介绍的家长课。" : "两年里，每次都吵到挂电话。";
+  }
+  private close(action: Visit) {
+    this.closing = action;
+    this.elapsed = 0;
+    this.release();
+    this.p.keys.clear();
+    this.p.listening = false;
+    this.p.sound(action === "work" ? "office" : action === "sat" ? "chair" : "latch");
+    // Keep the whole exchange even for a player who immediately sits down
+    // or crosses the threshold. A witness has to answer before the car leaves.
+    if (!dealtWith(action)) {
+      const send = this.year === 2 && this.packed;
+      this.queue = [send ? say("me", "yrMe20", 2.29) : atDoor(this.year, false, action === "work")];
+    } else if (this.year === 2) {
+      if (this.past.every(dealtWith)) {
+        this.queue.push(
+          say("me", action === "sat" ? "yrMe21" : "yrMe22", 3.43),
+          say("dad", "yrDad15", 4.52)
+        );
+      } else {
+        const last = this.past.includes("work") ? "yrDad16" :
+          this.past[1] === "left" ? "yrDad17" :
+            "yrDad18";
+        this.queue.push(say("dad", last));
+      }
+    }
+    this.lastWords = (this.cue ? this.cue.length - this.speaking : 0) +
+      this.queue.reduce((t, cue) => t + cue.length + 0.38, 0);
+  }
+  get seventh() {
+    return this.year === 2 && this.resolved && this.past.every(dealtWith);
+  }
+  get interludeTime() {
+    return this.closing ? this.elapsed - Math.max(1.84, this.lastWords) : -1;
+  }
+  get callLog() {
+    const t = this.interludeTime;
+    return !this.seventh || t < 0 ? -1 : t < 3.1 ? 0 : t < pickUp ? 1 : 2;
+  }
+  get interlude() {
+    if (this.seventh) return askAt + question.length + 0.94;
+    return this.year === 1 || this.resolved ? 3.85 : 2.9;
+  }
+  get span() {
+    return Math.max(1.84, this.lastWords) + this.interlude;
+  }
+  private nextYear() {
+    const { p } = this;
+    if (!this.closing) return;
+    const past = [...this.past, this.closing];
+    if (past.length < 3 || past.every(dealtWith)) {
+      enterYears(p, { address: this.address, past });
+      p.sound(past.length === 3 ? "bird" : "chair");
+      p.save();
+    } else {
+      // The school is a deliberate handover followed by a physical exit.
+      // Neither inactivity, turning down a date, nor a missed ring can send
+      // someone there. Taking the phone back cancels it until the threshold.
+      this.ending = this.packed ? "school" : past.filter(v => v === "work").length >= 2 ? "low" : "fight";
+      this.closing = null;
+      p.mode = "end";
+      this.replay();
+    }
+  }
+  private phone(dt: number) {
+    this.visual = Math.max(0, this.visual - dt * 4.73);
+    if (!this.ring) return;
+    const pick = Math.floor((this.time - this.ringAt) / bellLength) * 4 + this.count;
+    if (pick === this.times) return;
+    this.times = pick;
+    this.visual = 1;
+    this.p.sound("cafeKnock", { x: props.dial[0], z: props.dial[2] });
+  }
+  private room(dt: number) {
+    const { p } = this;
+    this.since += dt;
+    if (this.year === 2 && this.time > 6.7 && !this.showedCar) {
+      this.showedCar = true;
+      p.sound("answerSteps", { x: 0, z: -3.52 });
+    }
+    if (this.ledger) return;
+    if (this.time > this.nextBell && !this.resolved) {
+      this.nextBell = this.time + 13.9 - this.year * 2.17;
+      this.tense = 1;
+      p.sound(this.year === 2 ? "chain" : "ping", this.year === 2 ? { x: 0, z: -3.4 } : { x: 2.83, z: -1.12 });
+    }
+    if (this.since > 16 && !this.coached && !this.cue && !this.queue.length && !this.holding && !this.framing) {
+      this.coached = true;
+      if (this.resolved) this.respond(say("me", "yrMe23"));
+      else if (this.task === "dial") this.respond(say("me", this.year ? "yrMe24" : "yrMe25"));
+      else if (this.task === "pay") this.respond(say("me", "yrMe26"));
+      else if (this.packed) this.respond(say("me", "yrMe27"));
+      else this.respond(say("me", "yrMe28"));
+    }
+  }
+  tick(dt: number) {
+    const { p } = this;
+    this.time += dt;
+    this.flash = Math.max(0, this.flash - dt);
+    this.talk(dt);
+    if (this.closing) {
+      if (!p.keys.has("Space")) this.skipping = 0;
+      else if (this.skipping > 0) this.skipping += dt / 0.79;
+      const previous = this.callLog;
+      const before = this.interludeTime;
+      this.elapsed += dt;
+      if (previous !== this.callLog) {
+        p.sound(["fabric", "phone", "phoneTap"][this.callLog]);
+        if (this.callLog === 2) this.line(invitation);
+      }
+      if (this.seventh && before < askAt && this.interludeTime >= askAt) this.line(question);
+      if (this.elapsed >= this.span || this.skipping >= 1) this.nextYear();
+      return;
+    }
+    this.room(dt);
+    this.phone(dt);
+    this.tense = Math.max(0, this.tense - dt * 0.41);
+    const noise = 0.18 + this.year * 0.25 + this.tense * 0.29 + (this.packed ? 0.22 : 0);
+    this.heat += ((this.resolved ? 0.14 : noise) - this.heat) * clamp(dt * 2);
+    p.warning = clamp(this.heat * 0.68);
+    if (this.door) this.door = clamp(this.door + dt * 1.94);
+    if (!this.ledger) moveInRoom(p, dt, this.door, this.time < 0.56);
+    const inspect = this.framing && (this.holding === "form" || !!this.proof || p.listening);
+    this.zoom += (Number(inspect) - this.zoom) * clamp(dt * 8.7);
+    if (p.z < -3.56) {
+      this.close(this.resolved ? "spoke" : "left");
+      return;
+    }
+    if (!this.holding) return;
+    const n = this.near;
+    if (!n?.hold || n.id !== this.holding || !(p.keys.has("KeyE") || p.keys.has("MouseLeft") || p.keys.has("Space"))) {
+      this.release();
+      return;
+    }
+    if (this.holding === "form" && !this.inFocus) {
+      this.held = Math.max(0, this.held - dt * 1.15);
+      return;
+    }
+    this.held = clamp(this.held + dt / n.hold);
+    if (this.held >= 1) {
+      this.release();
+      this.interact(n.id);
+    }
+  }
+  skip() {
+    this.film = endLength;
+    this.line(null);
+  }
+  replay() {
+    this.film = 0;
+    this.filmIndex = 0;
+    this.soundIndex = 0;
+    this.queue = [];
+    this.line(null);
+    this.p.warning = 0;
+    this.p.keys.clear();
+    this.p.listening = false;
+    this.p.sound("linen");
+  }
+  advanceFilm(dt: number) {
+    if (!this.ending || !this.rolling) return;
+    // Keep cues and Foley on the authored camera timeline. Stretch only
+    // the current shot when the actor needs longer than the storyboard.
+    const cues = endLines(this.ending);
+    const current = cues[this.filmIndex - 1];
+    const until = cues[this.filmIndex]?.[0] ?? endLength;
+    const speed = current ? Math.min(1, (until - current[0]) / (current[1].length + 0.1)) : 1;
+    const step = Math.min(dt, (endLength - this.film) / speed);
+    this.film = Math.min(endLength, this.film + step * speed);
+    this.p.clock += step;
+    this.talk(step);
+    const sound = filmSounds[this.ending];
+    while (this.filmIndex < cues.length && cues[this.filmIndex][0] <= this.film) {
+      this.line(cues[this.filmIndex++][1]);
+    }
+    while (this.soundIndex < sound.length && sound[this.soundIndex][0] <= this.film) {
+      this.p.sound(sound[this.soundIndex++][1]);
+    }
+    if (!this.rolling) this.line(null);
+  }
+  get caption() {
+    if (!this.cue) return "";
+    const speaker = this.ending === "school" && this.cue.by === "coach" ? "教官" : names[this.cue.by];
+    return `${speaker}\u3000${this.cue.text}`;
+  }
+  snapshot() {
+    const targets = actions(this);
+    const focus = closest(this.p, targets);
+    return {
+      year: this.year,
+      time: this.time,
+      age: age[this.year],
+      history: this.past,
+      door: this.address,
+      busy: this.busy,
+      near: focus?.id ?? null,
+      targets,
+      resolved: this.resolved,
+      task: this.task,
+      ring: this.ring,
+      ringReady: this.ringReady,
+      count: this.count,
+      ledger: this.ledger,
+      held: this.held,
+      carrying: this.mobile ? "phone" : this.bank && !this.resolved ? "book" : "",
+      packed: this.packed,
+      visit: this.visit,
+      contact: this.backed,
+      copy: this.sent,
+      read: this.read,
+      proof: this.proof,
+      aligned: this.inFocus,
+      opening: this.door,
+      ending: this.ending,
+      film: this.film,
+      rolling: this.rolling,
+      scene: this.scene,
+      line: this.caption,
+      closing: this.closing,
+      callLog: this.callLog,
+      interlude: this.interludeTime,
+      bridge: this.closing ? this.bridge : null,
+    };
+  }
+}

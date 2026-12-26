@@ -1,4 +1,4 @@
-import { dist, shifts, type Point } from "./plan";
+import { dist, type Point } from "./plan";
 import { seats } from "./echoes";
 import { drawings } from "./insideVisit";
 import { brackets, cradle, icebox, inspection, threadLimit } from "./sidePlan";
@@ -32,7 +32,7 @@ export function extraHUD(
         index
       ];
       const d = brackets[2 * index + 1];
-      if (p.listening) mark(d, -5.47, "↓", d.name, mint);
+      if (p.guided) mark(d, -5.47, "↓", d.name, mint);
     }
     return;
   }
@@ -40,16 +40,14 @@ export function extraHUD(
   if (!to) {
     if (!inside) {
       const place = brackets[2 * index];
-      if (p.listening && dist(place, p) < 24) mark(place, -5.08, "◇", place.name, honey);
+      if (p.guided && dist(place, p) < 24) mark(place, -5.08, "◇", place.name, honey);
       return;
     }
     const start = [inspection[0], icebox, cradle][index];
     const name = ["工具箱", "冰箱", "布兔"][index];
-    if (dist(p, start) > 1.9 && (p.listening || dist(p, start) < 4.7)) mark(start, -7.2 + [1.31, 1.94, 1.34][index], "◇", name, honey);
+    if (dist(p, start) > 1.9 && p.guided) mark(start, -7.2 + [1.31, 1.94, 1.34][index], "◇", name, honey);
     info.textContent = "";
-    help.textContent = ["沿尺带量完三面墙", "冰箱里留了一份饭", "有人还没睡"][
-      index
-    ];
+    if (p.guided && !p.nearby) help.textContent = ["尺盒上沾着灰", "冰箱里留了一份饭", "有人还没睡"][index];
     return;
   }
   let label = "";
@@ -94,7 +92,8 @@ export function extraHUD(
   }
   const ahead = Math.cos(Math.atan2(to.x - p.x, to.z - p.z) - p.yaw);
   const inSight = q.carried && q.progress < 1 && ahead > 0.75 && p.pitch < 0.16;
-  if (dist(to, p) > 1.19 && (p.listening || !inSight)) mark(to, -7.2 + h, symbol, label, color);
+  const urgent = (q.carried && !inSight) || (q.measuring && q.tension > 0.89);
+  if (dist(to, p) > 1.19 && (p.guided || urgent)) mark(to, -7.2 + h, symbol, label, color);
 }
 
 // Use the spare marker only for something visible in this room. The regular
@@ -106,7 +105,7 @@ function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[
     if (!visit.drawing && !p.nearby) {
       const sheet = drawings.find((d) => d.z > p.z && dist(d, p) < 5.22 &&
         Math.cos(Math.atan2(d.x - p.x, d.z - p.z) - p.yaw) > 0.72);
-      if (sheet && p.listening) {
+      if (sheet && p.guided) {
         mark(sheet, -5.002, "◇", "谁的画", "#fbd19b");
         return true;
       }
@@ -114,8 +113,8 @@ function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[
     return false;
   }
   if (p.echoes.open[room] || p.nearby) return false;
-  if (room === 0 && (p.listening || (p.z > 117.3 && p.z < 120.92 && Math.abs(p.x) < 3.8))) {
-    help.textContent = visit.office ? "工牌挂好了，去「家里」" : "两边要同时亮。可以把工牌留在「公司」";
+  if (room === 0 && p.guided) {
+    help.textContent = visit.office ? "工牌挂好了，去「家里」" : "读卡器还亮着";
   }
   if (room !== 1) return false;
   let guest = -1;
@@ -126,19 +125,14 @@ function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[
     const d = dist(p, v) + (1 - facing) * 4;
     if (d < nearest) { guest = i; nearest = d }
   });
-  if (guest >= 0 && (p.listening || nearest < 7.11)) {
+  if (guest >= 0 && p.guided) {
     mark(seats[guest], -5.062, "◇", seats[guest].pad === 1 ? "碰杯" : visit.drawing ? "蜡笔画" : "留的汤", "#fbd19b");
     help.textContent = "有人替你留了位，过去打个招呼";
     return true;
   }
-  if (p.listening || (p.z > 130.76 && p.z < 134.68 && Math.abs(p.x) < 2.44)) {
-    help.textContent = visit.place > 0 ? visit.overtime ? "脚印还缺一人" : "「上班」的位置可以留工牌"
+  if (p.guided) {
+    help.textContent = visit.place > 0 ? visit.overtime ? "脚印还缺一人" : "「上班」的读卡器还亮着"
       : "踩亮脚印，再回头看看有谁来了";
-  } else if (p.echoes.invited[1] || p.echoes.invited[2]) {
-    if (visit.helper < 0 && !p.side.rested) {
-      const soup = !visit.drawing && !p.echoes.invited[1];
-      help.textContent = soup ? "端着热汤的人在等你" : "举着杯子的亲戚能帮你留一席";
-    }
-  } else if (!visit.overtime && dist(p, shifts[1][0]) < 4.5) help.textContent = "在「上班」的脚印上留下工牌";
+  }
   return false;
 }

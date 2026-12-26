@@ -1,0 +1,861 @@
+{
+  "models": {
+    "custom": {
+      "name": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+      "files": {
+        "config.json": "17a07f527a1c25ea30b4e023a184482a23d3e279d697b1dc81b1bde498d29cf9",
+        "generation_config.json": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa",
+        "merges.txt": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+        "model.safetensors": "38b1d5971bdbd982b561cccec982669a53b0537c3cf5e9bd4778ed07bb2f5137",
+        "preprocessor_config.json": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119",
+        "tokenizer_config.json": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "speech_tokenizer/config.json": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167",
+        "speech_tokenizer/model.safetensors": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+        "speech_tokenizer/preprocessor_config.json": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb"
+      },
+      "options": {
+        "language": "Chinese",
+        "do_sample": true,
+        "temperature": 0.66,
+        "top_k": 34,
+        "subtalker_temperature": 0.74
+      }
+    },
+    "base": {
+      "name": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+      "files": {
+        "config.json": "2e714c787c8edb98b05432685cddb634add2de4d4e645f653d68251ef72ba011",
+        "generation_config.json": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa",
+        "merges.txt": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+        "model.safetensors": "180b3b10eb1c9f1b4db7806d5475bae3071c0243c299d49926bab1da3b6946f6",
+        "preprocessor_config.json": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119",
+        "speech_tokenizer/config.json": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167",
+        "speech_tokenizer/model.safetensors": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
+        "speech_tokenizer/preprocessor_config.json": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb",
+        "tokenizer_config.json": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      },
+      "options": {
+        "language": "Chinese",
+        "do_sample": true,
+        "temperature": 0.68,
+        "top_k": 43,
+        "subtalker_temperature": 0.75,
+        "non_streaming_mode": true
+      }
+    }
+  },
+  "reference": {
+    "file": "zhou-mother-ref.wav",
+    "sha256": "a50302634f50fcb710c41580461869248e23775e20f2bf2574c12db0f599cde2",
+    "speech": "这个女孩，你见一下。人家在露台等你呢。人家都主动约你了。小宁，别再挑了。",
+    "design": "A grandmother speaking. A distinctly elderly 73-year-old Chinese lady from Guangzhou, a rough, slightly nasal, textured older female speaking voice. Natural, a little world-weary but energetic. Chinese Mandarin, Cantonese-influenced pronunciation, fluent conversational speech, normal pace. She is a retired mother reminding her grown son of his plans, lightly scolding him. Quiet background.",
+    "id": "m7a"
+  },
+  "batches": [
+    {
+      "model": "base",
+      "seed": 279512,
+      "ids": [
+        "yrMom01",
+        "yrMom02",
+        "yrMom03",
+        "yrMom04"
+      ],
+      "max_new_tokens": 180
+    },
+    {
+      "model": "base",
+      "seed": 279516,
+      "ids": [
+        "yrMom05",
+        "yrMom06",
+        "yrMom07",
+        "yrMom08"
+      ],
+      "max_new_tokens": 166
+    },
+    {
+      "model": "base",
+      "seed": 279520,
+      "ids": [
+        "yrMom09",
+        "yrMom10"
+      ],
+      "max_new_tokens": 127
+    },
+    {
+      "model": "base",
+      "seed": 279522,
+      "ids": [
+        "yrMom11",
+        "yrMom12"
+      ],
+      "max_new_tokens": 141
+    },
+    {
+      "model": "base",
+      "seed": 279524,
+      "ids": [
+        "yrMom13",
+        "yrMom14"
+      ],
+      "max_new_tokens": 146
+    },
+    {
+      "model": "custom",
+      "seed": 28517,
+      "ids": [
+        "yrDad06",
+        "yrMe27"
+      ],
+      "max_new_tokens": 147,
+      "keep": [
+        "yrDad06"
+      ],
+      "overrides": {
+        "yrMe27": {
+          "text": "袋口还没封严，手机还能拿回来。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29782,
+      "ids": [
+        "yrMe18",
+        "yrCoach06",
+        "yrNurse01",
+        "yrMe10"
+      ],
+      "max_new_tokens": 113,
+      "keep": [
+        "yrNurse01",
+        "yrMe10",
+        "yrCoach06"
+      ],
+      "overrides": {
+        "yrMe18": {
+          "notes": "二十八到三十二岁的中国普通男生，普通话，声音有些疲倦。饭桌边跟父母说话，语速自然，口语，短句，别拖长音。短促，坚定，不客气。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29786,
+      "ids": [
+        "yrDad14",
+        "yrMe24",
+        "yrMe04",
+        "yrCoach04"
+      ],
+      "max_new_tokens": 119
+    },
+    {
+      "model": "custom",
+      "seed": 29790,
+      "ids": [
+        "yrCoach07",
+        "yrMe20",
+        "yrDad09",
+        "yrCoach08"
+      ],
+      "max_new_tokens": 130
+    },
+    {
+      "model": "custom",
+      "seed": 29794,
+      "ids": [
+        "yrMe25",
+        "yrMe05",
+        "yrMe12",
+        "yrMe23"
+      ],
+      "max_new_tokens": 136
+    },
+    {
+      "model": "custom",
+      "seed": 29798,
+      "ids": [
+        "yrMe28",
+        "yrDad06",
+        "yrSeventhB",
+        "yrDad05"
+      ],
+      "max_new_tokens": 147,
+      "keep": [
+        "yrDad05",
+        "yrMe28",
+        "yrSeventhB"
+      ],
+      "overrides": {
+        "yrDad06": {
+          "text": "那颗牙还能用。你别算我的钱。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29802,
+      "ids": [
+        "yrDad10",
+        "yrCoach02",
+        "yrMe26",
+        "yrMe27"
+      ],
+      "max_new_tokens": 147,
+      "keep": [
+        "yrDad10",
+        "yrCoach02",
+        "yrMe26"
+      ],
+      "overrides": {
+        "yrMe27": {
+          "text": "封口还没粘死，手机还能拿回来。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29806,
+      "ids": [
+        "yrFriend02",
+        "yrMe21",
+        "yrCoach01",
+        "yrAunt01"
+      ],
+      "max_new_tokens": 158,
+      "keep": [
+        "yrCoach01",
+        "yrAunt01",
+        "yrFriend02"
+      ],
+      "overrides": {
+        "yrMe21": {
+          "notes": "二十八到三十二岁的中国普通男生，普通话，声音有些疲倦。饭桌边跟父母说话，语速自然，口语，短句，别拖长音。好不容易鼓起勇气，声音略哑，说得很坚定，不吼叫。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29810,
+      "ids": [
+        "yrMe11",
+        "yrCoach05",
+        "yrCaller03",
+        "yrSeventhA"
+      ],
+      "max_new_tokens": 158,
+      "keep": [
+        "yrMe11",
+        "yrSeventhA"
+      ],
+      "overrides": {
+        "yrCoach05": {
+          "text": "手机先封袋，表格家里人已经签好了。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29814,
+      "ids": [
+        "yrDad11",
+        "yrMe03",
+        "yrCoach03",
+        "yrDad12"
+      ],
+      "max_new_tokens": 169
+    },
+    {
+      "model": "custom",
+      "seed": 29818,
+      "ids": [
+        "yrMe14",
+        "yrFriend01",
+        "yrMe02",
+        "yrMe06"
+      ],
+      "max_new_tokens": 175,
+      "keep": [
+        "yrMe02",
+        "yrMe14",
+        "yrFriend01"
+      ],
+      "overrides": {
+        "yrMe06": {
+          "notes": "二十八到三十二岁的中国普通男生，普通话，声音有些疲倦。饭桌边跟父母说话，语速自然，口语，短句，别拖长音。终于释然了，跟女孩说话有点尴尬，语速自然。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29822,
+      "ids": [
+        "yrDad13",
+        "yrMe01",
+        "yrMe16",
+        "yrMe17"
+      ],
+      "max_new_tokens": 181,
+      "keep": [
+        "yrMe01",
+        "yrMe16",
+        "yrMe17"
+      ],
+      "overrides": {
+        "yrDad13": {
+          "notes": "六十岁上下的中国父亲，略带南方口音的普通话。中低音，有些粗粝，家常闲聊，语速自然偏快，着急又抹不开面子。不解，反问儿子，语速稍快。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29826,
+      "ids": [
+        "yrDad16",
+        "yrDad01",
+        "yrDad02",
+        "yrMe09"
+      ],
+      "max_new_tokens": 186
+    },
+    {
+      "model": "custom",
+      "seed": 29830,
+      "ids": [
+        "yrCaller02",
+        "yrMe13",
+        "yrMe15",
+        "yrMe22"
+      ],
+      "max_new_tokens": 186,
+      "keep": [
+        "yrCaller02",
+        "yrMe15",
+        "yrMe22"
+      ],
+      "overrides": {
+        "yrMe13": {
+          "text": "又是提前支取。爸，拿你的牙钱垫首付，往后呢？"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 29834,
+      "ids": [
+        "yrMe19",
+        "yrDad03",
+        "yrDad04",
+        "yrDad15"
+      ],
+      "max_new_tokens": 197
+    },
+    {
+      "model": "custom",
+      "seed": 29838,
+      "ids": [
+        "yrDad07",
+        "yrMe07",
+        "yrMe08",
+        "yrDad17"
+      ],
+      "max_new_tokens": 209
+    },
+    {
+      "model": "custom",
+      "seed": 29842,
+      "ids": [
+        "yrDad08",
+        "yrCaller01",
+        "yrDad18"
+      ],
+      "max_new_tokens": 214
+    },
+    {
+      "model": "custom",
+      "seed": 58594,
+      "ids": [
+        "yrMe18",
+        "yrCaller03"
+      ],
+      "max_new_tokens": 164,
+      "overrides": {
+        "yrMe18": {
+          "spoken": "我自己拿！"
+        },
+        "yrCaller03": {
+          "spoken": "明早，九点还有个号。带上原来的病历。"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 58596,
+      "ids": [
+        "yrMe21",
+        "yrDad13"
+      ],
+      "max_new_tokens": 181,
+      "overrides": {
+        "yrMe21": {
+          "spoken": "我回来吃饭，结不结婚，我自己定。"
+        },
+        "yrDad13": {
+          "spoken": "你电脑边上那张，工资条，不是写着八千多吗？"
+        }
+      }
+    },
+    {
+      "model": "custom",
+      "seed": 58598,
+      "ids": [
+        "yrCoach05",
+        "yrMe13"
+      ],
+      "max_new_tokens": 192
+    },
+    {
+      "model": "custom",
+      "seed": 58600,
+      "ids": [
+        "yrMe06"
+      ],
+      "max_new_tokens": 175
+    },
+    {
+      "model": "custom",
+      "seed": 72637,
+      "ids": [
+        "yrMe27"
+      ],
+      "max_new_tokens": 153
+    }
+  ],
+  "cues": {
+    "yrMom01": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "904313e16e9a4cac03cc12f04543538a545a757ac845c582c6a121818af7946a",
+      "speed": 1.06
+    },
+    "yrMom02": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "9deb55a193b58d4e3724f262054d4d0bb0beeb51334967bcb2631b431cde4334"
+    },
+    "yrMe01": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "3949da717ea776a8c111da9fbf6f61ceb344e964920c1f5934c9f33d3656e6b7",
+      "speed": 1.09
+    },
+    "yrDad01": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "fabc44bede9561a61a566ad777949b0d3d750cb266debdf07bd8c6c599f913a2",
+      "speed": 1.06
+    },
+    "yrDad02": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "a9e2b51eea1520158e2c777a51983a7f2fff48d00932914248331c4fc9afa0ea",
+      "speed": 1.06
+    },
+    "yrDad03": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "0306b17b37f80eca35bfeba280a5ee290789f42d0b4e96ad15f5cb8e8a49a783",
+      "speed": 1.09
+    },
+    "yrDad04": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "14202ea46affd76b0a7e43a53c3f859e10c9a08831ffc3beeabf7a478e899325",
+      "speed": 1.035
+    },
+    "yrMom03": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "11a7ff4681d6facfcae1e0f1900cc6234c24a85f22f74a2dc62f15e0fc320e08",
+      "speed": 1.06
+    },
+    "yrDad05": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "bcbe44ae4bc38a132d579f4effee1bbc921fa0171e7fac64d69945259730eba0"
+    },
+    "yrDad06": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "0e15d59fdb83c1798befa044ac9b3c4338932289112d133881178b86f728dadd"
+    },
+    "yrMom04": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "f40bc0a7609307016f06fb154508da0f7a71bfd8edf16f81f41b88b51b961374",
+      "speed": 1.06
+    },
+    "yrDad07": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "42125494b74000c12e6b6e787cd23192ee546f1da80cddadefd30ac7c7270d55",
+      "speed": 1.06
+    },
+    "yrDad08": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "05fd5ee96495db958f165e0a7ac07d017f1aa9978f05d377fa845c07b725f621",
+      "speed": 1.06
+    },
+    "yrMom05": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "6a8f5bdfa72703e156b8a56ed9d5b593fb9dd4a8deb386d16730d2af24ff8cf4",
+      "speed": 1.09
+    },
+    "yrCoach01": {
+      "speaker": "门外",
+      "message": false,
+      "wav": "18a7485b8f331be2c0d74f495a647e173820c9da2d782bd757dcf67d40678cf2"
+    },
+    "yrMom06": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "c2b59de4f8e06fb1b9fd4a0f565fdaafee9016a801ef3ebfbf9d06e482fffe91"
+    },
+    "yrDad09": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "8a41ef6aa7d3d2baa982ab55a36665fa454cf95b6fbcdf61cd7d862acf6f1607"
+    },
+    "yrDad10": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "fa9283949b366bbbb98d558965000b092c8d0f1c11304d13fd6fec1e4c805170"
+    },
+    "yrMom07": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "18c114b80f70652eec1509f5b2ba3e5f8b01305eae4fc395c43532445a8e4556"
+    },
+    "yrMe02": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "ca75de863b46079a3db193012e31235fa9597dc58a07f54de69da3e9fc88e653",
+      "speed": 1.06
+    },
+    "yrDad11": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "b4877991f7decc6c7075b861daf93b65da9858c602e940704e8e6cd621b9fd35"
+    },
+    "yrMom08": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "f8b99ee68e630963919c6d193540e49051fd4cf384e75736a6b699840c738afd",
+      "speed": 1.045
+    },
+    "yrMe03": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "579d66d0d4149fa04074e11e352310676c6f54704ff5773178f978279853b81f",
+      "pause": 0.48
+    },
+    "yrMom09": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "b0725e9446d11e5b62a193b455036407a29fd6303b67c6334705355cf8c013d6"
+    },
+    "yrCoach02": {
+      "speaker": "门外",
+      "message": false,
+      "wav": "bfd6f22a2a70a3602a472d2c504313ab80e267c3d8444d14735617820dd65002"
+    },
+    "yrMe04": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "48acc738f05322a1abcfdb99f6d69cd5e58ffbe35bad4a8359454262a6e58db3"
+    },
+    "yrCoach03": {
+      "speaker": "门外",
+      "message": false,
+      "wav": "68ec3ad37350ff63fda2a08662716e547e1e87680b75509d29550e878369c3b2"
+    },
+    "yrMe05": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "e776e15f6781d5605ac82f6ab2cdd6c7aa22a2053ca030fb02aff6a0af4eea10",
+      "speed": 1.035,
+      "pause": 0.48
+    },
+    "yrNurse01": {
+      "speaker": "候诊室",
+      "message": false,
+      "wav": "9666ec97febac99b5c25aedeb44597a8bb6bec71684d78a863009a7b27b958b5"
+    },
+    "yrAunt01": {
+      "speaker": "二姨",
+      "message": true,
+      "wav": "b6d0c1ba58050dabfa90e441f1499bf0907888df017782c50126e70fdd1f265b"
+    },
+    "yrCaller01": {
+      "speaker": "听筒里",
+      "message": true,
+      "wav": "d534dca464baec82cbd374cf2a738aba067e54bc21c9d67578756ff067fcfa8f",
+      "speed": 1.09
+    },
+    "yrMe06": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "440d28d8af823938a32c30324574e02bd3f1f5c5650997f815d15091a768b533",
+      "speed": 1.035
+    },
+    "yrMe07": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "6a3f64474804f5b65cea2bf0ca080acbda8c217771c93dd0d25eb1f0d5fb9b8e",
+      "speed": 1.09
+    },
+    "yrMe08": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "020dba85161597a2c02b6907aeeafa16bd854fc894100eec9ef63e679480c1d4",
+      "speed": 1.07
+    },
+    "yrMe09": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "e674444e84357efd63b4e9bef5c5ff3a830e2ead2af12311d073e95046f395f0",
+      "speed": 1.035
+    },
+    "yrDad12": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "1674540328939eeb7883ed10393aa728cb543e0ab23e495a85445204b2266692",
+      "speed": 1.035
+    },
+    "yrCoach04": {
+      "speaker": "门外",
+      "message": false,
+      "wav": "3e20eed4743ad2537cb0753cde738a21388f5e825bd16ec0b1e014f3302bc82f"
+    },
+    "yrMe10": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "d118ea3d2b396bb98481c02832cd4c9d73bf9bb6b622627942c6953ed0472e57"
+    },
+    "yrMom10": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "5146d17ab7ff4ec4b7a80bff4f3e4190ff137fcac5fb6d54397461d790fc53ab"
+    },
+    "yrMe11": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "d344d68bf4b05f291f2b75d3a5a36d8530737c470b5f86eb4dde12484ad1033c"
+    },
+    "yrCaller02": {
+      "speaker": "听筒里",
+      "message": true,
+      "wav": "e2f709c4d87e5726f60f287450f51244ac3c87841100fd291fa08b3382a2a9f5",
+      "speed": 1.09
+    },
+    "yrCoach05": {
+      "speaker": "门外",
+      "message": false,
+      "wav": "d8ff83d44a0d3714fa583fd9f0a62d390a735ae6186a61351ff92e320e522204"
+    },
+    "yrMe12": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "04796f8ef0679b7578778ddaec03d83422af88374188ebb0464bf0b985822fd2"
+    },
+    "yrMe13": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "686a654b173674ac1844d4e3f11dad13c35c3cd79d7ff813719b2e905f071c4e",
+      "speed": 1.09
+    },
+    "yrMe14": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "fe2d1e3b49e1517bb1590b65730e5fd2d0a33d710869630ff39a13b04881ae29",
+      "speed": 1.035
+    },
+    "yrDad13": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "4edc758c171b353b4383a56f1d166b44b6971f94a91c65a6920b0e86aacaa2df",
+      "speed": 1.035
+    },
+    "yrMe15": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "cc52d5ec158e9c5b25fa08a594fba0e617bb7716dd02a5dfee0ffdd1867681fd",
+      "speed": 1.035
+    },
+    "yrMom11": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "3b6828706b7d9695a394561f1a32c80fdcad2c137ab2879be4199f0e3106416e"
+    },
+    "yrMe16": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "5b1500e06583174638f221d450913224760459da842b3491a8fa22936aca1974",
+      "speed": 1.06
+    },
+    "yrMe17": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "31ea24f22fe06cdaeebc88eac7205bf7c680647bad4a28aee23d4541cb8a1257",
+      "speed": 1.06
+    },
+    "yrCoach06": {
+      "speaker": "门外",
+      "message": false,
+      "wav": "6ba928a1abaa872810134f3a6de0cd5a0d91600060c0bb4cc9659e0fd7d3ed90"
+    },
+    "yrCoach07": {
+      "speaker": "门外",
+      "message": false,
+      "wav": "6d2f622e756f829afcacf51e0eb590634aaec0bad5460ae0ac62618a8b3ea6c2"
+    },
+    "yrCoach08": {
+      "speaker": "门外",
+      "message": false,
+      "wav": "9af4fe71814b0e209bad1db80f7f11ca30dd4fb64506df6b185a2187e7713be8"
+    },
+    "yrMom12": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "8811f2895c6185d44673a244062a2879a668779bdde0442a16896b3677d3ba48"
+    },
+    "yrMe18": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "62ba1645e3af1804e3b312ae9c903c6d83f880b82f1e94ffe1d17eed964c5479"
+    },
+    "yrCaller03": {
+      "speaker": "听筒里",
+      "message": true,
+      "wav": "999f0c016545a3182bd10666a34ce91ebbfe26a405df11ee40e32d80e6bbc1cc"
+    },
+    "yrDad14": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "18c3d632823c02053e4900952867ae30328482076827279a8bb2f495f70dd7c7"
+    },
+    "yrMom13": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "6e730d350708299e72f87e3727372529a30f6175a432b50d9e294d2eb98e3751",
+      "pause": 0.48
+    },
+    "yrMom14": {
+      "speaker": "妈",
+      "message": false,
+      "wav": "18f03b5e9c00ce5fc260386bab0930832155913ea9fd01d3256cd72eae561f86"
+    },
+    "yrMe19": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "2fe9e45840cd11060987dbde557ebc0b7cc83a34eb2901497c0f0e0d2135e23a",
+      "speed": 1.06
+    },
+    "yrFriend01": {
+      "speaker": "电话里",
+      "message": true,
+      "wav": "073ac6c0e95bc00d6989ec36add19e1dfcc59c344e4575404c5ca6b569d0b1e2"
+    },
+    "yrFriend02": {
+      "speaker": "电话里",
+      "message": true,
+      "wav": "a317986a73b169091113adfc5f7d3031d36e2cc87a293fe2dc3e9c2fa12b4858"
+    },
+    "yrMe20": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "11cbca42c8e9a200395cb2c4c37f692e67bc95bf1b99a8f077ad09e48d6e795b"
+    },
+    "yrMe21": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "0aa0fb6c4bc5eb3a888f6429e507b60b4a52c9e487f7b5f5775584b4a84263f0",
+      "pause": 0.48
+    },
+    "yrMe22": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "3715d9f4adc05de6782e6642d3d347065dd162873815e54e1709fc6e34017f6c",
+      "pause": 0.48
+    },
+    "yrDad15": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "1ccc8641b3fccd636a55b59ceb3a3bd51b39d762121a237fc42ee2c98f3c8dad",
+      "pause": 0.48
+    },
+    "yrDad16": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "8debe692f74eaeeb6ed24e029462e5edf14f3bcd5409c64004e045deaff6c582"
+    },
+    "yrDad17": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "6a01ff78bc3ce8dba1bf102ff4547d286401b709f5816a21ab5e1a2a2b9f047e",
+      "speed": 1.06
+    },
+    "yrDad18": {
+      "speaker": "爸",
+      "message": false,
+      "wav": "8c67643e9d061d1b15454b2a23a1aa79eaca946d816868249e325cad4d48c737",
+      "speed": 1.09
+    },
+    "yrMe23": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "24a8b7436ed5e06f1af2d6f631440b6f75971be23581226de1e0d0c0a4d49336"
+    },
+    "yrMe24": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "c502f2b28ed3017968a32ad140689a3e69bcc39106e652a3bf04fb7b6d5db3fe"
+    },
+    "yrMe25": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "abc43e9b95f775881a5179be6813a393b37119245948c3192deefdf730cd1872"
+    },
+    "yrMe26": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "df5d083c80e1d08651c18aa43a985a02eddf469a4676ef3e0a11785845647d7f"
+    },
+    "yrMe27": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "f27525b9d655daee8fe68110f3d14dffa7018bff75985da71f77a9aa10d4e4c1"
+    },
+    "yrMe28": {
+      "speaker": "周宁",
+      "message": false,
+      "wav": "3b80af90a91d743c7dec0f529af243aae91e6780c1045b3c2b5a5c4555bc0f9a"
+    },
+    "yrSeventhA": {
+      "speaker": "爸",
+      "message": true,
+      "wav": "61cab1106f1da89873330c189ad732697fe2b512eece3d7ea004a05a7de6ee84"
+    },
+    "yrSeventhB": {
+      "speaker": "爸",
+      "message": true,
+      "wav": "2bf98381eb5b3ca201801618024736d7b021dc7c228302fe303aaf95e2193144",
+      "pause": 0.48
+    }
+  }
+}

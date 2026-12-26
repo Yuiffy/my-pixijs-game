@@ -1,3 +1,4 @@
+import { controls, keyAction } from "./controls";
 import { hoursHud } from "./hoursHud";
 import { datingHud } from "./datingHud";
 import { shutters } from "./lastFlight";
@@ -154,7 +155,7 @@ export function dreamHUD(p:Play, mark:Pin) {
     (s.indoors && p.z > 51.5 && p.z < 65 && !p.listening);
   el("money").hidden = !s.carrying;
   set("info", p.listening ? location : "");
-  set("cmd", nearby && !s.phone && s.clink <= 0 ? `E  ${nearby.label}` : "");
+  controls(el("cmd"), nearby && !s.phone && s.clink <= 0 ? keyAction(nearby.label, "E") : "");
   set("trace", p.traceTime > 0 ? p.trace : "");
   el("veil").style.setProperty("--danger", `rgba(132,7,3,${s.shade * 0.21 + p.warning * 0.61})`);
   el("veil").classList.remove("dim");
@@ -164,11 +165,11 @@ export function dreamHUD(p:Play, mark:Pin) {
   if (s.hours.inside || s.wharf.active) return;
   if (s.indoors) {
     if (s.wake > 1.7 && p.z < 5 && !s.openDoors[0] && s.time < 15) {
-      hint = s.second ? "Tab  手机  ·  R  重听" : "鼠标环视  ·  WASD 移动  ·  E 交互";
+      hint = s.second ? "Tab  手机  ·  R  重听" : "WASD 移动  ·  靠近反光处按 E 互动";
     }
     if (s.homeLife.sitting)hint = "移动起身";
     if (p.z > 6 && p.z < 15 && s.time < 35)hint = "Shift  奔跑  ·  按住右键或 Q 侧耳";
-    if (p.listening && p.z < 66.8) {
+    if (p.guided && p.z < 66.8) {
       const i = p.z < 5.5 ? 0 : p.z < 46 ? 1 : 2;
       point(0, reunionDoors[i], "门", i === 0 ? "203" : i === 1 ? s.second ? "雨声" : "碰杯声" : "离席");
     }
@@ -184,12 +185,12 @@ export function dreamHUD(p:Play, mark:Pin) {
       }
     } else {
       const spot = ["露台 · 圆桌", "未晚咖啡 · 吧台", "木棉花房 · 花墙"][s.round];
-      if (p.listening || (s.time > 13.7 && dist(p, s.seat) > 6.4 && !s.phone))point(0, s.seat, "灯", spot);
-      if (s.time > 9 && p.z < 10 && !s.retry)hint = "按住右键或 Q，听她在哪";
-      if (s.round && s.time > 3.2 && dist(p, s.seat) > 4 && s.time < 18)hint = `${spot}  ·  按住 Q 侧耳`;
+      if (p.guided && !s.before.near(p) && !s.before.looking && !s.before.result) point(0, s.seat, "灯", spot);
+      if (s.time > 9 && p.z < 10 && !s.retry && !p.listening) hint = "轻点 Q 看反光  ·  按住听方向";
+      if (s.round && s.time > 12 && dist(p, s.seat) > 4 && s.time < 16) hint = "按住 Q 侧耳";
       if (s.retry)hint = "左键把硬币扔向别处  ·  C 轻步绕开追兵";
     }
-  } else if (p.listening) {
+  } else if (p.guided) {
     if (s.kind)point(0, datePlan.leave, "门", "一起走");
     else if (s.chase) {
       mark(0, s.woman, 1.7, "!", `${Math.round(dist(p, s.woman))} m`, "#ff8665");

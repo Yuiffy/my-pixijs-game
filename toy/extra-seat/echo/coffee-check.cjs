@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { extraSettings } = require("./glimmer-check.cjs");
 
 module.exports = async function checkCafe(
   { page, step, state, press, shot, start, look, toward },
@@ -53,6 +54,7 @@ module.exports = async function checkCafe(
       const clock = (await phase(0)).time;
       await step(1540);
       assert.equal((await phase(0)).time, clock);
+      await extraSettings(page, state);
       await start("resume");
       await walk(5.36, -3.54);
       await toward(1, 1.6, -0.019);

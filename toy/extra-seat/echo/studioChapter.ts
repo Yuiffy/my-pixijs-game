@@ -19,6 +19,7 @@ import {
 } from "./studioPlan";
 import { studioPhone } from "./studioPhone";
 import { SelfPortrait } from "./studioPortrait";
+import type { LightEdge } from "./lightEdge";
 import { PaperBath, smooth } from "./studioBath";
 
 const access = "chopsticks.echo.lin.photo";
@@ -468,7 +469,22 @@ export class StudioChapter {
       this.phoneLift = clamp(this.phoneLift + dt * (this.raised ? 1.39 : -1.81));
     }
   }
-  draw() {
+  private glint(light: LightEdge) {
+    const { stage, p } = this;
+    if (p.mode !== "play" || this.bath.busy || this.taking || this.wait || this.retry) return;
+    if (!light.begin(this.camera, p, this.scene)) return;
+    const near = !!this.near;
+    if (stage === 0) {
+      const { x, y, z } = studioCounter;
+      light.face("ticket-button", near, x - 0.174, y + 0.199, z - 0.271, 0.106, 0.106, Math.PI, 0, 1, 5);
+    } else if (stage === 1 || stage === 5) {
+      light.top("stool", near, studioSeat.x, 0.479, studioSeat.z, 0.478, 0.478, 0, 1, 7.2);
+    } else if (stage === 4 || stage === 7) {
+      light.top("developer", near, 0, studioSink.y + 0.114, studioSink.z, 0.84, 1.042, 0, 0.023);
+    }
+    light.finish();
+  }
+  draw(light: LightEdge) {
     const { p, camera, renderer } = this;
     const { flash, tension } = this.threat;
     this.room(this.time, this.stage, tension, flash, this.p.z);
@@ -487,6 +503,7 @@ export class StudioChapter {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.phone.draw(camera, this.rig.photo(true), this.phoneLift, this.time);
+    this.glint(light);
     renderer.info.reset();
     renderer.setRenderTarget(null);
     renderer.render(this.scene, camera);

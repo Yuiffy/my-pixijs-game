@@ -1,4 +1,6 @@
 import * as T from "three";
+import type { LightEdge } from "./lightEdge";
+import { cafeOrder, cafeRack, coffeeTables } from "./coffeePlan";
 import { coffeeRoom } from "./coffeeRoom";
 import { coffeeStreet } from "./coffeeStreet";
 import { coffeeTray } from "./coffeeTray";
@@ -61,6 +63,24 @@ function frameCamera(camera: T.PerspectiveCamera, g: CoffeeChapter) {
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 }
+function cafeLight(light: LightEdge, scene: T.Scene, camera: T.PerspectiveCamera, g: CoffeeChapter) {
+  const { stage, p } = g;
+  if (p.mode !== "play" || stage >= 3 || !light.begin(camera, p, scene)) return;
+  if (stage === 0 && !g.reply) {
+    // Identical condensation rings on all three panes. The reply still
+    // has to be recognised by its rhythm or by watching the fingers.
+    coffeeTables.forEach(({ x }, i) => {
+      if (!g.wrong.includes(i)) light.face("glass", g.target === i, x + 0.335, 1.379, -0.023, 0.094, 0.094, Math.PI, 0, 1, 3.45);
+    });
+  } else if (stage === 1 && p.z >= 0.36) {
+    if (!g.hang) light.top("rack", g.atRack, cafeRack.x, 0.418, cafeRack.z, 0.283, 0.283, 0, 1, 2.7);
+    light.top("tray", !!g.near && !g.atRack, cafeOrder.x, 1.094, cafeOrder.z + 0.093, 0.527, 0.389, 0, 0.035, 6.1);
+  } else if (stage === 2 && g.taken > 0.79) {
+    // Trace the real table edge. The stool is tucked away until the film.
+    light.top("window-table", !!g.near, g.who.x, 0.746, 1.57, 1.272, 1.272, 0, 1, 6.9);
+  }
+  light.finish();
+}
 export function coffeeView(renderer: T.WebGLRenderer) {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(69, 1, 0.022, 78);
@@ -69,7 +89,7 @@ export function coffeeView(renderer: T.WebGLRenderer) {
   const guests = coffeeCast(scene);
   const show = coffeeTray(scene);
   const glass = coffeeGlass(scene, camera);
-  return (g: CoffeeChapter) => {
+  return (g: CoffeeChapter, light: LightEdge) => {
     const { stage, time, warmth, door, scare, taken, served, clink, sway } = g;
     const seat = stage > 0 ? g.seat : -1;
     frameCamera(camera, g);
@@ -89,6 +109,7 @@ export function coffeeView(renderer: T.WebGLRenderer) {
     };
     show(order);
     guests(g, show.palm);
+    cafeLight(light, scene, camera, g);
     renderer.info.reset();
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);

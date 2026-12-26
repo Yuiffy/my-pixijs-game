@@ -1,4 +1,5 @@
 import * as T from "three";
+import { queueStub } from "./clinicArt";
 import { hallX, stops } from "./afterHours";
 import { cloth, half, oak, on, shell, steel, velvet, type Room } from "./hoursKit";
 import { banquetTables, place, setting, sprig, type Setting } from "./hoursBanquetTables";
@@ -250,6 +251,8 @@ function family(k: Room) {
     }
     f.rod(cx + s * 0.03, y + 0.03, 0.211, cx - 0.08 * s, y + 0.034, 0.183, 0.0028, 0x603120);
   }
+  const saved = k.sheet(...point(f, -0.652, y + 0.023, 0.273), 0.246, 0.136, queueStub(true), half + 0.079, -half);
+  k.steps.push(h => { saved.visible = h.clinic.held });
   f.rod(-0.673, y + 0.029, 0.214, -0.655, y + 0.029, 0.214, 0.0029, brass);
   f.cyl(-0.664, y + 0.017, -0.064, 0.087, 0.011, 0x8f4225, oak);
   f.vase(-0.664, y + 0.078, -0.064, 0.067, 0.119, 0x365169, shell);

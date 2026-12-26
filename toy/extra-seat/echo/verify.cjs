@@ -15,6 +15,7 @@ const journey = require("./journey.cjs");
 const runPursuit = require("./pursuit.cjs");
 const explore = require("./explore.cjs");
 const sunrise = require("./sunrise.cjs");
+const throughYears = require("./years-check.cjs");
 const sideWalk = require("./sideWalk.cjs");
 
 (async () => {
@@ -83,8 +84,11 @@ const sideWalk = require("./sideWalk.cjs");
     });
     const base = process.env.SHOT_DIR || (process.env.DREAM ? "tmp/echo-v3/tour/" : "tmp/echo/");
     fs.mkdirSync(base, { recursive: true });
-    if (process.env.DAWN) await page.addInitScript((story) => {
-        if (window.location.protocol !== "file:") return;
+    if (process.env.DAWN) await page.addInitScript(({ story, clinic }) => {
+        // A reload must read the game's most recent checkpoint. Init scripts
+        // also run on reload, so seed this disposable session only once.
+        if (window.location.protocol !== "file:" || sessionStorage.getItem("dawn-seeded")) return;
+        sessionStorage.setItem("dawn-seeded", "1");
         for (const slot of ["chopsticks.echo.reunion", "chopsticks.echo.saturday"]) localStorage.setItem(
             slot,
             JSON.stringify({
@@ -103,6 +107,7 @@ const sideWalk = require("./sideWalk.cjs");
                     chapter: "city",
                     met: true,
                     umbrella: true,
+                    hours: clinic ? { inside: false, kept: [true, true, true], reserved: true } : undefined,
                     messages: ["one", "two", "three", "msg", "arrival", "understand"],
                     toasts: [0, 3, 6],
                     round: 2,
@@ -111,7 +116,7 @@ const sideWalk = require("./sideWalk.cjs");
                 : undefined,
             }),
           );
-      }, !!process.env.ALL_ITEMS);
+      }, { story: !!(process.env.ALL_ITEMS || process.env.CLINIC), clinic: !!process.env.CLINIC });
     await page.goto(pathToFileURL(process.env.ECHO_FILE || "output/extra-seat/echo/play.html").href);
     await page.waitForFunction(() => window.render_game_to_text !== undefined, undefined, {
       polling: 100,
@@ -161,7 +166,7 @@ const sideWalk = require("./sideWalk.cjs");
       }
       fs.writeFileSync(`${base + id}.json`, JSON.stringify(s, null, 2));
       const png = await page.screenshot({ path: `${base + id}.png` });
-      const ok = await page.evaluate(async (data) => {
+      const ok = await page.evaluate(async ({ data, paper }) => {
         const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
         const c = new OffscreenCanvas(64, 40).getContext("2d");
         c.drawImage(img, 0, 0, 64, 40);
@@ -169,19 +174,22 @@ const sideWalk = require("./sideWalk.cjs");
         let count = 0;
         let min = 255;
         let max = 0;
+        let sheet = 0;
         for (let i = 0; i < px.length; i += 4) {
           const v = Math.max(px[i], px[i + 1], px[i + 2]);
           if (v > 23 && px[i + 3] > 0) count++;
+          if (paper && Math.abs(((i / 4) % 64) - 32) < 6 && Math.abs(Math.floor(i / 256) - 20) < 5 &&
+            px[i] > 150 && px[i + 1] > 96 && px[i] > px[i + 2]) sheet++;
           min = Math.min(min, v);
           max = Math.max(max, v);
         }
-        return max - min > 42 && count > 175 && document.querySelector("canvas").width >= 940;
-      }, png.toString("base64"));
+        return max - min > 42 && count > 175 && (!paper || sheet > 12) && document.querySelector("canvas").width >= 940;
+      }, { data: png.toString("base64"), paper: id === "keepTerm" || id === "keepProof" });
       assert(ok, id);
       assert.deepEqual(errors, []);
     };
-    const look = async (yaw, pitch = 0) => {
-      const p = (await state()).player;
+    const look = async (yaw, pitch = 0, corrections = 12) => {
+      const { player: p, years } = await state();
       await page.evaluate(
         ([dx, dy]) => {
           const count = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 90);
@@ -194,6 +202,14 @@ const sideWalk = require("./sideWalk.cjs");
         },
         [Math.round((p.yaw - yaw) / 0.00255), Math.round((p.pitch - pitch) / 0.00255)],
       );
+      // The phone zoom dampens mouse deltas, including during its fade-out.
+      // Re-aim from the observed pose without changing the game's sensitivity.
+      if (years?.year === 2 && corrections) {
+        const view = (await state()).player;
+        if (Math.max(Math.abs(view.yaw - yaw), Math.abs(view.pitch - pitch)) > 0.0025) {
+          await look(yaw, pitch, corrections - 1);
+        }
+      }
     };
     const toward = async (x, z, pitch = 0) => {
       const { player: p } = await state();
@@ -206,9 +222,9 @@ const sideWalk = require("./sideWalk.cjs");
       await toward(x, z);
       if (how) await page.keyboard.down(how);
       await page.keyboard.down("w");
-      await step(
-        (Math.hypot(x - p.x, z - p.z) / (how === "Shift" ? 4.65 : how === "c" ? 1.27 : 2.67)) * 1000,
-      );
+      const [walk, sprint, crouch] = s.years ? [2.54, 3.87, 1.18] : [2.67, 4.65, 1.27];
+      const speed = how === "Shift" ? sprint : how === "c" ? crouch : walk;
+      await step((Math.hypot(x - p.x, z - p.z) / speed) * 1000);
       await page.keyboard.up("w");
       if (how) await page.keyboard.up(how);
       const r = await state();
@@ -226,6 +242,12 @@ const sideWalk = require("./sideWalk.cjs");
     };
     await step(360);
     const tools = { page, go, step, state, start, press, shot, look, toward, door, coin };
+    if (process.env.VISITS) {
+      await throughYears.preview(tools);
+      assert.deepEqual(errors, []);
+      console.log("Family preview, skip and save isolation passed");
+      return;
+    }
     if (process.env.STATION) {
       await stationTest(tools);
       assert.deepEqual(errors, []);
@@ -486,6 +508,7 @@ const sideWalk = require("./sideWalk.cjs");
     const finish = async (x, index) => {
       await go(x, 166.74, "Shift");
       assert.equal((await state()).arrived, index);
+      await throughYears(tools, index);
       await go(x, 172.35);
       await look(0, -0.08);
       await shot(`dawn${index}`);

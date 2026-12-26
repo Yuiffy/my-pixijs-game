@@ -2,6 +2,8 @@ import { paint, pi } from "./art";
 import { hallX, stops } from "./afterHours";
 import { cloth, half, oak, on, shell, steel, velvet, type Room } from "./hoursKit";
 import { scaleModel } from "./hoursSaleModel";
+import { queueScreens } from "./clinicArt";
+import { ticket } from "./clinic";
 import { displays } from "./hoursSaleDisplays";
 
 const brass = 0xc29056;
@@ -242,7 +244,7 @@ function waiting(k: Room) {
   }
   k.line(x - 0.326, 1.136, z - 0.477, x - 0.326, 1.136, z + 0.477, 0.008, 0x9f8859, cloth);
   k.box(x - 0.522, 1.193, z, 0.103, 0.024, 0.985, brass, steel);
-  reminder(k, x + 0.197, 0.507, z + 0.162);
+  reminder(k, ticket.x, ticket.y - 0.006, ticket.z);
   // The second cup has gone cold. The other place stays empty.
   const v = z + 0.904;
   k.shade(x, v, 0.77, 0.79);
@@ -281,4 +283,5 @@ export function showroom(k: Room) {
   collection(k);
   waiting(k);
   displays(k);
+  queueScreens(k);
 }

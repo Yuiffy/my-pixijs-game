@@ -17,6 +17,31 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
   }
   const alt = process.env.DECLINE;
   const pos = s.meetingAt;
+  const hesitate = async () => {
+    if (!process.env.TICKET_TURN) return;
+    const { x, z } = (await state()).player;
+    await page.keyboard.down("q");
+    await step(195);
+    await shot(`paperRim${round}`);
+    await page.keyboard.up("q");
+    await toward(2 * x - pos.x, 2 * z - pos.z, -0.1);
+    await step(405);
+    assert.equal((await appointment()).input, "");
+    assert.equal((await page.locator("#date-motion").innerText()).trim(), "");
+    assert((await appointment()).tickets < 0.5);
+    await shot(`lookAway${round}`);
+    await page.keyboard.down("e");
+    await step(480);
+    await toward(pos.x, pos.z, -0.208);
+    await step(530);
+    assert.equal((await appointment()).result, null);
+    assert.equal((await appointment()).push, 0);
+    await page.keyboard.up("e");
+    await step(80);
+    assert.equal((await appointment()).tickets, 1);
+    assert((await appointment()).input);
+    await shot(`returnToSeat${round}`);
+  };
   await toward(pos.x, pos.z, round === 0 ? -0.13 : -0.208);
   assert.equal(s.appointment.phase, "hello");
   await step(500);
@@ -85,6 +110,7 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     await waitFor((a) => a.phase === "offer");
     await step(880);
     await shot("rightTicket");
+    await hesitate();
     await checkKeys(page, "#date-motion", ["左键", "E"], false);
     if (alt) {
       await go(231.5, 14);
@@ -102,6 +128,7 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     await step(1120);
     await shot("flowerAsk");
     await waitFor((a) => a.ready && a.phase === "receive");
+    await hesitate();
     if (alt) {
       await go(211.25, 23.5);
       assert.equal((await appointment()).result, "left");

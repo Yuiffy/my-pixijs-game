@@ -144,12 +144,15 @@ export class BeforeLin {
     const d = dist(g, q);
     return d < 3.48 && (d < 1.32 || Math.cos(g.yaw - facing(g, q)) > 0.22) && visible(g, q, 0.03, 1.22);
   }
+  private across(g: Play) {
+    return this.close(g) && Math.cos(g.yaw - facing(g, g.story.seat)) > 0.52 && g.pitch < 0.57;
+  }
   near(g: Play) {
     if (!this.gathering || g.story.phone) return "";
     if (this.phase === "lens") return "放下手机，不拍了";
     if (this.phase === "reel") return "收起看片器";
-    if (this.phase === "receive") return this.ready ? "把票推回去" : "";
-    if (this.phase === "offer") return "把右边那张递给她";
+    if (this.phase === "receive") return this.ready && this.across(g) ? "把票推回去" : "";
+    if (this.phase === "offer") return this.across(g) ? "递给她一张" : "";
     if (this.phase !== "hello" || !this.close(g) || !this.entered) return "";
     return ["举起手机", "接过手摇看片器", "看看她递来的票"][g.story.round];
   }
@@ -284,7 +287,11 @@ export class BeforeLin {
   private returnTicket(g: Play, dt: number) {
     const holding = g.keys.has("KeyE") || g.keys.has("Space") || g.keys.has("MouseLeft");
     if (!holding) this.held = true;
-    if (!this.ready || !this.held) return;
+    if (!this.ready || !this.across(g)) {
+      if (holding) this.held = false;
+      return;
+    }
+    if (!this.held) return;
     const old = this.push;
     if (holding) this.push = clamp(this.push + dt * (this.push > 0.29 && this.push < 0.56 ? 0.406 : 1.11));
     if (old === 0 && this.push > 0) g.sound("linen");
@@ -323,7 +330,11 @@ export class BeforeLin {
             ? 2.6
             : -2.4),
     );
-    this.slip = clamp(this.slip + dt * (this.keepsake ? 2.33 : -2.04));
+    // Let the hands carry the unspoken alternative. A glance away lowers
+    // the tickets. Only actually walking away changes the encounter.
+    const passing = this.phase === "offer" || this.phase === "receive";
+    const height = !this.keepsake ? 0 : passing && !this.across(g) ? 0.47 : 1;
+    this.slip += clamp(height - this.slip, -2.04 * dt, 2.33 * dt);
     if (this.phase === "outside") {
       if (this.result) {
         if (touched) {
@@ -382,6 +393,7 @@ export class BeforeLin {
       spool: this.spool,
       focus: this.focus,
       push: this.push,
+      tickets: this.slip,
       lens: this.phase === "lens" ? this.frame(g) : null,
       thirdCup: this.showThird,
     };

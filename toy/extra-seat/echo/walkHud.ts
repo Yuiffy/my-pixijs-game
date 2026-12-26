@@ -85,7 +85,7 @@ export function walkHUD(p: Play, mark: Mark) {
     return;
   }
   if (s.landing.photo > 0.1) return;
-  const listening = p.listening && !s.phone;
+  const listening = p.guided;
   const gate = gates[p.stage];
   let tip = "";
   if (p.stage < 2 && p.z > 4 && !gate.open) {
@@ -96,21 +96,10 @@ export function walkHUD(p: Play, mark: Mark) {
           ? "等框变红按空格　·　也能躲到遮挡后"
           : w.cooldown > 0
             ? "重新撑伞中"
-            : "右键 找路　·　左键 掷币引开镜头　·　空格 压伞";
+            : listening ? "左键 掷币　·　空格 压伞" : "";
       if (dist(p, gate) < 3.6 && !w.finale && !danger) tip = "等林雨过来一起开门";
       if (p.stage === 1 && !w.story.supper && !danger && !near) {
-        // Give the wedding sign at the station the player's attention as they leave.
-        const leaving = p.z > supperPoint.z + 0.45 && Math.cos(p.yaw) > 0.5;
-        if (!leaving && seesTable(p)) {
-          tip = dist(p, supperPoint) < supperReach
-            ? "看向窗边冒热气的桌子，可以坐下"
-            : "窗边的空桌上，摆了三只茶杯。";
-          if (!listening) mark(2, supperPoint, -2.35, "♨", "窗边空位", "#ffe8a9");
-        } else if (p.z > 29 && p.z < 34.4 && Math.abs(p.x) < 5) {
-          tip = Math.cos(p.yaw) > 0.82
-            ? "云吞面往左　·　直行去地铁"
-            : "棉川家常菜有云吞面　·　右键找路";
-        }
+        if (listening && seesTable(p) && dist(p, supperPoint) >= supperReach) tip = "窗边的空桌上，摆了三只茶杯。";
       }
     }
     if (danger && w.lead >= 0) {
@@ -122,22 +111,21 @@ export function walkHUD(p: Play, mark: Mark) {
       if (p.stage === 1 && !w.story.supper) mark(2, supperPoint, -2.05, "♨", "云吞面", "#ffe8a9");
     }
   } else if (p.stage === 0 && p.z <= 4 && !s.landing.taken && p.z > -0.4 && p.x < -3.2) {
-    tip = "203 信箱里夹着一封信。";
+    if (listening) tip = "信箱里有张纸在响";
   } else if (p.stage === 2) {
     if (!gate.open) {
-      tip = w.pad < 0 ? "任选一侧，站上脚印" : "等两边的脚印同时亮起";
+      if (listening) tip = w.pad < 0 ? "地上有两对脚印" : "还有一盏灯没亮";
       const pad = plates[w.pad === 0 ? 1 : 0];
-      if (!listening && p.z > 56 && !p.pressure.some(Boolean)) mark(0, pad, -6.45, "足", "站在这里", "#ffdc94");
+      if (listening && p.z > 56 && !p.pressure.some(Boolean)) mark(0, pad, -6.45, "足", "脚印", "#ffdc94");
     } else if (!w.story.photo && p.z < 66.9) {
-      if (dist(p, snapPoint) > 3.1) mark(1, snapPoint, -5.25, "◇", "林雨", "#f5e3b6");
-      tip = "靠近林雨，或直接去站台";
+      if (listening && dist(p, snapPoint) > 3.1) mark(1, snapPoint, -5.25, "◇", "林雨", "#f5e3b6");
     }
   }
   if (listening && dist(w.lin, p) > 2.9) mark(3, w.lin, ground(w.lin.z) + 1.89, "人", "林雨", "#ffe7af");
   if (!near && p.aim().index < 0 && danger) set("cmd", "");
   const busy = s.phone || near || w.photo || s.line;
   set("help", busy ? (danger && !s.phone ? "对焦框变红时按空格" : "") : tip);
-  if (p.stage === 1 && !s.phone && !danger && !near && w.lockers.waiting && !s.line) {
+  if (p.stage === 1 && !s.phone && !danger && !near && listening && w.lockers.waiting && !s.line) {
     set("help", "看向林雨，回应她");
   }
   if (w.finale && !s.phone && !ready && !urgent && Math.cos(p.yaw) > -0.32) set("help", "回头看，替林雨挡住这一张");

@@ -117,20 +117,20 @@ block(0.67, 2.25, 4, 4.14);
 wall(-12.2, -7.35, 3.9, 4.12);
 wall(-4.65, -2.24, 3.9, 4.12);
 // Rear doors of the through-car lift, from the rooftop dining floor to 2F.
-block(-9.3,-9.11,-.61,4.02,3,"lobby");
-block(-3.19,-3.02,-.61,4.02,3,"lobby");
-block(-9.3,-7.04,-.71,-.55,3,"lobby");
-block(-4.96,-3.02,-.71,-.55,3,"lobby");
-block(-7.63,-7.47,-3.76,-.55,3,"lobby");
-block(-4.53,-4.37,-3.76,-.55,3,"lobby");
-block(-7.63,-4.37,-3.78,-3.61,3,"lobby");
-block(-9.11,-8.66,.22,2.98,2,"letterboxes");
-block(-3.77,-3.19,1.01,3.37,1.18,"seat");
-block(-8.98,-8.29,3.13,3.78,1.48,"pot");
-export const liftDoor=block(-7.065,-4.935,-.72,-.53,0,"carDoor");
-export const mailbox={x:-8.645,z:1.751};
-export const lobbySpawn={x:-6,z:-2.43,yaw:0};
-export const inLobby=(x:number,z:number)=>x<-2.79&&x>-9.55&&z<4.14;
+block(-9.3, -9.11, -0.61, 4.02, 3, "lobby");
+block(-3.19, -3.02, -0.61, 4.02, 3, "lobby");
+block(-9.3, -7.04, -0.71, -0.55, 3, "lobby");
+block(-4.96, -3.02, -0.71, -0.55, 3, "lobby");
+block(-7.63, -7.47, -3.76, -0.55, 3, "lobby");
+block(-4.53, -4.37, -3.76, -0.55, 3, "lobby");
+block(-7.63, -4.37, -3.78, -3.61, 3, "lobby");
+block(-9.11, -8.66, 0.22, 2.98, 2, "letterboxes");
+block(-3.77, -3.19, 1.01, 3.37, 1.18, "seat");
+block(-8.98, -8.29, 3.13, 3.78, 1.48, "pot");
+export const liftDoor = block(-7.065, -4.935, -0.72, -0.53, 0, "carDoor");
+export const mailbox = { x: -8.645, z: 1.751 };
+export const lobbySpawn = { x: -6, z: -2.43, yaw: 0 };
+export const inLobby = (x:number, z:number) => x < -2.79 && x > -9.55 && z < 4.14;
 wall(2.24, 12.2, 3.9, 4.12);
 wall(-12.2, -12, 4, 5.08);
 wall(-12.2, -12, 6.87, 13.18);
@@ -288,9 +288,9 @@ export const shifts = [
   ],
 ];
 export const exits = [
-  { x: -12, z: 165, name: "认购" },
-  { x: 0, z: 165, name: "续租" },
-  { x: 12, z: 165, name: "回家" },
+  { x: -12, z: 165, name: "认购", place: "云岸里", unit: "1804" },
+  { x: 0, z: 165, name: "续租", place: "南边二巷", unit: "203" },
+  { x: 12, z: 165, name: "回家", place: "棉川", unit: "周家" },
 ];
 
 export const memories = [

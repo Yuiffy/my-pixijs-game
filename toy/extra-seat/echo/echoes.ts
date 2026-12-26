@@ -1,4 +1,6 @@
 import { LastMeal } from "./lastMeal";
+import { enterYears } from "./pressureYears";
+import { familyDoor } from "./pressureBook";
 import {
   bells,
   clamp,
@@ -229,9 +231,15 @@ export class Echoes {
       game.hunter.state = "idle";
       this.doors = [0, 0, 0];
     }
+    if (this.arrived >= 0 && !this.meal.reconciled && game.z > familyDoor) {
+      enterYears(game, { address: this.arrived, past: [] });
+      game.sound("feast");
+      game.save();
+      return;
+    }
     if (this.arrived >= 0) this.meal.tick(game, dt);
     else if (game.region === 7) this.meal.listen(game, dt);
-    if (game.z > 179.35) {
+    if (game.z > 179.35 && this.meal.reconciled) {
       this.ending = this.arrived;
       game.mode = "end";
       game.sound("keepsake");

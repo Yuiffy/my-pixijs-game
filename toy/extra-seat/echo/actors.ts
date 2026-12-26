@@ -14,6 +14,7 @@ import {
   scene,
   tube,
 } from "./art";
+import { mementos } from "./memoryLight";
 import { keepsake } from "./keepsake";
 import type { Play } from "./play";
 
@@ -289,13 +290,8 @@ export function actors() {
   const items = memories.map((item, i) => {
     const group = keepsake(i);
     scene.add(group);
-    group.position.set(
-      item.x,
-      ground(item.z) +
-        [0.905, 0.984, 1.109, 0.92, 0.92, 0.941, 0.941, 0.941, 0.941][i],
-      item.z,
-    );
-    group.rotation.y = [0, -1.57, pi, pi, -1.19, pi, 0, 0, 0][i];
+    group.position.set(item.x, mementos[i].y, item.z);
+    group.rotation.y = mementos[i].yaw;
     const dot = glow(
       item.x,
       group.position.y + 0.17,

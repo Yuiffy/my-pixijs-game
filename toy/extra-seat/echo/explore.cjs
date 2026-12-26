@@ -1,17 +1,8 @@
 const assert = require("node:assert/strict");
-module.exports = async ({
-  page,
-  go,
-  step,
-  state,
-  start,
-  press,
-  shot,
-  look,
-  toward,
-  door,
-  coin,
-}) => {
+const throughYears = require("./years-check.cjs");
+
+module.exports = async (tools) => {
+  const { page, go, step, state, start, press, shot, look, toward, door, coin } = tools;
   async function check(id) {
     const s = await state();
     console.log(
@@ -28,14 +19,19 @@ module.exports = async ({
     );
   }
   async function pickup(i) {
-    const s = await state(),
-      m = s.inventory[0];
+    const s = await state();
+      const m = s.inventory[0];
     assert.equal(s.items.length, i);
     await toward(m.x, m.z, -0.36);
-    await check("collect " + i);
+    if (process.env.LIGHT_TEST) {
+      await shot(`memento${i}`);
+      assert((await state()).focusLight.surfaces.includes("memory"), `missing glint ${i}`);
+    }
+    await check(`collect ${i}`);
     assert.equal((await state()).nearby?.index, i);
     await press("e");
     assert((await state()).items.includes(i));
+    if (process.env.LIGHT_TEST) assert(!(await state()).focusLight.surfaces.includes("memory"));
   }
   async function reload() {
     const before = await state();
@@ -47,11 +43,9 @@ module.exports = async ({
     assert.equal(after.mode, "play");
   }
   async function click() {
-    await page.evaluate(() =>
-      document
+    await page.evaluate(() => document
         .querySelector("canvas")
-        .dispatchEvent(new MouseEvent("mousedown", { button: 0 })),
-    );
+        .dispatchEvent(new MouseEvent("mousedown", { button: 0 })),);
     await step(50);
   }
   await go(0, 3.7);
@@ -160,10 +154,10 @@ module.exports = async ({
   await check("train retry");
   assert.equal((await state()).stage, 3);
   assert.equal((await state()).mode, "play");
-  await go(0, 70);
-  await go(14, 70);
-  await go(14, 75);
-  const t = (await state()).train;
+  const retry = await state();
+  assert.equal(retry.lineRide.pocket, 14);
+  assert.deepEqual([retry.player.x, retry.player.z], [14, 75]);
+  const t = retry.train;
   await step((t < 3.7 ? 3.77 - t : 8.5 + 3.77 - t) * 1000);
   await look(-1.57);
   await click();
@@ -245,6 +239,7 @@ module.exports = async ({
   await click();
   await step(1330);
   await go(-12, 166.74, "Shift");
+  await throughYears(tools, 0);
   await go(-12, 177);
   await look(-0.58, -0.22);
   await shot("collection");

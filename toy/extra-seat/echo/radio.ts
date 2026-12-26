@@ -36,7 +36,11 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     }
     return decoded.get(key);
   };
-  Object.keys(speechBank).forEach(load);
+  // Decoded mono speech takes considerably more space than the packed MP3.
+  // Preload the visits on the way home, or directly on a chapter jump.
+  const visits = Object.keys(speechBank).filter(k => k.startsWith("yr"));
+  Object.keys(speechBank).filter(k => !k.startsWith("yr")).forEach(load);
+  let prepared = false;
   const speak = () => {
     let active:LineState | null = null;
     let voice:AudioBufferSourceNode | null = null;
@@ -77,7 +81,7 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
         voice.start(now + Math.max(0, -offset), Math.max(0, offset));
       }
       if (active && voice) {
-        const source = p.extra ? active.source : active.person >= 0 ? p.story.people[active.person] :
+        const source = p.extra || p.years ? active.source : active.person >= 0 ? p.story.people[active.person] :
           active.id === "hiss" ? p.story.shades[0] :
           p.together && !lines[active.id].message && lines[active.id].speaker === "林雨" ? p.walk.lin :
           p.story.last && !lines[active.id].message && active.id !== "take" && active.id !== "myReply" && active.id !== "gateReply" ? p.story.woman : active.source;
@@ -132,6 +136,10 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
   let pause = false;
   const update = (muted:boolean) => {
     const s = p.story;
+    if (!prepared && (p.years || p.stage >= 6)) {
+      prepared = true;
+      visits.forEach(load);
+    }
     const suspended = p.mode === "pause" || document.hidden;
     if (pause !== suspended) {
       pause = suspended;
@@ -166,6 +174,17 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
       else ambient("wetBed", outside ? 0.35 : 0.089, outside ? 9800 : 1280, 0.96);
       return;
     }
+    if (p.years) {
+      const a = p.years;
+      const soften = (a.cue ? 0.47 : 1) * (1 - p.focus * 0.5);
+      const pressure = clamp(a.heat);
+      track = a.ending ? "" : a.year === 0 ? "feastScore" : "roomScore";
+      heat = a.ending ? 0 : (a.resolved ? 0.075 : 0.16 + pressure * 0.14) * soften;
+      song(track, heat, 3100 - 2100 * pressure, 0.94 - pressure * 0.18);
+      if (a.scene === "home" && a.year < 2 && !a.resolved) ambient("voicesBed", soften * (0.079 + pressure * 0.19), 1020, 0.82);
+      else ambient("wetBed", (a.scene === "clinic" ? 0.027 : 0.145) * soften, 1020, 0.79);
+      return;
+    }
     if (s.wharf.active) {
       const duck = s.line ? 0.55 : 1;
       track = "walkScore";
@@ -197,7 +216,7 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     const through = clamp((p.z - 46) / 5);
     const threatening = s.city && p.hunter.state === "pursue" && p.region === p.hunter.zone;
     const train = p.region === 3;
-    const ending = p.echoes.arrived >= 0;
+    const ending = p.echoes.meal.reconciled;
     const walking = p.together && p.stage < 2 && p.walk.story.seen && !p.walk.tint;
     const peaceful = s.kind || ending || (p.together && !walking);
     const chasing = s.chase || threatening;

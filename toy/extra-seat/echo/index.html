@@ -149,11 +149,12 @@
         font-size: 1.04em;
         font-weight: 400;
       }
-      #guide span {
+      #guide span:not(#pocket-keys) {
         display: inline-block;
         min-width: 8em;
         margin-right: 0.8em;
       }
+      #pocket-keys:not([hidden]) {display:contents}
       #stamp {
         position: fixed;
         right: 4vw;
@@ -691,6 +692,21 @@
         :is(#studio-btn,#coffee-btn){top:3vh;min-width:auto;white-space:nowrap;letter-spacing:normal;gap:.25em}
         #coffee-btn{left:auto;right:8vw}
       }
+      /* Leave the shirt and the two empty hangers visible below the rail. */
+      @media (min-aspect-ratio: 9/10) {
+        #overlay.renewal :is(#studio-btn,#coffee-btn) {
+          top: 2.5vh;
+          left: auto;
+          right: 4vw;
+          padding-block: min(.85em, 1.4vh);
+        }
+        #overlay.renewal #studio-btn { right: calc(4vw + 15.4em) }
+      }
+      @media (min-aspect-ratio: 9/10) and (max-height: 460px) {
+        #overlay.renewal :is(#studio-btn,#coffee-btn) { min-width: 10.5em; letter-spacing: normal }
+        #overlay.renewal :is(#studio-btn,#coffee-btn) small { display: none }
+        #overlay.renewal #studio-btn { right: calc(4vw + 11.2em) }
+      }
       #chapter-desk {
         --brass: #efbc87;
         padding: clamp(17px, 3.4vh, 43px) clamp(22px, 3.4vw, 60px);
@@ -750,15 +766,19 @@
       #hour-number{font:clamp(18px,1.8vw,32px) SimSun,serif;letter-spacing:.21em}
       #hour-title,#hour-record{display:block;font:clamp(12px,1vw,17px) Microsoft YaHei,sans-serif;margin-top:.62em}
       #hour-title:before{content:"";display:inline-block;height:1px;width:2em;background:#dca865;vertical-align:.38em;margin-right:.8em}
-      #hour-record{color:#a8e1cd}
+      #hour-record{display:inline-flex;gap:.24em;position:relative;color:#dac99e;letter-spacing:.16em}
+      #hour-record span{position:relative;background:#131c1dc7;border:1px dashed #d2c6a899;padding:.17em .5em .2em .62em}
+      #hour-record span[data-punched]{color:#1e3931;background:#d8cfad;border-color:#f7e7bc}
+      #hour-record span[data-punched]:after{content:"";position:absolute;border:2px solid #993624ba;transform:rotate(-17deg);border-radius:2px;inset:.15em .24em .11em .31em}
+      #hour-record span[hidden]{display:none}
       #hour-record[hidden]{display:none}
       #hour-foot{position:absolute;bottom:5.4vh;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;text-align:center;
         font:clamp(14px,1.25vw,23px) Microsoft YaHei,sans-serif;letter-spacing:.12em;color:#ffefce}
       #hour-main,#hour-help{display:table;margin:.35em auto 0;padding:.19em .7em;background:linear-gradient(90deg,transparent,#110f0c91 18%,#110f0c91 82%,transparent)}
       #hour-main:empty,#hour-help:empty{display:none}
       #hour-help{font-size:.86em;letter-spacing:.06em;color:#d6e5dd}
-      #hour-hold{margin:.6em auto;height:3px;width:220px;background:#18151693}
-      #hour-hold i{display:block;background:#c0eeda;width:var(--degree)}
+      #hour-hold{margin:.6em auto;height:4px;width:min(64vw,224px);background:#181516bc;border-radius:2px;overflow:hidden}
+      #hour-hold i{display:block;height:100%;background:#f9dfa4;width:var(--degree)}
       #hour-hold.seal i{background:#e1825b}
       #hours[data-view="film"]>div{display:none}
       #hours[data-view="film"]:before,#hours[data-view="film"]:after{content:"";position:absolute;left:0;right:0;height:8.3vh;background:#070807;animation:cinema 1s both}
@@ -834,6 +854,15 @@
           linear-gradient(currentColor,currentColor) 0 42% / 100% .07em no-repeat;
       }
       #table-commands {position:absolute; bottom:5vh; left:50%; transform:translateX(-50%); width:max-content; max-width:94vw; text-align:center}
+      /* Leave the touched object visible, especially a small keepsake. */
+      #cmd:has(.key-strip) {
+        top:auto; bottom:max(34px,7.2vh); transform:translateX(-50%); width:max-content;
+      }
+      #game:has(#cmd .key-strip) #help:not(:empty) {bottom:max(79px,16vh)}
+      #game:has(#cmd .key-strip) #trace:not(:empty) {bottom:max(82px,16vh)}
+      #game:has(#cmd .key-strip) #subtitle {bottom:max(88px,16.5vh)}
+      #game:has(#cmd .key-strip):has(#trace:not(:empty)) #subtitle {bottom:max(130px,23vh)}
+      #game:has(#cmd .key-strip):has(#subtitle:not([hidden])) #help {visibility:hidden}
       #game:has(#walk:not([hidden])) #cmd:has(.key-strip) {
         top:auto; bottom:5vh; transform:translateX(-50%); width:max-content;
       }
@@ -865,11 +894,136 @@
         #game:has(#dates:not([hidden])[data-act="hello"]) #subtitle,
         #game:has(#walk:not([hidden]) #table-commands:not([hidden])) #subtitle {bottom:max(104px,24vh)}
       }
+      #years {position:fixed; inset:0; pointer-events:none; color:#fff7e5; overflow:hidden;
+        text-shadow:0 2px 8px #061114; font-size:clamp(13px,1.16vw,20px)}
+      #years[hidden], #years [hidden] {display:none}
+      #year-date {position:absolute;left:5vw;top:5.5vh;letter-spacing:.25em;line-height:1.78;
+        font-family:SimSun,serif;font-size:1.26em;text-shadow:0 2px 8px #061114,0 0 18px #010404}
+      #year-date small {display:block;color:#ffdda7;letter-spacing:.19em;font:500 .65em "Microsoft YaHei"}
+      #year-dot {position:absolute;left:50%;top:50%;width:5px;height:5px;transform:translate(-50%,-50%);
+        border-radius:50%;background:#fff8dfdf;box-shadow:0 1px 3px #000}
+      #year-dot.ready {width:12px;height:12px;border:1px solid #ffe8a7;background:#ffe0a254}
+      #year-action,#year-line,#year-echo,#year-guide,#year-wait {position:absolute;left:50%;transform:translateX(-50%);text-align:center}
+      #year-action {bottom:6.4vh;max-width:95vw;width:max-content}
+      #year-hold {height:3px;background:#dcb17636;margin:.36em 0;overflow:hidden}
+      #year-hold div {height:100%;background:#ffddb2;transform-origin:left}
+      #year-line {bottom:max(17vh,calc(6.4vh + 61px));width:max-content;max-width:87vw;padding:.49em .9em;background:linear-gradient(90deg,#080e0e4a,#0d1819c9 17%,#0d1819c9 83%,#080e0e4a);
+        font:500 clamp(15px,1.39vw,23px)/1.69 "Microsoft YaHei";letter-spacing:.095em}
+      #year-line b {color:#ffd490;font-size:.92em;white-space:nowrap;font-weight:500;margin-right:1.1em}
+      #year-echo {bottom:2.3vh;width:94%;font-size:.9em;text-shadow:1px 1px 3px black,0 0 4px black;color:#ffefce}
+      #year-guide {top:13vh;width:max-content;max-width:82vw;line-height:1.7;color:#faf0cb;
+        font-size:1.04em;text-shadow:0 0 6px #061114,0 0 14px #061114}
+      #year-guide:not(:empty) {padding:.15em 1.45em .25em;background:linear-gradient(90deg,#10171200,#101712d6 11%,#101712d6 89%,#10171200)}
+      #year-finder.aligned ~ #year-dot {border-color:#effff7;background:#9ff4cf7a;box-shadow:0 0 0 2px #184735bf}
+      #year-receipt {position:absolute;top:5.6vh;right:4vw;text-align:left;white-space:pre-line;
+        width:max-content;max-width:32vw;background:#0c1d1de8;border-left:2px solid #c89c68;
+        padding:.85em 1.15em;font-size:.94em;line-height:1.8;box-shadow:0 8px 40px #230b0c26}
+      #year-receipt small {display:block;color:#eac287;letter-spacing:.17em;margin-bottom:.14em}
+      #year-receipt i {display:block;color:#b9ebcd;font-style:normal;font-weight:700;letter-spacing:.43em}
+      #year-fade {position:absolute;inset:0;background:radial-gradient(ellipse at 52% 39%,#f4d8aa,#6d3f24 137%)}
+      #year-fade.memory {background:linear-gradient(0deg,#17140fef 0%,#17140f86 34%,#17140f16 75%)}
+      #year-fade.memory:after {content:"";position:absolute;inset:0;opacity:var(--wash);background:radial-gradient(ellipse at 52% 39%,#f4d8aa,#6d3f24 137%)}
+      #year-fade.calls {background:linear-gradient(90deg,#131f1eeb,#131b1be5 23%,#121b1b94 47%,transparent 71%)}
+      #year-words-box {position:absolute;left:50%;top:77%;transform:translate(-50%,-50%);width:86%;text-align:center}
+      #year-month {display:block;color:#efbb7e;letter-spacing:.21em;font-size:1em;margin-bottom:1.22em}
+      #year-month:empty {display:none}
+      #year-wait {position:static;display:block;transform:none;white-space:pre-line;text-wrap:balance;font:normal clamp(16px,2.1vw,32px)/1.94 SimSun,serif;color:#fff8df;letter-spacing:.11em;text-shadow:0 1px 7px #121611}
+      .calls #year-words-box {left:7.4vw;top:49%;transform:translateY(-50%);width:43%;text-align:left}
+      .calls #year-wait {text-align:left;font-size:clamp(15px,2.41vw,35px)}
+      @media(max-aspect-ratio:122/100) {
+        #year-fade.calls {background:linear-gradient(0deg,#101b1be5,#121b1bcb 24%,transparent 47%)}
+        .calls #year-words-box {top:81%;width:85vw}
+        #year-month {margin-bottom:.43em}
+        .calls #year-wait {line-height:1.62}
+      }
+      #year-pages {position:absolute;inset:0;display:grid;place-content:center;
+        background:radial-gradient(ellipse,#03111926,#081718cc);backdrop-filter:blur(4px)}
+      #year-ledger {position:relative;transform:rotate(-1.5deg);width:min(89vw,25em);
+        padding:1.5em 1.74em 1.25em;color:#172d28;font:500 clamp(13px,min(2.31vh,1.63vw),21px)/1.62 "Microsoft YaHei";
+        background:repeating-linear-gradient(#d7c8a477 0 1px,#fff2cc26 1px 5px),#e7d9b6;box-shadow:0 .5em 3em #070f10a1;text-shadow:none}
+      #year-ledger:before {content:"";position:absolute;bottom:.55em;right:.55em;top:.55em;left:.55em;border:1px solid #89542659}
+      #year-ledger strong {display:block;margin-bottom:.55em;font:bold 1.32em SimSun,serif;letter-spacing:.24em}
+      #year-ledger small {color:#775a39;letter-spacing:.12em;font-size:.83em}
+      #year-ledger div {font-variant-numeric:tabular-nums}
+      #pay-window {position:relative;height:6em;margin:.7em -.55em;background:#ece4c4;overflow:hidden;transform:rotate(1deg);
+        border:1px solid #8c8d663d;box-shadow:inset 0 .4em .8em #77462520}
+      #pay-window:after {content:"";position:absolute;inset:0;background:linear-gradient(#ab976c8f,transparent 33%,transparent 67%,#ab976c8f)}
+      #pay-lines {position:absolute;top:2em;left:0;width:100%}
+      #pay-lines div, #pay-cost,#pay-total {display:flex;justify-content:space-between;line-height:2em;border-bottom:1px solid #28504635}
+      #pay-lines div {box-sizing:border-box;padding:0 1.12em;height:2em}
+      #pay-select {position:absolute;inset:2em 0;border-block:2px solid #b43c26;color:#b43c26;font-weight:bold;line-height:1.7em}
+      #pay-total {margin-bottom:.42em;color:#9d3422;font-weight:600}
+      #years:has(#year-pages:not([hidden])) :is(#year-date,#year-receipt,#year-dot,#year-guide) {display:none}
+      #years:has(#year-pages:not([hidden])) #year-line {z-index:1;top:6vh;bottom:auto}
+      @media(max-height:540px) {
+        #year-line {bottom:calc(7.6vh + 56px);font-size:14px;padding:.34em .68em}
+        #year-receipt {font-size:12px;line-height:1.52;padding:.6em .84em;max-width:39vw;top:4vh}
+        #year-date {top:4vh;font-size:1.09em}
+        #year-echo {bottom:1.7vh;font-size:12px}
+        #year-action {bottom:7.6vh}
+        #year-pages {padding-bottom:3.9em}
+        #years:has(#year-pages:not([hidden])) #year-line {top:2vh;max-width:96vw;line-height:1.48}
+        #year-ledger {font-size:12px;padding:1.1em 1.29em}
+        #pay-window {margin:.4em -.31em}
+        #year-ledger strong {margin-bottom:.21em}
+      }
+      @media(max-height:400px) {
+        #year-pages {padding:36px 0 74px}
+        #year-ledger {font-size:11.5px;padding:.85em 1.19em}
+        #years:has(#year-pages:not([hidden])) #year-line {font-size:12px;letter-spacing:.03em}
+      }
+      @media(max-width:640px){
+        #year-receipt {font-size:12px;max-width:48vw}
+        #year-guide {top:34vh}
+      }
+      @media(max-width:540px) and (max-height:540px) {
+        #year-hint .key-strip {flex-direction:row;flex-wrap:nowrap;font-size:clamp(10px,3vw,14px);padding-inline:.66em}
+        #year-hint .key-strip>*+* {margin:0 0 0 .68em;padding:0 0 0 .68em;border:0;border-left:1px solid #e1dcc078}
+        #year-hint .key-options {gap:max(.74em,9.6px)}
+        #year-line {font-size:clamp(12px,3vw,14px);letter-spacing:.04em}
+      }
+      #year-finder {position:absolute;left:50%;top:50%;width:min(69vw,73vh);height:44vh;transform:translate(-50%,-50%);
+        border:1px solid #fff6e982;box-shadow:0 0 0 120vmax #0917186e;z-index:-1}
+      #year-finder:before,#year-finder:after {content:"";position:absolute;inset:-1px auto auto -1px;width:10%;height:13%;border-top:2px solid #fff0d8;border-left:2px solid #fff0d8}
+      #year-finder:after {inset:auto -1px -1px auto;transform:rotate(180deg)}
+      #year-finder.aligned {border-color:#b8efcb}
+      #years:has(#year-finder:not([hidden])) {isolation:isolate}
+      #year-shot {position:absolute;inset:0;background:#fff0de;pointer-events:none}
+      #year-forward {position:absolute;right:4vw;bottom:4vh;padding:.4em .84em;color:#fff6df;background:#12151194;
+        font-size:.86em;letter-spacing:.1em;text-shadow:0 1px 4px #000}
+      #year-forward:after {content:"";position:absolute;left:0;bottom:0;width:var(--read,0%);height:2px;background:#ffe3ac}
+      #year-fade.calls:not([hidden]) ~ #year-forward {right:auto;left:7.4vw}
+      @media(max-aspect-ratio:122/100) {
+        #year-fade.calls:not([hidden]) ~ #year-forward {top:2vh;bottom:auto;left:auto;right:4vw}
+      }
     </style>
   </head>
   <body>
     <img id="first-view" alt="" src="panoramas/rental.jpg" />
     <div id="veil"></div>
+    <div id="years" hidden>
+      <div id="year-finder" hidden></div>
+      <div id="year-shot" hidden></div>
+      <div id="year-date"><span id="year-age"></span><small id="year-day"></small></div>
+      <div id="year-dot"></div>
+      <div id="year-guide"></div>
+      <div id="year-receipt" hidden><small id="year-source"></small><span id="year-words"></span><i id="year-ring"></i></div>
+      <div id="year-line" hidden><b id="year-who"></b><span id="year-spoken"></span></div>
+      <div id="year-pages" hidden>
+        <div id="year-ledger">
+          <strong>这个月，还剩多少</strong>
+          <small>周宁　/　工资条　　对准实发金额</small>
+          <div id="pay-window"><div id="pay-lines"></div><div id="pay-select">›</div></div>
+          <div id="pay-cost"><span>月供 ＋ 日常开支</span><span id="pay-debt"></span></div>
+          <div id="pay-total"><span>当月结余</span><span id="pay-result"></span></div>
+          <small>口腔科的费用还没算进去。</small>
+        </div>
+      </div>
+      <div id="year-action"><div id="year-hint"></div><div id="year-hold" hidden><div id="year-meter"></div></div></div>
+      <div id="year-echo"></div>
+      <div id="year-fade" hidden><div id="year-words-box"><small id="year-month"></small><div id="year-wait"></div></div></div>
+      <div id="year-forward" hidden>按住空格　略过</div>
+    </div>
     <div id="game" hidden>
       <div id="walk" hidden>
         <div id="finder" hidden><small>相机　 /　 1×</small><b><kbd data-key="E">E</kbd>　收起</b><span id="shutterWord"></span></div>
@@ -885,7 +1039,7 @@
       </div>
       <div id="warm-cut" hidden></div>
       <div id="hours" hidden>
-        <div id="hour-tally"><div id="hour-number"></div><span id="hour-title"></span><span id="hour-record"></span></div>
+        <div id="hour-tally"><div id="hour-number"></div><span id="hour-title"></span><span id="hour-record" hidden><span>剪片</span><span>放映</span><span hidden>留空</span></span></div>
         <div id="hour-foot"><div id="hour-main"></div><div id="hour-hold" hidden><i></i></div><span id="hour-help"></span></div>
       </div>
       <div id="dates" hidden>
@@ -985,11 +1139,11 @@
       <div id="guide">
         <span><b>WASD</b>　移动</span><span><b>Shift</b>　奔跑</span
         ><span id="cover-key"><b>C</b>　轻步</span><br />
-        <span><b>左键</b>　掷币</span><span id="listen-key"><b>右键</b>　侧耳</span
+        <span id="mouse-key"><b>左键</b>　掷币</span><span id="listen-key"><b>Q / 右键</b>　侧耳</span
         ><span><b>E</b>　交互</span><br />
         <span><b>鼠标</b>　环视</span><span><b>F</b>　全屏</span
         ><span><b>Esc</b>　暂停</span><br />
-        <span><b>Tab</b>　手机</span><span><b>R</b>　重听</span><span><b>M</b>　静音</span>
+        <span id="pocket-keys"><span><b>Tab</b>　手机</span><span><b>R</b>　重听</span></span><span><b>M</b>　静音</span>
       </div>
       <button type="button" id="studio-btn" hidden><small>番外　·　林雨视角</small><span>给自己留一张</span><i>→</i></button>
       <button type="button" id="coffee-btn" hidden><small>尾声　·　正月初七</small><span>这次我请</span><i>→</i></button>

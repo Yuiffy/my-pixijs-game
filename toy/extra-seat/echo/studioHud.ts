@@ -13,7 +13,7 @@ function guidance(game: StudioChapter) {
   const { p, stage } = game;
   const beacon = el("st-marker");
   beacon.hidden = true;
-  if (!p.listening || game.taking || game.bath.busy || game.retry) return;
+  if ((!p.guided && !(p.listening && game.chasing)) || game.taking || game.bath.busy || game.retry) return;
   let target = targets[stage];
   if (stage === 3 || (stage === 5 && p.z > 15.39) || (stage === 7 && p.z < 15.49)) {
     target = { x: p.x < 0 ? -3.66 : 3.66, z: 15.5 };
@@ -44,7 +44,7 @@ export function coffeeHud(game: CoffeeChapter) {
   root.classList.toggle("filming", stage >= 3);
   root.classList.add("cafe");
   el("st-frame").hidden = true;
-  el("st-task").hidden = stage >= 3 && !game.nextWeek;
+  el("st-task").hidden = (stage >= 3 && !game.nextWeek) || (game.age > 5.1 && !p.guided);
   label(
     "st-place",
     game.nextWeek ? "正月十四  /  09 : 12" : p.z < 0 ? "正月初七  /  09 : 27" : "山 茶 冰 室",
@@ -70,7 +70,7 @@ export function coffeeHud(game: CoffeeChapter) {
     label("st-line", lines[voice.id].text);
   }
   el("veil").style.setProperty("--danger", `rgba(96,14,0,${p.warning * 0.842})`);
-  if (p.listening && stage < 3) pointGuide(p, game.waypoint, !!hand);
+  if (p.guided && stage < 3) pointGuide(p, game.waypoint, !!hand);
   else el("st-marker").hidden = true;
 }
 export function studioHud(game: StudioChapter) {
@@ -91,7 +91,7 @@ export function studioHud(game: StudioChapter) {
     label("st-look", `服装 · ${game.portrait.outfit}`);
   }
   el("expose").style.opacity = String(game.flash);
-  el("st-task").hidden = busy;
+  el("st-task").hidden = busy || (!game.chasing && game.elapsed > 5.1 && !p.guided);
   label(
     "st-place",
     stage === 8
@@ -127,9 +127,9 @@ export function studioHud(game: StudioChapter) {
   else if (game.chasing && !game.near) hint = threat.help;
   else if (!game.near && !taking && stage !== 8) {
     if (stage === 0 && p.z < 0) hint = "WASD 走动 · 鼠标环视 · Q 找路";
-    else if (stage === 1 && p.z > 11.4) hint = "走近幕布前的圆凳";
+    else if (p.guided && stage === 1 && p.z > 11.4) hint = "幕布前有把圆凳";
     else if ((stage === 4 || stage === 7) && p.z > 18.05) hint = "显影台在红灯下，从正面放入相纸";
-    else if (game.elapsed > 4 || p.z < 6) hint = "按住 Q 找路";
+    else if (!p.listening && game.elapsed > 10 && game.elapsed < 14) hint = "按住 Q 侧耳";
   }
   label("st-hint", game.hintTime ? game.hint : hint);
   const voice = p.story.line;

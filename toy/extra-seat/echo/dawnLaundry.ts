@@ -1,5 +1,5 @@
 import * as T from "three";
-import { bright, paint, piece, pi, plane } from "./art";
+import { bright, paint, piece, pi } from "./art";
 import { hand, prop } from "./dawnHands";
 import { furnishing } from "./reunionFurniture";
 import { ramp } from "./walker";
@@ -63,50 +63,6 @@ function frame(light: boolean) {
     16,
   );
   return prop(k);
-}
-function label(parent: T.Group, who: number) {
-  const root = new T.Group();
-  parent.add(root);
-  root.position.y = -0.208;
-  const k = furnishing(1.4);
-  for (const s of [-1, 1]) {
-    k.filament(
-      [
-        [0, -0.086, 0],
-        [s * 0.011, -0.042, -0.008],
-        [s * 0.008, 0.007, -0.009],
-        [0, 0.01, 0],
-      ],
-      0.00167,
-      0x9d612b,
-    );
-  }
-  k.cuboid(0, -0.146, 0, 0.124, 0.156, 0.008, 0xce995d, 0.006);
-  k.disk(0, -0.08, 0, 0.008, 0.007, bronze);
-  root.add(prop(k));
-  const mat = new T.MeshBasicMaterial({
-    map: paint(188, 219, (c, w, h) => {
-      c.fillStyle = who ? "#a03527" : "#2a5358";
-      c.fillRect(0, 0, w, h);
-      c.fillStyle = "#f1d7a6";
-      c.strokeStyle = c.fillStyle;
-      c.lineWidth = 3;
-      c.strokeRect(12, 12, w - 24, h - 24);
-      c.font = "bold 122px KaiTi,SimSun";
-      c.textAlign = "center";
-      c.fillText(who ? "妈" : "爸", w / 2, 154);
-      c.fillStyle = "#b08247";
-      c.beginPath();
-      c.arc(94, 27, 13, 0, 2 * pi);
-      c.fill();
-      c.fillStyle = "#55321a";
-      c.beginPath();
-      c.arc(94, 27, 7, 0, 2 * pi);
-      c.fill();
-    }),
-  });
-  plane(mat, 0, -0.146, -0.0043, 0.12, 0.145, pi, 0, 0, root);
-  return root;
 }
 function packet(parent: T.Group, who: number) {
   const root = new T.Group();
@@ -214,7 +170,6 @@ export function laundry(root: T.Group) {
     const hanger = new T.Group();
     root.add(hanger);
     hanger.add(frame(true));
-    const tag = label(hanger, who);
     const cloth = packet(hanger, who);
     return (t: number, clock: number, family: boolean) => {
       const phase = t - 6.018 - who * 1.91;
@@ -224,17 +179,17 @@ export function laundry(root: T.Group) {
       const swing = Math.exp(-ring * 1.82) * Math.sin(7.9 * ring);
       hanger.visible = phase > 0;
       hanger.position.set(
-        0.182 - who * 0.674 - (1 - rise) * 0.314,
+        0.182 - who * (family ? 0.55 : 0.674) - (1 - rise) * 0.314,
         bar - 1.25 * (1 - rise) - hook * 0.018 + 0.041 * Math.sin(pi * hook),
         near - 0.25 * (1 - rise),
       );
       hanger.rotation.z = 0.076 * swing - 0.241 * (1 - rise);
       hanger.rotation.y = 0.17 * Math.sin(1.73 * clock + who) + 0.37 * swing;
-      tag.visible = family;
       cloth.visible = !family;
-      const drop = family ? tag : cloth;
-      drop.rotation.z = 0.21 * swing + 0.075 * Math.sin(clock * 2.184 + who);
-      drop.rotation.x = 0.17 * Math.sin(clock * 1.343 + who + 0.35);
+      if (cloth.visible) {
+        cloth.rotation.z = 0.21 * swing + 0.075 * Math.sin(clock * 2.184 + who);
+        cloth.rotation.x = 0.17 * Math.sin(clock * 1.343 + who + 0.35);
+      }
       if (phase > 0 && phase < 1.72) {
         const release = ramp((phase - 0.999) / 0.631);
         reach.position.copy(hanger.position);
@@ -249,7 +204,8 @@ export function laundry(root: T.Group) {
     const slide = ramp((t - 4.214) / 1.125);
     const pull = ramp((t - 3.65) / 0.64) - ramp((t - 5.319) / 0.577);
     const swing = Math.max(t - 5.328, 0);
-    old.position.set(-0.707 - slide * 0.937, bar - 0.018, near);
+    // Leave the moved shirt in shot beside the two hangers waiting for visitors.
+    old.position.set(-0.707 - slide * (family ? 0.48 : 0.937), bar - 0.018, near);
     old.rotation.y = 0.132 * Math.cos(clock * 0.88) - 0.46 * Math.sin(pi * slide);
     billow(clock, 0.172 * Math.sin(pi * slide) - 0.087 * Math.exp(-swing * 1.39) * Math.sin(swing * 6.2));
     reach.visible = pull > 0;

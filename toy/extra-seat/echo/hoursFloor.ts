@@ -4,7 +4,7 @@ import { office } from "./hoursOffice";
 import { showroom } from "./hoursSale";
 import { banquet } from "./hoursBanquet";
 import { bright, paint, pi, piece, scene } from "./art";
-import { cubes, errands, hoursBounds, type AfterHours } from "./afterHours";
+import { cubes, errands, hoursBounds, sweep, type AfterHours } from "./afterHours";
 import { Room, cloth, floor, half, oak, on, plaster, steel, ceiling, velvet } from "./hoursKit";
 
 const brass = 0xbd905a;
@@ -325,7 +325,7 @@ export type { AfterHours };
 
 function lightSweep(k: Room) {
   const cone = new T.Mesh(
-    new T.CylinderGeometry(0.084, 0.918, 3.12, 46, 1, true),
+    new T.CylinderGeometry(0.084, sweep.rx, 2.79, 46, 1, true),
     new T.ShaderMaterial({
       vertexShader: `
       varying vec2 st;
@@ -346,21 +346,41 @@ function lightSweep(k: Room) {
       blending: T.AdditiveBlending,
     }),
   );
-  cone.position.set(0, 1.554, 12.335);
-  cone.scale.z = 2.04;
+  cone.position.set(0, 1.402, sweep.z);
+  cone.scale.z = sweep.rz / sweep.rx;
   const mask = new T.Mesh(
     new T.RingGeometry(0.96, 1, 56),
     new T.MeshBasicMaterial({ color: 0xffac65, transparent: true, opacity: 0.5, depthWrite: false }),
   );
   mask.rotation.x = -half;
-  mask.position.set(0, 0.027, 12.335);
-  mask.scale.set(0.822, 2.01, 1);
-  k.root.add(mask, cone);
-  const band = k.glow(0, 2.828, 12.335, 1.88, 1.1, 0xed3719, 0.49);
+  mask.position.set(0, 0.027, sweep.z);
+  mask.scale.set(sweep.rx, sweep.rz, 1);
+  const stamp = paint(320, 512, (c, w, h) => {
+    c.fillStyle = "#ffbd77";
+    c.strokeStyle = c.fillStyle;
+    c.lineWidth = 9;
+    c.strokeRect(15, 24, w - 30, h - 48);
+    c.lineWidth = 3;
+    c.strokeRect(26, 36, w - 52, h - 72);
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = "bold 121px SimSun,serif";
+    ["本", "人", "自", "愿"].forEach((word, i) => c.fillText(word, i % 2 ? 222 : 97, i < 2 ? 147 : 358));
+  });
+  const ink = new T.Mesh(
+    new T.PlaneGeometry(0.93, 2.37),
+    new T.MeshBasicMaterial({ map: stamp, transparent: true, opacity: 0.52, depthWrite: false, blending: T.AdditiveBlending }),
+  );
+  ink.rotation.set(-half, pi, 0, "YXZ");
+  ink.position.set(0, 0.024, sweep.z);
+  k.root.add(mask, cone, ink);
+  const band = k.glow(0, 2.828, sweep.z, 1.88, 1.1, 0xed3719, 0.49);
   k.steps.push((h) => {
     cone.visible = h.inside && h.carried;
     band.visible = h.inside && h.carried;
     mask.visible = h.inside && h.carried;
+    ink.visible = cone.visible;
+    ink.position.x = h.scan;
     cone.position.x = h.scan;
     band.position.x = h.scan;
     mask.position.x = h.scan;

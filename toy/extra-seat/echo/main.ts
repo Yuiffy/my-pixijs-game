@@ -1,4 +1,8 @@
 import { controls, keyAction } from "./controls";
+import { age, familyDoor, results } from "./pressureBook";
+import { enterYears } from "./pressureYears";
+import { pressureView } from "./pressureView";
+import { pressureHUD } from "./pressureHud";
 import { stationPrint } from "./stationPrint";
 import { leanToTable } from "./dawnReach";
 import { cutStrength, hoursCamera } from "./hoursFilm";
@@ -13,6 +17,8 @@ import { bindSensitivity } from "./sensitivity";
 import { tablePlace, phonePlace } from "./lastMeal";
 import { extraHUD } from "./sideHud";
 import { lens } from "./lens";
+import { LightEdge } from "./lightEdge";
+import { touchLight } from "./touchLight";
 import { chapters } from "./worlds";
 import { reunionPillow } from "./reunionPlan";
 import { firstPerson } from "./encounter";
@@ -56,6 +62,8 @@ renderer.shadowMap.type = T.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 const optics = lens(renderer, camera, scene);
+const lightEdge = new LightEdge(scene);
+let family: ReturnType<typeof pressureView> | undefined;
 const pictures = stationPrint(renderer, scene, camera);
 p.capture = pictures.capture;
 const canvas = renderer.domElement;
@@ -112,10 +120,18 @@ const wardrobe = mirror(renderer, (chosen) => {
   draw();
   last = performance.now();
 });
-function visitChapter(index:number) {
+function visitChapter(index:number, visits = false) {
   sound.start();
   sound.resetScene();
-  p.revisit(index, nightAt(index));
+  const entry = nightAt(index);
+  // A preview can try the three visits without importing a personal photo,
+  // a sympathetic relative, or any of the player's previous choices.
+  if (visits) {
+    entry.side = undefined;
+    if (entry.walk) entry.walk.photo = false;
+    entry.years = { address: 1, past: [] };
+  }
+  p.revisit(index, entry);
   menu();
   lock();
   draw();
@@ -129,10 +145,11 @@ function backToTitle() {
   last = performance.now();
 }
 const desk = chapterDesk(visitChapter);
-const inFilm = () => !p.extra && !p.story.hours.end && p.mode === "end" && p.echoes.meal.rolling;
+const inFilm = () => !p.extra && !p.story.hours.end && p.mode === "end" && (p.years ? p.years.rolling : p.echoes.meal.rolling);
 function skipFilm() {
   if (!inFilm()) return;
-  p.echoes.meal.skip(p);
+  if (p.years) p.years.skip();
+  else p.echoes.meal.skip(p);
   menu();
   draw();
 }
@@ -198,14 +215,17 @@ function menu() {
   const paused = p.mode === "pause";
   const studio = p.studio !== null;
   const early = end && !p.extra ? p.story.hours.end : null;
+  const hard = !p.extra && end && p.years?.ending ? results[p.years.ending] : null;
   const unlocked = p.river || !!(p.saved?.dream?.met && !p.saved.dream.hours);
-  if (end && !early && !p.extra && !inFilm()) unlockStudio();
-  const locked = p.extra || paused || !!early || inFilm() || !(unlocked && (end || preview || hasStudio()));
+  if (end && !early && !hard && !p.extra && !inFilm() && !p.visitsOnly) unlockStudio();
+  const locked = p.extra || paused || !!early || !!hard || inFilm() || !(unlocked && (end || preview || hasStudio()));
   $("studio-btn").hidden = locked;
   $("coffee-btn").hidden = locked;
+  $("overlay").classList.toggle("renewal", end && !locked && p.echoes.ending === 1 && p.echoes.meal.heard);
   $("studio-hud").hidden = !p.extra || !playing;
   $("prints").hidden = !studio || !end;
-  $("game").hidden = !playing || p.extra;
+  $("game").hidden = !playing || p.extra || !!p.years;
+  $("years").hidden = !p.years || !playing;
   card(0);
   $("caught").textContent = p.story.city ? "又回到了原地" : "电话又响了";
   if (!playing)$("lids").hidden = true;
@@ -226,38 +246,42 @@ function menu() {
     return;
   }
   document.querySelector("h1")!.innerHTML = end
-    ? early ? endings[early].name : ["交楼日", "再住一年", "慢车南下"][p.echoes.ending]
+    ? hard ? hard.name : early ? endings[early].name : ["交楼日", "再住一年", "慢车南下"][p.echoes.ending]
     : paused
       ? "停一停"
       : "添双筷子<em>又一年</em>";
   $("guide").hidden = end;
+  $("mouse-key").innerHTML = p.years ? "<b>左键</b>　交互" : "<b>左键</b>　掷币";
+  $("pocket-keys").hidden = !!p.years;
   const cover = paused && p.canShield;
   $("cover-key").innerHTML = cover ? "<b>空格</b>　压伞" : "<b>C</b>　轻步";
-  $("listen-key").innerHTML = cover ? "<b>右键</b>　找路" : "<b>右键</b>　侧耳";
+  $("listen-key").innerHTML = cover ? "<b>Q / 右键</b>　找路" : "<b>Q / 右键</b>　侧耳";
   $("stamp").hidden = end;
   $("kicker").textContent = end
-    ? early ? endings[early].time : "天 亮   /   06 : 42"
-    : preview && !paused ? "广州　 /　 见过了" : "广 州   /   除 夕    18 : 17";
+    ? hard ? hard.time : early ? endings[early].time : "第七次电话后   /   06 : 42"
+    : preview && !paused ? "棉川　 /　 回家过年" : "广 州   /   除 夕    18 : 17";
   if (paused) $("kicker").textContent = `${p.rehearsing ? "章节重温" : "广州"}  /  ${sectionName(p.story.chapter, p.stage, p.story.met)}`;
-  const lastStop = p.saved?.dream?.screening ? "西堤码头" : p.saved?.dream?.hours?.inside ? errands[p.saved.dream.round].where : p.saved && sectionName(p.saved.dream?.chapter, p.saved.stage, !!p.saved.dream?.met);
+  const past = p.saved?.years?.past?.length;
+  const lastStop = past !== undefined ? past === 3 ? "天亮" : `回家过年 · ${age[past]} 岁` : p.saved?.dream?.screening ? "西堤码头" : p.saved?.dream?.hours?.inside ? errands[p.saved.dream.round].where : p.saved && sectionName(p.saved.dream?.chapter, p.saved.stage, !!p.saved.dream?.met);
   $("stamp").textContent = lastStop ? `上次走到  ·  ${lastStop}` : "天河区　南边二巷　/　203";
   const epilogue = p.echoes.meal.heard ? [
-    "妈问你，靠窗那间能放下缝纫机吗？\n你拿出卷尺。尺子那头，爸替你按住了。",
-    "房东回了个「好」。妈发来两张车票。\n你把窗边的衣服挪了挪，腾出两副衣架。",
-    "爸在前面拎行李。妈把你的手揣进她大衣的口袋里。\n三个人走得很慢，谁也没催。",
+    "爸又提了一次儿童房。妈打断他，问缝纫机搁哪。\n你拉开卷尺。尺子那头，爸替你按住了。",
+    "妈发来两张车票。这回，先问了你哪天方便。\n你把衬衫往旁边挪了挪，给爸妈各留了个衣架。",
+    "快到巷口，妈说你二姨又提起一个姑娘。\n你说不见。她停了停，说，那就不见。",
   ] : [
     "钥匙上有三个人的指纹。\n新家唯一亮着的灯，是手机里下个月的还款日。",
     "楼下又来了一车搬家的。窗外有人收衣服。\n你把筷子一双双洗干净，挂在窗边。",
     "车站外，爸把后座的纸箱搬到了脚边。\n你第一次看见他也得把字放大才看得清。",
   ];
-  $("desc").textContent = early ? endings[early].words : end
-    ? `${epilogue[p.echoes.ending]}${p.walk.story.photo ? "\n手机里多了一张照片。只有你和林雨看过。" : ""}\n\n随身旧物  ${p.items.size} / ${memories.length}      惊醒  ${
+  const reserved = early === "loan" && p.story.hours.clinic.held;
+  $("desc").textContent = hard ? hard.text : reserved ? endings.loan.reserved : early ? endings[early].words : end
+    ? `${epilogue[p.echoes.ending]}${p.walk.story.photo ? "\n那张照片还在。只有你和林雨看过。" : ""}\n\n随身旧物  ${p.items.size} / ${memories.length}      惊醒  ${
         p.lost
       } 次`
     : paused
       ? p.canShield ? "对焦框变红时按空格压伞，也可以躲到床单或墙后。\n左键投币引开镜头，按住右键找路，Tab 查看手机。"
-      : "Tab 打开手机，滚轮选语音，R 重听。\nQ 侧耳，空格掷币，方向键转身，Alt 临时放开鼠标。"
-      : preview ? "“我只说了句见过了，怎么连日子都订好了？”\n一晚剪片，一晚去江边放。周宁已经拖了一年。"
+      : "Tab 打开手机，滚轮选语音，R 重听。\n轻点 Q 看反光，按住听方向。Alt 放开鼠标。"
+      : preview ? "“说好了就回来吃顿饭。怎么又替我答应了？”\n「回家过年」从二十八岁开始，不覆盖主线存档。"
       : "“小宁，菜都上齐了。”\n“你今年，还是一个人来吗？”";
   if (paused && !p.extra) {
     if (p.rehearsing) $("stamp").textContent = "章节重温　·　不影响主线存档";
@@ -266,10 +290,14 @@ function menu() {
       $("desc").textContent = "走到放映机后面，把准星移到银幕的白圈上。\n用左键或 E 接好两个断口，电影就开场。";
     } else if (p.story.hours.inside) {
       $("kicker").textContent = `${p.story.hours.info.where}\u3000 /\u3000 ${p.story.hours.info.time}`;
-      $("desc").textContent = p.story.hours.schedule.walking ? "脚下每过一道门，手里的表就会多填一栏。\n沿原路退回连廊，家门还开着。" : "给自己留出两个晚上，就赶得上江边的末班船。\n按住 Q 看方向。年末连廊的两扇侧门随时可以走。";
+      $("desc").textContent = p.story.hours.schedule.walking ? "脚下每过一道门，手里的表就会多填一栏。\n沿原路退回连廊，家门还开着。" : "走近反光的物件，看看能做什么。\n轻点 Q 看反光，按住听方向。";
     } else if (p.walk.sitDown) $("desc").textContent = "看看桌上的茶杯。左键倒茶，听一听有几下叩桌声。\nE 可以随时起身。";
     else if (p.stage === 3) $("desc").textContent = "在站台找开着的门，趁车厢熄灯时跑过座位。\n也可以投币引开视线。留意座位上的喜帖。";
-    else if (p.stage === 7 && p.echoes.arrived < 0) $("desc").textContent = "对准门按住 Q，听屋里的人回应，也可以掷币叩门。\n三扇门通向三个清晨。";
+    else if (p.years) {
+      $("kicker").textContent = `回家过年  /  ${age[p.years.year]} 岁`;
+      const checkpoint = p.rehearsing ? "这次重温只在本次游玩中保留进度。" : "每次过年自动存档。重过这一年会回到进门的时候。";
+      $("desc").textContent = `按住 Q 侧耳。左键或 E 动手。跨年时按住空格可略过。\n${checkpoint}`;
+    } else if (p.stage === 7 && p.echoes.arrived < 0) $("desc").textContent = "对准门按住 Q，听屋里的人回应，也可以掷币叩门。\n明明说好，只回来吃顿饭。";
     else if (p.stage === 2 && p.together) $("desc").textContent = "林雨会替你站到另一边，一起把闸门打开。\n留意脚下的相机标记。Tab 可以翻看照片。";
   }
   const nav = document.querySelector("nav")!;
@@ -280,6 +308,14 @@ function menu() {
     b.id = id;
     b.onclick = action;
     nav.append(b);
+  }
+  function lightButton() {
+    if (!paused) return;
+    button(`物件反光 ${lightEdge.label}`, () => {
+      lightEdge.change();
+      menu();
+      $("edge-mode").focus({ preventScroll: true });
+    }, "edge-mode");
   }
   if (coffee) {
     $("guide").hidden = true;
@@ -295,6 +331,7 @@ function menu() {
       button("林雨的衣橱", openMirror, "open-mirror");
       button("离开冰室", leaveCoffee, "leave-coffee");
     }
+    lightButton();
     button(muted ? "开声音" : "静音", () => { muted = sound.toggle(); menu(); });
     return;
   }
@@ -313,6 +350,27 @@ function menu() {
         draw();
       }, "cancel-photo");
     } else button("退出番外", leaveStudio, "leave-studio");
+    lightButton();
+    button(muted ? "开声音" : "静音", () => { muted = sound.toggle(); menu(); });
+    return;
+  }
+  if (p.years && (hard || paused)) {
+    const { address, past: history } = p.years;
+    const retry = (from: number) => {
+      sound.resetScene();
+      enterYears(p, { address, past: history.slice(0, from) });
+      p.save();
+      menu(); lock(); draw(); last = performance.now();
+    };
+    if (paused) button("接着走", () => start("resume"), "resume");
+    const missed = history.findIndex(v => v === "left" || v === "work");
+    const point = hard && missed >= 0 ? missed : history.length;
+    if (point) button(`重过${age[point]}岁`, () => retry(point), "retry-visit");
+    button("从二十八岁再来", () => retry(0), "retry-years");
+    if (hard) button("重看结局", () => { p.years?.replay(); menu(); draw(); }, "replay-film");
+    button("回到标题", backToTitle, "to-title");
+    if (p.river) button("选章节", desk.show, "chapter-btn");
+    lightButton();
     button(muted ? "开声音" : "静音", () => { muted = sound.toggle(); menu(); });
     return;
   }
@@ -328,12 +386,13 @@ function menu() {
   } else if (end)button("重走老屋", () => start("load"), "again");
   if (paused) button("接着走", () => start("resume"), "resume");
   else if (!end && p.saved) button("继续", () => start("load"), "load");
+  if (!end && !paused && preview) button("回家过年", () => visitChapter(10, true), "years-btn");
   if (!end && !paused) button(p.saved ? "重走三次相亲" : "从露台开始", () => {
     sound.start(); sound.resetScene(); p.startDates(nightAt(1)); menu(); lock(); draw(); last = performance.now();
   }, "dates-btn");
   if (!end && !paused && preview && unlocked) button("从电梯开始", () => start("walk"), "walk-btn");
   if (p.rehearsing) {
-    button("重走这一段", () => (p.shortcut ? start(p.shortcut) : visitChapter(p.replayIndex)), "restart-chapter");
+    button(p.visitsOnly ? "从二十八岁再来" : "重走这一段", () => (p.shortcut ? start(p.shortcut) : visitChapter(p.replayIndex, p.visitsOnly)), "restart-chapter");
     button("回到标题", backToTitle, "leave-replay");
   } else button(
     end ? "重新入夜" : paused || p.saved ? "从头开始" : "入  夜",
@@ -353,6 +412,7 @@ function menu() {
     menu();
     draw();
   }, "replay-film");
+  lightButton();
   if (paused && optics.supported)button(`画面 ${optics.label}`, () => {
     optics.change();
     resize();
@@ -387,6 +447,7 @@ function start(kind: string) {
   lock();
 }
 function pause() {
+  p.years?.release();
   p.keys.clear();
   altHeld = false;
   relock = false;
@@ -473,15 +534,20 @@ function hud() {
     "dim",
     p.z > 72.96 && p.z < 77.13 && !!p.lightsOut,
   );
-  controls($("cmd"), n ? keyAction(n.label, "E")
+  const knock = p.region === 7 && p.echoes.arrived < 0 && p.echoes.meal.looking >= 0 && !n;
+  if (knock && !p.listening) {
+    const listen = { ...keyAction("侧耳", "Q"), hold: true };
+    if (aim.index >= 0) controls($("cmd"), keyAction("叩门", "左键"), listen);
+    else controls($("cmd"), listen);
+  } else controls($("cmd"), n ? keyAction(n.label, "E")
     : aim.index >= 0 ? keyAction(`掷币 · ${decoys[aim.index - 20]?.name || lamps[aim.index]?.name || (p.region === 4 ? "敲铃" : p.region === 7 ? "叩门" : "踏板")}`, "左键") : "");
   $("trace").textContent = p.traceTime > 0 ? p.trace : "";
   $("help").textContent =
     inLobby(p.x, p.z) ? p.z < -0.54 ? "" : p.story.landing.hold > 0 ? "" : "Shift 跑动或掷币点亮声控灯" :
     p.story.time < 10 && p.stage === 0 && p.z < 4.1 && !doors[0].open
       ? "鼠标环视  ·  WASD 移动  ·  E 开门"
-      : p.z > 4.2 && p.story.time < 48 && !gates[0].open && !p.listening
-        ? "长按右键侧耳  ·  左键掷币  ·  跑动也会响"
+      : p.z > 4.2 && p.story.time < 17 && !gates[0].open && !p.listening
+        ? "按住 Q 侧耳  ·  左键掷币  ·  跑动也会响"
         : "";
   coins.forEach((el, i) => {
     el.style.background = p.ammo[i] > 0 ? "#26252086" : "#edd495";
@@ -502,7 +568,7 @@ function hud() {
   if (area === 2 && p.z > 49 && !gates[2].open) {
     if (p.listening || p.pressure.some(Boolean)) $("info").textContent =
         `双人同行   ${p.pressure.filter(Boolean).length} / 2`;
-    if (p.listening) plates.forEach((l, i) => placeMarker(
+    if (p.guided) plates.forEach((l, i) => placeMarker(
           lamps.length + i,
           l,
           ground(l.z) + 0.33,
@@ -511,11 +577,11 @@ function hud() {
           p.pressure[i] ? "#96fbe6" : "#ffce91",
         ),);
   }
-  if (p.listening && area < 3 && gates[area].open && p.z < gates[area].z) {
+  if (p.guided && area < 3 && gates[area].open && p.z < gates[area].z) {
     const g = gates[area];
     placeMarker(0, g, ground(g.z) + 1.92, "↓", g.name, "#98ffe1");
   }
-  if (p.listening && (area === 0 || area === 1)) {
+  if (p.guided && (area === 0 || area === 1)) {
     decoys.forEach((v, i) => {
       if (
         dist(v, p) < 8.3 &&
@@ -534,7 +600,7 @@ function hud() {
   if (area === 4) {
     const e = p.echoes;
     if (p.listening || e.flash > 0) $("info").textContent = `挂牌  ${prices[e.phase]} 万`;
-    if (p.listening && p.x < 18) bells.forEach((b, i) => placeMarker(
+    if (p.guided && p.x < 18) bells.forEach((b, i) => placeMarker(
           i,
           b,
           ground(b.z) + 1.54,
@@ -548,7 +614,8 @@ function hud() {
     const pads = shifts[room];
     const state = p.echoes;
     if (!state.open[room]) {
-      $("info").textContent = pads
+      const timing = p.guided || state.atPad.some(t => t > 0) || state.occupied.some(Boolean);
+      $("info").textContent = timing ? pads
         .map((pad, i) => {
           const times = p.side.occupies(room, i) ? [] : state.arrivals(pad, p.clock, room + 1);
           const next = times.length
@@ -556,11 +623,11 @@ function hud() {
             : "";
           return `${pad.name} ${state.occupied[i] ? "●" : "○"}${next}`;
         })
-        .join("     ");
-      if (p.listening || Math.max(...state.atPad) > 0.35) $("help").textContent = room
+        .join("     ") : "";
+      if (p.guided || Math.max(...state.atPad) > 0.35) $("help").textContent = room
           ? "脚步回放    −6 秒  /  −12 秒"
           : "脚步回放    −6 秒";
-      if (p.listening && Math.abs(p.x) < 15) pads.forEach((b, i) => placeMarker(
+      if (p.guided && Math.abs(p.x) < 15) pads.forEach((b, i) => placeMarker(
             i,
             b,
             ground(b.z) + 0.46,
@@ -568,22 +635,21 @@ function hud() {
             b.name,
             state.occupied[i] ? "#9fffc8" : "#ffda89",
           ),);
-    } else if (p.listening) placeMarker(0, panels[room + 5], -5.53, "↓", "出口", "#9fffc8");
+    } else if (p.guided) placeMarker(0, panels[room + 5], -5.53, "↓", "出口", "#9fffc8");
   }
   if (p.z >= 165.91) {
     $("money").hidden = true;
     $("aimer").hidden = !n;
     controls($("cmd"), n ? keyAction(n.label, "E") : "");
     const { arrived, meal } = p.echoes;
-    if (arrived >= 0 && !meal.answered && !p.story.phone && (!meal.served || meal.served >= 1.65)) {
+    if (arrived >= 0 && meal.reconciled && !meal.answered && !p.story.phone && (!meal.served || meal.served >= 1.65)) {
       const phone = meal.served > 0;
       const position = phone ? phonePlace(arrived) : tablePlace(arrived);
       // Quiet, optional invitation on the way to the window. Keep the
       // ordinary exit open even if the player never answers the phone.
-      if (p.listening || (!n && p.z > 171.3 && (!phone || meal.served < 8.5))) {
+      if (p.guided) {
         placeMarker(0, position, -6.01, "◇", phone ? "妈的语音" : "碗筷", phone ? "#bce7c4" : "#f7cf98");
       }
-      if (phone && !n && meal.served < 1.98) $("cmd").textContent = "桌上的手机亮了";
     }
   } else {
     $("money").hidden = false;
@@ -593,14 +659,13 @@ function hud() {
     if (p.z > 146) $("help").textContent = p.echoes.meal.doorHelp(p);
     const { listening } = p.echoes.meal;
     if (!n && (listening || p.echoes.doors.some(time => time > 0))) $("cmd").textContent = "";
-    if (p.listening) exits.forEach((b, i) => {
-      if (listening && i === p.echoes.meal.looking) return;
-      placeMarker(i, b, -5.54, "门", p.echoes.meal.doorHint(i, b.name), "#fbd79b");
+    if (p.guided && !listening) exits.forEach((b, i) => {
+      placeMarker(i, b, -5.54, "门", b.place, "#fbd79b");
     });
   }
   if (area === 7 && p.z < 165.9 && p.echoes.doors.some((t) => t > 0)) $("info").textContent = exits
       .map((d, i) => (p.echoes.doors[i] > 0
-          ? `${d.name} ${Math.ceil(p.echoes.doors[i])}″`
+          ? `${d.place} ${Math.ceil(p.echoes.doors[i])}″`
           : ""),)
       .join("  ");
   if (area === 3 && p.z < 78 && p.z > 70) {
@@ -608,7 +673,7 @@ function hud() {
     if (p.listening) $("help").textContent = p.lineRide.help(p);
   }
   lamps.forEach((l, i) => {
-    if (!p.pair && p.listening && l.group === area && !gates[l.group].open) placeMarker(
+    if (!p.pair && p.guided && l.group === area && !gates[l.group].open) placeMarker(
         i,
         l,
         ground(l.z) + 1.38,
@@ -644,16 +709,24 @@ function hud() {
   $("veil").style.setProperty("--danger", stir ? `rgba(43,3,0,${stir * 0.97})` : `rgba(129,17,4,${p.warning * 0.85})`);
 }
 function draw() {
+  lightEdge.clear();
   if (wardrobe.open) { wardrobe.paint(); return }
   if (!ready()) return;
+  if (p.years) {
+    family ??= pressureView(optics);
+    family(p, p.years, lightEdge);
+    pressureHUD(p, p.years);
+    sound.update();
+    return;
+  }
   if (coffee && cafe) {
-    cafe(coffee);
+    cafe(coffee, lightEdge);
     coffeeHud(coffee);
     sound.update();
     return;
   }
   if (p.studio !== null && chapter) {
-    chapter.draw();
+    chapter.draw(lightEdge);
     studioHud(chapter);
     sound.update();
     return;
@@ -720,11 +793,15 @@ function draw() {
   project(p);
   hands(p);
   eyelids(p);
-  const cut = cutStrength(p);
+  const { meal } = p.echoes;
+  const approach = p.echoes.arrived >= 0 && !meal.reconciled ? ramp((p.z - familyDoor + 0.97) / 0.97) : 0;
+  const morning = meal.returned >= 0 ? 1 - ramp((p.clock - meal.returned) / 1.07) : 0;
+  const cut = Math.max(cutStrength(p), approach, morning);
   $("warm-cut").hidden = !cut;
   if (cut)$("warm-cut").style.opacity = String(cut);
   sound.update();
   if (p.mode === "play") hud();
+  touchLight(lightEdge, p, camera);
   optics.paint(p);
 }
 function advance(sec: number, fixed = false) {
@@ -743,11 +820,13 @@ function advance(sec: number, fixed = false) {
     last = performance.now();
   }
   const before = p.mode;
+  const previousVisit = p.years;
   const rolling = inFilm();
   while (sec > 1e-7) {
     const dt = Math.min(1 / 60, sec);
     if (coffee) coffee.tick(dt);
     else if (p.studio !== null && chapter) chapter.tick(dt);
+    else if (p.mode === "end" && p.years) p.years.advanceFilm(dt);
     else if (p.mode === "end" && !p.story.hours.end) p.echoes.meal.advance(p, dt);
     else p.tick(dt);
     if (!ready()) {
@@ -759,7 +838,7 @@ function advance(sec: number, fixed = false) {
     }
     sec -= dt;
   }
-  if (p.mode !== before || rolling !== inFilm()) menu();
+  if (p.mode !== before || rolling !== inFilm() || previousVisit !== p.years) menu();
   draw();
 }
 const keys = (e: KeyboardEvent) => {
@@ -768,6 +847,11 @@ const keys = (e: KeyboardEvent) => {
   if (inFilm() && ["Space", "KeyE", "Enter", "Escape"].includes(e.code)) {
     e.preventDefault();
     if (!e.repeat) skipFilm();
+    return;
+  }
+  if (p.mode === "play" && p.years?.ledger && (e.code === "Escape" || e.code === "Tab")) {
+    e.preventDefault();
+    if (!e.repeat) p.years.putAway();
     return;
   }
   if (e.code === "Escape" || e.code === "KeyP") {
@@ -787,6 +871,23 @@ const keys = (e: KeyboardEvent) => {
     canvas.style.cursor = "auto";
     altRelease = document.pointerLockElement === canvas;
     if (altRelease) document.exitPointerLock();
+    return;
+  }
+  if (p.years) {
+    if (p.years.closing && e.code === "Space") {
+      p.years.skipping = 0.001;
+      p.keys.add(e.code);
+      return;
+    }
+    if (e.code === "KeyQ") p.listening = true;
+    if (e.code === "KeyE" || e.code === "Space") p.years.beginPress();
+    if (e.code === "KeyA" || e.code === "ArrowLeft") p.years.turn(-1);
+    if (e.code === "KeyD" || e.code === "ArrowRight") p.years.turn(1);
+    if (e.code === "KeyM") {
+      muted = sound.toggle();
+      p.flash(muted ? "静音" : "声音已开", 1);
+    }
+    p.keys.add(e.code);
     return;
   }
   if (coffee) {
@@ -828,6 +929,13 @@ const keys = (e: KeyboardEvent) => {
 };
 window.addEventListener("keydown", keys);
 window.addEventListener("wheel", e => {
+  if (p.years) {
+    if (p.mode === "play" && p.years.ledger) {
+      e.preventDefault();
+      p.years.turn(e.deltaY);
+    }
+    return;
+  }
   if (!p.extra && p.mode === "play" && p.story.hours.credit && !p.story.phone) { p.story.hours.wind(e.deltaY * 0.0038); return; }
   if (!p.extra && p.mode === "play" && p.story.chapter === "date" && p.story.before.turning && !p.story.phone) { p.story.before.wind(e.deltaY * 0.00054); return; }
   if (!p.extra && p.mode === "play" && p.story.phone && e.deltaY !== 0) {
@@ -837,6 +945,7 @@ window.addEventListener("wheel", e => {
 }, { passive: false });
 window.addEventListener("keyup", (e) => {
   p.keys.delete(e.code);
+  if (e.code === "KeyE" || e.code === "Space") p.years?.release();
   if (e.key === "Alt" && altHeld) {
     altHeld = false;
     canvas.style.cursor = "none";
@@ -873,15 +982,16 @@ document.addEventListener("pointerlockchange", () => {
 });
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 document.addEventListener("mousemove", (e) => {
-  if (p.mode !== "play" || altHeld || !ready() || p.story.hours.end) return;
+  if (p.mode !== "play" || altHeld || !ready() || p.story.hours.end || p.years?.ledger || p.years?.closing) return;
   const { movementX: x, movementY: y } = e;
   if (requesting || altRelease || document.hidden || wasLocked !== (document.pointerLockElement === canvas)) return;
   if (!usableMouseMotion(x, y)) return;
   if (coffee?.mouse(x, y, sensitivity)) return;
   if (p.studio !== null && chapter?.mouse(x, y, sensitivity)) return;
   // Unlocked movement is intentional for browsers that reject Pointer Lock.
-  p.yaw -= x * 0.00255 * sensitivity;
-  p.pitch = clamp(p.pitch - y * 0.00255 * sensitivity, -1.38, 1.36);
+  const scale = 0.00255 * sensitivity * (1 - 0.52 * (p.years?.zoom ?? 0));
+  p.yaw -= x * scale;
+  p.pitch = clamp(p.pitch - y * scale, -1.38, 1.36);
 });
 canvas.addEventListener("mousedown", (e) => {
   if (p.mode !== "play" || altHeld || !ready()) return;
@@ -892,12 +1002,12 @@ canvas.addEventListener("mousedown", (e) => {
     p.listening = true;
   }
   if (e.button === 0) {
-    if (coffee) { p.keys.add("MouseLeft"); coffee.use(); } else if (p.studio !== null && chapter) chapter.expose();
+    if (p.years) { p.keys.add("MouseLeft"); p.years.beginPress(); } else if (coffee) { p.keys.add("MouseLeft"); coffee.use(); } else if (p.studio !== null && chapter) chapter.expose();
     else { if (p.story.hours.inside || (p.story.chapter === "date" && p.story.before.phase === "receive")) p.keys.add("MouseLeft"); p.toss(); }
   }
 });
 window.addEventListener("mouseup", (e) => {
-  if (e.button === 0)p.keys.delete("MouseLeft");
+  if (e.button === 0) { p.keys.delete("MouseLeft"); p.years?.release(); }
   if (e.button === 2) {
     rightHeld = false;
     p.listening = p.keys.has("KeyQ");
@@ -950,6 +1060,7 @@ function beginNight() {
           running: p.sprint,
           listen: p.listening,
         },
+        years: p.years?.snapshot() ?? null,
         story: storyState(p),
         walk: p.pair ? {
           ...p.walk.story,
@@ -976,7 +1087,7 @@ function beginNight() {
           wave: p.walk.farewell,
           album: p.story.phone ? p.walk.album : 0,
         } : null,
-        location: coffee ? "山茶冰室" : p.studio !== null ? "光记照相馆" : !p.story.city ? placeName(p) : inLobby(p.x, p.z) ? "二楼门厅" :
+        location: p.years ? p.years.ending ? results[p.years.ending].name : "棉川 · 回家过年" : coffee ? "山茶冰室" : p.studio !== null ? "光记照相馆" : !p.story.city ? placeName(p) : inLobby(p.x, p.z) ? "二楼门厅" :
           p.z < 4
             ? "203"
             : p.z < 16
@@ -1038,8 +1149,8 @@ function beginNight() {
         dryer: p.dryer,
         stitch: p.stitch,
         inventory: memories.filter((_, i) => !p.items.has(i)),
-        aim: p.extra ? null : p.aim(),
-        nearby: coffee ? coffee.near : p.studio === null ? p.nearby : chapter?.near,
+        aim: p.extra || p.years ? null : p.aim(),
+        nearby: p.years ? p.years.near : coffee ? coffee.near : p.studio === null ? p.nearby : chapter?.near,
         hunter:
           p.hunter.state === "idle"
             ? null
@@ -1050,6 +1161,7 @@ function beginNight() {
         muted,
         mix: sound.snapshot(),
         quality: optics.quality,
+        focusLight: lightEdge.state(),
         draws: renderer.info.render.calls,
         triangles: renderer.info.render.triangles,
       },

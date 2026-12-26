@@ -1,4 +1,6 @@
 import { setting } from "./lastMeal";
+import { enterYears, type FamilyYears } from "./pressureYears";
+import type { YearSave } from "./pressureBook";
 import { LastTrain } from "./trainStory";
 import { SideRoutes, type SideSave } from "./sideRoutes";
 import { WalkHome, type WalkSave } from "./underOneUmbrella";
@@ -50,6 +52,7 @@ function read(key = slot) {
       dream?: DreamSave;
       walk?: WalkSave;
       side?:SideSave;
+      years?: YearSave;
       dryer?:boolean;
       mended?:boolean;
       echoGates?: boolean[];
@@ -65,6 +68,7 @@ function read(key = slot) {
 }
 export type Checkpoint = NonNullable<ReturnType<typeof read>>;
 export class Play {
+  years: FamilyYears | null = null;
   studio: number | null = null;
   coffee: number | null = null;
   get extra() { return this.coffee !== null || this.studio !== null }
@@ -99,7 +103,29 @@ export class Play {
   sprint = false;
   rush = 0;
   low = false;
-  listening = false;
+  private listenSince = -1;
+  private glintAt = -1;
+  get listening() { return this.listenSince >= 0 }
+  set listening(value: boolean) {
+    if (value) {
+      if (!this.listening) this.listenSince = this.clock;
+      this.glintAt = -1;
+    } else if (this.listening) {
+      this.glintAt = this.clock - this.listenSince < 0.18 ? this.clock : -1;
+      this.listenSince = -1;
+    }
+  }
+  // A very short tap can start and finish between two rendered frames.
+  // Hold the reflection briefly without slowing movement or showing pins.
+  get glint() {
+    if (this.listening) return 1;
+    const since = this.clock - this.glintAt;
+    return this.glintAt >= 0 && since >= 0 ? clamp((0.48 - since) / 0.31) : 0;
+  }
+  // The first instant only catches the edges. Threats stay immediate.
+  get guided() {
+    return this.listening && !this.story.phone && (this.clock - this.listenSince >= 0.18 || this.story.chase || this.warning > 0.1);
+  }
   last = 0;
   laststep = 0;
   warning = 0;
@@ -120,16 +146,19 @@ export class Play {
   legacy = read("chopsticks.echo.full");
   private replaySave:Checkpoint | null = null;
   replayIndex = -1;
+  visitsOnly = false;
   shortcut: "legacy" | "city" | "walk" | null = null;
   private photoWarning = false;
   get rehearsing() { return this.replayIndex >= 0 || this.shortcut !== null }
   save() {
-    if (!this.river && this.story.hours.allowed && this.story.kind && this.story.met) {
+    if (!this.visitsOnly && !this.river && this.story.hours.allowed && this.story.kind && this.story.met) {
       this.river = true;
       try { localStorage.setItem(lastBoat, "1"); } catch { /* The current session stays open. */ }
     }
     const checkpoint:Checkpoint = {
       dream: this.story.snapshot(true),
+      years: this.years?.stamp ?? (this.echoes.meal.reconciled && this.echoes.ending < 0
+        ? { address: this.echoes.arrived, past: this.echoes.meal.history.slice() } : undefined),
       walk: this.pair ? { ...this.walk.story } : undefined,
       side: this.side.save(),
       dryer: this.dryer,
@@ -178,6 +207,7 @@ export class Play {
   }
   private endReplay() {
     this.replayIndex = -1;
+    this.visitsOnly = false;
     this.shortcut = null;
     this.replaySave = null;
   }
@@ -186,6 +216,7 @@ export class Play {
   revisit(index:number, data:Checkpoint) {
     this.endReplay();
     this.replayIndex = index;
+    this.visitsOnly = preview && !!data.years;
     this.enter(data, false, false);
     this.save();
   }
@@ -214,7 +245,7 @@ export class Play {
         round,
         retry: 0,
         messages: start < 0 ? messages : messages.slice(0, start),
-        hours: { inside: true, kept: hours.kept.map((r, i) => (i < round ? r : null)) },
+        hours: { inside: true, kept: hours.kept.map((r, i) => (i < round ? r : null)), reserved: round > 1 ? hours.reserved : undefined },
       },
     };
     this.enter(seed, false, false);
@@ -246,8 +277,10 @@ export class Play {
     this.echoes = new Echoes(this.stage);
     if (data?.echoGates) this.echoes.open = [...data.echoGates];
     this.reset();
+    if (this.stage === 7 && this.story.city && data?.years) enterYears(this, data.years);
   }
   reset(arriving = false) {
+    this.years = null;
     Object.assign(this, spawn[this.stage]);
     this.pitch = this.stage ? 0 : -0.08;
     this.hurt = 0;
@@ -280,6 +313,7 @@ export class Play {
     this.low = false;
     this.laststep = 0;
     this.listening = false;
+    this.glintAt = -1;
     this.focus = 0;
     doors.forEach((d) => {
       d.open = this.stage > (d.z > 80 ? 3 : 0);
@@ -306,9 +340,11 @@ export class Play {
   }
   get y() {
     if (this.extra) return this.coffee !== null && this.coffee >= 3 ? 1.19 : 1.56;
+    if (this.years) return this.eye;
     return ground(this.z, this.x) + this.eye;
   }
   get nearby() {
+    if (this.years) return null;
     if (!this.story.city) return this.story.near(this);
     if (this.echoes.arrived >= 0) return this.echoes.meal.near(this, this.echoes.arrived);
     const letter = this.story.landing.near(this);
@@ -622,6 +658,11 @@ export class Play {
     if (this.mode !== "play") return;
     this.clock += dt;
     this.elapsed += dt;
+    if (this.years) {
+      this.traceTime -= dt;
+      this.years.tick(dt);
+      return;
+    }
     if (this.together && this.walk.alarm) {
       this.walk.tick(this, dt);
       return;
@@ -752,7 +793,7 @@ export class Play {
       this.save();
     }
     if (this.z > 80) { this.side.tick(this, dt); this.echoes.tick(this, dt) }
-    if (this.echoes.ending >= 0) return;
+    if (this.echoes.ending >= 0 || this.years) return;
     if (this.together) this.walk.tick(this, dt);
     const h = this.hunter;
     if (

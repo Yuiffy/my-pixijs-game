@@ -1,20 +1,45 @@
 // Walk through all three routes from a real old-house checkpoint.
 const assert = require("node:assert/strict");
 const coffeeTest = require("./coffee-check.cjs");
+const checkKeys = require("./controls-check.cjs");
+const throughYears = require("./years-check.cjs");
 
 // All captures operate on one clock, and all replays on one save.
 const sequential = (entries, visit) => entries.reduce((chain, value, index) => chain.then(() => visit(value, index)), Promise.resolve());
 
-module.exports = async ({ page, go, step, state, start, press, shot, look, toward }) => {
+module.exports = async (tools) => {
+  const { page, go, step, state, start, press, shot, look, toward } = tools;
   const endings = process.env.DAWN === "all" ? [0, 1, 2] : [Number(process.env.DAWN)];
+  let returned = true;
   await sequential(endings, async (i, pass) => {
     const x = [-12, 0, 12][i];
-    await start(pass ? "again" : "load");
+    if (returned) await start(pass ? "again" : "load");
+    else {
+      // A failed visit leaves its own checkpoint, not a bypass to morning.
+      // Select from this ending. A first failed run has not unlocked
+      // the studio and its shortcuts on the release title screen yet.
+      assert(await page.locator("#chapter-btn").isVisible());
+      await start("chapter-btn");
+      await press("End");
+      await press("Enter");
+      assert.equal((await state()).replay, 10);
+    }
     await shot(`entry${i}`);
-    const inbox = (await state()).story.messages;
+    const entry = await state();
+    const inbox = entry.story.messages;
     assert.equal(inbox.some((id) => ["moveIn", "arrival", "understand"].includes(id)), false);
-    if (process.env.ALL_ITEMS) assert(inbox.includes("msg"));
+    if (process.env.ALL_ITEMS && entry.replay < 0) assert(inbox.includes("msg"));
     async function knock(wait) {
+      if (process.env.THRESHOLD) {
+        await go(x, 161.12);
+        await toward(x, 165, -0.035);
+        await step(126);
+        assert.equal((await state()).supper.door, i);
+        assert((await state()).focusLight.surfaces.includes("exit"));
+        await shot(`knocker${i}`);
+        await checkKeys(page, "#cmd", ["左键", "Q"], true, true);
+        if (process.env.COMPACT_KEYS) await page.evaluate(() => window.sampleView());
+      }
       if (!process.env.LISTEN_AT_DOOR) {
         await press("Space");
         await step(wait);
@@ -44,10 +69,15 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await shot(`listen${i}`);
       await step(743);
       await shot(`shadow${i}`);
+      const shown = await page.locator("#marks .mark:visible").allTextContents();
+      assert(!/认购|续租|回家/.test(shown.join(" ")));
+      assert.equal((await state()).arrived, -1);
       assert.equal((await state()).supper.door, i);
       await step(688);
       await hold(false);
       assert.equal((await state()).supper.replyAtDoor, i);
+      assert.equal((await state()).arrived, -1);
+      assert(!(await state()).focusLight.surfaces.includes("exit"));
     }
     if (i === 0) {
       await go(-12, 148);
@@ -66,7 +96,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await toward(9.5, 164, -0.07);
       await press("Space");
       await step(1930);
-      await go(0, 161, "Shift");
+      if (!process.env.THRESHOLD) await go(0, 161, "Shift");
     } else {
       await go(12, 148, "Shift");
       await go(12, 154, "Shift");
@@ -74,21 +104,36 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await shot("front2");
       await knock(1360);
       await shot("opened2");
-      await look(Math.PI, -0.2);
-      await press("Space");
-      await step(880);
+      if (!process.env.THRESHOLD) {
+        await look(Math.PI, -0.2);
+        await press("Space");
+        await step(880);
+      }
     }
     await go(x, 166.74, "Shift");
     assert.equal((await state()).arrived, i);
     await shot(`hall${i}`);
+    const route = process.env.YEARS === "bad" ? ["fight", "school", "low"][i] : process.env.YEARS;
+    returned = await throughYears(tools, i, route);
+    if (!returned) return;
     await go(x, 172.35);
     await look(0, -0.08);
     await shot(`dawn${i}`);
     const marker = () => page.locator("#marks .mark:not([hidden])").allTextContents();
-    assert((await marker()).some(text => text.includes("碗筷")));
+    const listenFor = async label => {
+      assert.deepEqual(await marker(), []);
+      await page.keyboard.down("q");
+      await step(240);
+      assert((await marker()).some(text => text.includes(label)));
+      await page.keyboard.up("q");
+      await step(40);
+      assert.deepEqual(await marker(), []);
+    };
+    await listenFor("碗筷");
     await go(x, 176.48);
     await toward(x + 2.51, 176.83, -0.31);
     await shot(`place${i}`);
+    assert((await state()).focusLight.surfaces.includes("bowl"));
     if (process.env.SUPPER) {
       assert.equal((await state()).nearby?.label, "添双筷子");
       await press("e");
@@ -101,19 +146,29 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await step(325);
       await shot(`rest${i}`);
       await step(533);
-      assert((await marker()).some(text => text.includes("妈的语音")));
-      assert.equal(await page.locator("#cmd").textContent(), "桌上的手机亮了");
+      assert((await state()).focusLight.surfaces.includes("morning-phone"));
+      await listenFor("妈的语音");
       await step(1749);
       assert((await state()).supper.placed);
       assert.equal((await state()).nearby?.label, "给妈回语音");
       await shot(`set${i}`);
+      assert.match(await page.locator("#cmd").textContent(), /给妈回语音/);
       await press("e");
       if (!process.env.EARLY_CALL) {
-        await step(3820);
-        assert.equal((await state()).story.phrase, "choice");
+        // The longer rental message can still be playing on a fast approach.
+        // Keep the order of the exchange strict without cutting off its first line.
+        const expectLine = async (id, limit = 4) => {
+          const { phrase } = (await state()).story;
+          if (phrase === id) return;
+          assert(limit > 0, `Expected ${id}, heard ${phrase}`);
+          await step(630);
+          await expectLine(id, limit - 1);
+        };
+        await step(3640);
+        await expectLine("choice");
         await shot(`talk${i}`);
-        await step(6300);
-        assert.equal((await state()).story.phrase, "understand");
+        await step(5400);
+        await expectLine("understand");
         assert((await state()).supper.heard);
         assert((await state()).story.messages.includes("understand"));
         await shot(`understand${i}`);
@@ -142,6 +197,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     await shot(`finish${i}`);
     const s = await state();
     assert(!s.supper.film.rolling);
+    assert.match(await page.locator("#kicker").innerText(), /第七次电话后/);
     if (process.env.SUPPER) assert(s.supper.heard);
     assert.equal(s.story.phrase, null);
     await start("replay-film");

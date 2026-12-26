@@ -705,6 +705,7 @@ export class Dream implements DateSceneState {
   private after(g:Play) {
     const situation = g.echoes;
     if (situation.arrived >= 0) {
+      if (!situation.meal.reconciled) return;
       const endings:Phrase[] = ["buy", "renew", "trainHome"];
       if (this.once("answerHome")) this.say(g, endings[situation.arrived]);
       return;
@@ -774,7 +775,7 @@ export class Dream implements DateSceneState {
       else if (!g.side.visit.office && !situation.open[0] && g.x > 8.1 && this.once("clockIn")) this.say(g, "clockIn");
     } else if (g.stage === 6 && g.z < 144) {
       if (situation.guests.some(q => q.here) && this.once("wedding")) this.say(g, "seatAgain", { x: 5.34, z: 139.89 });
-    } else if (g.stage >= 7 && g.z > 147)message("homeLate");
+    } else if (g.stage >= 7 && g.z > 147 && this.once("callToTable")) this.say(g, "dinner");
   }
   tick(g:Play, dt:number) {
     this.time += dt;

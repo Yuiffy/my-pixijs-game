@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { extraSettings } = require("./glimmer-check.cjs");
 
 module.exports = async ({ page, step, state, start, press, shot, look, toward }) => {
   const phase = async (n) => {
@@ -59,6 +60,7 @@ module.exports = async ({ page, step, state, start, press, shot, look, toward })
   const paused = (await state()).studio.time;
   await step(1333);
   assert.equal((await state()).studio.time, paused);
+  await extraSettings(page, state);
   await shot("stPause");
   if (process.env.LOOK) {
     await start("open-mirror");

@@ -1,3 +1,4 @@
+const { lightTest, findBoth, clinicTest, progressBar, avoidStamp } = require("./glimmer-check.cjs");
 const throughYears = require("./schedule-check.cjs");
 const screening = require("./wharf-check.cjs");
 const assert = require("node:assert/strict");
@@ -23,6 +24,7 @@ module.exports = async function takeEvening(i, tools) {
   await go(300, 5.19);
   await look(0, -0.163);
   await shot(`central${i}`);
+  if (process.env.LIGHT_TEST && i === 0) await lightTest(tools);
   if (i === 1) {
     await go(300.99, 5.88);
     await toward(303.97, 5.9, -0.27);
@@ -65,9 +67,26 @@ module.exports = async function takeEvening(i, tools) {
     await step(1483);
     await shot("tall");
   }
-  const lane = free ? 298.25 : 301.75;
+  if (process.env.LIGHT_TEST && i === 0) await findBoth(tools);
+  const inspect = process.env.CLINIC && i === 1;
+  const lane = free || inspect ? 298.25 : 301.75;
   await go(lane, 7.12);
   await go(lane, 11.42);
+  if (inspect) await clinicTest(tools);
+  // Holding a key while walking up to a prop must never choose for you.
+  const carry = process.env.LIGHT_TEST && !i;
+  if (carry) await page.keyboard.down("e");
+  const release = async () => {
+    await step(1831);
+    const q = await shift();
+    assert.equal(q.charge, 0);
+    assert(!q.open);
+    assert.match(q.task, /松手/);
+    assert.equal(await page.locator("#hour-main .key-hold").count(), 0);
+    await shot("heldOnArrival");
+    await page.keyboard.up("e");
+    await step(80);
+  };
   if (free) {
     if (i === 2) {
       await look(-0.31, -0.435);
@@ -75,12 +94,25 @@ module.exports = async function takeEvening(i, tools) {
       await step(4570);
       assert((await shift()).stain > 0);
       await shot("myOwnWill");
-      await hold("c", 1797);
+      if (process.env.LIGHT_TEST) await avoidStamp(tools);
+      else await hold("c", 1797);
       assert.equal((await shift()).stain, 0);
     }
-    await go(lane, 12.87, i === 2 ? "c" : "");
-    await go(296.57, 12.87, i === 2 ? "c" : "");
+    if (!inspect && !(process.env.LIGHT_TEST && i === 2)) {
+      await go(lane, 12.87, i === 2 ? "c" : "");
+      await go(296.57, 12.87, i === 2 ? "c" : "");
+    }
+    if (i === 2 && process.env.CLINIC === "1") {
+      assert((await shift()).clinic.held);
+      await step(310);
+      await go(295.59, 13.46);
+      await toward(294.883, 13.79, -0.776);
+      await step(244);
+      await shot("glasses");
+      await go(296.57, 12.87);
+    }
     await toward(295.05, 13.12, -0.36);
+    if (carry) await release();
     await step(1013);
     await shot(`refuse${i}`);
     await check("release");
@@ -90,7 +122,13 @@ module.exports = async function takeEvening(i, tools) {
       await hold("e", 1720);
       const progress = (await shift()).charge;
       assert(progress > 0.71 && progress < 0.9);
-      await step(1180);
+      await progressBar(page, progress);
+      await shot("loosenHalf");
+      await step(320);
+      assert(!(await shift()).quiet);
+      assert.equal(await page.locator("#hour-main .key-hold").count(), 0);
+      await shot("waitLight");
+      await step(860);
       assert.equal((await shift()).charge, progress);
       await hold("e", 543);
     } else {
@@ -99,6 +137,7 @@ module.exports = async function takeEvening(i, tools) {
   } else {
     await go(302.12, 14.67);
     await toward(302.12, 16.48, -0.26);
+    if (carry) await release();
     await check("assign");
     await shot(`assign${i}`);
     await hold("e", 526);
@@ -133,6 +172,7 @@ module.exports = async function takeEvening(i, tools) {
     await step(target === "rest" ? 3700 : 4143);
     await shot(`${target}Middle`);
     await step(2890);
+    if (target === "loan") await shot(s.story.hours.reserved ? "remembered" : "unclaimed");
     await shot(`${target}Contact`);
     await step(2425);
     await shot(`${target}Late`);
@@ -143,6 +183,11 @@ module.exports = async function takeEvening(i, tools) {
     await shot(`${target}Title`);
     const expected = { loan: "第三百六十期", loop: "这个男孩，你见一下", rest: "自然醒" };
     assert.equal((await page.locator("h1").textContent()).trim(), expected[target]);
+    if (target === "loan") {
+      const note = await page.locator("#desc").textContent();
+      assert.match(note, s.story.hours.reserved ? /小宁陪我来的/ : /没去复诊/);
+      assert.doesNotMatch(note, s.story.hours.reserved ? /没去复诊/ : /小宁陪我来的/);
+    }
     assert(!(await page.locator("#chapter-btn").count()));
     assert(!(await page.locator("#coffee-btn").isVisible()));
     await page.locator("#replay-film").click();
@@ -162,6 +207,7 @@ module.exports = async function takeEvening(i, tools) {
       await step(200);
       assert.equal((await shift()).stage, "hall");
       assert.deepEqual((await state()).story.hours.kept, s.story.hours.kept);
+      assert.equal((await state()).story.hours.reserved, s.story.hours.reserved);
       await go(295.75, 21.46);
       await go(295.75, 22.55);
       await toward(295.75, 24.35, -0.032);
@@ -176,6 +222,7 @@ module.exports = async function takeEvening(i, tools) {
       if (from < 0) from = 2;
       assert.equal(rewind.round, from);
       assert.equal(rewind.shift.stage, "entry");
+      if (from < 2) assert(!rewind.hours.reserved);
       assert.deepEqual(
         rewind.hours.kept,
         s.story.hours.kept.map((r, j) => (j < from ? r : null)),

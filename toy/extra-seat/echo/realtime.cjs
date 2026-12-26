@@ -127,6 +127,9 @@ const fs = require("node:fs");
     console.log({ silent });
     assert(silent < 0.0001);
     const frozen = await status();
+    assert.equal(frozen.focusLight.mode, "自然");
+    await page.locator("#edge-mode").click();
+    assert.equal((await status()).focusLight.mode, "明亮");
     assert.equal(frozen.time, paused.time);
     assert.equal(frozen.player.yaw, paused.player.yaw);
     fs.mkdirSync("tmp/echo", { recursive: true });
@@ -155,6 +158,7 @@ const fs = require("node:fs");
       timeout: 45000,
     });
     assert.equal((await status()).mouse.sensitivity, 1.5);
+    assert.equal((await status()).focusLight.mode, "明亮");
     assert.deepEqual(errors, []);
     console.log("Live movement, sensitivity, pause, audio and blur passed");
   } finally {

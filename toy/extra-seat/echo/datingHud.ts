@@ -30,7 +30,7 @@ export function datingHud(p: Play) {
   el("date-response").hidden = true;
   root.dataset.act = active ? b.phase : "";
   if (!active) {
-    if (!s.last && b.result && !s.line && first > 1.2 && first < 6.18) word("help", "见过了。走近原来的座位，接着跑。");
+    if (!s.last && b.result && !s.line && first > 1.2 && first < 6.18) word("help", "又是刚才那张桌子。");
     return;
   }
   el("money").hidden = true;
@@ -49,18 +49,18 @@ export function datingHud(p: Play) {
     frame.classList.toggle("clear", a.ok);
     word("lens-note", a.guide);
     main = keyAction("拍下两杯", "左键", "空格");
-    secondary = keyAction("放下手机，不拍了", "E");
+    secondary = keyAction("放下手机", "E");
   } else if (b.phase === "reel") {
     main = keyAction("摇动胶片", "A", "D", "滚轮");
     secondary = keyAction("收起", "E");
     extra = b.spool > 0.79 ? "倒回去一点，找码头" : "找到码头，停一停";
   } else if (b.phase === "offer") {
-    main = keyAction("递给她一张", "左键", "E");
-    extra = "也可以收起票，转身离开";
+    if (b.near(p)) main = keyAction("递给她一张", "左键", "E");
+    else if (p.guided) extra = "手里还捏着两张连座";
   } else if (b.phase === "receive") {
     if (b.near(p)) {
       main = holdAction("把票推回去");
-      extra = b.push > 0 ? "松手会停下来" : "也可以不回答，转身离开";
+      if (b.push > 0 && b.push < 1) extra = "松手暂停";
       el("date-response").hidden = false;
       el("date-response").style.setProperty("--returned", String(b.push));
     }
@@ -68,8 +68,7 @@ export function datingHud(p: Play) {
     const action = b.near(p);
     if (action) {
       main = keyAction(action, "E");
-      extra = "也可以转身离开";
-    } else if (!s.line) {
+    } else if (!s.line && p.guided) {
       main = dist(p, s.seat) > 3.46 ? `走近${m.name}` : `看向${m.name}`;
     }
   }

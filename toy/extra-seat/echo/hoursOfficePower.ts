@@ -90,8 +90,20 @@ function yellowLead(k: Room) {
     end.set(x, 0.031, z);
     segment(sections + i);
   });
+  // The printer draws current in short surges. Follow the reflection along
+  // the existing rubber cable as the pulse drains into the socket.
+  const tint = new T.Color();
+  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   k.steps.push((h) => {
     yellow.color.setHex(h.done ? 0x96622b : cord);
+    const travel = ((h.clock % 2.9) / 1.84) * (floor.length + 5);
+    for (let i = 0; i < wire.count; i++) {
+      const at = i < sections ? floor.length + i / 2 : i - sections;
+      const wave = h.started && !h.done && h.quiet && !reduced
+        ? Math.exp(-0.51 * (at - travel) ** 2) : 0;
+      wire.setColorAt(i, tint.setRGB(1 + wave * 0.65, 1 + wave * 1.39, 1 + wave * 37));
+    }
+    if (wire.instanceColor) wire.instanceColor.needsUpdate = true;
     const fall = h.choice ? ramp((h.age - h.releaseAt) / 0.52) : 0;
     const loosen = h.choice ? 1 : h.charging === "release" ? h.held : 0;
     group.position.set(-4.896 + 0.047 * loosen - 0.035 * fall, 0.471 - 0.389 * fall, 13.12 + 0.09 * fall);

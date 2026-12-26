@@ -1,4 +1,5 @@
 import * as T from "three";
+import { queueStub } from "./clinicArt";
 import { ticketHands } from "./dateTicketsHand";
 import { paint, pi } from "./art";
 import { clamp } from "./plan";
@@ -269,9 +270,11 @@ function papers() {
     stamp(c, 191, 103, "本人自愿", 0);
   });
   const seal = new T.Mesh(new T.PlaneGeometry(0.084, 0.036), new T.MeshBasicMaterial({ map: mark }));
-  leaf.add(page, seal);
+  const copies = [queueStub(false), queueStub(true)];
+  const slip = new T.Mesh(new T.PlaneGeometry(0.101, 0.056), new T.MeshBasicMaterial({ map: copies[0] }));
+  leaf.add(page, seal, slip);
   root.add(leaf, palm);
-  return { root, palm, page, tex, seal };
+  return { root, palm, page, tex, seal, slip, copies };
 }
 export function hoursPaper(camera: T.Camera) {
   const holder = new T.Group();
@@ -294,7 +297,7 @@ export function hoursPaper(camera: T.Camera) {
       return;
     }
     objects ??= papers();
-    const { root, page, seal, tex, palm } = objects;
+    const { root, page, seal, tex, palm, slip, copies } = objects;
     if (!root.parent) holder.add(root);
     const credit = h.credit || h.readout > 0.13;
     const focus = credit ? ramp(h.clock / 0.57) * ramp(h.credit ? 1 : (h.readout - 0.13) / 0.7) : 0;
@@ -305,6 +308,13 @@ export function hoursPaper(camera: T.Camera) {
     if (seal.visible) {
       seal.position.set(-0.021, -0.008 + (1 - h.smudge) * 0.044, 0.006 + (1 - h.smudge) * 0.04);
       seal.rotation.set(0.04 + 1.39 * (1 - h.smudge), 0, 0.193 + 0.2 * (1 - pressed));
+    }
+    const lift = h.clinic.paper;
+    slip.visible = h.round === 1 && !h.done && lift > 0;
+    if (slip.visible) {
+      slip.material.map = copies[Number(h.clinic.held)];
+      slip.position.set(-0.023, 0.065 * lift - 0.009, -0.008);
+      slip.rotation.z = 0.105 * lift;
     }
     const i = receipt ? 4 + h.count : credit ? (h.months === 360 ? 4 : 3) : h.round;
     if (debt) form ??= automaticForm();
@@ -327,14 +337,16 @@ export function hoursPaper(camera: T.Camera) {
     const lens = camera.projectionMatrix.elements[5] * 0.5;
     const width = fit * (debt ? 0.522 : receipt ? 0.458 : 0.38 + 0.277 * focus);
     const depth = (0.168 * lens) / width;
+    // Keep the card below the moving light when crouching.
+    const duck = h.carried ? ramp((1.58 - p.eye) / 0.58) * (1 - h.held) : 0;
     const handoff = receipt ? 0 : h.held;
     const x = (debt ? 0.294 : receipt ? 0.299 : 0.41 - 0.145 * focus - 0.15 * handoff) * fit;
     const y =
-      (debt ? 0.69 : receipt ? 0.661 : 0.727 - 0.146 * focus - 0.103 * handoff) + 0.566 * (1 - amount);
+      (debt ? 0.69 : receipt ? 0.661 : 0.727 - 0.146 * focus - 0.103 * handoff) + 0.566 * (1 - amount) + duck * (h.stamped ? 0.015 : 0.105);
     const bob = 0.003 * p.walking * Math.sin(4.91 * p.stride) + 0.0028 * Math.sin(1.93 * p.clock);
     root.position.set((x * depth) / lens, ((0.5 - y + bob) * depth) / lens, -depth * (1 + 0.375 * handoff));
     root.rotation.set(
-      -0.16 + 0.099 * focus - 0.3 * handoff,
+      -0.16 + 0.099 * focus - 0.3 * handoff - 0.36 * duck,
       -Math.atan(x / lens) * 0.73,
       -0.077 + 0.033 * focus - 0.128 * handoff + 0.02 * Math.sin(2.44 * p.clock),
       "YXZ",

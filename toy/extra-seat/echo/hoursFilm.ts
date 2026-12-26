@@ -55,7 +55,11 @@ export function hoursCamera(p: Play, cam: T.PerspectiveCamera) {
     else between(plate, [0.32, 1.32, 5.36, 0.264, 1.445, 8.65, 53], smooth(t, 8.5, 16.98));
   } else if (h.end === "loan") {
     const clock: Frame = [0.807, 1.365, 6.959, 0.813, 1.121, 7.843, 31.5];
-    const debt: Frame = [0.128, 1.39, 7.269, 0.097, 0.811, 7.637, 34.4];
+    // Read the old 017 first when the player answered for Dad. The phone
+    // and the long pull back after the disconnected call stay the same.
+    const debt: Frame = h.clinic.held
+      ? [0.168, 1.288, 7.396, 0.145, 0.805, 7.684, 32.6]
+      : [0.128, 1.39, 7.269, 0.097, 0.811, 7.637, 34.4];
     if (t < 7.16) between([1.031, 1.254, 6.819, 0.826, 1.136, 7.86, 32.5], clock, smooth(t, 1.15, 7.16));
     else if (t < 10.7) between(clock, debt, smooth(t, 7.16, 10.7));
     else if (t < 16.22) between(debt, [0.078, 1.335, 7.303, 0.084, 0.812, 7.65, 36], smooth(t, 10.7, 16.22));

@@ -179,11 +179,14 @@ export class CoffeeChapter {
   get ready() {
     return this.waiting > 0 && this.stage === 3;
   }
+  get atRack() {
+    return this.stage === 1 && this.p.z >= 0.36 && !this.hang && dist(this.p, cafeRack) < 1.19;
+  }
   get near() {
     const { p, stage } = this;
     if (stage === 0 && this.target >= 0 && !this.reply) return this.half ? "再敲一下" : "轻敲玻璃";
     if (stage === 1 && p.z >= 0.36) {
-      if (!this.hang && dist(p, cafeRack) < 1.19) return "把红伞留在门边";
+      if (this.atRack) return "把红伞留在门边";
       if (coffeeAim(p, cafeOrder, 2.04, 0.23)) return "端起托盘";
     }
     if (
@@ -212,7 +215,7 @@ export class CoffeeChapter {
       if (this.half) return "";
       if (this.target >= 0) return "敲两下，听她怎么回应";
       if (this.p.x > 7) return "WASD 走动　·　按住 Q 找路";
-      return "靠近玻璃，停下来看一看她的手";
+      return this.p.guided || (this.age > 9 && this.age < 15) ? "玻璃后面，有人在动手指" : "";
     }
     if (this.stage === 1 && this.p.z < 0.36) return "门口的铜铃响了";
     if (this.stage === 2) return this.caught > 0
@@ -220,7 +223,7 @@ export class CoffeeChapter {
         : Math.abs(this.sway) > 0.38
           ? "放慢脚步，按住空格扶稳"
           : "空格扶稳　·　Q 看座位";
-    if (this.stage === 1 && !this.near) return "按住 Q 找路";
+    if (this.stage === 1 && !this.near && !this.p.listening && this.age > 10 && this.age < 14) return "按住 Q 侧耳";
     if (this.stage === 3 && this.hush > 0 && this.hush < 2.15) return this.hush >= outside[2]
         ? "笃　笃　笃"
         : this.hush >= outside[1]
@@ -246,7 +249,7 @@ export class CoffeeChapter {
       return;
     }
     if (stage === 1) {
-      if (p.z >= 0.36 && !this.hang && dist(p, cafeRack) < 1.19) {
+      if (this.atRack) {
         this.hang = 0.001;
         p.sound("fabric", cafeRack);
         return;

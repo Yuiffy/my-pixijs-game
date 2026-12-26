@@ -35,11 +35,11 @@ function arch(root: T.Group, i: number) {
       c.fillStyle = ["#362527", "#193836", "#512321"][i];
       c.fillRect(0, 0, w, h);
       c.fillStyle = ["#ffe6b6", "#d2eddb", "#ffdda0"][i];
-      c.font = "bold 92px KaiTi,SimSun";
+      c.font = "bold 78px KaiTi,SimSun";
       c.textAlign = "center";
-      c.fillText(exits[i].name, 286, 101);
+      c.fillText(exits[i].place, 258, 97);
       c.font = "bold 61px SimSun";
-      c.fillText(["1804", "203", "棉 川"][i], 573, 95);
+      c.fillText(exits[i].unit, 601, 95);
       c.fillRect(434, 26, 3, 86);
       c.strokeStyle = "#b79261";
       c.lineWidth = 4;
@@ -113,6 +113,58 @@ function leaf(side: number, i: number) {
   return prop(k);
 }
 
+// At the same sound cue, one parent waves while the other brings
+// something to the door. The silhouettes carry the cue with audio off.
+function atTheDoor(i: number) {
+  const k = furnishing(1);
+  const dark = 0x211916;
+  if (i === 0) {
+    k.circlet(0, -0.051, 0, 0.057, 0.012, dark, 0);
+    for (const sign of [-1, 1]) {
+      const x = sign * 0.052;
+      k.circlet(x * 0.67, -0.117, 0, 0.029, 0.013, dark, 0);
+      k.cuboid(x, -0.207, 0, 0.028, 0.151, 0.018, dark, 0, 0, 0, sign * 0.186);
+      k.cuboid(x * 1.46, -0.267, 0, 0.057, 0.032, 0.023, dark);
+      k.cuboid(x * 1.43, -0.225, 0, 0.051, 0.018, 0.023, dark);
+    }
+  } else if (i === 1) {
+    k.filament([[-0.051, -0.041, 0], [-0.03, 0.004, 0], [0.036, 0, 0], [0.05, -0.049, 0], [0, -0.117, 0]], 0.011, dark);
+    for (const sign of [-1, 1]) {
+      k.filament([[0, -0.117, 0], [sign * 0.17, -0.205, 0], [sign * 0.191, -0.246, 0], [0, -0.253, 0]], 0.012, dark);
+    }
+  } else {
+    k.vessel(0, 0, 0, [[0, 0], [0.067, 0], [0.069, 0.026], [0.119, 0.061], [0.163, 0.146], [0, 0.146]], dark, 24);
+    k.shape(-0.019, 0.14, 0, 0.208, 0.064, 0.138, dark);
+    for (const u of [0.034, 0.073]) k.cuboid(u, 0.217, 0, 0.017, 0.304, 0.018, dark, 0, 0, 0, -0.42);
+  }
+  return prop(k);
+}
+
+function carryToPane(body: T.Group, i: number) {
+  const upper = i === 2 ? 1.269 : 1.817;
+  const grip = new T.Group();
+  const thing = atTheDoor(i);
+  const shade = bright(0x211b19);
+  const sleeve = furnishing(1);
+  sleeve.filament([[0.135, 1.5, 0], [0.225, 1.36, 0], [0.294, 1.385, -0.02]], 0.076, 0x211916);
+  body.add(prop(sleeve), grip);
+  grip.position.set(0.266, 1.385, -0.045);
+  const hand = new T.Group();
+  const h = upper - grip.position.y;
+  const arm = piece(grip, shade, 0.023, h * 0.5, 0, 0.088, Math.abs(h) + 0.043, 0.09, 1);
+  arm.rotation.z = -Math.atan(0.052 / h);
+  hand.position.set(0.052, h, -0.043);
+  piece(hand, shade, -0.007, -0.008, 0.018, 0.132, 0.077, 0.092, 1);
+  grip.add(hand);
+  hand.add(thing);
+  return (f: number, time: number) => {
+    const draw = ramp((f - 0.112) / 0.563);
+    grip.rotation.z = (1 - draw) * (i === 2 ? -1.1 : 0.93);
+    hand.rotation.z = -grip.rotation.z;
+    thing.rotation.z = i === 2 ? 0 : (0.15 + 0.24 * (1 - draw)) * Math.sin(time * 6.73);
+  };
+}
+
 function behindPane(side: number, i: number) {
   const body = new T.Group();
   const silhouette = bright(0x211b19);
@@ -122,8 +174,9 @@ function behindPane(side: number, i: number) {
   piece(body, silhouette, 0, 1.763, 0, 0.217, 0.298, 0.236, 1);
   piece(body, silhouette, 0, 1.841, 0, 0.229, 0.166, 0.231, 1);
   if (side > 0) piece(body, silhouette, 0.103, 1.813, 0.055, 0.139, 0.131, 0.126, 1);
+  const carry = side < 0 ? carryToPane(body, i) : null;
   const wave = new T.Group();
-  body.add(wave);
+  if (!carry) body.add(wave);
   wave.position.set(-side * 0.169, 1.526, 0);
   piece(wave, silhouette, 0, 0.143, -0.041, 0.101, 0.341, 0.099, 1);
   piece(wave, silhouette, 0, 0.318, -0.047, 0.083, 0.129, 0.046, 1);
@@ -135,7 +188,8 @@ function behindPane(side: number, i: number) {
     const step = ramp(f * 2.73);
     body.position.set(side * (0.17 - 0.157 * step), -0.057 + 0.032 * Math.sin(time * 2.464 + i), 0.246);
     body.scale.setScalar((side > 0 ? 0.93 : 1) * (0.672 + step * 0.326));
-    wave.rotation.z = side * (2.613 - 2.18 * ramp((f - 0.218) / 0.439) + 0.067 * Math.cos(time * 5.24));
+    if (carry) carry(f, time);
+    else wave.rotation.z = side * (2.613 - 2.18 * ramp((f - 0.218) / 0.439) + 0.067 * Math.cos(time * 5.24));
   };
 }
 export function frontDoor(i: number) {

@@ -153,6 +153,9 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await go(0, 31.2);
     }
     if (process.env.SOUP) {
+      const teaLight = async (expected) => {
+        if (process.env.LIGHT_TEST) assert.equal((await state()).focusLight.surfaces.includes("tea"), expected);
+      };
       await go(4.9, 31.5, "Shift");
       await press("Space");
       await go(8, 31.5, "Shift");
@@ -160,6 +163,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await go(8.74, 38.24);
       await toward(10.36, 39.34, -0.24);
       await peek("cafe");
+      await teaLight(true);
       assert.equal((await state()).nearby?.kind, "noodles");
       await press("e");
       await step(3400);
@@ -170,11 +174,13 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
         const tea = async () => (await state()).walk.teaTable;
         await look(Math.PI / 2, -0.47);
         await peek("china");
+        await teaLight(true);
         await checkKeys(page, "#table-commands", ["左键", "E"], true);
         assert.match((await tea()).action, /添茶/);
         await page.mouse.click(490, 300);
         await step(1420);
         await peek("teapot");
+        await teaLight(false);
         await step(1380);
         await peek("knock");
         await step(2100);
@@ -184,11 +190,13 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
         await look(1.166, -0.528);
         await step(1278);
         await peek("cup");
+        await teaLight(true);
         await checkKeys(page, "#table-commands", ["左键", "E"], true);
         assert((await tea()).aiming);
         await press("Space");
         await step(446);
         await peek("flip");
+        await teaLight(false);
         assert((await tea()).served);
         await step(3640);
         await look(Math.PI / 2, -0.127);
@@ -224,6 +232,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await press("e");
       await step(1020);
       await peek("up");
+      if (process.env.TEA) await teaLight(false);
       assert((await state()).walk.supper);
       await go(8, 38);
       await go(8, 42.55);

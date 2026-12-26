@@ -97,14 +97,16 @@ export function dateTickets(camera: T.Camera) {
       if (
         !left &&
         held &&
+        !p.glint &&
         b.push === pausedAt &&
+        b.slip === 1 &&
         scaleAtPause === fit * focal &&
         Math.abs(chinAtPause - low) < 0.02
       ) {
         continue;
       }
       if (!left) {
-        pausedAt = held ? b.push : -1;
+        pausedAt = held && b.slip === 1 && !p.glint ? b.push : -1;
         scaleAtPause = fit * focal;
         chinAtPause = low;
       }
@@ -151,7 +153,8 @@ export function dateTickets(camera: T.Camera) {
           : returned
             ? ease(age, 0, 0.32)
             : send * 0.12;
-      press(other ? 0 : 1 - release);
+      const shine = !left && p.glint && b.slip > 0.97 && b.near(p) ? p.glint : 0;
+      press(other ? 0 : 1 - release, shine);
       palm.visible = !other && letGo < 0.997;
       if (palm.visible) {
         palm.position.set(

@@ -114,7 +114,7 @@ export function directMorning(g: Play, camera: PerspectiveCamera, t: number) {
     } else {
       glide(
         [0.25, 1.46, 177.58, 0.25, 1.957, 179.62, 45],
-        [0.22, 1.393, 176.89, 0.59, 1.8, 179.62, 45],
+        [0.22, 1.393, 176.89, g.echoes.meal.heard ? 0.38 : 0.59, 1.8, 179.62, 45],
         9.48,
         filmLength - 0.74,
       );

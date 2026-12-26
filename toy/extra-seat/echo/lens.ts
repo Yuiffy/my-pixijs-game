@@ -217,22 +217,23 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     uniforms.quarter.value.set(1 / blooms[0].width, 1 / blooms[0].height);
     uniforms.fine.value = Number(quality === "fine");
   }
-  function paint(p:Play) {
+  function paint(p:Play, set = scene, viewCamera = camera) {
     renderer.info.reset();
     if (quality === "light") {
-      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(set, viewCamera);
       return;
     }
     const s = p.story;
-    const projection = camera.projectionMatrix.elements;
+    const projection = viewCamera.projectionMatrix.elements;
     uniforms.projection.value.set(1 / projection[0], 1 / projection[5]);
-    uniforms.clip.value.set(camera.near, camera.far);
+    uniforms.clip.value.set(viewCamera.near, viewCamera.far);
     const bright = (s.indoors && p.z > 49) || s.kind || p.echoes.arrived >= 0;
     const alert = clamp(s.shade + 0.73 * p.warning);
     uniforms.grade.value.set(s.city ? 1.138 : s.indoors ? 1.117 : 1.093, bright ? 0.816 : 0.744, alert, Number(bright));
     uniforms.dream.value.set(s.flash, alert, Math.sin(Math.PI * clamp(s.falling / 1.92)));
     renderer.setRenderTarget(main);
-    renderer.render(scene, camera);
+    renderer.render(set, viewCamera);
     if (quality === "fine")render(shade, ao);
     blur.forEach((mat, i) => render(mat, blooms[i]));
     render(blend, null);

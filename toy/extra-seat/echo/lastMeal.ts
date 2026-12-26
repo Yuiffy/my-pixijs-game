@@ -1,4 +1,5 @@
 import type { Play } from "./play";
+import type { Visit } from "./pressureBook";
 import { lines, type Phrase } from "./lines";
 import { directMorning, filmCues, filmLength } from "./dawnFilm";
 import type { PerspectiveCamera } from "three";
@@ -16,6 +17,11 @@ export const phonePlace = (i: number) => ({ x: morningX[i] + 1.62, z: 177.33 });
 const reply: Phrase[] = ["moveIn", "arrival", "threeBowls"];
 
 export class LastMeal {
+  history: Visit[] = [];
+  returned = -1;
+  get reconciled() {
+    return this.history.length === 3 && this.history.every(v => v === "spoke" || v === "sat");
+  }
   // Listen for an answer behind a closed door. A coin opens it at once,
   // but gives away the player's position. Listening costs a little time.
   looking = -1;
@@ -53,8 +59,8 @@ export class LastMeal {
   }
   doorHelp(g: Play) {
     if (g.echoes.doors.some((v) => v > 0)) return "";
-    if (this.listening > 0.821) return "有人朝门口走来了";
-    if (this.looking >= 0) return g.listening ? this.doorHint(this.looking, "再听一会儿") : "按住 Q 听门里的人回应，或掷币叩门";
+    if (this.listening > 0.821) return ["钥匙声近了", "衣架挪开了", "有人端着碗走过来"][this.looking];
+    if (this.looking >= 0) return g.guided ? this.doorHint(this.looking, "再听一会儿") : "";
     return g.listening ? "靠近一扇门，听听里面的声音" : "";
   }
   served = 0;
@@ -63,7 +69,7 @@ export class LastMeal {
   saidChoice = false;
   spokeToMom = false;
   near(g: Play, i: number) {
-    if (i < 0 || this.answered) return null;
+    if (!this.reconciled || i < 0 || this.answered) return null;
     const near = (at: Point) => dist(g, at) < 2.13 &&
       (dist(g, at) < 0.78 || Math.cos(facing(g, at) - g.yaw) > 0.46) &&
       visible(g, at, 0.005, 1.28);
@@ -72,17 +78,17 @@ export class LastMeal {
     return null;
   }
   set(g: Play, i: number) {
-    if (this.served > 0) return;
+    if (!this.reconciled || this.served > 0) return;
     this.served = 0.001;
     g.sound("linen", tablePlace(i));
   }
   call(g: Play, i: number) {
-    if (!this.served || this.answered > 0) return;
+    if (!this.reconciled || !this.served || this.answered > 0) return;
     this.answered = 0.001;
     g.sound("phoneTap", phonePlace(i));
   }
   tick(g: Play, dt: number) {
-    if (!this.served) return;
+    if (!this.reconciled || !this.served) return;
     const i = g.echoes.arrived;
     if (i < 0) return;
     const t = this.served;
@@ -117,7 +123,7 @@ export class LastMeal {
     return this.filmTime < filmLength;
   }
   get heard() {
-    return this.answered > 0;
+    return this.reconciled && this.answered > 0;
   }
   direct(g: Play, camera: PerspectiveCamera) {
     this.entered = true;
@@ -172,6 +178,8 @@ export class LastMeal {
       door: this.looking,
       listening: this.listening,
       replyAtDoor: this.openedFromInside,
+      visits: this.history,
+      reconciled: this.reconciled,
       placed: this.served > 0,
       answered: this.answered > 0,
       heard: this.spokeToMom,
