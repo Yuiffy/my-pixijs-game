@@ -136,8 +136,9 @@ function reserved(k: Kit, x: number, z: number) {
       sign.visible = i === Math.min(round, 2);
     }),);
   phone(k, x + 0.262, z - 0.217, z > 49);
-  k.pot(x - 0.293, 0.87, z, 0.069, 0.153, 0x296463, ceramic);
-  posy(k, x - 0.293, 0.939, z, 0.088, 0.177, 7, z > 49 ? p.ivory : 0xeb6048);
+  const vase = x + (z > 49 ? -0.293 : 0.369);
+  k.pot(vase, 0.87, z, 0.069, 0.153, 0x296463, ceramic);
+  posy(k, vase, 0.939, z, 0.088, 0.177, 7, z > 49 ? p.ivory : 0xeb6048);
   k.cyl(x + 0.18, 0.815, z + 0.184, 0.126, 0.021, p.ivory, ceramic);
   k.cyl(x + 0.18, 0.834, z + 0.184, 0.089, 0.02, 0xdbad76, ceramic);
   for (let j = 0; j < 4; j++) {

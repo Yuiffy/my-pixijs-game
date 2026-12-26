@@ -11,14 +11,16 @@ import {
   handoverDoor,
 } from "./sidePlan";
 import { facing } from "./walker";
+import { FamilyVisit, type VisitAction, type VisitSave } from "./insideVisit";
 
 type Activity = "measure" | "meal" | "rabbit";
 export type SideSave = {
   measured?: boolean;
   fed?: boolean;
   rested?: boolean;
+  visit?: VisitSave;
 };
-export type Interaction = {
+export type Interaction = VisitAction | {
   kind: "extra";
   activity: Activity;
   label: string;
@@ -26,6 +28,7 @@ export type Interaction = {
 };
 
 export class SideRoutes {
+  visit = new FamilyVisit();
   measured = false;
   fed = false;
   rested = false;
@@ -61,9 +64,10 @@ export class SideRoutes {
     return "";
   }
   save(): SideSave {
-    return { measured: this.measured, fed: this.fed, rested: this.rested };
+    return { measured: this.measured, fed: this.fed, rested: this.rested, visit: this.visit.save() };
   }
   restore(saved?: SideSave) {
+    this.visit.restore(saved?.visit);
     this.measured = !!saved?.measured;
     this.fed = !!saved?.fed;
     this.rested = !!saved?.rested;
@@ -111,9 +115,13 @@ export class SideRoutes {
       if (!this.carried && reach(cradle)) return interact("rabbit", "抱起布兔");
       if (this.carried && this.progress === 1 && reach(blanket, 2.28)) return interact("rabbit", "盖好小被子");
     }
-    return null;
+    return this.visit.nearby(g);
   }
   use(g: Play, action: Interaction) {
+    if (action.activity === "badge" || action.activity === "drawing" || action.activity === "cup") {
+      this.visit.use(g, action);
+      return;
+    }
     if (action.activity === "measure") {
       const q = inspection[action.index];
       if (
@@ -180,6 +188,7 @@ export class SideRoutes {
   }
   occupies(room: number, i: number) {
     return (
+      this.visit.covers(room, i) ||
       (room === 0 && i === 1 && this.fed) ||
       (room === 1 && i === 2 && this.rested)
     );
@@ -188,6 +197,9 @@ export class SideRoutes {
     return {
       ...this.save(),
       hook: this.hook,
+      shadow: this.visit.shadow,
+      toast: this.visit.toast,
+      answered: this.visit.answer?.seat ?? -1,
       strain: this.strain,
       lunch: this.lunch,
       remaining: this.remaining,
@@ -263,6 +275,7 @@ export class SideRoutes {
     }
   }
   tick(g: Play, dt: number) {
+    this.visit.tick(g, dt);
     this.tune = clamp(this.tune - dt * 0.88);
     this.measuringTape(g, dt);
     this.meal(g, dt);

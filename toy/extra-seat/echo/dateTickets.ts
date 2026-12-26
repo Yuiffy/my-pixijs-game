@@ -1,0 +1,167 @@
+import * as T from "three";
+import { ticketTip, ticketReady } from "./castDateAct";
+import { printedSeat, ticketHeight, ticketWidth } from "./dateTicketsPaper";
+import { ticketHands } from "./dateTicketsHand";
+import { lines } from "./lines";
+import type { Play } from "./play";
+
+const { clamp, lerp } = T.MathUtils;
+const ease = (x: number, start: number, end: number) => T.MathUtils.smoothstep(x, start, end);
+const paperRatio = ticketHeight / ticketWidth;
+
+function props(root: T.Group) {
+  const hand = ticketHands();
+  function pair(side: -1 | 1) {
+    const grip = new T.Group();
+    const { sheet, press } = printedSeat(side < 0 ? 8 : 9);
+    const { palm, hinge } = hand(side);
+    grip.add(sheet, palm);
+    root.add(grip);
+    return { grip, sheet, palm, side, hinge, press };
+  }
+  return [pair(-1), pair(1)];
+}
+
+// Work in fractions of the frame height to hold the same composition from
+// either seat. Both people can touch the upper corner of the right ticket.
+export function dateTickets(camera: T.Camera) {
+  const root = new T.Group();
+  root.name = "过江 · 两张连座";
+  root.visible = false;
+  // Keep the foreground clear of the real counter and nearby flower wall.
+  root.scale.setScalar(0.46);
+  camera.add(root);
+  let hands: ReturnType<typeof props> | undefined;
+  const face = new T.Vector3();
+  const guest = new T.Vector3();
+  let pausedAt = -1;
+  let scaleAtPause = 0;
+  let chinAtPause = 0;
+  return (p: Play) => {
+    const s = p.story;
+    const b = s.before;
+    root.visible =
+      s.chapter === "date" && (s.round === 1 || s.round === 2) && !s.chase && !s.phone && b.slip > 0;
+    if (!root.visible) return;
+
+    const chen = s.round === 2;
+    const taking = chen && b.phase === "receive";
+    const returned = b.result === "returned";
+    const offered = b.result === "offered";
+    const { age } = b;
+    const away =
+      b.result === "kept"
+        ? ease(age, 0.15, 0.94)
+        : offered
+          ? ease(age, lines.reelAsk.seconds + 4.23, lines.reelAsk.seconds + 5.74)
+          : returned
+            ? ease(age, 0.89, 1.82)
+            : 0;
+    const down = 1 - ease(b.slip, 0, 1) * (1 - away);
+    if (down >= 0.9999) {
+      root.visible = false;
+      return;
+    }
+    hands ??= props(root);
+
+    const projection = camera.projectionMatrix.elements;
+    const focal = 0.5 * projection[5];
+    const aspect = projection[5] / projection[0];
+    const fit = Math.min(1, aspect / 1.08);
+    face.set(s.seat.x, 1.225, s.seat.z).applyMatrix4(camera.matrixWorldInverse);
+    const faceScale = focal / Math.max(0.1, -face.z);
+    const gaze = face.z < -0.14 ? 1 - ease(Math.abs(face.x) * faceScale, 0.31 * fit, 0.68 * fit) : 0;
+    const chin = 0.5 + (0.17 - face.y) * faceScale;
+    const low = gaze * clamp(chin - 0.586, 0, 0.265);
+    const visible = gaze * (1 - ease(Math.abs(0.5 - chin), 0.22, 0.49));
+    guest.copy(ticketTip).applyMatrix4(camera.matrixWorldInverse);
+    const reach = ticketReady() && guest.z < -0.18 ? visible : 0;
+    const fore = focal / Math.max(0.1, -guest.z);
+    const atX = clamp(guest.x * fore, -0.092 * fit, 0.084 * fit) * reach;
+    const atY = lerp(0.586, clamp(0.5 - guest.y * fore, 0.54, 0.705), reach);
+
+    // On the second date Zhou holds both stubs. On the third Chen
+    // brings them forward and his hand meets just the right one.
+    const arrivals = taking ? 1 - ease(age, 0.14, 1.47) : 0;
+    const held = taking && b.push > 0;
+    const time = held ? 0 : p.clock;
+    const afterNo = offered ? ease(age, lines.reelAsk.seconds + 0.9, lines.reelAsk.seconds + 2.58) : 0;
+    const close = offered
+      ? ease(age, lines.reelAsk.seconds + 2.72, lines.reelAsk.seconds + 4.32)
+      : b.result === "kept"
+        ? ease(age, 0, 0.64)
+        : 0;
+    const right = Math.max(arrivals, b.rightTicket);
+    for (const { side, sheet, palm, grip, hinge, press } of hands) {
+      const left = side < 0;
+      if (
+        !left &&
+        held &&
+        b.push === pausedAt &&
+        scaleAtPause === fit * focal &&
+        Math.abs(chinAtPause - low) < 0.02
+      ) {
+        continue;
+      }
+      if (!left) {
+        pausedAt = held ? b.push : -1;
+        scaleAtPause = fit * focal;
+        chinAtPause = low;
+      }
+      const other = chen && left;
+      const send = left ? Number(chen) : right;
+      const arc = Math.sin(Math.PI * send);
+      const lag = left ? 0.035 : 0;
+      const withdraw = other ? Math.max(down, 1 - visible) : down;
+      const wobble = held
+        ? 0
+        : 0.0029 * Math.sin(time * 2.14 + side) + 0.0036 * p.walking * Math.sin(p.stride * 4.13);
+      const width = fit * lerp(0.411, 0.216, send);
+      const depth = (ticketWidth * focal) / width;
+      const nearX = (0.222 + (left ? 0.038 * right : 0) - close * 0.158) * side * fit;
+      const nearY = 0.713 + lag * 0.32 + 0.024 * afterNo;
+      const toward = atX + side * (left ? 0.108 : 0.099) * fit;
+      const farY = atY + width * paperRatio * 0.387 + lag * 0.28;
+      const x = lerp(nearX, toward, send) + side * (0.019 * arc + 0.041 * withdraw) * fit + wobble;
+      const y =
+        Math.max(0.496 + low + 0.098, lerp(nearY, farY, send) - arc * 0.018 + low) +
+        withdraw * 0.576 +
+        wobble +
+        0.014 * close * side;
+      // Keep 08 just behind 09 where the two sheets overlap.
+      const distance = depth * (1 - 0.053 * close * side + (left ? 0.026 * send : 0));
+      grip.position.set((x * distance) / focal, ((0.5 - y) * distance) / focal, -distance);
+      grip.rotation.set(
+        -0.218 - 0.325 * send - 0.38 * withdraw + 0.046 * arc + 2 * wobble,
+        -Math.atan(x / focal) + side * (0.044 - 0.042 * send),
+        side * (-0.098 - 0.038 * send + 0.068 * close + 0.165 * withdraw) -
+          0.071 * afterNo +
+          0.15 * arc +
+          3 * wobble,
+        "YXZ",
+      );
+      sheet.morphTargetInfluences![0] = 0.13 + 0.45 * arc + 0.29 * withdraw + 0.12 * afterNo;
+      // Push progress is the sole clock while Zhou hesitates. Releasing
+      // E stops both the sheet and the fingers, including the small bend.
+      const letGo = left ? 0 : taking ? 1 - ease(age, 0.31, 0.96) : returned ? ease(age, 0.13, 0.76) : 0;
+      const release = left
+        ? 0
+        : taking
+          ? 1 - ease(age, 0.72, 1.16)
+          : returned
+            ? ease(age, 0, 0.32)
+            : send * 0.12;
+      press(other ? 0 : 1 - release);
+      palm.visible = !other && letGo < 0.997;
+      if (palm.visible) {
+        palm.position.set(
+          side * ((left ? 0.056 : 0.053) + 0.039 * letGo),
+          (left ? -0.0328 : -0.028) - 0.245 * letGo,
+          0.001 + 0.041 * letGo,
+        );
+        palm.rotation.set(-0.032 - 0.17 * letGo, side * 0.038, -side * (0.025 + 0.26 * letGo));
+        hinge.rotation.set(0.074 * release, 0.329 * release, 0.084 * release);
+      }
+    }
+  };
+}

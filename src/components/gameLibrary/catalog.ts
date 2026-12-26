@@ -267,11 +267,11 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
       {
         title: '添双筷子 · 又一年',
         href: '/game/extra-seat-echo',
-        description: '刚逃出催婚的年夜饭，妈妈又发来一条相亲语音。红衣女鬼追进雨廊，跑到尽头却又回到了原点。',
+        description: '一年里相了三次亲，每次散场，雨廊里都多了一串追你的脚步声。你只想给自己留两个晚上，去江边放一场电影。',
         image: '/games/extra-seat-echo/cover.png',
         meta: '相亲噩梦 · 第一人称恐怖追逐 · 键鼠',
         releaseDate: '2026-12-20',
-        updateDate: '2026-12-24',
+        updateDate: '2026-12-27',
       },
       {
         title: '虚境归途',

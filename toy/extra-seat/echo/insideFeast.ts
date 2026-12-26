@@ -103,9 +103,9 @@ function invitation(prints: Prints) {
     c.textAlign = "center";
     c.fillStyle = "#fee5b9";
     c.font = "bold 58px Microsoft YaHei";
-    c.fillText("三人席　／　6 秒 · 12 秒", 488, 90);
+    c.fillText("上班　　·　　赴宴　　·　　带娃", 488, 90);
     c.font = "35px Microsoft YaHei";
-    c.fillText("一桌人，一个都不能少", 488, 152);
+    c.fillText("周宁先生，请务必同时到场", 488, 152);
   });
 }
 function lattice(prints: Prints) {
@@ -217,6 +217,8 @@ export function weddingRoom() {
   const screen = lattice(prints);
   const side = sideDoor(prints);
   const sign = invitation(prints);
+  // Let the whole invitation pass overhead before the banquet checkpoint.
+  const entrance = 129.29;
   for (const s of [-1, 1]) {
     const x = 6.49 * s;
     const yaw = -s * half;
@@ -244,10 +246,10 @@ export function weddingRoom() {
       box(q, base + 0.409, 128.211, 2.497, 0.716, 0.068, 0x58251e, 2);
     }
     box(8.246 * s, base + 0.805, 128.235, 13.127, 0.042, 0.054, bronze);
-    box(s * 1.794, base + 2.857, 130.66, 0.022, 0.269, 0.022, bronze);
+    box(s * 1.794, base + 2.857, entrance, 0.022, 0.269, 0.022, bronze);
   }
-  box(0, base + 2.505, 130.66, 4.126, 0.823, 0.09, rosewood);
-  prints.add(sign, 0, base + 2.505, 130.61, 4.047, 0.796, pi, 0xffdfae);
+  box(0, base + 2.505, entrance, 4.126, 0.823, 0.09, rosewood);
+  prints.add(sign, 0, base + 2.505, entrance - 0.05, 4.047, 0.796, pi, 0xffdfae);
   for (let i = 0; i < 5; i++) prints.add(
       aisle,
       0,
@@ -259,6 +261,11 @@ export function weddingRoom() {
       0xbb7055,
       -half,
     );
+  // Branches leading away from the central aisle reveal the other two
+  // places even with the HUD hidden and before anyone sits down.
+  for (const edge of [-1, 1]) for (let j = 0; j < 3; j++) {
+    prints.add(aisle, edge * (2.643 + j * 2.509), base + 0.008, 135, 1.417, 2.512, edge * half, 0xb47255, -half);
+  }
   for (let i = -2; i <= 2; i++) box(i * 6, base + 2.942, 137, 0.188, 0.112, 17.818, rosewood, 2);
   for (const z of [131.3, 136.15, 139.11, 144.54]) {
     box(0, base + 2.905, z, 29.831, 0.098, 0.127, rosewood, 2);

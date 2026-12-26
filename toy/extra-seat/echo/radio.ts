@@ -77,9 +77,10 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
         voice.start(now + Math.max(0, -offset), Math.max(0, offset));
       }
       if (active && voice) {
-        const source = active.person >= 0 ? p.story.people[active.person] :
+        const source = p.extra ? active.source : active.person >= 0 ? p.story.people[active.person] :
           active.id === "hiss" ? p.story.shades[0] :
-          p.story.last && !lines[active.id].message && active.id !== "take" && active.id !== "myReply" ? p.story.woman : active.source;
+          p.together && !lines[active.id].message && lines[active.id].speaker === "林雨" ? p.walk.lin :
+          p.story.last && !lines[active.id].message && active.id !== "take" && active.id !== "myReply" && active.id !== "gateReply" ? p.story.woman : active.source;
         const distance = source ? dist(p, source) : 0;
         const scale = lines[active.id].message ? 1.06 : active.id === "hiss" ? 1.17 : 0.72 + 0.53 / (1 + 0.143 * distance);
         gain.gain.setTargetAtTime(scale, now, 0.026);
@@ -143,12 +144,62 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     }
     if (pause) return;
     line(!muted && (p.mode === "play" || p.mode === "end") ? s.line : null);
+    if (p.coffee !== null) {
+      const outside = p.z < 0;
+      const duck = s.line ? 0.51 : 1;
+      const bright = p.coffee >= 1;
+      track = bright ? "umbrellaScore" : "roomScore";
+      heat = duck * (bright ? p.coffee >= 4 ? 0.49 : 0.22 : 0.178 + p.warning * 0.32);
+      song(track, heat, bright ? 11200 : 4100, bright ? 1 : 0.88);
+      ambient("wetBed", outside ? 0.285 : 0.061, outside ? 9460 : 1590, 0.906);
+      return;
+    }
+    if (p.studio !== null) {
+      const crowded = p.studio === 3 || p.studio === 5;
+      const dawn = p.studio >= 8;
+      const outside = p.z < 0 || p.z > 22.4;
+      const ducking = s.line ? 0.54 : 1;
+      track = crowded ? "walkScore" : dawn ? "umbrellaScore" : "roomScore";
+      heat = (crowded ? 0.32 + p.warning * 0.32 : dawn ? 0.41 : p.studio === 4 ? 0.08 : 0.19) * ducking;
+      song(track, heat, crowded ? 2200 + p.warning * 6100 : dawn ? 10500 : 2900, crowded ? 0.79 + p.warning * 0.24 : dawn ? 1 : 0.91);
+      if (crowded) ambient("voicesBed", (0.11 + p.warning * 0.49) * ducking, 1150 + p.warning * 2300, 0.79);
+      else ambient("wetBed", outside ? 0.35 : 0.089, outside ? 9800 : 1280, 0.96);
+      return;
+    }
+    if (s.wharf.active) {
+      const duck = s.line ? 0.55 : 1;
+      track = "walkScore";
+      heat = s.wharf.running ? 0.007 : 0.087 * duck;
+      song(track, heat, 3470, 0.86);
+      ambient("wetBed", 0.154 * duck, 2110, 0.82);
+      return;
+    }
+    if (s.hours.inside) {
+      const h = s.hours;
+      const soften = (s.line ? 0.52 : 1) * (1 - p.focus * 0.47);
+      if (h.schedule.walking && !h.end) {
+        const q = h.schedule.progress;
+        track = "roomScore";
+        heat = soften * (0.165 + 0.238 * q);
+        song(track, heat, 2870 - 1810 * q, 0.83 - 0.21 * q);
+        ambient(h.schedule.loan ? "wetBed" : "voicesBed", (0.154 + q * 0.38) * soften, 980 + q * 1340, 0.85 - 0.176 * q);
+        return;
+      }
+      track = h.end === "rest" ? "umbrellaScore" : h.end === "loan" ? "" : h.round === 2 ? "feastScore" : "roomScore";
+      const press = h.spill * 0.74 + h.pressure * 0.082;
+      heat = soften * (h.end === "rest" ? 0.178 : h.end ? 0.11 : h.choice ? 0.137 : 0.216 + press * 0.166);
+      song(track, heat, h.end === "rest" ? 7800 : 3300 - 1660 * press, h.end === "rest" ? 1 : 0.92 - press * 0.168);
+      if (h.round === 2 && !h.end)ambient("voicesBed", soften * (h.choice ? 0.06 : 0.18 + press * 0.21), 1130 + 1710 * press, 0.93 - press * 0.2);
+      else ambient("wetBed", (h.end === "rest" ? 0.224 : 0.105) * soften, 1160, 1);
+      return;
+    }
     const dinner = s.indoors && !s.second && p.z > 28;
     const through = clamp((p.z - 46) / 5);
     const threatening = s.city && p.hunter.state === "pursue" && p.region === p.hunter.zone;
     const train = p.region === 3;
     const ending = p.echoes.arrived >= 0;
-    const peaceful = s.kind || ending;
+    const walking = p.together && p.stage < 2 && p.walk.story.seen && !p.walk.tint;
+    const peaceful = s.kind || ending || (p.together && !walking);
     const chasing = s.chase || threatening;
     const focused = 1 - p.focus * 0.42;
     const duck = s.line ? 0.65 : 1;
@@ -159,7 +210,12 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     let cutoff = 12800;
     let speed = 1;
     let gain = 0.24;
-    if (peaceful) {
+    if (walking) {
+      track = "walkScore";
+      gain = 0.36 + p.warning * 0.35;
+      speed = p.walk.alarm ? 0.59 : 0.84 + p.warning * 0.23;
+      cutoff = 7400 - 6100 * p.walk.raised;
+    } else if (peaceful) {
       track = "umbrellaScore";
       gain = s.kind ? 0.47 * clamp((s.introduction - 0.72) / 2.2) : 0.52;
     } else if (chasing) {
@@ -188,7 +244,8 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     }
     heat = gain * level;
     song(track, heat, cutoff, speed);
-    if (dinner)ambient("voicesBed", (0.2 + 0.42 * through) * duck, 450 + through * 3800, 1);
+    if (p.together && p.walk.press > 0) ambient("voicesBed", 0.52 * p.walk.press * duck, 1800 + 2500 * p.warning, 0.87);
+    else if (dinner)ambient("voicesBed", (0.2 + 0.42 * through) * duck, 450 + through * 3800, 1);
     else ambient(
 "wetBed",
 (s.city && p.z > 29 && p.z < 45 ? 0.43 - 0.21 * s.showWeather : s.city ? 0.14 : s.indoors ? 0.18 : 0.32) * focused,
@@ -198,6 +255,21 @@ s.indoors ? 1600 : 9700,
   };
   return {
     update,
+    // Keep the decoded recordings, but stop the old players and release
+    // the old room. Even a repeat of the same chapter starts a fresh score.
+    resetScene(output: GainNode, echo: GainNode) {
+      line(null);
+      song("", 0, 0, 1);
+      ambient("", 0, 0, 1);
+      master = output;
+      room = echo;
+      track = "";
+      heat = 0;
+      if (pause && !document.hidden) {
+        pause = false;
+        ctx.resume().catch(() => {});
+      }
+    },
     snapshot: () => ({ key: track,
 level: heat,
 decoded: decoded.size,

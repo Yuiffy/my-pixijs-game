@@ -1,20 +1,40 @@
 import * as T from "three";
+import { flowerGuest } from "./castDateStyle";
 
 export type CastKind =
   | "relative"
+  | "camera"
   | "date"
   | "wraith"
   | "watcher"
   | "guest"
+  | "self"
   | "commuter";
 export interface CastPose {
+  meeting?: import("./castDateAct").TableMotion;
   time: number;
   /** Gait intensity, 0 stationary and 1 running. Stride is metres travelled. */
   walk?: number;
   stride?: number;
   seated?: number;
+  /** Tuck the bag away when posing for a picture. */
+  posing?: number;
+  /** Stand with toes together and the hem out of the station photograph. */
+  shoes?: number;
   toast?: number;
   speak?: number;
+  /** Date only. Omission uses Lin's current outfit. */
+  look?: number;
+  smile?: number;
+  annoyed?: number;
+  eyelids?: number;
+  tilt?: number;
+  lookAtLens?: number;
+  /** Seated, tapping the table with two fingers in thanks. */
+  thanks?: number;
+  knock?: number;
+  /** Target in the character's local coordinates, independent of the table angle. */
+  cup?: { point:T.Vector3, weight:number };
   targetYaw?: number;
   targetPitch?: number;
   attack?: number;
@@ -84,8 +104,9 @@ function seeded(seed: number) {
     return n / 4294967296;
   };
 }
-export function costume(kind: CastKind, variant: number) {
+export function costume(kind: CastKind, variant: number, look = 0) {
   const i = Math.abs(Math.floor(variant)) % 12;
+  const chen = kind === "date" && i === flowerGuest;
   const watcher = kind === "watcher";
   const wraith = kind === "wraith";
   const dead = watcher || wraith;
@@ -101,7 +122,7 @@ export function costume(kind: CastKind, variant: number) {
     : wraith
       ? 1.973
       : date
-        ? 1.661 + (i % 3) * 0.018
+        ? chen ? 1.617 : 1.661 + (i % 3) * 0.018
         : (female ? 1.622 : 1.739) +
           (rand() - 0.5) * 0.107 -
           (elder ? 0.042 : 0);
@@ -112,7 +133,7 @@ export function costume(kind: CastKind, variant: number) {
       : wedding
         ? 0xb29a89
         : date
-          ? 0xf4c3aa
+          ? 0xffd5bc
           : elder
             ? female
               ? 0xdca385
@@ -160,7 +181,7 @@ export function costume(kind: CastKind, variant: number) {
     : wraith
       ? 0.164
       : date
-        ? 0.169
+        ? chen ? 0.188 : 0.158
         : (female ? 0.177 : 0.202) * (elder ? 1.11 : 0.97 + rand() * 0.11);
   const leg = height * (dead ? 0.469 : 0.453);
   const ankle = dead ? 0.099 : 0.087;
@@ -173,6 +194,8 @@ export function costume(kind: CastKind, variant: number) {
   const palm = height * (dead ? 0.065 : 0.053);
   return {
     kind,
+    chen,
+    look,
     i,
     rand,
     watcher,

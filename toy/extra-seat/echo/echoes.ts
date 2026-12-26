@@ -16,6 +16,9 @@ export type Pose = Point & {
   step: number;
   time: number;
   low: boolean;
+  walk: number;
+  pitch: number;
+  rush: number;
 };
 export const delay = 6;
 export const seats = [1, -1].flatMap((side) => [0, 1, 2].map((i) => {
@@ -45,7 +48,7 @@ export class Echoes {
   atPad = [0, 0, 0];
   start = 0;
   invited = [false, false, false];
-  guests = seats.map(() => ({ here: false, turn: 0 }));
+  guests = seats.map(() => ({ here: false, turn: 0, toast: 0, warmth: 0 }));
   distraction: (Point & { until: number }) | null = null;
   arrived = -1;
   constructor(stage: number) {
@@ -72,6 +75,8 @@ export class Echoes {
       this.ringing = i;
       this.flash = 1.35;
       game.sound("walls", p);
+      if (this.phase === 1) game.sound("answerSteps", { x: i === 2 ? 17.1 : -17.1, z: 102 });
+      if (this.phase === 2) game.sound("keysJingle", { x: 0, z: 105.43 });
       if (game.hunter.state === "idle" && game.stage === 4) game.hunter.wake(4, 2.75);
     }
     if (game.region === 7) {
@@ -94,6 +99,9 @@ export class Echoes {
         time: now,
         step: game.stride,
         low: game.low,
+        walk: game.walking,
+        rush: game.rush,
+        pitch: game.pitch,
       });
     }
     while (
@@ -114,6 +122,9 @@ export class Echoes {
         yaw: a.yaw + (b.yaw - a.yaw) * f,
         step: a.step + (b.step - a.step) * f,
         low: a.low,
+        walk: a.walk + (b.walk - a.walk) * f,
+        rush: a.rush + (b.rush - a.rush) * f,
+        pitch: a.pitch + (b.pitch - a.pitch) * f,
         time: t,
       });
     }
@@ -150,6 +161,13 @@ export class Echoes {
         seated = true;
       }
       if (!guest.here) return;
+      const { visit } = game.side;
+      const serving = visit.helper === i;
+      const close = clamp((4.64 - dist(q, game)) / 1.53);
+      const offer = visit.offered(game, i) && focus === game;
+      const salute = serving ? clamp(visit.toast * 1.68) : offer ? close : 0;
+      guest.toast += (salute - guest.toast) * clamp(dt * 4.61);
+      guest.warmth += (Number(visit.helper >= 0) - guest.warmth) * clamp(dt * 2.72);
       const target = Math.atan2(focus.x - q.x, focus.z - q.z) - q.angle;
       const delta = target - guest.turn;
       guest.turn +=
@@ -212,6 +230,7 @@ export class Echoes {
       this.doors = [0, 0, 0];
     }
     if (this.arrived >= 0) this.meal.tick(game, dt);
+    else if (game.region === 7) this.meal.listen(game, dt);
     if (game.z > 179.35) {
       this.ending = this.arrived;
       game.mode = "end";

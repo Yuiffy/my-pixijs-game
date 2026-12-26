@@ -3,7 +3,7 @@ import { paint, pi, plane } from "./art";
 import { lamps, walls, blocks } from "./plan";
 
 export function maps() {
-  function layout(width: number, n: number, s: number, group: number) {
+  function layout(width: number, n: number, s: number, group: number, pair = false) {
     return new T.MeshBasicMaterial({
       map: paint(960, 680, (c, w, h) => {
         c.fillStyle = "#bcb9a0";
@@ -51,7 +51,7 @@ export function maps() {
           text(0, 3.35, "203");
         }
         c.fillStyle = "#933323";
-        for (const l of lamps.filter((source) => source.group === group)) {
+        if (!pair) for (const l of lamps.filter((source) => source.group === group)) {
           c.beginPath();
           c.arc(dx(l.x), dz(l.z), 23, 0, Math.PI * 2);
           c.fill();
@@ -62,7 +62,7 @@ export function maps() {
         c.fillStyle = "#164033";
         c.font = "bold 26px Microsoft YaHei";
         c.fillText(
-          group
+          pair ? group ? "两旁店铺前后相通　/　地铁 B 口" : "穿过洗衣房　 /　由楼梯下至一层" : group
             ? "红点为声控灯    /    通铺可穿行"
             : "声控门禁    /    甲乙同亮  ·  闸门自动升起",
           w / 2,
@@ -74,6 +74,11 @@ export function maps() {
       }),
     });
   }
-  plane(layout(15.8, 4, 16, 0), 1.869, 1.565, 6.883, 1.33, 0.96, pi);
-  plane(layout(21.5, 29, 45, 1), 2.96, -2.023, 28.773, 2.03, 1.44, pi);
+  const hall = plane(layout(15.8, 4, 16, 0), 1.869, 1.565, 6.883, 1.33, 0.96, pi);
+  const street = plane(layout(21.5, 29, 45, 1), 2.96, -2.023, 28.773, 2.03, 1.44, pi);
+  const original = [hall.material, street.material];
+  const pair = [layout(15.8, 4, 16, 0, true), layout(21.5, 29, 45, 1, true)];
+  return (dual:boolean) => {
+    [hall.material, street.material] = dual ? pair : original;
+  };
 }

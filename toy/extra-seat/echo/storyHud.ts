@@ -1,3 +1,5 @@
+import { hoursHud } from "./hoursHud";
+import { datingHud } from "./datingHud";
 import { shutters } from "./lastFlight";
 import { dateGates, datePlan, gateIsOpen } from "./datePlan";
 import { reunionDoors } from "./reunionPlan";
@@ -13,6 +15,8 @@ const set = (id:string, text:string) => {
 };
 export function placeName(p:Play) {
   const s = p.story;
+  if (s.wharf.active) return "西堤码头";
+  if (s.hours.inside) return s.hours.info.where;
   return s.indoors ? (p.z < 5.5 ? "出租屋 203" : p.z < 46 ? "回字廊" : p.z < 50.5 ? "包厢洗手间" : p.z > 66.8 ? "春茗阁走廊" : "团年饭") :
     !s.last ? "汀岸里" : s.kind ? "同路人" : "雨廊";
 }
@@ -21,6 +25,9 @@ export function storyState(p:Play) {
   const state = s.line && lines[s.line.id];
   return {
     ...s.snapshot(),
+    appointment: s.chapter === "date" && !s.hours.inside && !s.wharf.active ? s.before.summary(p) : null,
+    shift: s.hours.inside ? s.hours.state(p) : null,
+    pier: s.wharf.active ? s.wharf.summary(p) : null,
 time: s.time,
 arrival: s.arrival,
     wake: s.wake,
@@ -79,8 +86,27 @@ export function subtitles(p:Play) {
   const chat = !!phrase?.message;
   const panel = el("phone");
   panel.hidden = !s.phone;
-  if (s.phone) {
+  const viewing = s.phone && p.pair && p.walk.album > 0;
+  el("phone-album").hidden = !viewing;
+  el("messages").hidden = viewing;
+  if (viewing) {
+    const ours = p.walk.album === 2;
+    const picture = el("picture-print") as HTMLImageElement;
+    const source = ours ? "shoe" : "wedding";
+    if (picture.dataset.source !== source) {
+      const original = el(source) as HTMLImageElement;
+      picture.dataset.source = source;
+      picture.src = original.src;
+      picture.alt = original.alt;
+    }
+    set("contact", ours ? "林雨" : "一家人  (28)");
+    set("current", `照片\u3000${p.walk.album} / ${p.walk.pictures}`);
+    set("picture-date", ours ? "除夕　23:51" : "除夕　南边二巷");
+    set("picture-text", ours ? p.stage < 3 ? "这张就咱们俩看。" : "发给你啦。就咱们俩有。" : "二姨　刚碰到的！你们看，多般配。");
+    set("phone-use", ours ? "G 保存这张　·　滚轮切换　·　Tab 收起" : s.messages.length ? "滚轮 翻看照片和语音　·　Tab 收起" : p.walk.pictures > 1 ? "滚轮 切换照片　·　Tab 收起" : "Tab 收起");
+  } else if (s.phone) {
     set("phone-use", s.canEcho ? s.extraCalls < 3 ? "R 外放，会多一串脚步　·　Tab 收起" : "R 外放引开她们　·　Tab 收起" : "滚轮 选语音　·　R 重听　·　Tab 收起");
+    if (p.pair && p.walk.pictures) set("phone-use", "滚轮 照片和语音　·　R 重听　·　Tab 收起");
     const index = s.messages.length - 1 - s.phoneScroll;
     set("current", index < 0 ? "暂无新消息" : `${index + 1} / ${s.messages.length}`);
     set("contact", index < 0 ? "微信" : lines[s.messages[index]].speaker);
@@ -106,6 +132,7 @@ export function subtitles(p:Play) {
   if (!phrase || !s.line) return;
   if (chat) {
     const pos = clamp((p.clock - s.line.start) / phrase.seconds);
+    set("channel", s.line.id === "loanReady" ? "电话" : "微信");
     set("from", phrase.speaker);
     set("seconds", `${Math.ceil(phrase.seconds)}″`);
     set("words", phrase.text);
@@ -133,6 +160,8 @@ export function dreamHUD(p:Play, mark:Pin) {
   el("veil").classList.remove("dim");
   let hint = "";
   const point = (i:number, q:Point, title:string, name:string) => mark(i, q, 1.51, title, `${name}  ${Math.round(dist(p, q))} m`, "#b2ffe6");
+  hoursHud(p, mark);
+  if (s.hours.inside || s.wharf.active) return;
   if (s.indoors) {
     if (s.wake > 1.7 && p.z < 5 && !s.openDoors[0] && s.time < 15) {
       hint = s.second ? "Tab  手机  ·  R  重听" : "鼠标环视  ·  WASD 移动  ·  E 交互";
@@ -172,6 +201,7 @@ export function dreamHUD(p:Play, mark:Pin) {
     mark(5, s.woman, 1.55, "…", "身后", "#ffd8a8");
   }
   set("help", mutedHelp && !s.chase ? "" : hint);
+  datingHud(p);
 }
 export function eyelids(p:Play) {
   const s = p.story;

@@ -7,6 +7,11 @@ import { lanterns } from "./insideLantern";
 import { tableService } from "./insideTable";
 import { contact, mountShadows } from "./insideShade";
 import { stagedRooms } from "./insideSale";
+import { doorways } from "./insideFoyer";
+import { redBoots } from "./insideBoots";
+import { clockPlaces } from "./insideMats";
+import { attendance } from "./insideCount";
+import { tableByWindow, timeClock } from "./insideBadge";
 import { plant } from "./insideCraft";
 import { Steam } from "./insideSteam";
 import { nightOffice } from "./insideNight";
@@ -100,10 +105,21 @@ function showroom() {
     "#ffe0b0",
   );
   box(0, y + 2.67, 112, 3.35, 0.69, 0.22, wood, 2);
-  return stagedRooms();
+  const rooms = stagedRooms();
+  const drawings = doorways();
+  const footsteps = redBoots();
+  return (p: Play) => {
+    rooms(p);
+    drawings(p);
+    footsteps(p);
+  };
 }
 function work(steam: Steam) {
   const tick = nightOffice(steam);
+  const signs = clockPlaces(0);
+  const reader = timeClock(0);
+  const notice = attendance(0);
+  tableByWindow(steam);
   floor(0, 120, 30, 16, 0x657883, 0);
   for (const x of [-9, -3, 3, 9]) {
     for (const z of [114.6, 119.4, 124.74]) light(x, y + 2.85, z, 0x87e5ff, 4);
@@ -113,10 +129,24 @@ function work(steam: Steam) {
     block(s * 1.65 - 0.31, s * 1.65 + 0.31, 116.69, 117.31);
   }
   for (let i = 0; i < 17; i++) box(-8 + i, y + 0.019, 121, 0.43, 0.02, 0.047, 0xadd5d6);
-  return tick;
+  return (p: Play) => {
+    tick(p);
+    signs(p);
+    reader(p);
+    notice(p);
+  };
 }
 function family(steam: Steam, sectors: InsideSectors) {
   const { table, finish } = tableService(steam);
+  const notice = sectors.collect("list", [-1.69, 1.69, 145.63, 146.1], () => attendance(1));
+  const signs = sectors.collect("roles", [-11.61, 12.33, 133.35, 143.56], () => {
+    const mats = clockPlaces(1);
+    const reader = timeClock(1);
+    return (p: Play) => {
+      mats(p);
+      reader(p);
+    };
+  });
   const silk = sectors.collect("lanterns", [-14, 14, 129.29, 157.42], lanterns);
   floor(0, 137, 30, 18, 0x92392d, 0);
   floor(0, 155.5, 30, 19, 0x987c60, 2);
@@ -162,6 +192,8 @@ function family(steam: Steam, sectors: InsideSectors) {
     finish,
   );
   return (p: Play) => {
+    signs(p);
+    notice(p);
     service(p);
     silk(p);
     home(p);

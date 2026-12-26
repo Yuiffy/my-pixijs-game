@@ -1,6 +1,12 @@
+import { flowerGuest } from "./castDateStyle";
 import { flightView } from "./flightView";
-import { dailyGestures, grasp } from "./palms";
+import { hoursPaper } from "./hoursPaper";
+import { dateReel } from "./dateReel";
+import { dateTickets } from "./dateTickets";
+import { dailyGestures, grasp, raisingCup } from "./palms";
 import * as T from "three";
+import { currentLook } from "./linWardrobe";
+import { atTable, publishTicket } from "./castDateAct";
 import { bright, glow, pi, piece, realtime, scene, vec } from "./art";
 import { cast, type CastPose } from "./cast";
 import { datePlan } from "./datePlan";
@@ -131,7 +137,7 @@ function umbrella() {
 }
 
 export function meetings() {
-  const girls = [0, 1, 2].map(i => cast("date", i));
+  const girls = [0, 4, 5, flowerGuest].map(i => cast("date", i));
   const shades = datePlan.ghosts.map((_, i) => cast("wraith", i % 3));
   const flight = flightView();
   const red = umbrella();
@@ -140,22 +146,30 @@ export function meetings() {
   return (p:Play) => {
     const s = p.story;
     const t = p.clock;
-    const speaking = !!s.line && ["stop", "meet", "both", "share","seeYou"].includes(s.line.id);
+    const speaking = !!s.line && ["stop", "meet", "both", "share", "shoreSoup", "seeYou", "gateBoundary"].includes(s.line.id);
     const appeared = ramp((s.chaseTime - 0.09) * 2);
     const blink = s.chaseTime < 0.23;
-    const normal = s.last ? s.woman : s.seat;
-    const index = s.last ? 0 : s.round;
+    const index = s.last ? 0 : s.round + 1;
+    publishTicket();
     girls.forEach((g, i) => {
-      g.root.visible = i === index && (!s.chase || blink);
-      if (g.root.visible)show(g, normal, p, {
+      g.root.visible = i === index && (!s.last || !s.chase || blink);
+      if (!g.root.visible) return;
+      if (!s.last) {
+        show(g, s.seat, p, atTable(p));
+        if (i > 1 && g.root.visible) publishTicket(g.rightHand, g.height);
+        return;
+      }
+      show(g, s.woman, p, {
+        look: currentLook(),
+        smile: s.kind ? 0.32 + 0.5 * s.cover : s.chase ? -0.85 : 0.07,
         seated: s.kind ? 0 : 1,
         offer: s.cover * (1 - s.handover),
         carrying: s.kind ? 1 - ramp((s.cover - 0.79) * 5) : 0,
         walk: s.kind ? s.woman.walk : 0,
-stride: s.woman.stride,
+        stride: s.woman.stride,
         speak: s.kind && speaking ? 1 : 0,
-light: s.kind ? 1.28 : 1,
-warm: s.kind ? 0.57 : 0.15
+        light: s.kind ? 1.28 : 1,
+        warm: s.kind ? 0.57 : 0.15,
       });
     });
     let closest = 35;
@@ -200,6 +214,9 @@ seated: s.last ? 1 - ramp((s.chaseTime - 0.41) / 1.14) : 0 });
 
 export function firstPerson(camera:T.Camera) {
   const gesture = dailyGestures(camera);
+  const tickets = dateTickets(camera);
+  const reel = dateReel(camera);
+  const papers = hoursPaper(camera);
   const hand = new T.Group();
   camera.add(hand);
   const canopy = umbrella();
@@ -217,30 +234,35 @@ export function firstPerson(camera:T.Camera) {
     const rim = new T.Mesh(new T.TorusGeometry(h < 0 ? 0.024 : 0.0355, 0.00124, 7, 32), bright(0xaf7847));
     rim.position.y = h; rim.rotation.x = pi / 2; hand.add(rim);
   }
-  piece(hand, bright(0x743419), 0, 0.022, 0, 0.067, 0.003, 0.067, 2);
-  piece(hand, bright(0x994022), 0.012, 0.023, 0.004, 0.023, 0.0018, 0.041, 1);
-  piece(hand, bright(0xba7856), 0.054, -0.022, 0.012, 0.064, 0.081, 0.066, 1);
-  for (let i = 0; i < 4; i++) {
-    const y = 0.014 - i * 0.017;
-    piece(hand, bright([0xe5af89, 0xd69a72, 0xc58863, 0xaa6c4d][i]), 0.04, y, -0.014, 0.038, 0.017, 0.038, 1).rotation.y = -0.36;
-    piece(hand, bright(0xc18562), 0.057, y - 0.004, 0.002, 0.018, 0.016, 0.05, 1).rotation.y = 0.65;
-  }
-  piece(hand, bright(0xe3a984), 0.025, -0.008, 0.036, 0.065, 0.023, 0.026, 1).rotation.z = -0.32;
-  piece(hand, bright(0xf3bf99), 0.006, -0.001, 0.046, 0.016, 0.014, 0.006, 1);
-  piece(hand, bright(0x9d6952), 0.07, -0.053, 0.044, 0.058, 0.092, 0.065, 1).rotation.x = -0.76;
-  for (let i = 0; i < 6; i++)piece(hand, bright(i % 2 ? 0x393834 : 0x403e39), 0.081 + i * 0.001, -0.081 - i * 0.004, 0.066 + i * 0.005, 0.097, 0.008, 0.086, 2).rotation.x = -0.76;
-  piece(hand, bright(0x252e2d), 0.128, -0.182, 0.156, 0.112, 0.237, 0.116, 2).rotation.set(-0.75, 0, 0.32);
+  hand.add(raisingCup());
+  const liquid = new T.Group();
+  liquid.position.y = 0.022;
+  const surface = new T.Mesh(new T.CircleGeometry(0.0331, 42), bright(0x743419));
+  surface.rotation.x = -pi / 2;
+  liquid.add(surface);
+  piece(liquid, bright(0xb97944), 0.012, 0.0001, 0.004, 0.023, 0.00027, 0.041, 1);
+  hand.add(liquid);
   return (p:Play) => {
     const s = p.story;
     gesture(p);
-    const showing = s.kind && s.umbrella ? ramp((s.exchange - 0.36) / 0.45) * (1 - ramp((s.exchange - 1.95) / 0.84)) : s.showWeather;
+    tickets(p);
+    reel(p);
+    papers(p);
+    const showing = s.kind && s.umbrella ? ramp((s.exchange - 0.36) / 0.45) * (1 - ramp((s.exchange - 1.95) / 0.84)) : Math.max(s.showWeather, p.canShield ? p.walk.raised : 0);
     canopy.visible = showing > 0.004;
     if (canopy.visible) {
+      const duck = p.canShield ? p.walk.raised : 0;
       const raise = 1 - showing;
       const moving = p.walking * Math.cos(p.stride * 3.14);
-      canopy.position.set(0.206 + 0.24 * raise + 0.002 * moving, -0.142 + 0.007 * moving - 0.71 * raise, -0.358 - 0.098 * raise);
-      canopy.rotation.set(0.024 + 0.23 * raise, 0.018 * Math.cos(p.clock) + 0.14, 0.066 - 0.42 * raise);
+      canopy.position.set(0.206 - 0.064 * duck + 0.24 * raise + 0.002 * moving, -0.142 - duck * 0.096 + 0.007 * moving - 0.71 * raise, -0.358 - 0.098 * raise);
+      canopy.rotation.set(0.024 - duck * 0.73 + 0.23 * raise, 0.018 * Math.cos(p.clock) + 0.14, 0.066 - 0.42 * raise);
       canopy.scale.set(0.72 + 0.28 * showing, 1.06, 0.72 + 0.28 * showing);
+      // Keep the hand-held layer inside the clearance of the camera, even
+      // when the player presses right up to a rising security shutter.
+      if (s.city) {
+        canopy.scale.multiplyScalar(0.194);
+        canopy.position.multiplyScalar(0.194);
+      }
     }
     hand.visible = p.story.clink > 0;
     if (!hand.visible) return;
@@ -248,5 +270,8 @@ export function firstPerson(camera:T.Camera) {
     const lift = ramp(k / 0.34) * ramp((1 - k) / 0.37);
     hand.position.set(0.227 - 0.131 * lift, -0.4 + 0.326 * lift, -0.27 - 0.14 * lift);
     hand.rotation.set(-0.19 * lift, -0.17, 0.126 * Math.sin(k * 6.28));
+    liquid.quaternion.copy(hand.quaternion).invert();
+    liquid.rotateX(0.067 * lift * Math.sin(k * 21.85));
+    liquid.rotateZ(0.038 * lift * Math.cos(k * 17.4));
   }
 }

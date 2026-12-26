@@ -1,0 +1,95 @@
+const assert = require("node:assert/strict");
+
+module.exports = async function mirrorCheck({ page, state, start, press, step, shot }) {
+  const wardrobe = async () => (await state()).wardrobe;
+  const bounds = async (id) => {
+    const a = await page.locator(`#${id}`).boundingBox();
+    const screen = page.viewportSize();
+    assert(
+      a && a.x >= 0 && a.y >= 0 && a.x + a.width <= screen.width + 1 && a.y + a.height <= screen.height + 1,
+      id,
+    );
+  };
+  await shot("mirror-title");
+  await bounds("open-mirror");
+  await start("open-mirror");
+  assert((await wardrobe()).open);
+  await bounds("keep-look");
+  await bounds("mirror-2");
+  await step(380);
+  await shot("mirror");
+  await start("mirror-2");
+  await step(870);
+  await shot("near");
+  const { width, height } = page.viewportSize();
+  const x = width * 0.69;
+  const y = height * 0.45;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 150, y + 17, { steps: 12 });
+  await page.mouse.up();
+  assert((await wardrobe()).angle > 1);
+  await shot("turned");
+  await page.mouse.dblclick(x, y);
+  assert((await wardrobe()).angle < 0);
+  await press("z");
+  const inspectLook = async (i) => {
+    await start(`look-${i}`);
+    await step(970);
+    assert.equal((await wardrobe()).preview, i);
+    assert.equal((await wardrobe()).current, 0);
+    await shot(`full-${i}`);
+  };
+  await inspectLook(0);
+  await inspectLook(1);
+  await inspectLook(2);
+  await inspectLook(3);
+  await press("Escape");
+  assert(!(await wardrobe()).open);
+  assert.equal((await wardrobe()).current, 0);
+  await start("open-mirror");
+  await press("2");
+  await start("keep-look");
+  assert.equal((await wardrobe()).current, 1);
+  await page.reload();
+  await start("walk-btn");
+  await step(330);
+  assert.equal((await wardrobe()).current, 1);
+  await shot("lin-jade");
+  await press("p");
+  const paused = await state();
+  assert.equal(paused.mode, "pause");
+  await shot("mirror-pause");
+  await start("open-mirror");
+  await press("ArrowDown");
+  assert.equal((await wardrobe()).preview, 2);
+  await step(1440);
+  await shot("rose");
+  await start("keep-look");
+  const after = await state();
+  assert.equal(after.mode, "pause");
+  assert.equal(after.time, paused.time);
+  assert.equal(after.player.yaw, paused.player.yaw);
+  assert.equal(after.wardrobe.current, 2);
+  await start("resume");
+  await step(344);
+  assert.equal((await state()).mode, "play");
+  await shot("lin-rose");
+  await press("p");
+  const atSize = async (w, h) => {
+    await page.setViewportSize({ width: w, height: h });
+    await step(100);
+    await bounds("open-mirror");
+    await start("open-mirror");
+    await step(300);
+    await Promise.all(["keep-look", "drop-look", "mirror-2", "look-0", "look-3"].map(bounds));
+    if (w >= 940) await shot(`mirror-${w}`);
+    await start("drop-look");
+    assert.equal((await state()).mode, "pause");
+  };
+  await atSize(1280, 720);
+  await atSize(900, 506);
+  await atSize(768, 432);
+  await atSize(390, 844);
+  console.log("Mirror view, outfits, pause, save and fits passed");
+};

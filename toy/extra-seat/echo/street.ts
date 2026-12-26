@@ -74,6 +74,6 @@ export function street(camera?: Camera) {
     weather(t, p);
     sectors.refresh();
     if (!camera) details.root.visible = !p || (p.z > 6 && p.z < 66);
-    signs(t, details.root.visible);
+    signs(t, details.root.visible, p?.pair);
   };
 }

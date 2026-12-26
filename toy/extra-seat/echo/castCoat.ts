@@ -1,3 +1,6 @@
+import { visitor } from "./castDateStyle";
+import { dressVisitor } from "./castDateWear";
+import { linTailor } from "./linTailor";
 import {
   clamp,
   gauss,
@@ -12,6 +15,7 @@ import {
 } from "./castBody";
 import {
   badge,
+  boucle,
   cloth,
   embroidery,
   enamel,
@@ -19,12 +23,13 @@ import {
   knit,
   Loom,
   metal,
+  porcelain,
   skin,
   stripe,
   type Ring,
 } from "./castSurface";
 
-type Tailoring = ReturnType<typeof jacket>;
+export type Tailoring = ReturnType<typeof jacket>;
 
 // Clothes are built over a common fitted bodice. Place stitching, buttons,
 // collar, lapels and the ends of the scarf on that same curved surface.
@@ -45,10 +50,11 @@ function jacket(m: Loom, r: Rig, p: Person) {
   const sy = p.shoulder - base;
   const ny = p.neck - base;
   const headBase = p.head - base;
+  const lin = p.kind === "date";
   const fullness = elder ? 1.103 : watcher ? 0.942 : date ? 0.973 : 1;
   const formal = watcher || (!date && !female && p.i % 6 !== 0);
   const quilted = !dead && !date && elder && !formal;
-  const shell = wraith
+  const shell = lin && p.look === 2 ? boucle : wraith
     ? embroidery
     : watcher
       ? stripe
@@ -56,13 +62,13 @@ function jacket(m: Loom, r: Rig, p: Person) {
         ? floral
         : cloth;
   const button = watcher ? 0xbda473 : elder ? 0xba9364 : 0x5f5043;
-  const neckW = (female ? 0.049 : 0.057) * (dead ? 1.02 : 1);
+  const neckW = (p.chen ? 0.053 : p.kind === "date" ? 0.039 : female ? 0.049 : 0.057) * (dead ? 1.02 : 1);
   const neckTop = headBase - 0.044;
   // Carry the neck well into the skull, even during the watcher's deep tilt.
   m.spindle(
     b,
     shade(tone, 0.944),
-    skin,
+    lin ? porcelain : skin,
     [
       [sy - 0.069, neckW * 1.6, neckW * 1.13, 0],
       [sy + 0.021, neckW * 1.18, neckW, 0.002],
@@ -81,7 +87,7 @@ function jacket(m: Loom, r: Rig, p: Person) {
         q.weight = p.wedding ? 0 : f;
         q.x += Math.sin(a) * tendon;
         q.z += Math.cos(a) * tendon;
-        q.shade = 0.82 + 0.13 * Math.cos(3 * a) + 19 * tendon - 0.253 * f;
+        q.shade = p.kind === "date" ? 1 - 0.35 * f : 0.82 + 0.13 * Math.cos(3 * a) + 19 * tendon - 0.253 * f;
       },
     },
   );
@@ -100,14 +106,29 @@ function jacket(m: Loom, r: Rig, p: Person) {
     );
 
   const d0 = 0.126 * fullness;
-  const extent = date ? 0.16 : 0.156;
+  const extent = lin ? -0.028 : date ? 0.16 : 0.156;
   const ribs = (watcher ? 0.134 : 0.127) * fullness;
   const thickness = female ? 0.121 : 0.132;
-  const rings: Ring[] = [
+  // The pullover gathers just above Chen's lap. The shoulders and ribs
+  // have their own widths so the waist can relax independently.
+  const rings: Ring[] = p.chen ? [
+    [0.008, 0.184, 0.142, 0.007],
+    [0.019, 0.205, 0.154, 0.011],
+    [0.056, 0.214, 0.161, 0.014],
+    [0.094, 0.211, 0.166, 0.015],
+    [0.164, 0.198, 0.157, 0.015],
+    [sy - 0.13, 0.194, 0.157, 0.016],
+    [sy - 0.084, 0.191, 0.146, 0.006],
+    [sy - 0.034, 0.195, 0.129, -0.002],
+    [sy + 0.007, 0.183, 0.113, -0.008],
+    [sy + 0.037, 0.147, 0.089, -0.008],
+    [sy + 0.059, 0.095, 0.073, -0.004],
+    [sy + 0.065, 0.05, 0.056, -0.002],
+  ] : [
     [-extent - 0.009, 0.704 * w, d0 * 0.874, 0],
     [-extent, 1.006 * w, d0 * 1.06, 0],
     [-extent + 0.018, 1.029 * w, d0 * 1.114, 0.001],
-    [-0.057, 1.015 * w, d0 * 1.093, 0],
+    ...(!lin ? [[-0.057, 1.015 * w, d0 * 1.093, 0] as Ring] : []),
     [0.078, 0.891 * w, d0, 0.004],
     [sy * 0.449, 0.895 * w, ribs, 0.003],
     [sy - 0.128, 0.986 * w, ribs * 1.06, 0.007],
@@ -117,6 +138,17 @@ function jacket(m: Loom, r: Rig, p: Person) {
     [sy + 0.057, 0.504 * w, 0.071, -0.009],
     [sy + 0.066, 0.287 * w, 0.056, -0.008],
   ];
+  if (lin) {
+    for (const row of rings) {
+      const waist = gauss(row[0], 0.127, 0.101);
+      row[1] *= 1 - 0.157 * waist;
+      row[2] *= 0.924 - 0.181 * waist;
+      if (row[0] < 0.074) {
+        row[1] *= 0.81;
+        row[2] *= 0.827;
+      }
+    }
+  }
   const power = 0.91;
   const roll = (a: number, y: number) => {
     const t = clamp((y + extent) / (extent + sy + 0.06));
@@ -162,7 +194,7 @@ function jacket(m: Loom, r: Rig, p: Person) {
       q.shade *=
         1 -
         0.34 * gauss(Math.abs(q.x), w * 0.905, 0.041) * gauss(y, 0.211, 0.187);
-      if (q.z > 0 && date) q.shade *=
+      if (q.z > 0 && date && !p.chen) q.shade *=
           1 -
           0.27 *
             gauss(Math.abs(q.x), 0.062, 0.059) *
@@ -654,53 +686,10 @@ function scarf(m: Loom, r: Rig, p: Person, j: Tailoring) {
   }
 }
 
-function overcoat(m: Loom, r: Rig, p: Person, j: Tailoring) {
-  const { coat } = p;
-  const { w, d0 } = j;
-  // Split front panels ride with each leg. Blending into the thigh begins
-  // above the hip at the front, so the cloth can settle over a seated lap.
-  for (const { s, thigh } of r.limbs) {
-    m.patch(
-      r.hips,
-      coat,
-      cloth,
-      20,
-      22,
-      (u, t) => {
-        const a = pi * u;
-        const zdir = Math.cos(a);
-        const side = Math.sin(a);
-        const depth = mix(1.125, 1.386, t);
-        const width = mix(1.021, 1.323, t);
-        const fold = (0.0058 + 0.007 * t) * Math.sin(7 * a + 1.31 * t);
-        const x = s * (side * (w * width + fold) - 0.026 * zdir ** 6);
-        const y =
-          mix(0.051, -0.377, t) + 0.012 * Math.sin(4 * a + 2 * t) * t * t;
-        const z = d0 * depth * zdir + fold * zdir - 0.006 * t;
-        const drape = smooth((0.018 - y + 0.076 * zdir) / 0.112);
-        return {
-          x,
-          y,
-          z,
-          weight: drape * 0.99,
-          shade:
-            0.923 +
-            0.119 * Math.sin(6 * a) +
-            0.097 * Math.cos(9 * a) -
-            0.06 * t,
-          flutter: 0.009 * t ** 3,
-          u: u * 2,
-          v: t * 1.59,
-        };
-      },
-      false,
-      thigh,
-    );
-  }
-}
-
 export function torso(m: Loom, r: Rig, p: Person) {
   const j = jacket(m, r, p);
+  if (visitor(p)) { dressVisitor(m, r, p, j); return; }
+  if (p.kind === "date") { linTailor(m, r, p, j); return; }
   if (j.formal) dressShirt(m, p, j);
   else fasteners(m, r, p, j);
   if (p.wedding) {
@@ -723,8 +712,5 @@ export function torso(m: Loom, r: Rig, p: Person) {
       });
     }
   }
-  if (p.date) {
-    scarf(m, r, p, j);
-    if (!p.wraith) overcoat(m, r, p, j);
-  }
+  if (p.wraith) scarf(m, r, p, j);
 }

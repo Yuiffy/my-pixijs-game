@@ -1,18 +1,11 @@
 // Normal keyboard and mouse gestures, with deterministic time from verify.cjs.
 // No teleport, invulnerability or bypass of locks or prop collisions.
 const assert = require("node:assert/strict");
-module.exports = async ({
-  page,
-  go,
-  step,
-  state,
-  start,
-  press,
-  shot,
-  look,
-  toward,
-  door,
-}) => {
+const takeEvening = require("./hours-check.cjs");
+const meetAtTable = require("./beforeLin-check.cjs");
+const { serial } = require("./browser-check.cjs");
+
+module.exports = async ({ page, go, step, state, start, press, shot, look, toward, door }) => {
   const story = async () => (await state()).story;
   const chapter = async (key) => assert.equal((await story()).chapter, key);
   const through = async (x, z, ms) => {
@@ -22,8 +15,14 @@ module.exports = async ({
     await page.keyboard.up("w");
   };
   const path = async (points, speed = "Shift") => {
-    for (const [x, z] of points) await go(x, z, speed);
+    await serial(points, ([x, z]) => go(x, z, speed));
   };
+  async function followUntil(test, ms, left) {
+    if (!(await test())) return;
+    assert(left > 0, "The chase failed to finish within the expected time");
+    await step(ms);
+    await followUntil(test, ms, left - 1);
+  }
   async function home(second) {
     await step(2270);
     await chapter(second ? "second" : "feast");
@@ -157,11 +156,7 @@ module.exports = async ({
     await toward(100, 58, -0.24);
     await step(2350);
     await shot("family");
-    assert(
-      (await story()).people.some(
-        (q) => q.following && q.standing === 1 && q.x < 96,
-      ),
-    );
+    assert((await story()).people.some((q) => q.following && q.standing === 1 && q.x < 96));
     await go(95, 64.3);
     await go(100, 64.3);
     await look(Math.PI, -0.13);
@@ -173,7 +168,7 @@ module.exports = async ({
     await shot("hotelDoor");
     await go(100, 69.48);
     await shot("hallway");
-    assert.equal((await story()).falling,0);
+    assert.equal((await story()).falling, 0);
     await through(100, 73, 890);
     assert((await story()).falling > 0);
     await step(928);
@@ -186,43 +181,64 @@ module.exports = async ({
   }
   async function approach(round) {
     await look(0, -0.082);
-    await shot("water" + round);
+    await shot(`water${round}`);
     await go(220, 7.6);
-    if(!round){
-      await toward(222.15,11.9,-.09);
+    if (!round) {
+      await toward(222.15, 11.9, -0.09);
       await shot("wait0");
-      await go(220,10.95);
+      await go(220, 10.95);
     } else {
-      await go(220,14);
-      assert(!(await story()).chase,"An empty table must not start a chase");
-      const lane=round===1?231.5:208.5;
-      await toward(lane,15,-.014);
-      await shot("sign"+round);
-      await go(lane,14,"Shift");
-      const stop=round===1?17.22:22.11;
-      await go(lane,stop);
-      const seat=(await story()).meetingAt;
-      await toward(seat.x,seat.z,-.139);
-      await shot("wait"+round);
+      await go(220, 14);
+      assert(!(await story()).chase, "An empty table must not start a chase");
+      const lane = round === 1 ? 231.5 : 208.5;
+      await toward(lane, 15, -0.014);
+      await shot(`sign${round}`);
+      await go(lane, 14, "Shift");
+      const stop = round === 1 ? 17.22 : 22.11;
+      await go(lane, stop);
+      const seat = (await story()).meetingAt;
+      await toward(seat.x, seat.z, -0.139);
+      await shot(`wait${round}`);
       assert(!(await story()).chase);
-      if(round===1)await go(231.5,18.8);
-      else await path([[208.5,23.5],[207.46,23.5]],"");
+      if (round === 1) await go(231.5, 18.8);
+      else await path(
+          [
+            [208.5, 23.5],
+            [207.46, 23.5],
+          ],
+          "",
+        );
     }
+    await meetAtTable(round, { page, state, toward, step, shot, press, go });
     assert((await story()).chase);
     const intro = await story();
-    assert.equal(
-      intro.pursuers.length,
-      round + 1 + (process.env.REPEAT && !round && !intro.retry ? 1 : 0),
-    );
+    assert.equal(intro.pursuers.length, round + 1 + (process.env.REPEAT && !process.env.DATES && !round && !intro.retry ? 1 : 0));
     await look(0, -0.034);
     await step(915);
-    await shot("alarm" + round);
+    await shot(`alarm${round}`);
   }
   await shot("title");
-  await start();
-  await home(false);
-  await home(true);
-  for (let i = 0; i < 3; i++) {
+  assert.equal((await state()).river, false);
+  assert.equal(await page.locator("#chapter-btn").count(), 0);
+  assert(!(await page.locator("#coffee-btn").isVisible()));
+  assert(!(await page.locator("#walk-btn").isVisible()));
+  if (process.env.DATES) {
+    await start("dates-btn");
+    if (process.env.CHECK_LINES) {
+      await step(5150);
+      assert.equal((await story()).phrase, "wholeYear");
+      assert(!(await story()).messages.includes("one"));
+      await step(2550);
+      assert.equal((await story()).phrase, "one");
+      assert((await story()).messages.includes("one"));
+      await shot("firstMessage");
+    }
+  } else {
+    await start();
+    await home(false);
+    await home(true);
+  }
+  async function dateAndChase(i) {
     assert.equal((await story()).round, i);
     await approach(i);
     if (i === 0) {
@@ -234,8 +250,11 @@ module.exports = async ({
       await shot("charge");
       await step(1320);
       await shot("near");
-      while ((await state()).mode === "play" && (await story()).chaseTime < 13)
-        await step(106);
+      await followUntil(
+        async () => (await state()).mode === "play" && (await story()).chaseTime < 13,
+        106,
+        130,
+      );
       assert.equal((await state()).mode, "fail");
       await step(2700);
       assert.equal((await story()).retry, 1);
@@ -246,7 +265,7 @@ module.exports = async ({
         await press("Tab");
         await shot("warning");
         await press("Tab");
-        for (let j = 0; j < 3; j++) {
+        await serial([0, 1, 2], async (j) => {
           await press("r");
           const current = await story();
           assert.equal(current.extraCalls, j + 1);
@@ -254,37 +273,40 @@ module.exports = async ({
           assert(current.pursuers[j + 3].distance > 9);
           assert(current.pursuers.some((q) => q.bait > 2.5));
           await step(672);
-        }
+        });
         await page.keyboard.down("q");
         await shot("six");
         await page.keyboard.up("q");
         await press("r");
         assert.equal((await story()).pursuers.length, 6);
       }
-      await look(-Math.PI/2, -0.078);
+      await look(-Math.PI / 2, -0.078);
       await press("Space");
       await step(880);
       assert((await story()).pursuers.some((q) => q.bait > 0));
       await path([
-        [208.5,23.5],
-        [220,23.5],
+        [208.5, 23.5],
+        [220, 23.5],
       ]);
-      if(process.env.REPEAT) {
-        await look(-Math.PI*.43, -.17);
+      if (process.env.REPEAT) {
+        await look(-Math.PI * 0.43, -0.17);
         await press("Space");
       }
       await path([
-        [process.env.REPEAT?222.4:220,27],
-        [220,35],
+        [process.env.REPEAT ? 222.4 : 220, 27],
+        [220, 35],
       ]);
       await shot("mist");
     } else {
       const col = i ? 231.5 : 208.5;
-      if(!i)await path([[220,14],[col,14]]);
-      await go(col,23.5,"Shift");
+      if (!i) await path([
+          [220, 14],
+          [col, 14],
+        ]);
+      await go(col, 23.5, "Shift");
       await shot(i ? "shop" : "florist");
-      const lane=i?239.5:200.5;
-      await go(lane,23.5,"Shift");
+      const lane = i ? 239.5 : 200.5;
+      await go(lane, 23.5, "Shift");
       await path([
         [lane, 34],
         [lane, 43.5],
@@ -292,30 +314,43 @@ module.exports = async ({
       ]);
     }
     await go(220, 48.2, "Shift");
-    if(i<2){
-      await look(i ? .113 : 0, i ? .066 : -.07);
-      await shot("gate"+i);
+    {
+      await look(i ? 0.113 : 0, i ? 0.066 : -0.07);
+      await shot(`gate${i}`);
       await page.keyboard.down("Shift");
       await page.keyboard.down("w");
       await step(109);
-      await shot("beforeLoop"+i);
-      const a=await state();
+      await shot(`beforeLoop${i}`);
+      const a = await state();
       await step(66);
-      await shot("afterLoop"+i);
-      const b=await state();
-      assert(a.player.z>48.5 && b.player.z>.45 && b.player.z<1);
-      assert.equal(a.player.yaw,b.player.yaw);
-      assert.equal(a.player.pitch,b.player.pitch);
-      assert(b.player.running && b.story.arrival===0 && b.story.transition===0);
-      assert(await page.evaluate(()=>document.getElementById("lids").hidden));
+      await shot(`afterLoop${i}`);
+      const b = await state();
+      assert(a.player.z > 48.5 && b.player.z > 0.45 && b.player.z < 1);
+      assert.equal(a.player.yaw, b.player.yaw);
+      assert.equal(a.player.pitch, b.player.pitch);
+      assert(b.player.running && b.story.arrival === 0 && b.story.transition === 0);
+      assert(await page.evaluate(() => document.getElementById("lids").hidden));
       await step(480);
       await page.keyboard.up("w");
       await page.keyboard.up("Shift");
-      await shot("runOn"+i);
-    } else await through(220, 52, 744);
+      await shot(`runOn${i}`);
+    }
+    await takeEvening(i, { page, state, go, look, toward, press, step, shot, start });
+    if (i === 2 && process.env.EARLY_END) return;
     await step(1060);
     await chapter(i === 2 ? "last" : "date");
   }
+  await serial([0, 1, 2], dateAndChase);
+  if (process.env.CHECK_RETURN && process.env.RECOVER) {
+    const from = (await story()).round;
+    assert(process.env.EARLY_END && from > 0);
+    delete process.env.EARLY_END;
+    process.env.HOURS = "111";
+    await takeEvening(from, { page, state, go, look, toward, press, step, shot, start });
+    await step(1060);
+    if (from < 2) await dateAndChase(2);
+  }
+  if (process.env.EARLY_END) return;
   await go(220, 53.6);
   await toward(222.15, 56.9, -0.16);
   await shot("lastDate");
@@ -344,18 +379,13 @@ module.exports = async ({
     [220, 76.3],
   ];
   let exposed = false;
-  for (const [x, z] of run) {
+  await serial(run, async ([x, z]) => {
     const gate = { 61.5: 59.15, 67.4: 64.45, 73: 70.28 }[z];
-    const player = (await state()).player;
-    if (
-      process.env.SLAT &&
-      gate &&
-      player.z < gate - 0.45 &&
-      (await story()).chase
-    ) {
+    const { player } = await state();
+    if (process.env.SLAT && gate && player.z < gate - 0.45 && (await story()).chase) {
       await go(x, gate - 0.87, "Shift");
       assert.equal((await state()).nearby?.kind, "slat");
-      await shot("arming" + Math.floor(gate));
+      await shot(`arming${Math.floor(gate)}`);
       await press("e");
     }
     await go(x, z, "Shift");
@@ -363,23 +393,20 @@ module.exports = async ({
       await toward(224.65, 59.15, -0.069);
       await shot("guide");
     }
-    if (
-      process.env.SLAT &&
-      gate &&
-      player.z < gate - 0.45 &&
-      (await story()).chase
-    ) {
+    if (process.env.SLAT && gate && player.z < gate - 0.45 && (await story()).chase) {
       await toward(x, gate, 0.088);
-      await shot("blind" + Math.floor(gate));
+      await shot(`blind${Math.floor(gate)}`);
     }
     if (z === 76.3 && !exposed) {
-      for (let j = 0; j < 70 && (await story()).chase; j++) await step(95);
+      await followUntil(async () => (await story()).chase, 95, 70);
     }
     const s = await story();
     console.log("race", s.chaseTime, s.woman.distance, s.chapter);
     if (!s.chase) {
       if (!exposed) {
         assert(s.met);
+        assert((await state()).river);
+        assert(s.hours.kept.filter(Boolean).length >= 2);
         exposed = true;
         await toward(s.woman.x, s.woman.z, -0.077);
         await shot("caught");
@@ -401,7 +428,7 @@ module.exports = async ({
         }
       }
     }
-  }
+  });
   await step(1770);
   await chapter("together");
   assert.equal((await state()).lost, 1);
@@ -409,30 +436,31 @@ module.exports = async ({
   await through(220, 80, 1490);
   await step(3020);
   await chapter("city");
-  // If we entered immediately, any reply in progress finishes before the
-  // follow-up arrives. Assert that neither line swallows the next one.
-  if (!(await story()).messages.includes("msg")) {
-    console.log("Line still playing at exit:", (await story()).phrase);
-    await step(3980);
-  }
+  // They still share the lift here. Her message only arrives after
+  // the two platforms part, not while she is at your side.
+  const landing = await state();
+  assert(landing.walk && !landing.story.messages.includes("msg"));
+  assert(landing.walk.lin.x > -8 && landing.walk.lin.x < -4);
   await shot("return");
-  assert.equal((await story()).lobby.open,1);
-  await go(-6,1.75);
-  await go(-7.62,1.75);
-  await look(-Math.PI/2,-.205);
+  assert.equal((await story()).lobby.open, 1);
+  await go(-6, 1.75);
+  await go(-7.62, 1.75);
+  await look(-Math.PI / 2, -0.205);
   await shot("letter");
-  assert.equal((await state()).nearby?.kind,"photo");
+  assert.equal((await state()).nearby?.kind, "photo");
   await press("e");
   await step(1200);
   assert((await story()).photo);
   await shot("photo");
   await press("e");
-  await go(-6,1.75);
-  await go(-6,5.37,"Shift");
+  await go(-6, 1.75);
+  await go(-6, 5.37, "Shift");
   await shot("out");
   const s = await state();
-  assert(s.story.met && s.story.messages.includes("msg"));
-  assert.deepEqual(s.story.toasts, [0]);
+  assert(s.story.met && !s.story.messages.includes("msg") && s.walk);
+  assert.deepEqual(s.story.toasts, process.env.DATES ? [] : [0]);
+  if (process.env.DATES) return;
+  if (process.env.FULL && process.env.THROUGH) return;
   await page.reload();
   await start("load");
   await chapter("city");

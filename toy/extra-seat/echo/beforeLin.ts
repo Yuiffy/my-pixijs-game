@@ -1,0 +1,389 @@
+import type { Play } from "./play";
+import { clamp, dist, visible } from "./plan";
+import { datePlan } from "./datePlan";
+import { facing, ramp } from "./walker";
+import { lines, type Phrase } from "./lines";
+
+// A meeting can end without either person doing anything wrong. Keep the
+// social outcome and the escape checkpoint independent of deaths.
+const outcomes = [
+  ["proof", "declined", "left"],
+  ["offered", "kept", "left"],
+  ["returned", "left"],
+] as const;
+type Result = (typeof outcomes)[number][number];
+export type Meetings = (Result | null)[];
+type Phase =
+  | "outside"
+  | "hello"
+  | "lens"
+  | "reel"
+  | "found"
+  | "offer"
+  | "receive"
+  | "farewell"
+  | "report"
+  | "run";
+export const memories = [
+  { name: "何晴", when: "四月 · 谷雨前", where: "汀岸里  /  露台", title: "拍给谁看" },
+  { name: "方遥", when: "八月 · 台风天", where: "未晚咖啡  /  吧台", title: "绿豆沙" },
+  { name: "陈敏", when: "腊月廿六", where: "木棉花房  /  花墙", title: "又是下周六" },
+  { name: "", when: "今天 · 除夕", where: "汀岸里  /  电梯厅", title: "只到地铁站" },
+];
+export const reports: Phrase[] = ["firstRumor", "firstOther", "secondRumor", "thirdRumor"];
+export const filmMark = 0.694;
+export class BeforeLin {
+  record: Meetings = [];
+  phase: Phase = "outside";
+  age = 0;
+  spool = 0;
+  focus = 0;
+  push = 0;
+  flash = 0;
+  lens = 0;
+  viewer = 0;
+  slip = 0;
+  result: Result | null = null;
+  private roll = 0;
+  private entered = false;
+  private offered = false;
+  private count = 0;
+  private queue: Phrase[] = [];
+  private report: Phrase = "firstRumor";
+  private held = false;
+  private quiet = 0;
+  get played() {
+    return this.record.some(Boolean);
+  }
+  private get complete() {
+    return this.phase === "farewell" || this.phase === "report" || this.phase === "run";
+  }
+  get looking() {
+    return this.phase === "lens" || this.phase === "reel";
+  }
+  get active() {
+    return this.phase !== "outside" && this.phase !== "run";
+  }
+  get turning() {
+    return this.phase === "reel";
+  }
+  get rolling() {
+    return this.turning && Math.abs(this.roll) > 0.03;
+  }
+  get gathering() {
+    return this.phase === "hello" || this.phase === "offer" || this.phase === "receive" || this.looking;
+  }
+  restore(earlier?: Meetings) {
+    this.record = outcomes.map((allowed, i) => {
+      const value = earlier?.[i];
+      return value && allowed.some((a) => a === value) ? value : null;
+    });
+  }
+  reset(round: number) {
+    this.set("outside");
+    this.queue = [];
+    this.result = this.record[round] ?? null;
+    this.entered = false;
+    this.offered = false;
+    this.held = false;
+    this.spool = 0.038;
+    this.focus = 0;
+    this.roll = 0;
+    this.count = 0;
+    this.flash = 0;
+    this.lens = 0;
+    this.viewer = 0;
+    this.push = 0;
+    this.quiet = 0;
+    this.slip = 0;
+  }
+  private set(next: Phase) {
+    this.phase = next;
+    this.age = 0;
+  }
+  private next(g: Play) {
+    const s = g.story;
+    if (s.line || !this.queue.length || s.phone) return;
+    const id = this.queue.shift()!;
+    s.say(g, id, lines[id].speaker === memories[s.round].name ? s.seat : undefined);
+  }
+  private add(g: Play, ...words: Phrase[]) {
+    this.queue.push(...words);
+    this.next(g);
+  }
+  private end(g: Play, choice: Result, ...answer: Phrase[]) {
+    const s = g.story;
+    this.set("farewell");
+    this.result = choice;
+    this.record[s.round] = choice;
+    this.report =
+      s.round === 0
+        ? choice === "proof"
+          ? "firstRumor"
+          : "firstOther"
+        : s.round === 1
+          ? "secondRumor"
+          : "thirdRumor";
+    this.queue = [];
+    this.add(g, ...answer);
+    g.save();
+  }
+  private leave(g: Play) {
+    const s = g.story;
+    if (s.round === 0) {
+      if (this.phase === "lens") this.end(g, "declined", "benchDown", "benchFine");
+      else this.end(g, "left", "benchFine");
+    } else if (s.round === 1) this.end(g, this.phase === "offer" ? "kept" : "left", "reelQuiet");
+    else this.end(g, "left", "flowerLeft");
+  }
+  private get ready() {
+    return this.quiet > 0.06;
+  }
+  private close(g: Play) {
+    const q = g.story.seat;
+    const d = dist(g, q);
+    return d < 3.48 && (d < 1.32 || Math.cos(g.yaw - facing(g, q)) > 0.22) && visible(g, q, 0.03, 1.22);
+  }
+  near(g: Play) {
+    if (!this.gathering || g.story.phone) return "";
+    if (this.phase === "lens") return "放下手机，不拍了";
+    if (this.phase === "reel") return "收起看片器";
+    if (this.phase === "receive") return this.ready ? "把票推回去" : "";
+    if (this.phase === "offer") return "把右边那张递给她";
+    if (this.phase !== "hello" || !this.close(g) || !this.entered) return "";
+    return ["举起手机", "接过手摇看片器", "看看她递来的票"][g.story.round];
+  }
+  // Angles are relative to the player's own free look. The finder must
+  // contain both rims but must leave the other person's face out of shot.
+  frame(g: Play) {
+    const t = datePlan.table;
+    const f = g.yaw;
+    const tan = Math.tan((Math.PI * (70 - 13 * this.lens - 9 * g.focus + 3 * g.rush)) / 360);
+    const { pitch } = g;
+    const point = (x: number, y: number, z: number) => {
+      const dz = (x - g.x) * Math.sin(f) + (z - g.z) * Math.cos(f);
+      const dx = -(x - g.x) * Math.cos(f) + (z - g.z) * Math.sin(f);
+      const dy = y - g.eye;
+      const deep = dz * Math.cos(pitch) + dy * Math.sin(pitch);
+      const h = dy * Math.cos(pitch) - dz * Math.sin(pitch);
+      const ratio = 1 / Math.max(0.001, deep * 2 * tan);
+      return { x: dx * ratio, y: -h * ratio, depth: deep };
+    };
+    const cups = [-1, 1].map((i) => point(t.x + 0.028 * i, 0.924, t.z + 0.358 * i));
+    const face = point(g.story.seat.x, 1.215, g.story.seat.z);
+    const width =
+      typeof window === "undefined"
+        ? 0.417
+        : Math.min(0.417, (0.435 * window.innerWidth) / window.innerHeight);
+    const height = 0.187;
+    const seen = face.depth > 0.1 && Math.abs(face.x) < width + 0.024 && Math.abs(face.y) < height + 0.02;
+    const inside = cups.every(
+      (pt) => pt.depth > 0.1 && Math.abs(pt.x) < width - 0.016 && Math.abs(pt.y) < height - 0.016,
+    );
+    const tooFar = dist(g, t) > 2.5;
+    const ok = !seen && inside && !tooFar && g.eye > 1.35;
+    const dot = point(t.x, 0.924, t.z);
+    const leftRight = Math.sin(facing(g, t) - f);
+    const guide =
+      g.eye < 1.35
+        ? "站起来拍"
+        : tooFar
+          ? "再靠近圆桌一点"
+          : seen
+            ? "镜头低些，别拍到她"
+            : dot.depth <= 0.15 || Math.abs(dot.x) > 0.27
+              ? leftRight > 0
+                ? "镜头往左"
+                : "镜头往右"
+              : dot.y > 0.04
+                ? "镜头往下"
+                : dot.y < -0.04
+                  ? "镜头抬高一点"
+                  : "退半步，让两杯都入镜";
+    return { ok, seen, guide: ok ? "两杯都在，没拍到人" : guide, cups };
+  }
+  use(g: Play) {
+    if (!this.near(g)) return;
+    const s = g.story;
+    if (this.phase === "lens") {
+      g.sound("phoneTap");
+      this.leave(g);
+    } else if (this.phase === "reel") {
+      this.set("hello");
+      g.sound("linen");
+    } else if (this.phase === "offer") {
+      this.offered = true;
+      this.end(g, "offered", "reelAsk", "reelNo");
+      g.sound("linen");
+    } else if (this.phase === "hello") {
+      if (s.round === 0) this.set("lens");
+      if (s.round === 1) this.set("reel");
+      if (s.round === 2) {
+        this.set("receive");
+        this.add(g, "flowerAsk", "flowerPrivate");
+        this.held = false;
+        this.quiet = 0;
+      }
+      g.sound(s.round === 0 ? "phoneTap" : "linen");
+    }
+  }
+  primary(g: Play) {
+    if (this.phase === "lens") {
+      const frame = this.frame(g);
+      if (frame.ok && this.lens > 0.55) {
+        this.flash = 0.31;
+        g.sound("shutter");
+        this.end(g, "proof", "benchDone", "benchShiver");
+      } else if (frame.seen && !g.story.line && g.story.once("lensWarning")) this.add(g, "benchFace");
+    } else if (this.phase === "offer") this.use(g);
+    else if (this.turning) this.wind(0.048);
+  }
+  wind(amount: number) {
+    if (!this.turning) return;
+    this.spool = clamp(this.spool + clamp(amount, -0.057, 0.057));
+  }
+  get rightTicket() {
+    if (this.result === "offered") {
+      const out = ramp(this.age / 1.35);
+      const back = ramp((this.age - lines.reelAsk.seconds - 0.9) / 1.64);
+      return out * (1 - back);
+    }
+    return this.push;
+  }
+  get keepsake() {
+    return (
+      this.phase === "offer" ||
+      this.phase === "receive" ||
+      (this.phase === "farewell" &&
+        (this.result === "offered" || this.result === "returned" || this.result === "kept"))
+    );
+  }
+  get showThird() {
+    return this.result === "proof" && this.complete;
+  }
+  private turn(g: Play, dt: number) {
+    const axis = Number(g.keys.has("KeyD")) - Number(g.keys.has("KeyA"));
+    this.roll += (axis * 0.38 - this.roll) * clamp(13 * dt);
+    const distance = Math.abs(this.spool - filmMark);
+    this.wind(this.roll * dt * (distance < 0.114 ? 0.53 : 1));
+    if (Math.abs(Math.floor(this.spool * 36) - this.count) >= 1) {
+      this.count = Math.floor(this.spool * 36);
+      g.sound("reelTooth");
+    }
+    this.focus = clamp(this.focus + dt * (distance < 0.083 ? 2.7 : -4.6));
+    if (this.focus >= 1) {
+      this.spool = filmMark;
+      this.set("found");
+      // A held crank key cannot become a strafe at the end of the film.
+      g.keys.delete("KeyA");
+      g.keys.delete("KeyD");
+      this.add(g, "reelHere", "reelLaugh");
+      g.sound("reelStop");
+    }
+  }
+  private returnTicket(g: Play, dt: number) {
+    const holding = g.keys.has("KeyE") || g.keys.has("Space") || g.keys.has("MouseLeft");
+    if (!holding) this.held = true;
+    if (!this.ready || !this.held) return;
+    const old = this.push;
+    if (holding) this.push = clamp(this.push + dt * (this.push > 0.29 && this.push < 0.56 ? 0.406 : 1.11));
+    if (old === 0 && this.push > 0) g.sound("linen");
+    if (this.push >= 1) {
+      g.sound("linen", g.story.seat);
+      this.end(g, "returned", "flowerNo", "flowerFine");
+    }
+  }
+  private open(g: Play) {
+    this.set("hello");
+    this.add(
+      g,
+      ...(g.story.round === 0
+        ? (["benchPhone", "benchDeal"] as const)
+        : g.story.round === 1
+          ? (["reelHello"] as const)
+          : (["flowerHi"] as const)),
+    );
+  }
+  // Return true only when it's time for the *distant* figure to come
+  // running. Keeping this separate from the guest is part of the reveal.
+  step(g: Play, dt: number, touched: boolean) {
+    const s = g.story;
+    const who = s.seat;
+    const d = dist(g, who);
+    const seen = d < 3.86 && visible(g, who, 0.03, 1.22);
+    this.age += dt;
+    this.flash = Math.max(0, this.flash - dt);
+    const framing =
+      this.phase === "lens" || (this.showThird && this.phase === "farewell" && this.age < 1.5);
+    this.lens = clamp(this.lens + dt * (framing ? 3.4 : -3.4));
+    this.viewer = clamp(
+      this.viewer +
+        dt *
+          (this.turning || (this.phase === "found" && this.age < lines.reelHere.seconds + 1.32)
+            ? 2.6
+            : -2.4),
+    );
+    this.slip = clamp(this.slip + dt * (this.keepsake ? 2.33 : -2.04));
+    if (this.phase === "outside") {
+      if (this.result) {
+        if (touched) {
+          this.set("run");
+          return true;
+        }
+      } else if (seen || touched) this.open(g);
+      return false;
+    }
+    this.next(g);
+    const speaking = !!s.line || !!this.queue.length;
+    this.quiet = speaking ? 0 : this.quiet + dt;
+    if (
+      this.phase === "hello" &&
+      (!speaking ||
+        (!this.queue.length &&
+          s.line &&
+          ["benchDeal", "reelHello", "flowerHi"].includes(s.line.id) &&
+          g.clock - s.line.start > 1.13))
+    ) this.entered = true;
+    if (!this.complete && d > 4.78 && this.age > 0.22) {
+      this.leave(g);
+    } else if (this.turning) this.turn(g, dt);
+    else if (this.phase === "found" && this.ready) {
+      this.set("offer");
+      g.sound("linen");
+    } else if (this.phase === "receive") this.returnTicket(g, dt);
+    if (this.phase === "farewell" && this.showThird && this.age > 0.43 && s.once("thirdCup")) {
+      g.sound("glass", datePlan.table);
+    }
+    if (this.phase === "farewell" && ((!s.line && !this.queue.length && this.age > 0.65) || d > 9)) {
+      this.queue = [];
+      this.set("report");
+      this.slip = 0;
+      this.viewer = 0;
+      this.lens = 0;
+      s.phone = false;
+      s.say(g, this.report);
+    }
+    if (this.phase === "report" && this.age > Math.max(2.2, lines[this.report].seconds - 0.68)) {
+      this.set("run");
+      this.flash = 0;
+      return true;
+    }
+    return false;
+  }
+  summary(g: Play) {
+    return {
+      phase: this.phase,
+      age: this.age,
+      guest: memories[g.story.round].name,
+      result: this.result,
+      offered: this.offered,
+      ready: this.ready,
+      input: this.near(g),
+      spool: this.spool,
+      focus: this.focus,
+      push: this.push,
+      lens: this.phase === "lens" ? this.frame(g) : null,
+      thirdCup: this.showThird,
+    };
+  }
+}

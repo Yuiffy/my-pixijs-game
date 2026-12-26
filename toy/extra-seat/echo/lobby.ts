@@ -37,7 +37,8 @@ export function arrivalHall(camera:T.Camera) {
   pool(-6, 2.21, 1.93, 0xb4e0de, 1.83, 4.6);
   pool(-8.16, 1.81, 1.71, 0xf9b878, 1.05, 2.26);
   label(-6, 2.83, -0.526, 0.47, 0.209, 0, "02", "", "#172729", "#ffb05c");
-  label(-6, 2.828, 3.88, 2.2, 0.273, pi, "← 乙　自助洗衣　甲 →", "", "#1e393a", "#d8e3cc");
+  const route = label(-6, 2.828, 3.88, 2.2, 0.273, pi, "← 乙　自助洗衣　甲 →", "", "#1e393a", "#d8e3cc");
+  const exit = label(-6, 2.828, 3.88, 2.2, 0.273, pi, "← 自助洗衣　/　下楼", "", "#163d38", "#c7f1db");
   label(-4.71, 1.7, -0.74, 0.35, 0.61, pi, "2|↓", "", "#272723", "#ffbf67");
   label(-8.136, 1.923, 3.86, 1.03, 0.636, pi, "声 控 灯", "夜间请轻声", "#decda7", "#793833", 0.03);
   label(-3.95, 1.61, 3.868, 0.97, 0.39, pi, "← 203", "", "#1b3637", "#e5d8b0");
@@ -80,6 +81,8 @@ export function arrivalHall(camera:T.Camera) {
     photo(p);
     moving.visible = p.story.city && p.z < 19;
     if (!moving.visible) return;
+    route.visible = !p.pair;
+    exit.visible = p.pair;
     const a = p.story.landing;
     doors.forEach((d, i) => d.position.set(-6 + (i ? 1 : -1) * (0.529 + a.open * 1.06), 0, -0.63));
     glass.color.setHex(a.brightness > 0.1 ? 0xffedba : 0x867959);

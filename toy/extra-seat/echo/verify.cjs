@@ -1,15 +1,28 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+
+const { silentBrowser } = require("./browser-check.cjs");
+const deskTest = require("./desk-check.cjs");
+const stationTest = require("./station-check.cjs");
+const coffeeTest = require("./coffee-check.cjs");
+const studioTest = require("./studio-check.cjs");
+const insideTest = require("./inside-check.cjs");
+const mirrorTest = require("./mirror-check.cjs");
+const trainTest = require("./train-check.cjs");
+const followWalk = require("./walk-check.cjs");
+const journey = require("./journey.cjs");
+const runPursuit = require("./pursuit.cjs");
+const explore = require("./explore.cjs");
+const sunrise = require("./sunrise.cjs");
+const sideWalk = require("./sideWalk.cjs");
+
 (async () => {
-  const browser = await chromium.launch({
-    channel: "chrome",
-    args: ["--mute-audio", "--disable-speech-api"],
-  });
+  const browser = await silentBrowser();
   try {
     const page = await browser.newPage({
-      viewport: process.env.HD ? {width:1600,height:900} : { width: 940, height: 542 },
+      deviceScaleFactor: process.env.POSTCARDS ? 0.675 : 1,
+      viewport: process.env.HD ? { width: 1600, height: 900 } : { width: 940, height: 542 },
     });
     const errors = [];
     page.on("console", (m) => {
@@ -24,7 +37,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
       Object.defineProperty(document, "pointerLockElement", {
         get: () => locked,
       });
-      Element.prototype.requestPointerLock = function () {
+      Element.prototype.requestPointerLock = function lockCanvas() {
         if (window.rejectMouse) return Promise.reject(new Error("denied"));
         locked = this;
         document.dispatchEvent(new Event("pointerlockchange"));
@@ -34,38 +47,104 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
         locked = null;
         document.dispatchEvent(new Event("pointerlockchange"));
       };
+      const liveFrame = window.requestAnimationFrame.bind(window);
+      // Measure the same view repeatedly without consuming a scripted input,
+      // countdown, shutter opportunity, or a frame of dialogue.
+      window.sampleView = () => new Promise((resolve) => {
+          const ticks = [];
+          const work = [];
+          let first = 0;
+          let last = 0;
+          function frame(now) {
+            if (!first) first = now;
+            if (now - first > 180) ticks.push(now - last);
+            last = now;
+            const before = performance.now();
+            window.advanceTime(0);
+            work.push(performance.now() - before);
+            if (now - first < 1290 || ticks.length < 9) return liveFrame(frame);
+            ticks.sort((a, b) => a - b);
+            const canvas = document.querySelector("canvas");
+            resolve({
+              fps: Math.round((1000 * ticks.length) / ticks.reduce((a, b) => a + b, 0)),
+              p95: +ticks[Math.floor(0.95 * ticks.length)].toFixed(2),
+              maxWork: +Math.max(...work).toFixed(2),
+              size: [canvas.width, canvas.height],
+            });
+          }
+          liveFrame(frame);
+        });
       window.requestAnimationFrame = () => 0;
     });
-    const base = process.env.SHOT_DIR || (process.env.DREAM?"tmp/echo-v3/tour/":"tmp/echo/");
+    // Standalone regression tests exercise chapters the player already
+    // visited. Full runs and all route tests always start without the badge.
+    if (!process.env.FULL && !process.env.DREAM) await page.addInitScript(() => {
+      for (const slot of ["chopsticks.echo.saturday", "chopsticks.echo.reunion"])localStorage.setItem(`${slot}.river`, "1");
+    });
+    const base = process.env.SHOT_DIR || (process.env.DREAM ? "tmp/echo-v3/tour/" : "tmp/echo/");
     fs.mkdirSync(base, { recursive: true });
-    if(process.env.DAWN)await page.addInitScript((story)=>{
-      if(location.protocol!=="file:")return;
-      localStorage.setItem("chopsticks.echo.reunion",JSON.stringify({stage:7,time:1124,lost:2,open:[true,true,true],echoGates:[true,true],
-        side:story?{fed:true,rested:true,measured:true}:undefined,
-        mended:story,dryer:story,items:story?[0,1,2,3,4,5,6,7,8]:[1,5,8],
-        dream:story?{chapter:"city",met:true,umbrella:true,messages:["one","two","three","msg"],toasts:[0,3,6],round:2,retry:0}:undefined}));
-    },!!process.env.ALL_ITEMS);
+    if (process.env.DAWN) await page.addInitScript((story) => {
+        if (window.location.protocol !== "file:") return;
+        for (const slot of ["chopsticks.echo.reunion", "chopsticks.echo.saturday"]) localStorage.setItem(
+            slot,
+            JSON.stringify({
+              stage: 7,
+              time: 1124,
+              lost: 2,
+              open: [true, true, true],
+              echoGates: [true, true],
+              side: story ? { fed: true, rested: true, measured: true } : undefined,
+              walk: story ? { seen: true, supper: true, photo: true, misses: 1 } : undefined,
+              mended: story,
+              dryer: story,
+              items: story ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 5, 8],
+              dream: story
+                ? {
+                    chapter: "city",
+                    met: true,
+                    umbrella: true,
+                    messages: ["one", "two", "three", "msg", "arrival", "understand"],
+                    toasts: [0, 3, 6],
+                    round: 2,
+                    retry: 0,
+                  }
+                : undefined,
+            }),
+          );
+      }, !!process.env.ALL_ITEMS);
     await page.goto(pathToFileURL(process.env.ECHO_FILE || "output/extra-seat/echo/play.html").href);
-    await page.waitForFunction(
-      () => window.render_game_to_text !== undefined,
-      undefined,
-      { polling: 100, timeout: 45000 },
-    );
-    const step = (ms) => page.evaluate((ms) => window.advanceTime(ms), ms);
-    const state = () =>
-      page.evaluate(() => JSON.parse(window.render_game_to_text()));
+    await page.waitForFunction(() => window.render_game_to_text !== undefined, undefined, {
+      polling: 100,
+      timeout: 45000,
+    });
+    const step = (ms) => page.evaluate((duration) => window.advanceTime(duration), ms);
+    const state = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
     const press = async (key) => {
       await page.keyboard.press(key);
       await step(30);
     };
-    const start = async (id = process.env.DREAM?"start-btn":"city-btn") => {
-    await page.waitForFunction(()=>typeof window.render_game_to_text==="function",undefined,{polling:80,timeout:45000});
-      await page.evaluate((id) => document.getElementById(id).click(), id);
+    const start = async (id = process.env.DREAM || process.env.FULL ? "start-btn" : "city-btn") => {
+      await page.waitForFunction(() => typeof window.render_game_to_text === "function", undefined, {
+        polling: 80,
+        timeout: 45000,
+      });
+      await page.evaluate((target) => document.getElementById(target).click(), id);
       await step(100);
     };
-    async function shot(id) {
+    const shot = async (id) => {
       await step(10);
       const s = await state();
+      if (process.env.POSTCARDS?.split(",").includes(id)) {
+        // Capture original in-game stills without prompts for the chapter selector.
+        const css = await page.addStyleTag({ content: "#game,#lids,#film {visibility:hidden!important}" });
+        await page.screenshot({ path: `${base + id}.jpg`, type: "jpeg", quality: 84 });
+        await css.evaluate((node) => node.remove());
+      }
+      if (process.env.SAMPLE_VIEWS?.split(",").includes(id)) {
+        const view = await page.evaluate(() => window.sampleView());
+        console.log("view", id, JSON.stringify({ ...view, draws: s.draws, triangles: s.triangles }));
+        assert(view.fps > 0 && s.draws > 0);
+      }
       console.log(
         id,
         s.mode,
@@ -80,252 +159,257 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
         assert.deepEqual(errors, []);
         return;
       }
-      fs.writeFileSync(base + id + ".json", JSON.stringify(s, null, 2));
-      const png = await page.screenshot({ path: base + id + ".png" });
+      fs.writeFileSync(`${base + id}.json`, JSON.stringify(s, null, 2));
+      const png = await page.screenshot({ path: `${base + id}.png` });
       const ok = await page.evaluate(async (data) => {
-        const img = await createImageBitmap(
-          await (await fetch("data:image/png;base64," + data)).blob(),
-        );
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
         const c = new OffscreenCanvas(64, 40).getContext("2d");
         c.drawImage(img, 0, 0, 64, 40);
         const px = c.getImageData(0, 0, 64, 40).data;
-        let count = 0,
-          min = 255,
-          max = 0;
+        let count = 0;
+        let min = 255;
+        let max = 0;
         for (let i = 0; i < px.length; i += 4) {
           const v = Math.max(px[i], px[i + 1], px[i + 2]);
           if (v > 23 && px[i + 3] > 0) count++;
           min = Math.min(min, v);
           max = Math.max(max, v);
         }
-        return (
-          max - min > 42 &&
-          count > 175 &&
-          document.querySelector("canvas").width >= 940
-        );
+        return max - min > 42 && count > 175 && document.querySelector("canvas").width >= 940;
       }, png.toString("base64"));
       assert(ok, id);
       assert.deepEqual(errors, []);
-    }
-    async function look(yaw, pitch = 0) {
+    };
+    const look = async (yaw, pitch = 0) => {
       const p = (await state()).player;
       await page.evaluate(
         ([dx, dy]) => {
-          const count = Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/90);
-          for(let i=0;i<count;i++){
-            const delta=(d)=>Math.round(d*(i+1)/count)-Math.round(d*i/count);
-            document.dispatchEvent(new MouseEvent("mousemove", { movementX: delta(dx), movementY: delta(dy) }));
+          const count = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 90);
+          for (let i = 0; i < count; i++) {
+            const delta = (d) => Math.round((d * (i + 1)) / count) - Math.round((d * i) / count);
+            document.dispatchEvent(
+              new MouseEvent("mousemove", { movementX: delta(dx), movementY: delta(dy) }),
+            );
           }
         },
-        [
-          Math.round((p.yaw - yaw) / 0.00255),
-          Math.round((p.pitch - pitch) / 0.00255),
-        ],
+        [Math.round((p.yaw - yaw) / 0.00255), Math.round((p.pitch - pitch) / 0.00255)],
       );
-    }
-    async function toward(x, z, pitch = 0) {
+    };
+    const toward = async (x, z, pitch = 0) => {
       const { player: p } = await state();
       await look(Math.atan2(x - p.x, z - p.z), pitch);
-    }
-    async function go(x, z, how = "") {
-      const s = await state(),
-        p = s.player;
+    };
+    const go = async (x, z, how = "") => {
+      const s = await state();
+      const p = s.player;
       assert.equal(s.mode, "play");
       await toward(x, z);
       if (how) await page.keyboard.down(how);
       await page.keyboard.down("w");
       await step(
-        (Math.hypot(x - p.x, z - p.z) /
-          (how === "Shift" ? 4.65 : how === "c" ? 1.27 : 2.67)) *
-          1000,
+        (Math.hypot(x - p.x, z - p.z) / (how === "Shift" ? 4.65 : how === "c" ? 1.27 : 2.67)) * 1000,
       );
       await page.keyboard.up("w");
       if (how) await page.keyboard.up(how);
       const r = await state();
-      if (Math.hypot(r.player.x - x, r.player.z - z) > 0.23)
-        throw Error(
-          "blocked " +
-            x +
-            "," +
-            z +
-            " " +
-            JSON.stringify(r.player) +
-            " " +
-            r.mode,
-        );
-    }
-    async function door() {
+      if (Math.hypot(r.player.x - x, r.player.z - z) > 0.23) throw Error(`blocked ${x},${z} ${JSON.stringify(r.player)} ${r.mode}`);
+    };
+    const door = async () => {
       await press("e");
       await step(380);
-    }
-    async function coin(i) {
+    };
+    const coin = async (i) => {
       const l = (await state()).lamps[i];
       await toward(l.x, l.z);
       assert.equal((await state()).aim.index, i);
       await press("Space");
-    }
+    };
     await step(360);
-    if(process.env.DAWN){
-      await require("./sunrise.cjs")({page,go,step,state,start,press,shot,look,toward,door,coin});
-      assert.deepEqual(errors,[]);
+    const tools = { page, go, step, state, start, press, shot, look, toward, door, coin };
+    if (process.env.STATION) {
+      await stationTest(tools);
+      assert.deepEqual(errors, []);
+      console.log("Station album and checkpoint isolation passed");
+      return;
+    }
+    if (process.env.DESK) {
+      await deskTest(tools);
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.COFFEE) {
+      await coffeeTest(tools);
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.STUDIO) {
+      await studioTest(tools);
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.VISIT_HOME) {
+      await insideTest(tools);
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.MIRROR) {
+      await mirrorTest(tools);
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.LAST_TRAIN) {
+      await trainTest(tools);
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (process.env.WALK && !process.env.FULL) {
+      await followWalk(tools);
+      assert.deepEqual(errors, []);
+      console.log("Shared umbrella passed");
+      return;
+    }
+    if (process.env.DAWN) {
+      await sunrise(tools);
+      assert.deepEqual(errors, []);
       console.log("Dawn windows passed");
       return;
     }
-    if(process.env.EXTRA){
-      await require("./sideWalk.cjs")({page,go,step,state,start,press,shot,look,toward,door,coin});
-      assert.deepEqual(errors,[]);
+    if (process.env.EXTRA) {
+      await sideWalk(tools);
+      assert.deepEqual(errors, []);
       console.log("Optional city routes passed");
       return;
     }
-    if(process.env.DREAM){
-      await require("./journey.cjs")({page,go,step,state,start,press,shot,look,toward,door,coin});
+    if (process.env.DREAM && !process.env.FULL) {
+      await journey(tools);
       assert.deepEqual(errors, []);
       console.log("Dream route passed");
       return;
     }
-    await shot("start");
-    await start();
-    assert((await state()).mouse.locked);
-    await look(0.8, 0.36);
-    assert(Math.abs((await state()).player.yaw - 0.8) < 0.003);
-    await page.keyboard.down("Alt");
-    await look(1.3);
-    assert(Math.abs((await state()).player.yaw - 0.8) < 0.003);
-    await page.keyboard.up("Alt");
-    assert((await state()).mouse.locked);
-    await page.evaluate(() => {
-      window.rejectMouse = true;
-      document.exitPointerLock();
-    });
-    assert.equal((await state()).mode, "pause");
-    await start("resume");
-    assert(!(await state()).mouse.locked);
-    await look(-0.32, -0.19);
-    const fallback = (await state()).player;
-    assert(
-      Math.abs(fallback.yaw + 0.32) < 0.003 &&
-        Math.abs(fallback.pitch + 0.19) < 0.003 &&
-        !fallback.listen,
-    );
-    await page.evaluate(() => {
-      window.rejectMouse = false;
-    });
-    await press("Escape");
-    await start("resume");
-    assert((await state()).mouse.locked);
-    if (process.env.PURSUIT) {
-      await require("./pursuit.cjs")({
-        page,
-        go,
-        step,
-        state,
-        start,
-        press,
-        shot,
-        look,
-        toward,
-        door,
-        coin,
+    if (process.env.FULL) {
+      await journey(tools);
+      await followWalk(tools);
+    } else {
+      await shot("start");
+      await start();
+      assert((await state()).mouse.locked);
+      await look(0.8, 0.36);
+      assert(Math.abs((await state()).player.yaw - 0.8) < 0.003);
+      await page.keyboard.down("Alt");
+      await look(1.3);
+      assert(Math.abs((await state()).player.yaw - 0.8) < 0.003);
+      await page.keyboard.up("Alt");
+      assert((await state()).mouse.locked);
+      await page.evaluate(() => {
+        window.rejectMouse = true;
+        document.exitPointerLock();
       });
-      assert.deepEqual(errors, []);
-      console.log("pursuit passed");
-      return;
-    }
-    if (process.env.EXPLORE) {
-      await require("./explore.cjs")({
-        page,
-        go,
-        step,
-        state,
-        start,
-        press,
-        shot,
-        look,
-        toward,
-        door,
-        coin,
+      assert.equal((await state()).mode, "pause");
+      await start("resume");
+      assert(!(await state()).mouse.locked);
+      await look(-0.32, -0.19);
+      const fallback = (await state()).player;
+      assert(
+        Math.abs(fallback.yaw + 0.32) < 0.003 &&
+          Math.abs(fallback.pitch + 0.19) < 0.003 &&
+          !fallback.listen,
+      );
+      await page.evaluate(() => {
+        window.rejectMouse = false;
       });
-      assert.deepEqual(errors, []);
-      console.log("exploration passed");
-      return;
+      await press("Escape");
+      await start("resume");
+      assert((await state()).mouse.locked);
+      if (process.env.PURSUIT) {
+        await runPursuit(tools);
+        assert.deepEqual(errors, []);
+        console.log("pursuit passed");
+        return;
+      }
+      if (process.env.EXPLORE) {
+        await explore(tools);
+        assert.deepEqual(errors, []);
+        console.log("exploration passed");
+        return;
+      }
+      await go(0, 2.89);
+      await shot("home");
+      await door();
+      await go(0, 5.55);
+      await look(-1.57);
+      await shot("landing");
+      await toward(1.86, 6.88);
+      await shot("escapeMap");
+      await look(0);
+      await door();
+      await go(0, 10);
+      await look(1.57);
+      await page.keyboard.down("q");
+      await step(310);
+      await shot("laundry");
+      await page.keyboard.up("q");
+      await coin(0);
+      await step(820);
+      await coin(1);
+      await step(900);
+      await shot("lit");
+      assert((await state()).gates[0].open);
+      await go(0, 11.8);
+      await door();
+      await go(0, 14.65);
+      await look(0, -0.45);
+      await shot("stairs");
+      await go(0, 19);
+      await look(0, -0.46);
+      await shot("down");
+      await go(0, 24);
+      await shot("post");
+      await go(2.45, 27.12);
+      await toward(2.96, 28.77);
+      await shot("streetMap");
+      await go(0, 27.31);
+      await go(0, 31);
+      await look(1.35);
+      await shot("lane");
+      await go(3.3, 31);
+      await coin(3);
+      await go(-3.3, 31);
+      await coin(2);
+      await go(2.6, 33);
+      await go(2.65, 39, "Shift");
+      await go(2.65, 41);
+      await coin(4);
+      await step(840);
+      await shot("last");
+      await look(-1.56, -0.17);
+      await press("Space");
+      await step(880);
+      await go(0, 43, "Shift");
+      await go(0, 49.5);
+      await go(0, 52);
+      await shot("hall");
+      await go(-5, 60, "Shift");
+      await toward(5, 60, -0.13);
+      await shot("pad");
+      await press("Space");
+      await step(4100);
+      await shot("pair");
+      assert((await state()).gates[2].open);
+      await go(0, 65, "Shift");
+      await go(0, 70, "Shift");
+      await look(1.57);
+      await shot("platform");
     }
-    await go(0, 2.89);
-    await shot("home");
-    await door();
-    await go(0, 5.55);
-    await look(-1.57);
-    await shot("landing");
-    await toward(1.86, 6.88);
-    await shot("escapeMap");
-    await look(0);
-    await door();
-    await go(0, 10);
-    await look(1.57);
-    await page.keyboard.down("q");
-    await step(310);
-    await shot("laundry");
-    await page.keyboard.up("q");
-    await coin(0);
-    await step(820);
-    await coin(1);
-    await step(900);
-    await shot("lit");
-    assert((await state()).gates[0].open);
-    await go(0, 11.8);
-    await door();
-    await go(0, 14.65);
-    await look(0, -0.45);
-    await shot("stairs");
-    await go(0, 19);
-    await look(0, -0.46);
-    await shot("down");
-    await go(0, 24);
-    await shot("post");
-    await go(2.45, 27.12);
-    await toward(2.96, 28.77);
-    await shot("streetMap");
-    await go(0, 27.31);
-    await go(0, 31);
-    await look(1.35);
-    await shot("lane");
-    await go(3.3, 31);
-    await coin(3);
-    await go(-3.3, 31);
-    await coin(2);
-    await go(2.6, 33);
-    await go(2.65, 39, "Shift");
-    await go(2.65, 41);
-    await coin(4);
-    await step(840);
-    await shot("last");
-    await look(-1.56, -0.17);
-    await press("Space");
-    await step(880);
-    await go(0, 43, "Shift");
-    await go(0, 49.5);
-    await go(0, 52);
-    await shot("hall");
-    await go(-5, 60, "Shift");
-    await toward(5, 60, -0.13);
-    await shot("pad");
-    await press("Space");
-    await step(4100);
-    await shot("pair");
-    assert((await state()).gates[2].open);
-    await go(0, 65, "Shift");
-    await go(0, 70, "Shift");
-    await look(1.57);
-    await shot("platform");
     await go(14, 70);
     await go(14, 75);
     await look(-1.57, -0.11);
     await shot("car");
     await step(3300);
     await shot("train");
-    async function whenDark() {
+    const whenDark = async () => {
       const t = (await state()).train;
       await step((8.55 - t) * 1000);
-    }
+    };
     await whenDark();
     await go(4.5, 75, "Shift");
     await go(-4.5, 75, "Shift");
@@ -383,15 +467,11 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await toward(5.34, 139.89, -0.076);
     await step(640);
     await shot("seats");
-    const guests = (await state()).guests;
+    const { guests } = await state();
     await look(-1.57, -0.18);
     await press("Space");
     await step(1430);
-    assert(
-      (await state()).guests.some(
-        (g, i) => g.here && Math.abs(g.turn - guests[i].turn) > 0.08,
-      ),
-    );
+    assert((await state()).guests.some((g, i) => g.here && Math.abs(g.turn - guests[i].turn) > 0.08));
     assert((await state()).gatesAfter[1]);
     await go(0, 148);
     await shot("old");
@@ -403,17 +483,38 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
     await press("Space");
     await step(1330);
     await shot("opening");
-    async function finish(x, index) {
+    const finish = async (x, index) => {
       await go(x, 166.74, "Shift");
       assert.equal((await state()).arrived, index);
       await go(x, 172.35);
       await look(0, -0.08);
-      await shot("dawn" + index);
+      await shot(`dawn${index}`);
+      if (process.env.FULL) {
+        assert.equal((await state()).walk.photo, !process.env.SKIP);
+        const { messages } = (await state()).story;
+        assert.equal(messages.includes("msg"), !process.env.SKIP);
+        if (process.env.SKIP)assert(!messages.some(id => ["laterText", "teaSend", "kindness", "twin"].includes(id)));
+        await go(x, 178.96);
+        await toward(x + 1.95, 180.45, -0.33);
+        await shot(`postcard${index}`);
+      }
       await go(x, 179.5);
-      await shot("finish" + index);
+      assert((await state()).supper.film.rolling);
+      await step(4450);
+      await shot(`film${index}`);
+      await step(14400);
+      assert(!(await state()).supper.film.rolling);
+      if (index === 1) {
+        await start("replay-film");
+        await step(520);
+        assert((await state()).supper.film.rolling);
+        await press("Space");
+        assert(!(await state()).supper.film.rolling);
+      }
+      await shot(`finish${index}`);
       assert.equal((await state()).mode, "end");
       assert.equal((await state()).ending, index);
-    }
+    };
     await finish(-12, 0);
     await start("again");
     await go(-2.63, 149.6);

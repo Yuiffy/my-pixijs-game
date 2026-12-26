@@ -9,6 +9,8 @@ const at = (x: number, z: number) => ({ x: riverX + x, z });
 const face = (x: number, z: number, yaw = Math.PI) => ({ ...at(x, z), yaw });
 
 export type DateSceneState = {
+  hours?: import("./afterHours").AfterHours;
+  wharf?:import("./wharf").Wharf;
   round: number;
   chase: boolean;
   kind: boolean;

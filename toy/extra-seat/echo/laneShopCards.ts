@@ -108,13 +108,14 @@ function supper() {
       }
       c.fillStyle = "#ffce8a";
       c.fillRect(36, 206, 161, 2);
-      letters(c, 23, "热 饭  ·  堂 食", 39, 256, "#f3ac69");
+      letters(c, 47, "云吞面", 36, 252, "#ffdf9b");
+      letters(c, 27, "一 碗   ¥ 15", 39, 294, "#ffcb95", "Microsoft YaHei");
       letters(c, 23, "棉 川 家 常 菜     除 夕 营 业 至 八 点", 37, 483, "#f9bf87");
     }),
   );
 }
 
-function bill() {
+export function bill(pair = false) {
   return finish(
     paint(320, 404, (c, w, h) => {
       c.fillStyle = "#f6ecc4";
@@ -125,10 +126,10 @@ function bill() {
       }
       letters(c, 29, "棉川家常菜", 22, 57, "#861b10");
       letters(c, 22, "台  3", 233, 55, "#a33b2b");
-      letters(c, 30, "周  家       三 位", 24, 110, "#382b1e", "KaiTi");
-      letters(c, 31, "鸡  半  只", 31, 155, "#382b1e", "KaiTi");
-      letters(c, 31, "汤  三  盅", 28, 201, "#382b1e", "KaiTi");
-      letters(c, 26, "给小宁留双筷子", 27, 295, "#7b3226", "KaiTi");
+      letters(c, 30, pair ? "散  客       两 位" : "周  家       三 位", 24, 110, "#382b1e", "KaiTi");
+      letters(c, 31, pair ? "云吞面    ×２" : "鸡  半  只", 31, 155, "#382b1e", "KaiTi");
+      letters(c, 31, pair ? "两碗都走葱" : "汤  三  盅", 28, 201, "#382b1e", "KaiTi");
+      letters(c, 26, pair ? "下回再来呀" : "给小宁留双筷子", 27, 295, "#7b3226", "KaiTi");
       c.translate(229, 334);
       c.rotate(-0.19);
       c.strokeStyle = "#b33026";

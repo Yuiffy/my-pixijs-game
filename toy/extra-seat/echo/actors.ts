@@ -141,7 +141,7 @@ export function actors() {
         0.085,
       );
     for (const height of [0.12, 1.19, 2.28]) piece(door, black, 0, height, 0, w, 0.095, 0.09);
-    label(
+    const lock = label(
       0,
       1.33,
       -0.068,
@@ -168,11 +168,13 @@ export function actors() {
       "#094441",
       "#b3ffcb",
     );
+    const pair = i === 0 ? label(0, 1.33, -0.068, 2.29, 0.63, pi, "下 楼 通 道", "请结伴通行", "#174438", "#c4edca", 0, door) : null;
+    const keys: T.Object3D[] = [];
     const bulbs = lamps
       .filter((l) => l.group === i)
       .map((l, k, arr) => {
         const x = (k - (arr.length - 1) * 0.5) * 0.61;
-        label(
+        keys.push(label(
           x + 0.177,
           y + 2.445,
           g.z - 0.161,
@@ -182,7 +184,7 @@ export function actors() {
           l.name,
           "",
           "#202b2b",
-        );
+        ));
         return piece(
           scene,
           bright(0xff4226),
@@ -195,9 +197,10 @@ export function actors() {
           1,
         );
       });
-    return { door, bulbs };
+    return { door, bulbs, lock, pair, keys };
   });
   const lights = lamps.map((l, i) => {
+    const start = scene.children.length;
     const y = ground(l.z);
     const side = i < 4;
     const s = Math.sign(l.x);
@@ -278,7 +281,10 @@ export function actors() {
       0.19,
       side ? 1.06 : 0.058,
     );
-    return { m, glowBall, bars };
+    const display = new T.Group();
+    for (const item of scene.children.slice(start))display.add(item);
+    scene.add(display);
+    return { m, glowBall, bars, display };
   });
   const items = memories.map((item, i) => {
     const group = keepsake(i);
@@ -315,7 +321,11 @@ export function actors() {
       doors3d[i].position.x = d.x - d.progress * d.width;
     });
     gates.forEach((g, i) => {
-      const { door, bulbs } = gates3d[i];
+      const { door, bulbs, lock, pair, keys } = gates3d[i];
+      if (pair) pair.visible = p.pair;
+      lock.visible = i === 2 || !p.pair;
+      keys.forEach((k) => { k.visible = !p.pair });
+      bulbs.forEach((k) => { k.visible = !p.pair });
       door.position.y = ground(g.z) + 2.5 * g.progress;
       door.visible = g.progress < 1;
       lamps
@@ -326,7 +336,9 @@ export function actors() {
           );
         });
     });
-    lights.forEach(({ m, glowBall, bars }, i) => {
+    lights.forEach(({ m, glowBall, bars, display }, i) => {
+      display.visible = !p.pair;
+      if (p.pair) { realtime[i].w = 0; return }
       const l = lamps[i];
       const done = gates[l.group].open;
       const power = done ? 1 : clamp(l.time / l.max);

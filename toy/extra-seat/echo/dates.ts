@@ -1,3 +1,8 @@
+import { wharfView } from "./wharfView";
+import { shore } from "./wharf";
+import { workFloor, hoursBounds } from "./hoursFloor";
+import { exitZ, hallX } from "./afterHours";
+import { loopGate } from "./datePlan";
 import { loopView } from "./loopView";
 import type { Camera, WebGLRenderer } from "three";
 import { dateCollisions, setDateGates, type DateSceneState, riverX } from "./datePlan";
@@ -5,6 +10,10 @@ import { Kit } from "./dateKit";
 import { moveMood } from "./dateLight";
 import { atmosphere } from "./dateSky";
 import { tablesAndGarden } from "./dateFurniture";
+import { afterRain } from "./dateAfterRain";
+import { riverFireworks } from "./dateFireworks";
+import { newYearEve } from "./dateEve";
+import { visitors } from "./dateVisitors";
 import { shops } from "./dateShop";
 import { passages } from "./dateDoors";
 import { architecture } from "./dateShell";
@@ -27,6 +36,10 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
   tablesAndGarden(kit);
   yield 0.226;
   shops(kit);
+  visitors(kit, camera);
+  newYearEve(kit);
+  afterRain(kit);
+  riverFireworks(kit, camera);
   yield 0.28;
   kit.bakeStructure();
   yield 0.374;
@@ -35,11 +48,45 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
   kit.bake();
   yield 0.49;
   const show = kit.visibility(camera);
-  const windowToStart = camera && renderer ? loopView(camera, renderer, kit.root, show) : null;
+  hoursBounds();
+  const floors:ReturnType<typeof workFloor>[] = [];
+  for (let n = 0; n < 3; n++) {
+    floors.push(workFloor(n));
+    yield 0.497 + 0.014 * n;
+  }
+  const inward = camera && renderer ? loopView(camera, renderer, { x: riverX, z: loopGate }) : null;
+  const outward = camera && renderer ? loopView(camera, renderer, { x: hallX, z: exitZ }, 3.41) : null;
+  const dock = wharfView();
+  const afterMovie = camera && renderer ? loopView(camera, renderer, { x: shore, z: exitZ }, 3.41) : null;
   yield 0.536;
   let last = -1;
   return (clock, state, viewer) => {
     kit.root.visible = !viewer || Math.abs(viewer.x - riverX) < 40;
+    inward?.();
+    outward?.();
+    afterMovie?.();
+    const h = state.hours;
+    const w = state.wharf;
+    dock.root.visible = !!w?.active;
+    floors.forEach((k, i) => { k.root.visible = !!h?.inside && (!h.end || h.film < 1.41) && i === state.round; });
+    if (h?.end && h.film >= 1.41) return;
+    const floor = floors[state.round];
+    const previewStreet = (next:number, round:number) => () => {
+      show(next, false);
+      moveMood(kit.mood, clock, state, 0.15);
+      for (const update of kit.actions)update(clock, 0, round, false, false, false, false);
+    };
+    if (w?.active && h) {
+      dock.draw(h, w, clock);
+      if (w.open > 0.67 && viewer && viewer.z > 19) afterMovie?.(kit.root, riverX, 50.35, previewStreet(50.35, 2));
+    }
+    if (h?.inside) {
+      floor.draw(h, clock);
+      if (h.open > 0.67 && h.unlocked && viewer && viewer.z > 15.46) {
+        if (state.round === 2 && w)outward?.(dock.root, shore, 0.5, () => dock.draw(h, w, clock));
+        else outward?.(kit.root, riverX, 0.5, previewStreet(0.5, Math.min(2, state.round + 1)));
+      }
+    }
     if (!kit.root.visible) {
       last = -1;
       return;
@@ -49,11 +96,7 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
     show(viewer?.z ?? 25, state.open);
     setDateGates(state);
     moveMood(kit.mood, clock, state, dt);
-    windowToStart?.(state, () => {
-      // The destination signs and the floor arrows seen through the open
-      // door must already point toward the next appointment.
-      for (const update of kit.actions)update(clock, 0, state.round + 1, false, false, false, false);
-    });
+    if (state.open && h)inward?.(floor.root, hallX, 0.5, () => floor.draw(h, clock));
     for (const update of kit.actions)update(clock, dt, state.round, state.chase, state.kind, state.open, state.canLeave);
   };
 }

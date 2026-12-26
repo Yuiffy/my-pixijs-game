@@ -13,7 +13,7 @@
 
 ## 可玩的版本
 
-[完整版](../public/games/extra-seat-echo/play.html)对应站内 `/game/extra-seat-echo`。除夕饭局和雨廊追逐之后接老街探索。另一个入口 `/game/extra-seat` 是以看房为主题的《广州来电》。完整操作、路线与结局见[含剧透的试玩备忘](extra-seat-echo-guide.md)。
+[完整版](../public/games/extra-seat-echo/play.html)对应站内 `/game/extra-seat-echo`。除夕饭局后进入[《见过了》](../toy/extra-seat/echo/before-lin.md)。三次相亲之间，你能给自己留下几个晚上？这会影响你能否去江边放电影、遇见林雨。下表记录保留的单人老街路线，入口和主线玩法见[含剧透的试玩备忘](extra-seat-echo-guide.md)。
 
 ### 哪些决定交给玩家
 

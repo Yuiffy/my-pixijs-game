@@ -510,6 +510,7 @@ export function kitchen(camera: T.Camera) {
     }
   pool(-24.65, y + 1.62, 120, 0xff9b49, 1.37, 2.33);
   const carried = tray();
+  carried.visible = false;
   camera.add(carried);
   for (const side of [-1, 1]) {
     piece(

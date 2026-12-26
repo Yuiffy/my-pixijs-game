@@ -1,3 +1,8 @@
+import { tableRig } from "./castDateAct";
+import { dateStyle, visitor } from "./castDateStyle";
+import { datePortrait } from "./castDatePortrait";
+import { linPortrait } from "./linPortrait";
+import { attire, currentLook } from "./linWardrobe";
 import * as T from "three";
 import {
   clamp,
@@ -23,23 +28,35 @@ const templates = new Map<string, ReturnType<Loom["bake"]>>();
 const shortTurn = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** Figures face +Z. Position and rotate root in the scene, then supply a pose. */
-export function cast(kind: CastKind, variant = 0) {
-  const p = costume(kind, variant);
+export function cast(kind: CastKind, variant = 0, firstLook?: number) {
+  const p = dateStyle(costume(kind, variant));
   const { dead, wraith, watcher, date, elder, commuter, wedding } = p;
   const r = skeleton(p);
   const { root, hips, chest, head, eyes, jaw, locks, fringe, limbs } = r;
   const id = `${kind}.${p.i}`;
   root.name = id;
-  let geo = templates.get(id);
-  if (!geo) {
-    const loom = new Loom();
-    sew(loom, r, p);
-    sculpt(loom, r, p);
-    geo = loom.bake();
-    templates.set(id, geo);
+  const person = kind === "date";
+  const appointment = visitor(p);
+  const perform = appointment ? tableRig(r, p) : undefined;
+  const preferred = () => (appointment ? p.look : (person ? (p.i ? p.i % attire.length : currentLook()) : 0));
+  function geometry(index: number) {
+    const key = person ? `${id}.${index}` : id;
+    let geo = templates.get(key);
+    if (!geo) {
+      const loom = new Loom();
+      const wearing = person && !appointment ? { ...p, ...attire[index], look: index } : p;
+      sew(loom, r, wearing);
+      if (appointment) datePortrait(loom, r, p);
+      else if (person) linPortrait(loom, r, wearing);
+      else sculpt(loom, r, p);
+      geo = loom.bake();
+      templates.set(key, geo);
+    }
+    return geo;
   }
-  const levels = geo;
-  const { act, lamp, shadow, mesh } = dressRig(r, p, levels[0]);
+  let look = appointment ? p.look : firstLook ?? preferred();
+  let levels = geometry(look);
+  const { act, lamp, shadow, expression, drape, mesh } = dressRig(r, p, levels[0]);
   let level = 0;
   const wrist = new T.Quaternion();
   const holdCup = new T.Euler(0, 0, 0, "YXZ");
@@ -56,7 +73,13 @@ export function cast(kind: CastKind, variant = 0) {
     const farCutoff = (dead ? 12.84 : 10.42) + (level === 2 ? -0.71 : 0.71);
     const middle = (dead ? 5.924 : 4.61) + (level === 0 ? 0.426 : -0.426);
     const next = range > farCutoff ? 2 : range > middle ? 1 : 0;
-    if (level !== next) {
+    const suit = pose.look ?? preferred();
+    const change = person && !appointment && suit !== look && !!attire[suit];
+    if (change) {
+      look = suit;
+      levels = geometry(look);
+    }
+    if (level !== next || change) {
       level = next;
       mesh.geometry = levels[next];
     }
@@ -65,6 +88,8 @@ export function cast(kind: CastKind, variant = 0) {
     const seat = clamp(pose.seated ?? 0);
     const toast = clamp(pose.toast ?? 0);
     const talking = clamp(pose.speak ?? 0);
+    const annoyed = clamp(pose.annoyed ?? 0);
+    mesh.material.uniforms.annoyed.value = annoyed;
     const rush = clamp(pose.attack ?? 0);
     const stretch = clamp(pose.reach ?? 0);
     const offer = clamp(pose.offer ?? 0);
@@ -76,6 +101,7 @@ export function cast(kind: CastKind, variant = 0) {
     );
     const alarm = clamp(pose.alarm ?? (dead ? 0.17 : 0));
     const movement = clamp(pose.walk ?? 0) * (1 - seat) * (1 - pickup);
+    const shoes = clamp(pose.shoes ?? 0) * (1 - movement);
     const waiting =
       kind === "date" && (p.i === 1 || p.i === 2)
         ? seat * (1 - handleWeight)
@@ -174,6 +200,7 @@ export function cast(kind: CastKind, variant = 0) {
             0.036 * Math.sin(off * 1.46) +
             (dead ? 0.075 * pain : 0),
       twist +
+        (pose.tilt ?? 0) +
         0.026 * Math.sin(off * 1.26) +
         0.047 * toast +
         (date && !dead ? 0.054 * stretch : 0),
@@ -190,7 +217,7 @@ export function cast(kind: CastKind, variant = 0) {
         ? 0
         : gauss(off % 4.37, 1.087, 0.068) +
           0.967 * gauss(off % 7.61, 3.217, 0.071);
-    eyes.scale.y = 1 - 0.984 * clamp(blink);
+    eyes.scale.y = (1 - 0.984 * clamp(pose.eyelids ?? blink)) * (1 - 0.225 * annoyed);
     // Brief eye contact returns between glances. The irises shift in the
     // sockets, while the wetline and eyelashes stay attached to the lids.
     if (!dead && !wedding && !commuter) {
@@ -201,6 +228,15 @@ export function cast(kind: CastKind, variant = 0) {
       r.gaze.position.y =
         -0.00028 * (natural + emphasis) + 0.00028 * dart - 0.00079 * reading;
     }
+    if (person) {
+      const warmth = pose.smile ?? (offer * 0.8 + 0.17 * talking + toast * 0.5 - 0.81 * alarm);
+      expression.set(
+r.gaze.position.x * 90 + yaw * 0.076 - (pose.lookAtLens ?? 0) * 0.71,
+        r.gaze.position.y * 90 - 0.097 * pitch,
+eyes.scale.y,
+clamp(warmth, -1, 1)
+);
+    }
     const speech = clamp(
       0.527 + 0.325 * Math.sin(t * 21.64) + 0.238 * Math.cos(t * 13.17),
     );
@@ -209,7 +245,7 @@ export function cast(kind: CastKind, variant = 0) {
       : talking * speech;
     jaw.rotation.x = (wraith ? 0.257 : watcher ? 0.183 : 0.045) * opening;
     jaw.position.y =
-      jaw.rest.y - (wraith ? 0.019 : watcher ? 0.014 : 0.003) * opening;
+      jaw.rest.y - (wraith ? 0.019 : watcher ? 0.014 : person ? 0.0045 : 0.003) * opening;
     locks.rotation.set(
       0.047 * movement + 0.042 * natural - 0.612 * pickup,
       -0.131 * yaw,
@@ -234,7 +270,7 @@ export function cast(kind: CastKind, variant = 0) {
       const lift = (0.098 + 0.137 * rush) * pass * movement;
       const fy = hips.position.y - p.ankle - lift;
       const fz = mix(
-        footTravel * far + 0.029 * s * (1 - movement) + pickup * 0.16,
+        footTravel * far + 0.029 * s * (1 - movement) + pickup * 0.16 + shoes * (0.046 - s * 0.009),
         0.411,
         seat,
       );
@@ -266,6 +302,12 @@ export function cast(kind: CastKind, variant = 0) {
         fore = mix(fore, -1.107, seat);
         spread += 0.084 * seat * s;
       }
+      if (kind === "camera" && s < 0) {
+        upper = mix(-0.36, -1.34, toast);
+        fore = mix(-1.08, -1.24, toast);
+        spread = -0.11;
+        turn = 0.16;
+      }
       if (kind === "relative" && s < 0) {
         upper =
           mix(-0.317 - seat * 0.103, -1.169, toast) +
@@ -282,7 +324,7 @@ export function cast(kind: CastKind, variant = 0) {
       }
       if (date && !dead) {
         if (s > 0) {
-          upper = seat * -0.375 + 0.091 * stepArm;
+          upper = seat * -0.375 + 0.091 * stepArm + (pose.posing ?? 0) * 0.67;
           fore = -0.087 - 0.193 * seat;
           spread = s * (0.213 + 0.155 * seat);
         } else {
@@ -300,6 +342,16 @@ export function cast(kind: CastKind, variant = 0) {
           liftHand = mix(liftHand, 0.069, show);
           turn = mix(turn, 0.038, show);
           roll *= 1 - show;
+          const tap = pose.thanks ?? 0;
+          if (tap > 0) {
+            const beat = pose.knock ?? 0;
+            upper = mix(upper, -0.52 - 0.06 * beat, tap);
+            fore = mix(fore, -1.496 + 0.169 * beat, tap);
+            turn = mix(turn, 0.043, tap);
+            spread = mix(spread, -0.268, tap);
+            roll = mix(roll, 1.37, tap);
+            liftHand = mix(liftHand, 0.43 + 0.211 * beat, tap);
+          }
         }
       }
       if (dead) {
@@ -331,6 +383,16 @@ export function cast(kind: CastKind, variant = 0) {
         spread = mix(spread, wraith ? 0.694 : 0.483, pickup);
         turn *= 1 - pickup;
       }
+      if (annoyed && s < 0) {
+        // Lin brings her free hand to her waist and tips her elbow out.
+        const handOnHip = annoyed * (1 - movement) * (1 - carrying);
+        upper = mix(upper, 0.836, handOnHip);
+        fore = mix(fore, -1.923, handOnHip);
+        spread = mix(spread, -0.324, handOnHip);
+        turn = mix(turn, 0.803, handOnHip);
+        liftHand = mix(liftHand, 0.343, handOnHip);
+        roll = mix(roll, -0.51, handOnHip);
+      }
       arm.rotation.set(upper, turn, spread, "YXZ");
       elbow.rotation.set(fore, 0, 0);
       hand.rotation.set(liftHand, roll, 0.031 * s);
@@ -354,10 +416,10 @@ export function cast(kind: CastKind, variant = 0) {
         continue;
       }
       if (handle && s < 0) {
-        handle(pickup, handleWeight, run, cycle, waiting, t);
+        handle(pickup, handleWeight, run, cycle, waiting, t, pose.cup);
         const grip = Math.max(
           smooth((pickup - 0.71) / 0.29) * 0.868,
-          clamp(offer + carrying),
+          clamp(offer + carrying + (pose.cup?.weight ?? 0)),
         );
         const curl = p.i === 1 ? 1.039 + 0.043 * Math.sin(t * 2.04) : -0.258;
         prop.rotation.set(
@@ -384,6 +446,8 @@ export function cast(kind: CastKind, variant = 0) {
         prop.rotateX(-stepArm * 0.358);
       } else prop.rotateX(toast * 0.117);
     }
+    if (person) drape.set(limbs[0].thigh.rotation.x, limbs[1].thigh.rotation.x, seat, shoes);
+    perform?.(pose);
     r.sync();
     act.set(t, rush, alarm, near);
     lamp.set(
@@ -394,5 +458,5 @@ export function cast(kind: CastKind, variant = 0) {
     shadow.position.z = seat * 0.23 - 0.092 * movement;
   }
   update({ time: 0 });
-  return { root, head, eyes, palm, update, height: p.height };
+  return { root, head, eyes, palm, leftHand: limbs[1].hand, rightHand: limbs[0].hand, device: limbs[0].prop, update, height: p.height };
 }

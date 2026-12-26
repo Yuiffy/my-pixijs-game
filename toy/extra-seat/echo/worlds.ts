@@ -1,3 +1,5 @@
+import { trainReply } from "./trainReply";
+import { walkView } from "./walkView";
 import { arrivalHall } from "./lobby";
 import * as T from "three";
 import { fuse, scene } from "./art";
@@ -12,6 +14,8 @@ import { weddingGuests } from "./guests";
 import { maps } from "./maps";
 import { wings } from "./wing";
 import { stagedReunion } from "./reunion";
+import { hoursFilm } from "./hoursFilm";
+import { thirdCup } from "./dateThird";
 import { stagedDates } from "./dates";
 import { family, meetings } from "./encounter";
 import type { Play } from "./play";
@@ -46,9 +50,13 @@ function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer):
     const terrace = yield* stagedDates(camera, renderer);
     yield 0.55;
     const cast = meetings();
+    const coffee = thirdCup();
+    const lastView = hoursFilm();
     yield 0.9;
     return (p: Play) => {
       terrace(p.clock, p.story, p);
+      coffee(p);
+      lastView(p);
       cast(p);
     };
   }
@@ -59,6 +67,8 @@ function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer):
   yield 0.384;
   const update = actors();
   yield 0.44;
+  const walk = walkView();
+  const reply = trainReply();
   const sub = station(camera);
   yield 0.56;
   const interior = interiors(camera);
@@ -67,7 +77,7 @@ function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer):
   const morning = dawn();
   yield 0.81;
   const guests = weddingGuests();
-  maps();
+  const plans = maps();
   yield 0.87;
   const rooms = wings(camera);
   yield 0.966;
@@ -83,10 +93,14 @@ function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer):
       p.stitch,
       washers,
       p.x,
+      p.pair,
     );
     rain(p.clock, p);
     update(p);
     lift(p);
+    walk(p);
+    reply(p, renderer, camera);
+    plans(p.pair);
     sub(p);
     interior(p);
     after(p);

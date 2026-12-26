@@ -1,4 +1,5 @@
 import * as T from "three";
+import { maintenanceNotice, thresholdLight } from "./reunionPassage";
 import { frostedPane, rainTracks } from "./reunionLanding";
 import { foldedRedUmbrella } from "./reunionUmbrella";
 import {
@@ -528,6 +529,7 @@ function exterior() {
 }
 function landing() {
   elevator(17.41, -1);
+  maintenanceNotice();
   elevator(23.49, 1);
   postRoom();
   exterior();
@@ -852,6 +854,7 @@ export function corridor(): ReunionFrame {
     return [
       pane207,
       pane209,
+      thresholdLight(),
       lamp(28.672, 100, true),
       lamp(32.816, 100, false, true),
       lamp(39.22),

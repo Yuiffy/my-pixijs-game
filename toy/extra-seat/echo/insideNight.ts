@@ -1,3 +1,4 @@
+import { secondShift, borrowedChair } from "./insideShift";
 import { contact } from "./insideShade";
 import type { Steam } from "./insideSteam";
 import { box, half, pi, pool } from "./art";
@@ -445,10 +446,10 @@ function shelfFiles(x: number, z: number, s: number, mode: number) {
 }
 
 function chair(x: number, z: number, s: number, r: number) {
-  // Pushed under the edge of the desk. The back and base stay within the
-  // original feet of the partition, so the surrounding path remains clear.
   const u = x + 0.076 * r;
-  const v = z + 0.696 * s;
+  const vacant = !borrowedChair(z, s, r);
+  const v = z + (vacant ? 0.696 : 1.186) * s;
+  if (!vacant) block(u - 0.239, u + 0.239, v - 0.164, v + 0.221, 1.04);
   const yaw = s > 0 ? 0 : pi;
   const width = 0.517;
   contact(u, base + 0.015, v, 0.925, 0.861, 0.782);
@@ -740,10 +741,10 @@ function workSigns(prints: Prints) {
     c.fillStyle = "#c2eeed";
     c.font = `bold 78px ${body}`;
     c.textAlign = "center";
-    c.fillText("延时打卡　6 秒", 480, 106);
+    c.fillText("← 公司　　　家里 →", 480, 106);
     c.font = `41px ${body}`;
     c.fillStyle = "#a9d5d7";
-    c.fillText("第二个人会重复你的脚步", 480, 180);
+    c.fillText("打卡后 6 秒，影子将重复你的脚步", 480, 180);
   });
   box(0, base + 2.56, 116.711, 3.24, 0.77, 0.16, ink);
   prints.add(sign, 0, base + 2.535, 116.618, 2.704, 0.636, pi);
@@ -845,17 +846,22 @@ export function nightOffice(steam: Steam) {
   workSigns(prints);
   officeCeiling(prints);
   prints.mount();
+  const late = secondShift();
   let following = false;
   return (p: Play) => {
+    late(p);
     if (p.region !== 5 && !following) return;
     const copy = p.region === 5 ? p.echoes.copies[0] : undefined;
     following = !!copy;
     // When the other you crosses a desk's line of sight, the time clock
     // checks in the same employee twice. This also reads from the centre aisle.
+    const age = p.clock - p.side.visit.signedAt;
     for (const seat of screens) {
       const depth = copy ? (copy.z - seat.z) * seat.side : 0;
       const dx = copy ? Math.abs(copy.x - seat.x) : 32;
-      const seen = depth > 0.06 && depth < 5.69 && dx < 1.248;
+      const ripple = age - (9 - seat.x) * 0.178;
+      const after = p.region === 5 && ripple > 0 && ripple < 2.43;
+      const seen = after || (depth > 0.06 && depth < 5.69 && dx < 1.248);
       if (seen !== seat.switched) {
         prints.replace(seat.plate, seen ? decals.screens[4] : seat.original);
         prints.intensity(seat.keyboard, seen ? 1.59 : 1);
@@ -864,7 +870,7 @@ export function nightOffice(steam: Steam) {
       }
       if (seen) prints.intensity(
           seat.plate,
-          1.09 + 0.41 * clamp(1 - dx * 0.881) + 0.114 * Math.sin(p.clock * 18),
+          1.09 + 0.41 * (after ? 1 : clamp(1 - dx * 0.881)) + 0.114 * Math.sin(p.clock * 18),
         );
     }
   };

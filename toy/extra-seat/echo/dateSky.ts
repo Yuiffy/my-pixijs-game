@@ -2,7 +2,7 @@ import * as T from "three";
 import { paint, pi } from "./art";
 import { riverX } from "./datePlan";
 import type { Kit } from "./dateKit";
-import { dateFog } from "./dateLight";
+import { dateFog, panorama } from "./dateLight";
 
 function skyline(k: Kit) {
   const sky = paint(4096, 1024, (c, w, h) => {
@@ -173,25 +173,11 @@ function skyline(k: Kit) {
   return sky;
 }
 
-const panorama = `
-  uniform sampler2D city;
-  vec3 skyColor(vec3 dir){
-    float u=.5+atan(dir.x,dir.z)*.15915494;
-    float v=.467+asin(clamp(dir.y,-1.,1.))*.823;
-    v=clamp(v,.005,.995);
-    vec3 a=texture2D(city,vec2(u,v)).rgb;
-    a*=.8+.057*sin(t*1.2+u*386.0);
-    vec3 haze=mix(vec3(.02,.039,.065),vec3(.028,.014,.038),fear);
-    a=mix(a,a*vec3(.85,.53,.83),fear);
-    a=mix(a,vec3(.35,.165,.122),.19*peace);
-    return a+haze*.32;
-  }
-`;
-
 // A camera-centered skyline is drawn before the opaque city. It does not
 // consume the 33 m near-scene depth range or appear on the older maps.
 export function atmosphere(k: Kit) {
   const city = skyline(k);
+  k.lights.uniforms.city.value = city;
   const dome = new T.Mesh(
     new T.SphereGeometry(1, 40, 24),
     new T.ShaderMaterial({

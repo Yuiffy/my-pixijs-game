@@ -1,179 +1,127 @@
 import * as T from "three";
 import { pi, vec } from "./art";
-import { furnishing } from "./reunionFurniture";
+import { palmKit, type PalmKit, type Knot, skin as skinTone } from "./palmKit";
+import { toastGrip } from "./toastGrip";
+import { gripPose } from "./gestureGrip";
+import { openPose } from "./gestureOpen";
 import { foldedRedUmbrella } from "./reunionUmbrella";
 import { reunionActions } from "./reunionPlan";
 import { dist } from "./plan";
 import type { Play } from "./play";
 import { ramp } from "./walker";
 
-const skin = 0xe3ad91;
-const blush = 0xdc9279;
-const shade = 0xc08a72;
-const thumb = 0xeba386;
-const crease = 0xaf7361;
-const shirt = 0x364240;
-const sleeve = 0x273435;
-const fabric = 0x526055;
-
-// All pieces are shaped around a grip, in metres, looking down the -Z axis.
-// Mirror the cupped palm for the other arm. The wrist remains below the lens.
-function hands(closed: boolean) {
-  const k = furnishing(1.53);
-  const { shape, filament } = k;
-  const segment = (from: number[], to: number[], radius: number, c: number) => {
-    const a = vec(from[0], from[1], from[2]);
-    const b = vec(to[0], to[1], to[2]);
-    const dir = b.clone().sub(a);
-    const mid = b.clone().lerp(a, 0.5);
-    const bone = new T.CylinderGeometry(
-      radius * 0.93,
-      radius,
-      dir.length(),
-      12,
-    );
-    bone.applyQuaternion(
-      new T.Quaternion().setFromUnitVectors(vec(0, 1, 0), dir.normalize()),
-    );
-    k.add(bone.translate(mid.x, mid.y, mid.z), c, 0.021);
-    shape(
-      ...(to as [number, number, number]),
-      2 * radius,
-      2 * radius,
-      2 * radius,
-      c,
-    );
-  };
-  const base = closed ? [0.048, -0.019, 0.022] : [0, 0, 0.028];
-  const wrist = closed ? [0.083, -0.074, 0.101] : [0.021, -0.032, 0.104];
-  const elbow = closed ? [0.229, -0.308, 0.256] : [0.114, -0.17, 0.293];
-  segment(base, wrist, 0.03, shade);
-  segment(wrist, elbow, 0.052, sleeve);
-  for (let i = 0; i < 9; i++) {
-    const t = 0.022 + i * 0.027;
-    const a = wrist.map((v, j) => v + t * (elbow[j] - v));
-    const b = wrist.map((v, j) => v + (t + 0.024) * (elbow[j] - v));
-    const g = new T.CylinderGeometry(
-      0.045 + i * 0.00043,
-      0.045 + i * 0.00043,
-      0.0092,
-      20,
-    );
-    const dir = vec(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
-    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(vec(0, 1, 0), dir));
-    k.add(
-      g.translate(a[0], a[1], a[2]),
-      i === 0 ? fabric : i % 2 ? shirt : sleeve,
-      0.012,
-    );
-  }
-  if (closed) {
-    shape(
-      0.04,
-      -0.004,
-      0.011,
-      0.05,
-      0.093,
-      0.091,
-      skin,
-      -0.2,
-      -0.19,
-      -0.33,
-      17,
-    );
-    for (let i = 0; i < 4; i++) {
-      const y = 0.026 - i * 0.021;
-      const r = 0.01085 - i * 0.00045;
-      const a = [0.041, y, -0.006];
-      const b = [0.015, y + 0.003, -0.032];
-      const c = [-0.018, y + 0.002, -0.027];
-      const d = [-0.029, y - 0.004, -0.008];
-      segment(a, b, r, shade);
-      segment(b, c, r, blush);
-      segment(c, d, r, skin);
-      shape(-0.035, y - 0.001, -0.012, 0.005, 0.013, 0.014, 0xe7b99d, -0.36);
-      filament(
-        [
-          [0.013, y - 0.003, -0.04],
-          [0.013, y + 0.004, -0.04],
-        ],
-        0.0006,
-        crease,
-      );
-    }
-    shape(0.029, 0.003, 0.033, 0.05, 0.065, 0.042, blush, 0, 0.31, -0.13, 14);
-    segment([0.029, 0.003, 0.035], [0.004, 0.026, 0.032], 0.0134, thumb);
-    segment([0.004, 0.026, 0.032], [-0.022, 0.011, 0.025], 0.0128, skin);
-    shape(-0.018, 0.013, 0.037, 0.017, 0.014, 0.003, 0xf3c2a4, 0, 0, 0.5);
-  } else {
-    shape(0, 0.001, 0.006, 0.091, 0.036, 0.114, skin, 0, 0.17, 0, 18);
-    shape(0.026, 0.004, -0.002, 0.039, 0.031, 0.086, shade, 0, 0.04, 0.06, 13);
-    shape(
-      -0.025,
-      0.012,
-      0.022,
-      0.036,
-      0.027,
-      0.055,
-      blush,
-      0,
-      -0.032,
-      0.087,
-      14,
-    );
-    for (let i = 0; i < 4; i++) {
-      const x = (i - 1.5) * 0.0202;
-      const z = -[0.101, 0.114, 0.104, 0.082][i];
-      const y = 0.044 + 0.004 * Math.abs(i - 1);
-      const r = 0.01043 - i * 0.0005;
-      const a = [x, 0.003, -0.032];
-      const b = [x * 1.04, 0.009, z * 0.67];
-      const c = [x * 1.03, y * 0.58, z * 0.88];
-      const d = [x * 0.989, y, z];
-      segment(a, b, r, skin);
-      segment(b, c, r * 0.98, skin);
-      segment(c, d, r * 0.965, blush);
-      filament(
-        [
-          [b[0] - 0.006, b[1] + 0.008, b[2] + 0.002],
-          [b[0] + 0.006, b[1] + 0.008, b[2]],
-        ],
-        0.00069,
-        crease,
-      );
-    }
-    segment([-0.027, 0.014, 0.017], [-0.047, 0.029, -0.008], 0.013, blush);
-    segment([-0.047, 0.029, -0.008], [-0.045, 0.045, -0.039], 0.012, skin);
-    filament(
-      [
-        [-0.029, 0.017, -0.02],
-        [0.002, 0.019, -0.012],
-        [0.027, 0.015, -0.019],
-      ],
-      0.00075,
-      crease,
-    );
-    filament(
-      [
-        [-0.008, 0.018, 0.038],
-        [-0.006, 0.019, 0.014],
-        [-0.019, 0.017, -0.006],
-      ],
-      0.00068,
-      crease,
-    );
-  }
-  return new T.Mesh(
-    k.finish(),
-    new T.MeshBasicMaterial({ vertexColors: true }),
+// The exposed wrist and cuff overlap in all three poses. Keep the same
+// charcoal knit, folded ribbing and warm edging as the wrist at the tea table.
+function sleeve(k: PalmKit, closed: boolean) {
+  const end = closed ? vec(83, -74, 101) : vec(21, -32, 104);
+  const dir = (closed ? vec(229, -308, 256) : vec(114, -170, 293)).sub(end).normalize();
+  const section = (t: number, a: number, b: number): Knot => [
+    end.x + dir.x * t,
+    end.y + dir.y * t,
+    end.z + dir.z * t,
+    a,
+    b,
+  ];
+  const join: Knot[] = closed
+    ? [
+        [54, -26, 37, 22, 28],
+        [60, -35, 49, 25, 31],
+        [69, -52, 72, 25.9, 30.7],
+      ]
+    : [
+        [12, -14, 55, 28, 20],
+        [16, -20, 72, 31, 23],
+        [19, -26, 89, 31.5, 22.4],
+      ];
+  k.tube([...join, section(4, 31.3, 27), section(37, 34, 33), section(69, 34, 35)], skinTone, 32);
+  const wool = 0x273738;
+  const rib = 0x384747;
+  k.tube(
+    [
+      section(-1, 32, 26),
+      section(-1.4, 37, 33),
+      section(1, 40, 36),
+      section(5, 40.1, 36.5),
+      section(16, 40, 37),
+      section(31, 42, 39),
+      section(47, 43, 40),
+      section(49, 42, 39),
+    ],
+    rib,
+    48,
   );
+  for (const t of [3, 8, 33, 41]) {
+    const a = t < 20 ? 40 : 42.5;
+    k.tube(
+      [section(t - 1.1, a - 0.4, a - 3.8), section(t, a + 1.1, a - 2.5), section(t + 1, a - 0.3, a - 3.5)],
+      t === 8 || t === 41 ? 0x65736b : wool,
+      36,
+    );
+  }
+  const cloth = k.tube(
+    [
+      section(37, 38, 36),
+      section(40, 45, 42),
+      section(47, 49, 46),
+      section(53, 48, 45),
+      section(76, 48.4, 45.1),
+      section(103, 52, 49),
+      section(129, 50, 47),
+      section(180, 56, 54),
+      section(253, 63, 58),
+      section(318, 64, 62),
+    ],
+    wool,
+    36,
+  );
+  const pos = cloth.attributes.position;
+  const normals = cloth.attributes.normal;
+  for (let n = 0; n < pos.count; n++) {
+    const a = ((n % 36) * Math.PI) / 18;
+    const t = cloth.attributes.uv.getY(n);
+    const crumple =
+      0.0018 * Math.sin(5 * a + 8 * t) +
+      0.0014 * Math.cos(7 * a - 5 * t) +
+      0.0029 * Math.sin(37 * t + Math.cos(a * 3) + 0.62 * Math.sin(4 * a)) * Math.exp(-9 * (t - 0.3) ** 2);
+    pos.setXYZ(
+      n,
+      pos.getX(n) + normals.getX(n) * crumple,
+      pos.getY(n) + normals.getY(n) * crumple,
+      pos.getZ(n) + normals.getZ(n) * crumple,
+    );
+  }
+  cloth.computeVertexNormals();
+}
+
+const palms = new Map<string, T.Mesh>();
+function hands(closed: boolean, waving = false) {
+  const key = closed ? "grip" : waving ? "wave" : "basin";
+  let palm = palms.get(key);
+  if (!palm) {
+    const k = palmKit();
+    if (closed) gripPose(k);
+    else openPose(k, waving);
+    sleeve(k, closed);
+    palm = k.bake();
+    palms.set(key, palm);
+  }
+  return palm.clone();
 }
 
 export const grasp = () => hands(true);
+export function raisingCup() {
+  const k = palmKit();
+  toastGrip(k);
+  sleeve(k, true);
+  return k.bake();
+}
 
 export function dailyGestures(camera: T.Camera) {
   const right = hands(false);
   const left = right.clone();
+  const wave = hands(false, true);
+  wave.scale.setScalar(0.31);
+  camera.add(wave);
   left.scale.x = -1;
   const closed = grasp();
   const red = foldedRedUmbrella();
@@ -192,6 +140,17 @@ export function dailyGestures(camera: T.Camera) {
   return (p: Play) => {
     const s = p.story;
     const home = s.homeLife;
+    // Only raise the arm if the player chooses to return the wave.
+    const reply = p.walk.farewell;
+    wave.visible = p.together && reply > 0.52;
+    if (wave.visible) {
+      const time = 2.62 - reply;
+      const raised = ramp(time / 0.38) * ramp((reply - 0.52) / 0.49);
+      const tilt = Math.sin(8.17 * time) * raised;
+      wave.position.set(0.278 - 0.039 * raised + 0.018 * tilt, -0.46 + 0.404 * raised, -0.461);
+      wave.position.multiplyScalar(wave.scale.x);
+      wave.rotation.set(0.61 + 0.69 * raised, -0.075, 0.12 - 0.26 * tilt, "ZXY");
+    }
     const wet = home.sink;
     const age = 3 - wet;
     const h =
@@ -237,17 +196,15 @@ export function dailyGestures(camera: T.Camera) {
         -0.55 + lift * (carrying ? 0.337 : 0.411) + 0.012 * sway,
         -0.48 + 0.018 * Math.sin(p.clock),
       );
-      hold.rotation.set(
-        0.071 + 0.045 * sway,
-        -0.13,
-        -0.1 - 0.106 * Math.sin(p.clock * 0.6),
-      );
+      hold.rotation.set(0.071 + 0.045 * sway, -0.13, -0.1 - 0.106 * Math.sin(p.clock * 0.6));
       red.rotation.set(-pi * 0.618 - 0.14 * (1 - lift), 0.21, 0.689, "YXZ");
       red.rotateY(0.55);
       // Carry with the thumb towards the crook. The fingers stay wrapped
       // around the handle as the folded canopy swings away from the body.
       const up = vec(0, -1, 0).applyQuaternion(red.quaternion);
-      const side = vec(0, 0, 0).crossVectors(up, vec(0, 0, 1)).normalize();
+      const side = vec(0, 0, 0)
+        .crossVectors(up, vec(0, 0, 1))
+        .normalize();
       const back = vec(0, 0, 0).crossVectors(side, up);
       closed.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side, up, back));
     }

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { box, paint, pool, scene, tube } from "./art";
-import { walls } from "./plan";
+import { clamp, walls } from "./plan";
+import { figuresInGlass, behindGlass } from "./insideFrost";
 import type { Play } from "./play";
 import { base, panel, tau } from "./insideCraft";
 
@@ -254,9 +255,15 @@ export function cityWindows() {
   g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
   g.setIndex(faces);
   const weather = new T.Vector2();
+  const impression = new T.Vector2();
   const material = new T.ShaderMaterial({
     side: T.DoubleSide,
-    uniforms: { sky: { value: skyline() }, weather: { value: weather } },
+    uniforms: {
+      sky: { value: skyline() },
+      weather: { value: weather },
+      figures: { value: figuresInGlass() },
+      impression: { value: impression },
+    },
     vertexShader: `
       varying vec3 point;
       void main(){
@@ -269,6 +276,8 @@ export function cityWindows() {
       varying vec3 point;
       uniform sampler2D sky;
       uniform vec2 weather;
+      uniform vec2 impression;
+      uniform sampler2D figures;
       float hash(float n){return fract(sin(n*127.1)*43758.5453);}
       vec4 band(vec2 p,float layer){
         return texture2D(sky,vec2(p.x,(2.-layer+clamp(p.y,.011,.988))/3.));
@@ -289,6 +298,7 @@ export function cityWindows() {
         c=mix(c,blocks.rgb,blocks.a*.81);
         c=mix(c,terrace.rgb,terrace.a*.923);
         c*=mix(vec3(.76,.914,1.02),vec3(.403,.72,.915),zone);
+        ${behindGlass}
         float drip=point.z*117.+point.y*.87;
         float id=floor(drip);
         float speed=.256+.372*hash(id+71.);
@@ -311,5 +321,10 @@ export function cityWindows() {
     `,
   });
   scene.add(new T.Mesh(g, material));
-  return (p: Play) => weather.set(p.clock, Math.max(0, p.echoes.flash));
+  return (p: Play) => {
+    const { flash, phase } = p.echoes;
+    weather.set(p.clock, Math.max(0, flash));
+    const up = clamp((1.19 - flash) * 2.32);
+    impression.set(phase ? up : 0, phase === 2 ? up : 0);
+  };
 }

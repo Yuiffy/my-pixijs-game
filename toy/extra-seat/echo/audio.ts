@@ -11,10 +11,44 @@ export function audio(p: Play) {
   let muted = false;
   let next = 0;
   let details = 0;
+  let mix: GainNode;
   let echoBus: GainNode;
   let score: ReturnType<typeof radio>;
   let pulse = 0;
   let rasp = 0;
+  function openScene() {
+    mix = ctx.createGain();
+    mix.connect(master);
+    echoBus = ctx.createGain();
+    echoBus.gain.value = 0.13;
+    const delay = ctx.createDelay(0.25);
+    delay.delayTime.value = 0.174;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 1680;
+    echoBus.connect(delay).connect(filter).connect(mix);
+    filter.connect(echoBus);
+  }
+  // A suspended context preserves even the delayed hits in a sound. Fade
+  // their entire route (including echoes) before the next chapter can play.
+  function resetScene() {
+    if (!ctx) return;
+    const previous = mix;
+    const feedback = echoBus;
+    const now = ctx.currentTime;
+    previous.gain.setValueAtTime(1, now);
+    previous.gain.linearRampToValueAtTime(0, now + 0.035);
+    window.setTimeout(() => {
+      previous.disconnect();
+      feedback.disconnect();
+    }, 90);
+    openScene();
+    score.resetScene(mix, echoBus);
+    next = 0;
+    details = 0;
+    pulse = 0;
+    rasp = 0;
+  }
   function start() {
     if (ctx) {
       ctx.resume();
@@ -32,16 +66,8 @@ export function audio(p: Play) {
     limit.threshold.value = -14;
     limit.ratio.value = 6;
     master.connect(limit).connect(ctx.destination);
-    echoBus = ctx.createGain();
-    echoBus.gain.value = 0.13;
-    const delay = ctx.createDelay(0.25);
-    delay.delayTime.value = 0.174;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 1680;
-    echoBus.connect(delay).connect(filter).connect(master);
-    filter.connect(echoBus);
-    score = radio(ctx, master, echoBus, p);
+    openScene();
+    score = radio(ctx, mix, echoBus, p);
     noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const arr = noise.getChannelData(0);
     for (let i = 0; i < arr.length; i++) arr[i] = Math.random() * 2 - 1;
@@ -77,7 +103,7 @@ export function audio(p: Play) {
           0.92,
         )
       : 0;
-    pan.connect(master);
+    pan.connect(mix);
     pan.connect(echoBus);
     const vol = 0.23 + 0.77 / (1 + 0.17 * d);
     const tone = (
@@ -147,6 +173,81 @@ export function audio(p: Play) {
       return;
     }
     switch (kind) {
+      case "crowd":
+        for (const t of [0, 0.133, 0.279, 0.495, 0.674]) {
+          hit(1270 + t * 3111, 0.085, 0.11, t);
+          hit(217, 0.29, 0.21, t);
+        }
+        sweep(192, 512, 1.38, 0.31, 0.11, 2.6);
+        break;
+      case "spool":
+        sweep(2730, 1180, 0.24, 0.158, 0, 2.4);
+        for (let k = 0; k < 6; k++)hit(707 + k * 23, 0.021, 0.08, k * 0.039);
+        break;
+      case "stamp":
+        hit(223, 0.17, 0.39);
+        hit(606, 0.087, 0.42, 0.02);
+        sweep(1930, 660, 0.24, 0.29, 0.023, 1.8);
+        break;
+      case "throwFilm":
+        for (let j = 0; j < 6; j++) {
+          const at = 0.075 * j;
+          hit(1510 - 87 * (j % 3), 0.031, j === 0 ? 0.092 : 0.062, at);
+          hit(305, 0.045, 0.047, at + 0.024);
+        }
+        break;
+      case "dockHorn":
+        sweep(154, 139, 2.13, 0.34, 0, 23);
+        sweep(316, 284, 2.15, 0.25, 0.042, 17);
+        sweep(1467, 254, 2.53, 0.135, 0.053);
+        break;
+      case "teaFall":
+        sweep(613, 1597, 1.24, 0.226, 0.05, 1.38);
+        for (let j = 0; j < 21; j++)hit(877 + Math.random() * 940, 0.069, 0.122, j * 0.058);
+        break;
+      case "dockAir":
+        sweep(874, 185, 3.13, 0.143, 0, 0.8);
+        sweep(111, 167, 2.14, 0.165, 0.37);
+        break;
+      case "reelTooth":
+        hit(3900, 0.024, 0.126);
+        hit(871, 0.039, 0.134, 0.012);
+        break;
+      case "reelStop":
+        hit(610, 0.076, 0.256);
+        hit(2940, 0.042, 0.34, 0.056);
+        break;
+      case "meter":
+        tone(1762, 1575, 0.11, 0.26);
+        tone(1575, 1762, 0.09, 0.21, 0.095);
+        break;
+      case "focus":
+        tone(2171, 2184, 0.136, 0.33);
+        tone(2171, 2184, 0.114, 0.22, 0.113);
+        break;
+      case "canopy":
+        sweep(1716, 211, 0.48, 0.58, 0, 1.69);
+        hit(283, 0.3, 0.31, 0.104);
+        hit(2300, 0.12, 0.17, 0.129);
+        break;
+      case "shutter":
+      case "deflect":
+      case "kept": {
+        const blocked = kind === "deflect";
+        const loud = kind === "shutter";
+        const f = blocked ? 0.37 : 1;
+        for (const t of [0, 0.103]) {
+          hit(5430 * f, 0.081, 0.66, t);
+          hit(741 * f, 0.117, 0.57, t + 0.011);
+          tone(261 * f, 85, 0.17, loud ? 0.46 : 0.23, t, true);
+        }
+        if (loud) {
+          sweep(113, 3904, 0.96, 0.43, 0.037, 2);
+          tone(159, 32, 1.69, 0.59);
+          tone(2770, 2692, 1.32, 0.049, 0.13);
+        } else if (blocked) sweep(504, 2532, 0.73, 0.23, 0.14, 1.67);
+        break;
+      }
       case "curtain":
         sweep(711, 172, 0.56, 0.57, 0, 2.23);
         for (let i = 0; i < 8; i++)hit(1290 + i * 28, 0.092, 0.159, i * 0.047);
@@ -169,17 +270,17 @@ export function audio(p: Play) {
         sweep(1003, 527, 0.61, 0.15, 0.156);
         break;
       case "cable":
-        tone(72,58,.94,.17);
-        tone(126,81,.81,.083);
-        sweep(158,103,.73,.19,0,3.64);
-        hit(129,.23,.29,.77);
-        sweep(514,298,1.08,.079,.866);
+        tone(72, 58, 0.94, 0.17);
+        tone(126, 81, 0.81, 0.083);
+        sweep(158, 103, 0.73, 0.19, 0, 3.64);
+        hit(129, 0.23, 0.29, 0.77);
+        sweep(514, 298, 1.08, 0.079, 0.866);
         break;
       case "envelope":
-        hit(351,.186,.18);
-        hit(2491,.189,.171,.079);
-        sweep(1141,4826,.58,.279,.28);
-        sweep(3166,1211,.497,.24,.66);
+        hit(351, 0.186, 0.18);
+        hit(2491, 0.189, 0.171, 0.079);
+        sweep(1141, 4826, 0.58, 0.279, 0.28);
+        sweep(3166, 1211, 0.497, 0.24, 0.66);
         break;
       case "answerSteps":
         for (let i = 0; i < 4; i++) {
@@ -194,6 +295,72 @@ export function audio(p: Play) {
         sweep(317, 211, 0.43, 0.18, 0, 3.8);
         tone(289, 192, 0.21, 0.045, 0.065, true);
         hit(159, 0.15, 0.19, 0.36);
+        break;
+      case "studioRipple":
+        sweep(920, 184, 0.57, 0.16, 0, 0.74);
+        sweep(108, 571, 0.32, 0.17, 0.104, 1.34);
+        for (let i = 0; i < 5; i++) {
+          const hz = 403 + ((i * 247) % 361);
+          tone(hz, hz * 1.9, 0.069, 0.029, 0.041 + i * 0.058);
+        }
+        hit(269, 0.176, 0.123, 0.248);
+        break;
+      case "cafeKnock":
+      case "cafeReply": {
+        const outside = kind === "cafeKnock";
+        hit(outside ? 659 : 1345, 0.053, 0.284);
+        tone(outside ? 473 : 592, outside ? 351 : 458, 0.134, 0.109, 0.002, true);
+        tone(outside ? 1750 : 2260, outside ? 1692 : 2208, 0.092, 0.041, 0.01);
+        break;
+      }
+      case "cafeStrike":
+        hit(146, 0.24, 0.461);
+        hit(1313, 0.112, 0.173, 0.018);
+        sweep(1950, 206, 0.463, 0.291, 0.034, 0.731);
+        tone(185, 42, 0.714, 0.24, 0.009, true);
+        break;
+      case "cafeCrust":
+        sweep(2031, 780, 0.147, 0.057, 0, 0.86);
+        for (let i = 0; i < 7; i++)hit(689 + i * 457, 0.028, 0.059, 0.022 * i + Math.random() * 0.011);
+        break;
+      case "cafeRoll":
+        sweep(624, 251, 0.917, 0.125, 0.014, 1.6);
+        for (let i = 0; i < 11; i++) {
+          const t = 0.06 + i * 0.081;
+          hit(231 + 61 * (i % 3), 0.146, 0.117, t);
+          hit(1351 + 113 * (i % 4), 0.028, 0.093, t + 0.053);
+        }
+        hit(142, 0.242, 0.23, 1.037);
+        break;
+      case "cafeBell":
+        hit(2742, 0.11, 0.156);
+        tone(1661, 1657, 0.51, 0.024, 0.012, true);
+        tone(2475, 2464, 0.56, 0.023, 0.103, true);
+        break;
+      case "cafeClatter":
+        for (let i = 0; i < 4; i++) {
+          hit(2675, 0.042, 0.093, 0.057 * i);
+          tone(1204 + i * 136, 1198 + i * 136, 0.129, 0.031, 0.058 * i, true);
+        }
+        break;
+      case "cafeCheers":
+        hit(1349, 0.094, 0.166);
+        tone(1694, 1692, 0.284, 0.074, 0.008);
+        tone(2282, 2270, 0.518, 0.032, 0.056, true);
+        break;
+      case "teaTable":
+        hit(893, 0.061, 0.213);
+        tone(307, 225, 0.105, 0.098, 0.002);
+        break;
+      case "answerTea":
+        hit(492, 0.093, 0.28);
+        tone(224, 74, 0.29, 0.14, 0, true);
+        tone(1113, 868, 0.19, 0.021, 0.018);
+        break;
+      case "pourTea":
+        sweep(1340, 2131, 1.13, 0.16);
+        sweep(807, 1683, 1.26, 0.14, 0.024);
+        for (let j = 0; j < 25; j++)hit(620 + Math.random() * 1290, 0.062, 0.068, j * 0.046);
         break;
       case "tap":
         hit(1640, 0.132, 0.131);
@@ -480,12 +647,12 @@ export function audio(p: Play) {
       0.08,
     );
     drone.gain.setTargetAtTime(
-      p.echoes.arrived >= 0 || p.story.kind ? 0.003 : 0.013 + p.warning * 0.031,
+      p.extra ? 0.009 + p.warning * 0.04 : p.echoes.arrived >= 0 || p.story.kind ? 0.003 : 0.013 + p.warning * 0.031,
       ctx.currentTime,
       0.35,
     );
     rain.gain.setTargetAtTime(
-      (!p.story.city ? (p.story.indoors ? 0.021 : 0.031) : p.z > 165
+      (p.extra ? p.z < 0 ? 0.061 : 0.017 : !p.story.city ? (p.story.indoors ? 0.021 : 0.031) : p.z > 165
         ? 0.009
         : p.z > 28 && p.z < 45
           ? 0.11
@@ -498,12 +665,12 @@ export function audio(p: Play) {
     );
     const morning = p.echoes.arrived >= 0;
     echoBus.gain.setTargetAtTime(
-      p.region === 2 ? 0.32 : morning ? 0.049 : 0.147,
+      p.extra ? 0.122 : p.region === 2 ? 0.32 : morning ? 0.049 : 0.147,
       ctx.currentTime,
       0.35,
     );
     if (p.mode !== "play" || document.hidden || muted) return;
-    const terror = p.story.chase || p.warning > 0.19;
+    const terror = (!p.extra && p.story.chase) || p.warning > 0.19;
     if (terror && p.clock > pulse) {
       pulse = p.clock + 0.85 - p.warning * 0.39;
       fx("heartbeat");
@@ -511,6 +678,25 @@ export function audio(p: Play) {
     if (terror && p.clock > rasp) {
       rasp = p.clock + 2.31 + Math.random() * 1.36 - p.warning;
       fx("breath");
+    }
+    if (p.coffee !== null) {
+      if (p.clock > details) {
+        details = p.clock + 4.54 + Math.random() * 2.6;
+        if (p.z < 0)fx("scooter", { x: p.x - 2.7, z: -5.8 });
+        else if (p.coffee > 2)fx("bird", { x: p.x + 0.56, z: -3.11 });
+        else fx("porcelain", { x: 2.8, z: 6.42 });
+      }
+      return;
+    }
+    if (p.studio !== null) {
+      if (p.clock > details) {
+        details = p.clock + 4.39 + Math.random() * 3.65;
+        if (p.z > 22.6) fx("bird", { x: -1, z: 31 });
+        else if (p.z > 15.51) fx("pipe", { x: 4.4, z: 20.1 });
+        else if (p.z < 0) fx("scooter", { x: -3.7, z: -2.6 });
+        else fx("relay", { x: 2.7, z: 10.6 });
+      }
+      return;
     }
     if (!p.story.city) {
       if (p.clock > details) {
@@ -537,6 +723,7 @@ export function audio(p: Play) {
   }
   return {
     start,
+    resetScene,
     update,
     fx,
     snapshot: () => score?.snapshot() ?? null,

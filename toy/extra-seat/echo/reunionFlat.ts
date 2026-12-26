@@ -31,6 +31,7 @@ import {
   wine,
   type ReunionFrame,
 } from "./reunionCraft";
+import { deskDetails } from "./reunionFamiliar";
 import { reunionPhone } from "./reunionPlan";
 import { cushion, duvet, rug } from "./reunionTextiles";
 
@@ -659,8 +660,10 @@ export function furnishFlat(): ReunionFrame {
   printAboveBed();
   const phone = alarmPhone();
   const cup = echoCup();
+  const card = deskDetails();
   return (t, p, s) => {
     phone(t, p, s);
     cup(t, p, s);
+    card.visible = !!s;
   };
 }

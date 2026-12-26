@@ -67,6 +67,7 @@ function wallsFor(zone: "street" | "stairs" | "hall") {
 }
 export function build() {
   const room = olderRoom();
+  const wayfinding:ReturnType<typeof label>[] = [];
   const first = scene.children.length;
   // A continuous outer skin keeps the room's jambs and the mortar above
   // the sliding door in place when the interior is hidden.
@@ -127,7 +128,7 @@ export function build() {
         black,
       );
     }
-    label(
+    wayfinding.push(label(
       s * 3.57,
       1.72,
       6.899,
@@ -138,8 +139,8 @@ export function build() {
       "声控   /   同亮开闸",
       "#123733",
       "#dbdb9b",
-    );
-    label(
+    ));
+    wayfinding.push(label(
       s * 3.57,
       1.72,
       13.099,
@@ -150,7 +151,7 @@ export function build() {
       "声控   /   同亮开闸",
       "#123733",
       "#dbdb9b",
-    );
+    ));
     label(
       s * 11.976,
       s < 0 ? 2.683 : 2.25,
@@ -176,6 +177,10 @@ export function build() {
       "#afedbe",
     );
   }
+  const directions = [-1, 1].flatMap(side => [
+    label(side * 3.57, 1.72, 6.899, 1.82, 0.56, pi, side > 0 ? "洗衣房　→" : "←　洗衣房", "穿过洗衣房下楼", "#164338", "#b3f0d2"),
+    label(side * 3.57, 1.72, 13.099, 1.82, 0.56, 0, side > 0 ? "←　楼梯" : "楼梯　→", "棠下站　B 口", "#164338", "#b3f0d2"),
+  ]);
   const press = facadePress();
   hallDetails(press.put);
   press.print();
@@ -244,7 +249,10 @@ export function build() {
     stitch = 0,
     wash = 0,
     x?: number,
+    pair = false,
   ) => {
+    wayfinding.forEach((sign) => { sign.visible = !pair });
+    directions.forEach((sign) => { sign.visible = pair });
     const outside = outside203(z, x);
     hall.visible = outside && z < 41.8;
     parcels.visible = outside && z < 66.5;

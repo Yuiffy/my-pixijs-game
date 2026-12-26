@@ -1,4 +1,8 @@
 import { supper } from "./dawnSupper";
+import { measure } from "./dawnMeasure";
+import { laundry } from "./dawnLaundry";
+import { morningDust } from "./dawnLight";
+import { printOnSill } from "./dawnPaper";
 import { drapes, fan } from "./dawnCloth";
 import { roomDetails } from "./dawnRooms";
 import { morningX } from "./lastMeal";
@@ -8,7 +12,8 @@ import {
   ball,
   box,
   floor,
-  glow,
+  paint,
+  plane,
   label,
   light,
   pi,
@@ -27,56 +32,47 @@ const y = -7.2;
 const wood = 0x77523b;
 const iron = 0x293436;
 const linen = 0xf2d7b4;
+const haze = paint(128, 128, (c) => {
+  const glow = c.createRadialGradient(64, 64, 1, 64, 64, 64);
+  glow.addColorStop(0, "white");
+  glow.addColorStop(0.33, "#ffffff54");
+  glow.addColorStop(1, "#fff0");
+  c.fillStyle = glow;
+  c.fillRect(0, 0, 128, 128);
+});
 function morningView(x: number, index: number) {
   dawnWindow(x, index);
   for (let j = -3; j <= 3; j++) box(x + j * 1.47, y + 1.67, 180.817, 0.051, 2.62, 0.132, iron);
   box(x, y + 2.53, 180.82, 9.6, 0.044, 0.13, iron);
   box(x, y + 0.44, 180.593, 9.64, 0.16, 0.617, wood, 2);
-  for (let i = -7; i <= 7; i++) tube(
-      x + i * 0.66,
-      y + 0.47,
-      180.62,
-      x + i * 0.66,
-      y + 1.08,
-      180.62,
-      0.012,
-      iron,
-    );
+  for (let i = -7; i <= 7; i++) tube(x + i * 0.66, y + 0.47, 180.62, x + i * 0.66, y + 1.08, 180.62, 0.012, iron);
   tube(x - 4.77, y + 1.08, 180.62, x + 4.77, y + 1.08, 180.62, 0.03, iron);
-  glow(
+  // A billboard clips across the glass on oblique shots. Keep the flare
+  // parallel to the pane and let the muntins occlude it.
+  const reflection = new T.MeshBasicMaterial({
+    map: haze,
+    color: 0xffdea3,
+    transparent: true,
+    opacity: [0.24, 0.39, 0.46][index],
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  plane(
+    reflection,
     x + [-1.62, 0.119, -0.77][index],
     y + [1.73, 2.12, 1.946][index],
-    180.69,
-    0xffdea3,
+    180.746,
     4.81,
     4.93,
-    [0.24, 0.39, 0.46][index],
+    pi,
   );
-  for (let j = -1; j <= 1; j++) pool(
-      x + 2.8 * j,
-      y + 1.64,
-      180.15,
-      index === 0 ? 0xb5cfea : 0xffc981,
-      9,
-      8,
-    );
+  for (let j = -1; j <= 1; j++) pool(x + 2.8 * j, y + 1.64, 180.15, index === 0 ? 0xb5cfea : 0xffc981, 9, 8);
 }
 function boxes(x: number, z: number, n: number) {
   for (let j = 0; j < n; j++) {
     box(x, y + 0.33 + j * 0.653, z, 0.95, 0.648, 0.813, 0xb58b64, 0);
     box(x, y + 0.33 + j * 0.653, z, 0.154, 0.651, 0.818, 0x765539);
-    label(
-      x - 0.218,
-      y + 0.36 + j * 0.653,
-      z - 0.413,
-      0.31,
-      0.134,
-      pi,
-      "易 碎",
-      "",
-      "#b5966a",
-      "#552b1b",
-    );
+    label(x - 0.218, y + 0.36 + j * 0.653, z - 0.413, 0.31, 0.134, pi, "易 碎", "", "#b5966a", "#552b1b");
   }
   block(x - 0.48, x + 0.48, z - 0.41, z + 0.41, n * 0.65);
   shadow(x, z, 2.39, 1.72);
@@ -97,6 +93,18 @@ export function dawn() {
     box(x, y + 1.5, z, width, 3, d, 0xdcc7ac, 0);
     box(x, y + 0.093, z, width + 0.041, 0.186, d + 0.041, wood, 2);
   }
+  const shoe = document.getElementById("shoe") as HTMLImageElement;
+  const photo = new T.Texture(shoe);
+  photo.colorSpace = T.SRGBColorSpace;
+  photo.anisotropy = 4;
+  const expose = () => {
+    // Old saves and newly taken prints need not have the same dimensions.
+    photo.dispose();
+    photo.needsUpdate = true;
+  };
+  shoe.addEventListener("load", expose);
+  if (shoe.complete && shoe.naturalWidth) expose();
+  const print = new T.MeshBasicMaterial({ map: photo });
   const rooms = morningX.map((x, i) => {
     const start = scene.children.length;
     const tag = `dawn-${i}`;
@@ -120,11 +128,7 @@ export function dawn() {
         "#d6c4a8",
       );
       if (i === 0) {
-        for (let j = 0; j < 7; j++) boxes(
-            -16 + (j % 3) * 1.02,
-            173 + Math.floor(j / 3) * 1.09,
-            [1, 2, 1, 2, 1, 1, 3][j],
-          );
+        for (let j = 0; j < 7; j++) boxes(-16 + (j % 3) * 1.02, 173 + Math.floor(j / 3) * 1.09, [1, 2, 1, 2, 1, 1, 3][j]);
       } else if (i === 1) {
         box(-2.68, y + 0.38, 175.26, 2.42, 0.75, 3.64, wood, 2);
         box(-2.68, y + 0.779, 175.26, 2.46, 0.212, 3.66, linen, 0);
@@ -136,16 +140,33 @@ export function dawn() {
       const drape = drapes(x, i);
       const rotor = fan(x, 174.828, [0, 0.786, 1.04][i]);
       const room = roomDetails(x, i);
+      const action = new T.Group();
+      action.position.set(x, y, 0);
+      scene.add(action);
+      const dust = morningDust(action);
+      let tape: ReturnType<typeof measure> | undefined;
+      let hang: ReturnType<typeof laundry> | undefined;
+      const printTick = printOnSill(action, i, print);
       const tray = new T.Group();
       scene.add(tray);
       tray.position.set(x - 2.51, y + 0.528, 180.448);
       for (let j = 0; j < 9; j++) {
         const thing = keepsake(j);
-        thing.position.x = 0.49 * j;
+        thing.position.x = 0.45 * j;
         thing.rotation.y = 0.16 * Math.sin(j * 4);
         tray.add(thing);
       }
       return (p: Play) => {
+        dust(p.clock);
+        if (i === 0 && p.echoes.arrived === i) {
+          tape ??= measure(action);
+          tape(p.echoes.meal.filmTime, p.echoes.meal.heard);
+        }
+        if (i === 1 && p.echoes.arrived === i) {
+          hang ??= laundry(action);
+          hang(p.echoes.meal.filmTime, p.clock, p.echoes.meal.heard);
+        }
+        printTick(p);
         tray.children.forEach((model, j) => {
           model.visible = p.items.has(j);
         });
@@ -161,9 +182,7 @@ export function dawn() {
     return (p: Play) => {
       const show =
         p.z > 136.5 &&
-        (p.echoes.arrived === i ||
-          (p.echoes.arrived < 0 &&
-            (panels[7 + i].slide > 0.001 || p.z > 164.06)));
+        (p.echoes.arrived === i || (p.echoes.arrived < 0 && (panels[7 + i].slide > 0.001 || p.z > 164.06)));
       if (loose.visible !== show || (!show && baked[0]?.visible)) {
         loose.visible = show;
         baked.forEach((mesh) => {

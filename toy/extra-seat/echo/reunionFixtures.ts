@@ -1,4 +1,6 @@
 import * as T from "three";
+import { powderPanels } from "./reunionRestaurant";
+import { washLabels } from "./reunionFamiliar";
 import {
   ball,
   box,
@@ -381,6 +383,7 @@ function washer() {
 }
 function bathroom() {
   washer();
+  washLabels();
   vanity(96.396, 2.662, 1, false);
   toilet(96.442, 3.586, 1);
   const x = 97.227;
@@ -810,6 +813,7 @@ export function fixtures() {
   entry();
 }
 export function powderFurniture() {
+  powderPanels();
   vanity(98.404, 48.492, 1, true);
   toilet(101.501, 47.177, -1);
   for (const i of [-1, 1]) {

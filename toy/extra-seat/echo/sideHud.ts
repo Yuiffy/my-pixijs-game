@@ -1,4 +1,6 @@
-import { dist, type Point } from "./plan";
+import { dist, shifts, type Point } from "./plan";
+import { seats } from "./echoes";
+import { drawings } from "./insideVisit";
 import { brackets, cradle, icebox, inspection, threadLimit } from "./sidePlan";
 import type { Play } from "./play";
 
@@ -23,6 +25,7 @@ export function extraHUD(
   const mint = "#a7ece3";
   const honey = "#ffdd99";
   const warn = "#ff8053";
+  if (!inside && !q.target && visitHUD(p, help, mark)) return;
   if (done) {
     if (inside) {
       help.textContent = ["交付通道开了", "回「公司」打卡", "「带娃」的灯亮了"][
@@ -92,4 +95,50 @@ export function extraHUD(
   const ahead = Math.cos(Math.atan2(to.x - p.x, to.z - p.z) - p.yaw);
   const inSight = q.carried && q.progress < 1 && ahead > 0.75 && p.pitch < 0.16;
   if (dist(to, p) > 1.19 && (p.listening || !inSight)) mark(to, -7.2 + h, symbol, label, color);
+}
+
+// Use the spare marker only for something visible in this room. The regular
+// footprint countdown remains available while listening or timing a sprint.
+function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[1]) {
+  const room = p.region - 5;
+  const { visit } = p.side;
+  if (room < 0) {
+    if (!visit.drawing && !p.nearby) {
+      const sheet = drawings.find((d) => d.z > p.z && dist(d, p) < 5.22 &&
+        Math.cos(Math.atan2(d.x - p.x, d.z - p.z) - p.yaw) > 0.72);
+      if (sheet && p.listening) {
+        mark(sheet, -5.002, "◇", "谁的画", "#fbd19b");
+        return true;
+      }
+    }
+    return false;
+  }
+  if (p.echoes.open[room] || p.nearby) return false;
+  if (room === 0 && (p.listening || (p.z > 117.3 && p.z < 120.92 && Math.abs(p.x) < 3.8))) {
+    help.textContent = visit.office ? "工牌挂好了，去「家里」" : "两边要同时亮。可以把工牌留在「公司」";
+  }
+  if (room !== 1) return false;
+  let guest = -1;
+  let nearest = Infinity;
+  seats.forEach((v, i) => {
+    if (!visit.offered(p, i)) return;
+    const facing = Math.cos(Math.atan2(v.x - p.x, v.z - p.z) - p.yaw);
+    const d = dist(p, v) + (1 - facing) * 4;
+    if (d < nearest) { guest = i; nearest = d }
+  });
+  if (guest >= 0 && (p.listening || nearest < 7.11)) {
+    mark(seats[guest], -5.062, "◇", seats[guest].pad === 1 ? "碰杯" : visit.drawing ? "蜡笔画" : "留的汤", "#fbd19b");
+    help.textContent = "有人替你留了位，过去打个招呼";
+    return true;
+  }
+  if (p.listening || (p.z > 130.76 && p.z < 134.68 && Math.abs(p.x) < 2.44)) {
+    help.textContent = visit.place > 0 ? visit.overtime ? "脚印还缺一人" : "「上班」的位置可以留工牌"
+      : "踩亮脚印，再回头看看有谁来了";
+  } else if (p.echoes.invited[1] || p.echoes.invited[2]) {
+    if (visit.helper < 0 && !p.side.rested) {
+      const soup = !visit.drawing && !p.echoes.invited[1];
+      help.textContent = soup ? "端着热汤的人在等你" : "举着杯子的亲戚能帮你留一席";
+    }
+  } else if (!visit.overtime && dist(p, shifts[1][0]) < 4.5) help.textContent = "在「上班」的脚印上留下工牌";
+  return false;
 }

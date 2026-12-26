@@ -26,7 +26,7 @@ export class Steam {
   time(t: number) {
     this.tick.value = t;
   }
-  mount() {
+  mount(parent: T.Object3D = scene) {
     const material = new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -68,6 +68,6 @@ export class Steam {
       this.drops.length,
     );
     this.drops.forEach((m, i) => this.batch!.setMatrixAt(i, m));
-    scene.add(this.batch);
+    parent.add(this.batch);
   }
 }

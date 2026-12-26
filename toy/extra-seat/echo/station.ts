@@ -5,6 +5,7 @@ import { platformPrint } from "./laneStationPrint";
 import type { Camera } from "three";
 import { LaneSectors } from "./laneSectors";
 import { blackOut } from "./train";
+import { trainPages, flatProof } from "./trainKeepsake";
 import { box, floor, light, tube } from "./art";
 import { ground, walls } from "./plan";
 import type { Play } from "./play";
@@ -81,13 +82,16 @@ export function station(camera?: Camera) {
   const glass = platformGlass();
   sectors.collect("进站站台", [-18.27, 18.27, -7.49, -3.972, 67.042, 73.147], () => nearPlatform(signs, glass),);
   const letter = sectors.collect("出站站台", [-18.27, 18.27, -7.49, -3.972, 76.544, 89.39], () => farPlatform(signs, glass),);
-  const train = sectors.collect("列车车厢", [-18.61, 18.61, -7.7, -3.9, 72.415, 77.57], blackOut);
+  const pages = trainPages();
+  const proof = sectors.collect("看房凭证", [-12.92, -12.22, -7.41, -5.31, 88.1, 88.78], () => flatProof(pages));
+  const train = sectors.collect("列车车厢", [-18.61, 18.61, -7.7, -3.9, 72.415, 77.57], () => blackOut(pages));
   sectors.seal();
   return (p: Play) => {
     hall(p);
     glass.update(p);
     letter(p);
     train(p);
+    proof(p);
     sectors.refresh();
   };
 }

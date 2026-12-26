@@ -4,7 +4,7 @@ import { gates, lamps, prices } from "./plan";
 import { curb } from "./lanePlan";
 import type { LaneBatch } from "./laneBatch";
 
-function directions(front: boolean) {
+function directions(front: boolean, pair = false) {
   return paint(512, 672, (c, w, h) => {
     const fill = (name: string, y: number, size: number, ink: string) => {
       c.fillStyle = ink;
@@ -19,11 +19,39 @@ function directions(front: boolean) {
     c.strokeRect(9, 9, w - 18, h - 18);
     c.fillStyle = "#123235";
     c.fillRect(15, 16, w - 30, 73);
+    if (pair && !front) {
+      const invitation = c.createLinearGradient(0, 0, 0, h);
+      invitation.addColorStop(0, "#5c1414");
+      invitation.addColorStop(0.53, "#9d2d1e");
+      invitation.addColorStop(1, "#5e1112");
+      c.fillStyle = invitation;
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = "#ce974f";
+      for (const margin of [12, 17]) c.strokeRect(margin, margin, w - 2 * margin, h - 2 * margin);
+      c.fillStyle = "#f9d990";
+      c.font = "bold 66px SimSun";
+      c.textAlign = "center";
+      c.fillText("囍", 256, 87);
+      c.font = "bold 46px SimSun";
+      c.fillText("周宁  ·  林雨", 256, 148);
+      const photo = document.getElementById("wedding") as HTMLImageElement;
+      if (photo.naturalWidth) c.drawImage(photo, 35, 183, 442, 295);
+      c.strokeRect(33, 181, 446, 299);
+      fill("明 年 今 日　 敬 备 喜 宴", 555, 30, "#ffe5b0");
+      fill("春茗阁　 /　 恭候您和家人光临", 614, 22, "#deae79");
+      return;
+    }
     fill(front ? "棠 下 站   /   TANGXIA" : "棠 下   ·   南 边 二 巷", 66, 33, "#bddfd6");
     fill(front ? "地铁口" : "驿　站", 204, 92, "#fff2c5");
     fill("←   两侧绕行   →", 282, 45, "#9afbd5");
     c.fillStyle = "#092a31";
     c.fillRect(27, 321, w - 54, 311);
+    if (pair) {
+      fill("雨天请走店内通道", 402, 36, "#fff0be");
+      fill("两家通铺均可穿行", 478, 31, "#a8cdc7");
+      fill("B 口　 末班车 23:51", 586, 32, "#ffcb88");
+      return;
+    }
     fill("三盏声控灯同亮开闸", 382, 34, "#ffdda2");
     ["壹", "贰", "叁"].forEach((name, i) => {
       const x = 111 + i * 145;
@@ -104,6 +132,8 @@ function propertyAd() {
 export function streetSigns(b: LaneBatch) {
   const lampList = lamps.filter((l) => l.group === 1);
   const repeaters: { bar: T.Mesh; side: number; u: number; index: number }[] = [];
+  const dual: T.Object3D[] = [];
+  const solo: T.Object3D[] = [];
   const poster = propertyAd();
   const ads = new T.MeshBasicMaterial({ map: poster });
   const signs = new T.Group();
@@ -112,6 +142,7 @@ export function streetSigns(b: LaneBatch) {
     const z = 37 + side * 2.543;
     const angle = side > 0 ? 0 : pi;
     const finish = new T.MeshBasicMaterial({ map: directions(side < 0) });
+    const begin = signs.children.length;
     plane(finish, 0, curb + 1.793, z, 2.333, 3.064, angle, 0, 0, signs);
     for (let i = 0; i < 3; i++) {
       const u = (i - 1) * 0.661 * side;
@@ -128,6 +159,8 @@ export function streetSigns(b: LaneBatch) {
       );
       repeaters.push({ bar, side, u, index: i });
     }
+    solo.push(...signs.children.slice(begin));
+    dual.push(plane(new T.MeshBasicMaterial({ map: directions(side < 0, true) }), 0, curb + 1.793, z, 2.333, 3.064, angle, 0, 0, signs));
     plane(ads, side * 1.353, curb + 1.802, 37, 4.163, 3.036, side * half, 0, 0, signs);
     b.box(0, 0.192, z, 2.693, 0.214, 0.076, 0x273b3a, 1);
     b.box(0, 3.38, z, 2.637, 0.138, 0.089, 0x5e645b, 1);
@@ -139,7 +172,9 @@ export function streetSigns(b: LaneBatch) {
       b.box(side * 1.379, 1.766, 37 + v * 2.142, 0.051, 3.261, 0.046, 0xb48e54, 1);
     }
   }
-  return (time: number, show: boolean) => {
+  return (time: number, show: boolean, pair = false) => {
+    solo.forEach((s) => { s.visible = !pair });
+    dual.forEach((s) => { s.visible = pair });
     signs.visible = show;
     if (!show) return;
     const page = Math.floor(time / 3.868) % 3;

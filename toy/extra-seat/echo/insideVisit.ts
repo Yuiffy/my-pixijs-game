@@ -1,0 +1,228 @@
+import { seats } from "./echoes";
+import { dist, shifts, visible } from "./plan";
+import type { Play } from "./play";
+
+// The picture can be rescued twice along the same route, including by someone
+// who went through the opposite showroom. There is only one sheet to take.
+export const drawings = [
+  { x: -14.99, z: 94.71 },
+  { x: -3.52, z: 104.73 },
+];
+
+// The pressure mat and the physical reader both accept the same badge.
+// Share the reader's position with the model so the slot stays reachable.
+export const badgeReaders = shifts.map(([pad]) => {
+  const x = pad.x + 1.592;
+  const z = pad.z + 0.972;
+  return { x, z, slot: { x: x - 0.268, z } };
+});
+
+function canCheckIn(g: Play, room: number) {
+  if (dist(g, shifts[room][0]) < 1.41) return true;
+  const { slot } = badgeReaders[room];
+  if (g.x >= slot.x || dist(g, slot) > 1.15) return false;
+  return (
+    g.pitch < 0.55 &&
+    Math.cos(Math.atan2(slot.x - g.x, slot.z - g.z) - g.yaw) > 0.52 &&
+    visible(g, slot, 0.02, 1.31)
+  );
+}
+
+export type VisitSave = {
+  drawing?: boolean;
+  office?: boolean;
+  overtime?: boolean;
+  helper?: number;
+};
+
+export type VisitAction = {
+  kind: "extra";
+  activity: "drawing" | "badge" | "cup";
+  label: string;
+  index: number;
+};
+
+// A slower alternative to racing the six-second clock. One work badge can
+// keep a shift. A person at the table can take over ONE of the other places.
+// Neither costs the player a coin or consumes their optional side quest.
+export class FamilyVisit {
+  drawing = false;
+  office = false;
+  overtime = false;
+  helper = -1;
+  toast = 0;
+  reply = false;
+  shadow = 0;
+  signedAt = -100;
+  hand = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
+  stamp = 0;
+  fold = 0;
+  taken = -1;
+  private steppedIn = false;
+  private lastCoin = -1;
+  answer: { seat: number; time: number } | null = null;
+
+  get place() {
+    return seats[this.helper]?.pad ?? -1;
+  }
+  save(): VisitSave {
+    return {
+      drawing: this.drawing,
+      office: this.office,
+      overtime: this.overtime,
+      helper: this.helper,
+    };
+  }
+  restore(data?: VisitSave) {
+    this.drawing = !!data?.drawing;
+    this.office = !!data?.office;
+    this.overtime = !!data?.overtime;
+    const index = data?.helper ?? -1;
+    this.helper = Number.isInteger(index) && seats[index]?.pad > 0 ? index : -1;
+    this.reply = false;
+    this.shadow = 0;
+    this.signedAt = -100;
+    this.stamp = 0;
+    this.toast = 0;
+    this.fold = 0;
+    this.taken = -1;
+    this.steppedIn = false;
+    this.lastCoin = -1;
+    this.answer = null;
+  }
+  covers(room: number, i: number) {
+    if (i === 0) return room === 0 ? this.office : this.overtime;
+    return room === 1 && this.place === i;
+  }
+  offered(g: Play, i: number) {
+    const { pad } = seats[i];
+    return this.helper < 0 && pad > 0 && g.echoes.guests[i].here && !(pad === 2 && g.side.rested);
+  }
+  nearby(g: Play): VisitAction | null {
+    if (g.region === 4 && !this.drawing) {
+      const index = drawings.findIndex(
+        (v) => v.z > g.z &&
+          dist(g, v) < 2.07 &&
+          Math.cos(Math.atan2(v.x - g.x, v.z - g.z) - g.yaw) > 0.51 &&
+          visible(g, v, 0.01, 1.4),
+      );
+      if (index >= 0) return { kind: "extra", activity: "drawing", index, label: "收起那张蜡笔画" };
+    }
+    const k = g.region - 5;
+    if (k < 0 || k > 1) return null;
+    if (!g.echoes.open[k] && !this.covers(k, 0) && canCheckIn(g, k)) return { kind: "extra", activity: "badge", index: k, label: "留下工牌，让影子值班" };
+    if (k === 1 && this.helper < 0 && !g.side.carried) {
+      const index = seats.findIndex(
+        (seat, i) => this.offered(g, i) &&
+          dist(g, seat) < 2.36 &&
+          Math.cos(Math.atan2(seat.x - g.x, seat.z - g.z) - g.yaw) > 0.59 &&
+          visible(g, seat, 0.02, 1.37),
+      );
+      if (index >= 0) return {
+          kind: "extra",
+          activity: "cup",
+          index,
+          label:
+            seats[index].pad === 1
+              ? "碰杯，托人照应这桌"
+              : this.drawing
+                ? "把画摊给家里人看"
+                : "接过那碗汤",
+        };
+    }
+    return null;
+  }
+  use(g: Play, { activity, index }: VisitAction) {
+    const { x, y, z, yaw, pitch } = g;
+    this.hand = { x, y, z, yaw, pitch };
+    if (activity === "drawing") {
+      this.drawing = true;
+      this.taken = index;
+      this.fold = 1;
+      g.sound("envelope", drawings[index]);
+      g.flash("背面有一行铅笔字。小宁，一年级。", 2.9);
+    } else if (activity === "badge") {
+      if (index === 0) this.office = true;
+      else this.overtime = true;
+      this.stamp = 1;
+      this.signedAt = g.clock;
+      g.sound("phoneTap", shifts[index][0]);
+    } else {
+      this.helper = index;
+      this.toast = 1;
+      this.reply = this.place === 2;
+      g.sound(this.place === 1 ? "clink" : this.drawing ? "envelope" : "porcelain", seats[index]);
+      if (this.place === 1) g.flash("这桌我来招呼，你去吧。", 2.34);
+    }
+    g.save();
+  }
+  // Throwing a coin into a place setting is a second way to call a
+  // relative. Someone answers at the *other* table. The player still has
+  // to turn, meet them and ask for help; this does not light a place.
+  private tableCall(g: Play, dt: number) {
+    const q = g.echoes.distraction;
+    if (g.region !== 6) {
+      this.answer = null;
+      return;
+    }
+    if (q && q.until > g.clock && q.until !== this.lastCoin) {
+      this.lastCoin = q.until;
+      const side = Math.sign(q.x);
+      // Match the square seat-and-table collision footprint, including the
+      // visible near corners that stop a coin just short of the tabletop.
+      const dx = Math.abs(q.x - side * 5.34);
+      const near = Math.abs(q.z - 132.02);
+      const far = Math.abs(q.z - 139.89);
+      if (side && dx < 2.08 && Math.min(near, far) < 2.08) {
+        const place = far < near && Math.abs(q.x) < 5.34 && !g.side.rested ? 2 : 1;
+        g.echoes.invited[place] = true;
+        this.answer = { seat: (side > 0 ? 3 : 0) + place, time: g.clock };
+        // The two inner seats are nearly perpendicular to a shot down the
+        // diagonal. Only seat this respondent when well outside the view;
+        // other guests continue to slip in behind the player's back.
+        const seat = seats[this.answer.seat];
+        const facing = (seat.x - g.x) * Math.sin(g.yaw) + (seat.z - g.z) * Math.cos(g.yaw);
+        if (facing < dist(g, seat) * 0.151) g.echoes.guests[this.answer.seat].here = true;
+      }
+    }
+    if (!this.answer) return;
+    const t = g.clock - this.answer.time;
+    if (t >= 0.434 && t - dt < 0.434) g.sound("clink", seats[this.answer.seat]);
+    if (t > 3.128) this.answer = null;
+  }
+
+  tick(g: Play, dt: number) {
+    this.tableCall(g, dt);
+    // The person who agreed to stay is still at their seat on reload.
+    // The other guests only return when the player looks away.
+    if (this.helper >= 0 && g.region === 6) g.echoes.guests[this.helper].here = true;
+    if (g.region === 4 && !this.steppedIn && Math.abs(g.x) > 7 && g.z > 95.42 && g.z < 100.45) {
+      this.steppedIn = true;
+      g.sound("softStep", { x: Math.sign(g.x) * 14.61, z: 99.63 });
+    }
+    this.fold = Math.max(0, this.fold - dt * 0.91);
+    const last = this.stamp;
+    this.stamp = Math.max(0, this.stamp - dt * 1.3);
+    const before = this.toast;
+    this.toast = Math.max(0, this.toast - dt * 0.38);
+    const cue = this.drawing ? 0.624 : 0.396;
+    if (this.reply && before > cue && this.toast <= cue) {
+      const reply = this.helper === 5 ? "这双红雨鞋，晴天你都非要穿。" : "爸笑了。你把我画得比门还高。";
+      g.flash(this.drawing ? reply : "别站着了，先喝口热的。", this.drawing ? 1.96 : 1.39);
+    }
+    if (g.region !== 6) this.reply = false;
+    if (this.reply && this.toast === 0 && !g.story.line && g.mode === "play") {
+      this.reply = false;
+      g.story.say(g, "seatHome", seats[5]);
+    }
+    const room = g.region - 5;
+    const active = (room === 0 || room === 1) && this.covers(room, 0);
+    const far = active && dist(g, shifts[room][0]) > 0.98;
+    if (active && last > 0.22 && this.stamp <= 0.22) {
+      g.sound("phoneTap", shifts[room][0]);
+      g.flash(room === 0 ? "又响了一声打卡。回家吧。" : "工位上有人了。", 2.13);
+    }
+
+    this.shadow = far ? Math.min(1, this.shadow + dt * 3.7) : 0;
+  }
+}

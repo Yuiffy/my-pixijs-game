@@ -28,6 +28,15 @@ export const floral = 14;
 export const signal = 15;
 /** Combed locks with local UVs running along each tuft. */
 export const tress = 16;
+export const porcelain = 17;
+export const iris = 18;
+export const kohl = 19;
+export const satinHair = 20;
+export const lip = 21;
+export const boucle = 22;
+export const check = 23;
+export const drape = 24;
+export const hide = 25;
 type Vertex = {
   x: number;
   y: number;

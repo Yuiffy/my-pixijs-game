@@ -1,3 +1,4 @@
+import { portraitLight, skirtMotion } from "./linLight";
 import { brocade } from "./castSilk";
 import * as T from "three";
 import type { Person, Rig } from "./castBody";
@@ -60,7 +61,10 @@ function tags() {
 // ambient and warm practicals without requiring a dynamic light per character.
 const vertexShader = `
 uniform mat4 rig[RIG_COUNT];
+uniform vec4 drape;
+uniform float annoyed;
 uniform vec4 act;
+uniform vec4 expression;
 attribute vec3 baseTint;
 attribute vec3 joints;
 attribute vec2 surface;
@@ -73,7 +77,26 @@ void main() {
   family=surface.x;
   textUV=uv;
   mat4 skin=rig[int(joints.x)]*(1.-joints.z)+rig[int(joints.y)]*joints.z;
-  vec3 p=(skin*vec4(position,1.)).xyz;
+  vec3 rest = position;
+  vec3 norm = normal;
+  #ifdef PORTRAIT
+    ${skirtMotion}
+    // Preserve a fine arc of lashes and move the iris behind the lids.
+    if(surface.x==19.) {
+      // The eyebrows have zero lash offset. Pull just their inner ends
+      // together while Lin is waiting for an answer.
+      if(uv.y==0. && annoyed>0.) {
+        float inside = 1.-smoothstep(.04,.85,uv.x);
+        rest.y += (.003-.009*inside)*annoyed;
+        rest.x -= sign(rest.x)*.0035*inside*annoyed;
+        rest.z += .0014*annoyed;
+      }
+      rest.y += uv.y*(1.-expression.z)/max(.015,expression.z);
+    }
+    if(surface.x==18.) rest.z -= .006*(1.-smoothstep(.04,.23,expression.z));
+    if(surface.x>20.5 && surface.x<21.5) rest.y += expression.w*.0035*uv.x*uv.x;
+  #endif
+  vec3 p=(skin*vec4(rest,1.)).xyz;
   float wind=surface.y;
   if(wind>0.0001){
     float phase=act.x*(2.92+act.y*2.31)+position.y*4.46+position.x*6.96;
@@ -83,7 +106,7 @@ void main() {
   }
   vec4 pos=modelViewMatrix*vec4(p,1.);
   eyeP=-pos.xyz;
-  viewN=normalMatrix*mat3(skin)*normal;
+  viewN=normalMatrix*mat3(skin)*norm;
   gl_Position=projectionMatrix*pos;
 }
 `;
@@ -92,6 +115,7 @@ uniform sampler2D labels;
 uniform sampler2D stitch;
 uniform float phantom;
 uniform vec4 act;
+uniform vec4 expression;
 uniform vec3 lamp;
 varying vec3 pigment, viewN, bindP, eyeP;
 varying vec2 textUV;
@@ -208,7 +232,14 @@ void main(){
   }else{
     c*=.91+.17*weave;
   }
-  vec3 lit=lamp*(c*direct+vec3(1.,.94,.87)*shine*spec+rim*fresnel*(.44+.56*key));
+  ${portraitLight}
+  vec3 lightColor = lamp;
+  #ifdef PORTRAIT
+    if (category >= 17 && category <= 21) {
+      lightColor = mix(lamp,vec3(.94,.98,1.0),.32);
+    }
+  #endif
+  vec3 lit=lightColor*(c*direct+vec3(1.,.94,.87)*shine*spec+rim*fresnel*(.44+.56*key));
   lit+=vec3(.3,.014,.006)*act.z*(.049+fresnel*.65)*(.43+fill);
   lit+=c*emit;
   float fog=clamp(1.-exp(-d*d*.00158),0.,.96);
@@ -229,14 +260,19 @@ const shadowMat = new T.ShaderMaterial({
 });
 export function dressRig(r: Rig, p: Person, geo: T.BufferGeometry) {
   const act = new T.Vector4();
+  const drape = new T.Vector4();
+  const expression = new T.Vector4(0, 0, 1, 0);
   const lamp = new T.Vector3(1, 1, 1);
   const skin = new T.ShaderMaterial({
-    defines: { RIG_COUNT: r.palette.length },
+    defines: { RIG_COUNT: r.palette.length, ...(p.kind === "date" ? { PORTRAIT: 1 } : {}) },
     vertexShader,
     fragmentShader,
     side: T.DoubleSide,
     uniforms: {
       act: { value: act },
+      expression: { value: expression },
+      annoyed: { value: 0 },
+      drape: { value: drape },
       lamp: { value: lamp },
       rig: { value: r.palette },
       labels: { value: tags() },
@@ -250,5 +286,5 @@ export function dressRig(r: Rig, p: Person, geo: T.BufferGeometry) {
   shadow.rotation.x = -Math.PI / 2;
   shadow.scale.set(p.dead ? 1.8 : 1.34, p.dead ? 1.38 : 0.94, 1);
   r.root.add(mesh, shadow);
-  return { act, lamp, shadow, mesh };
+  return { act, lamp, expression, drape, shadow, mesh };
 }

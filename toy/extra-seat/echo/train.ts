@@ -1,38 +1,40 @@
-import { InsideSectors, throughDoors } from "./insideSight";
+import { InsideSectors } from "./insideSight";
 import * as T from "three";
 import {
   box,
   fixed,
   paint,
-  bright,
-  glow,
-  half,
-  label,
   light,
   pi,
-  piece,
   plane,
   scene,
   tube,
 } from "./art";
-import { cast } from "./cast";
+import { trainWatch, carriageLights } from "./trainSight";
+import { trainNight } from "./trainNight";
+import { trainScreens } from "./trainScreens";
+import { trainKeepsake, type Pages } from "./trainKeepsake";
 import { block, walls } from "./plan";
 import type { Play } from "./play";
 
 const base = -7.2;
 const steel = 0x99abaa;
-export function blackOut() {
+export function blackOut(pages: Pages) {
   const sectors = new InsideSectors();
-  const ride = sectors.collect("car", [-18.35, 18.35, 73.05, 76.95], coach);
+  const ride = sectors.collect("car", [-18.35, 18.35, 73.05, 76.95], () => coach(pages));
   return (p: Play) => ride(p, sectors.update(p));
 }
-function coach() {
+function coach(pages: Pages) {
+  const folio = trainKeepsake(pages);
   const grips: T.Vector3[] = [];
   const passage = trainGlass();
-  const map = stripMap();
+  const maps = [0, 1, 2, 3].map(stripMap);
+  const cards: T.Mesh[] = [];
+  let showing = 0;
   const seats = [-16, -12, -9, -6, -3, 0, 3, 6, 9, 12, 16];
   for (const s of [-1, 1]) {
     trimCar(s);
+    endDoor(s);
     const z = 75 + s * 1.47;
     tube(
       -17.95,
@@ -79,131 +81,31 @@ function coach() {
       tube(x, base, 75 + s * 0.99, x, base + 2.87, 75 + s * 0.99, 0.034, steel);
       if (Math.abs(x + s * 14) > 2.6) {
         box(x, base + 2.44, 75 + s * 1.86, 2.74, 0.469, 0.051, 0x375352);
-        plane(map, x, base + 2.44, 75 + s * 1.83, 2.69, 0.42, s > 0 ? pi : 0);
+        cards.push(plane(maps[0], x, base + 2.44, 75 + s * 1.83, 2.69, 0.42, s > 0 ? pi : 0));
       }
     }
   }
   const sway = straps(grips);
   for (const x of seats) light(x, base + 2.81, 75, 0xd7e7f2, 2.45);
+  const screens = trainScreens(pages);
+  const lights = carriageLights();
   const monitors = [9, 0, -9].map((x, i) => {
-    const passenger = cast("commuter", [2, 5, 8][i]);
-    const { root } = passenger;
-    root.position.set(x, base + 0.036, 76.417);
-    root.rotation.y = pi;
-    root.scale.setScalar(1.063);
-    scene.add(root);
     block(x - 0.38, x + 0.38, 75.58, 76.24, 1.57);
-    const glare = glow(x, base + 1.46, 76.012, 0xff2b1a, 1.7, 0.61, 0.85);
-    const mat = new T.MeshBasicMaterial({
-      color: 0xff2613,
-      opacity: 0.46,
-      transparent: true,
-      depthWrite: false,
-      blending: T.AdditiveBlending,
-    });
-    const area = plane(mat, x, base + 0.034, 75, 5.04, 3.84, 0, 0, -half);
-    const grid = [-1, 1].map((s) => piece(
-        scene,
-        bright(0xff4938),
-        x + s * 2.52,
-        base + 0.048,
-        75,
-        0.036,
-        0.032,
-        3.81,
-      ),);
-    const cone = new T.Mesh(
-      new T.BufferGeometry(),
-      new T.MeshBasicMaterial({
-        color: 0xff412a,
-        transparent: true,
-        side: T.DoubleSide,
-        depthWrite: false,
-        opacity: 0.103,
-        blending: T.AdditiveBlending,
-      }),
-    );
-    const vertices = new T.BufferAttribute(new Float32Array(9), 3);
-    cone.geometry.setAttribute("position", vertices);
-    cone.frustumCulled = false;
-    scene.add(cone);
-    return { passenger, glare, area, grid, cone, vertices };
+    return trainWatch(i);
   });
-  for (const x of [-4.55, 4.55, 14]) {
-    label(
-      x,
-      base + 1.62,
-      76.792,
-      2.78,
-      0.94,
-      pi,
-      "红光内请勿停留",
-      "过车时熄灯　·　视线追随响声",
-      "#441619",
-      "#ffd6b9",
-    );
-  }
-  const wash = plane(
-    new T.MeshBasicMaterial({
-      color: 0x4af9e9,
-      blending: T.AdditiveBlending,
-      opacity: 0.18,
-      transparent: true,
-    }),
-    0,
-    base + 0.026,
-    75,
-    35.9,
-    3.92,
-    0,
-    0,
-    -half,
-  );
   return (p: Play, active: boolean) => {
-    if (active) {
-      passage(p);
-      sway(p);
+    if (!active) return;
+    passage(p);
+    folio(p);
+    screens(p);
+    const stage = p.lineRide.fold > 0.655 ? 0 : p.lineRide.chapter;
+    if (stage !== showing) {
+      showing = stage;
+      for (const sign of cards) sign.material = maps[stage];
     }
-    wash.visible = !!p.lightsOut;
-    monitors.forEach(({ passenger, glare, area, grid, cone, vertices }, i) => {
-      const { x, focus } = p.gaze[i];
-      const on = !p.lightsOut;
-      passenger.root.visible = active;
-      if (!active) return;
-      for (const o of [glare, area, cone, ...grid]) o.visible = on;
-      passenger.update({
-        time: p.clock,
-        seated: 1,
-        targetYaw: -Math.atan2(focus - x, 1.47),
-        targetPitch: on ? 0.093 : 0.865,
-        light: on ? 0.653 : 0.196,
-        warm: on ? -0.43 : -0.876,
-        alarm: on ? 1 : 0,
-        distance: Math.hypot(p.x - x, p.z - 76.417),
-      });
-      // The cone originates between the eyes. The floor marker retains the
-      // exact centre and 2.52 m half-width used by the detection logic.
-      passenger.eyes.getWorldPosition(glare.position);
-      // Keep the entire red floor zone legible through an open door even
-      // when the passenger projecting it is behind the opaque side wall.
-      passenger.root.visible = throughDoors(
-        p,
-        x - 0.558,
-        x + 0.558,
-        75.564,
-        76.812,
-      );
-      glare.visible = on && passenger.root.visible;
-      glare.position.z -= 0.013;
-      glare.material.opacity = 0.728 + 0.07 * Math.sin(6.1 * p.clock + i);
-      area.position.x = focus;
-      grid[0].position.x = focus - 2.52;
-      grid[1].position.x = focus + 2.52;
-      vertices.setXYZ(0, glare.position.x, glare.position.y, glare.position.z);
-      vertices.setXYZ(1, focus - 2.5, base + 0.09, 73.26);
-      vertices.setXYZ(2, focus + 2.5, base + 0.09, 73.26);
-      vertices.needsUpdate = true;
-    });
+    lights(p);
+    sway(p);
+    for (const monitor of monitors) monitor(p);
   };
 }
 
@@ -252,7 +154,7 @@ function seatShell(x: number, s: number) {
   box(x, base + 2.106, 75 + s * 0.821, 0.094, 0.049, 0.062, 0x8c9289);
 }
 
-function stripMap() {
+function stripMap(stage: number) {
   const map = paint(1024, 160, (c, w, h) => {
     c.fillStyle = "#b0bfaf";
     c.fillRect(0, 0, w, h);
@@ -260,9 +162,9 @@ function stripMap() {
     c.fillRect(0, 0, 173, h);
     c.fillStyle = "#e1cb88";
     c.font = "bold 34px Microsoft YaHei";
-    c.fillText("朱村方向", 16, 63);
+    c.fillText(stage ? "成家方向" : "朱村方向", 16, 63);
     c.font = "bold 24px sans-serif";
-    c.fillText("→  Zhucun", 17, 108);
+    c.fillText(stage ? "→  1804" : "→  Zhucun", 17, 108);
     c.fillStyle = "#476a66";
     c.fillRect(174, 76, 850, 9);
     c.fillStyle = "#0e6264";
@@ -270,14 +172,14 @@ function stripMap() {
     c.fillStyle = "#0c4d56";
     c.fillRect(189, 10, 5, 140);
     const names = [
-      ["棠下", "Tangxia"],
-      ["黄村", "Huangcun"],
-      ["朱村", "Zhucun"],
+      stage > 0 ? ["订婚", "正月初六"] : ["棠下", "Tangxia"],
+      stage > 1 ? ["婚房", "云岸里"] : ["黄村", "Huangcun"],
+      stage > 2 ? ["添丁", "来年春天"] : ["朱村", "Zhucun"],
     ];
     c.textAlign = "center";
     names.forEach(([cn, en], k) => {
       const x = 315 + 268 * k;
-      c.fillStyle = k === 1 ? "#773e2f" : "#243f3f";
+      c.fillStyle = stage > k ? "#951e13" : "#243f3f";
       c.font = "bold 37px Microsoft YaHei";
       c.fillText(cn, x, 54);
       c.font = "23px sans-serif";
@@ -287,7 +189,7 @@ function stripMap() {
       c.fill();
       c.beginPath();
       c.arc(x, 80, 8, 0, 2 * pi);
-      c.fillStyle = k === 1 ? "#ffd671" : "#d4eadc";
+      c.fillStyle = k === (stage ? stage - 1 : 1) ? "#ffd671" : "#d4eadc";
       c.fill();
     });
     c.fillStyle = "#123e41";
@@ -301,6 +203,31 @@ function stripMap() {
     c.stroke();
   });
   return new T.MeshBasicMaterial({ map, color: 0xc6d3d7 });
+}
+
+function endDoor(side: number) {
+  const slab = (x: number, y: number, z: number, width: number, h: number, d: number, color: number) => {
+    box(x * side, base + y, 75 + z, d, h, width, color);
+  };
+  slab(17.957, 1.43, 0, 3.71, 2.854, 0.067, 0x9daead);
+  slab(17.902, 1.16, 0, 1.286, 2.306, 0.052, 0x21323a);
+  slab(17.865, 1.141, 0, 1.156, 2.247, 0.036, 0x84979a);
+  slab(17.842, 1.609, 0, 0.834, 0.876, 0.032, 0x303e42);
+  slab(17.819, 1.611, 0, 0.776, 0.82, 0.023, 0x111e24);
+  slab(17.78, 1.007, 0.431, 0.061, 0.177, 0.079, 0x455252);
+  slab(17.751, 1.023, 0.363, 0.161, 0.028, 0.027, steel);
+  for (const z of [-1.19, 1.19]) {
+    slab(17.9, 1.32, z, 0.952, 0.152, 0.051, 0x26656c);
+    slab(17.849, 1.225, z, 0.233, 0.354, 0.052, 0x273c43);
+    slab(17.817, 1.245, z, 0.128, 0.121, 0.017, 0xb53c24);
+    for (let i = 0; i < 9; i++) slab(17.894, 0.175 + i * 0.043, z, 0.613, 0.024, 0.043, 0x334246);
+  }
+  box(-14 * side, base + 0.022, 75 + 1.705 * side, 2.566, 0.026, 0.179, steel);
+  for (const dx of [-1.253, 1.253]) {
+    const x = -14 * side + dx;
+    box(x, base + 1.222, 75 + side * 1.797, 0.091, 2.441, 0.098, 0x354855);
+    box(x, base + 1.289, 75 + side * 1.737, 0.031, 1.847, 0.018, 0xc9ab58);
+  }
 }
 
 function trimCar(s: number) {
@@ -383,67 +310,9 @@ function trainGlass() {
   geometry.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
   geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
-  const passage = new T.Vector2();
-  const material = new T.ShaderMaterial({
-    side: T.DoubleSide,
-    uniforms: { passage: { value: passage } },
-    vertexShader: `
-      varying vec3 point;
-      varying vec2 panel;
-      void main(){
-        point=(modelMatrix*vec4(position,1.)).xyz;
-        panel=uv;
-        gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
-      }
-    `,
-    fragmentShader: `
-      varying vec3 point;
-      varying vec2 panel;
-      uniform vec2 passage;
-      float hash(vec2 p){return fract(32.738*sin(dot(p,vec2(13.527,81.541))));}
-      float roundedBox(vec2 p,vec2 h,float r){
-        vec2 q=abs(p)-h+r;
-        return length(max(q,0.))+min(max(q.x,q.y),0.)-r;
-      }
-      void main(){
-        vec3 eye=cameraPosition-point;
-        float dist=length(eye);
-        vec3 v=eye/dist;
-        vec2 inner=vec2((fract(panel.x)-.5)*2.25,(panel.y-.5)*.896);
-        float edge=roundedBox(inner,vec2(1.009,.416),.098);
-        float angle=v.x/(.26+abs(v.z));
-        float y=panel.y-.224*v.y;
-        float x=point.x-1.15*angle;
-        float streak=hash(floor(vec2(point.x*243.,panel.y*5.)));
-        float spots=hash(floor(vec2(point.x*421.,panel.y*351.)));
-        float rail=exp(-75.*abs(y-.258))+.56*exp(-127.*abs(y-.742));
-        float overhead=exp(-32.*abs(y-.855))*smoothstep(.08,.53,cos(2.11*x));
-        float post=1.-smoothstep(.016,.11,abs(fract(x*.377)-.5));
-        float farline=smoothstep(.43,.85,cos(x*1.6+.03*passage.x));
-        vec3 dark=vec3(.003,.008,.013)+vec3(.009,.017,.018)*y;
-        dark+=vec3(.012,.021,.023)*(rail+.27*post+overhead+farline*.278);
-        float u=x*.383+passage.x*1.734;
-        float car=1.-smoothstep(-.09,.05,roundedBox(vec2(fract(u)-.5,y-.50),vec2(.36,.295),.046));
-        vec3 inside=mix(vec3(.008,.016,.019),vec3(.076,.154,.172),car);
-        inside+=vec3(.035,.078,.087)*exp(-58.*abs(y-.842));
-        dark=mix(dark,inside,passage.y);
-        dark+=vec3(.091,.128,.143)*(spots*.048+streak*.024+pow(1.-abs(v.z),3.)*.211);
-        vec3 rubber=mix(vec3(.013,.019,.019),vec3(.057,.079,.077),smoothstep(.003,.026,edge));
-        vec3 color=mix(dark,rubber,smoothstep(-.001,.001,edge));
-        color+=vec3(.052,.074,.073)*exp(-377.*abs(edge+.009));
-        color=mix(color,vec3(.00699,.0168,.0222),1.-exp(-dist*dist*.00191));
-        gl_FragColor=vec4(color,1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-  });
+  const { material, update } = trainNight();
   scene.add(new T.Mesh(geometry, material));
-  return (p: Play) => {
-    const t = p.train ?? 0;
-    const inView = p.lightsOut ? Math.min(1, t * 4, (3.14 - t) * 4) : 0;
-    passage.set(p.clock, Math.max(0, inView));
-  };
+  return update;
 }
 
 function straps(positions: T.Vector3[]) {

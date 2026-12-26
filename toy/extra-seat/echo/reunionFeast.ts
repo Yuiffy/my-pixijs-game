@@ -5,6 +5,7 @@ import {
   seaBass,
 } from "./reunionCuisine";
 import * as T from "three";
+import { tableDetails } from "./reunionFamiliar";
 import { box, half, pi, scene, tube, vec } from "./art";
 import {
   bone,
@@ -844,6 +845,7 @@ function dishes() {
   }
   const platter = new T.Mesh(f.finish(), casseroleMaterial());
   platter.add(glassPlate());
+  tableDetails(platter);
   platter.position.set(100, 0.888, 58);
   scene.add(platter);
   return platter;

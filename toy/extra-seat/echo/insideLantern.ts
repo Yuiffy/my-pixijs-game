@@ -200,7 +200,10 @@ export function lanterns() {
         #include <colorspace_fragment>
       }`,
   });
-  const sites = [-12, -6, 0, 6, 12].flatMap((x) => [x === 0 ? 133.681 : 131.3, 139.11, 144.54].map((z) => ({ x, z })),);
+  const sites = [-12, -6, 6, 12].flatMap((x) => [131.3, 139.11, 144.54].map((z) => ({ x, z })));
+  // Keep a clear sight line down the centre aisle to the small child's place.
+  sites.push({ x: 0, z: 133.681 });
+  for (const x of [-1.96, 1.96]) sites.push({ x, z: 139.11 }, { x, z: 144.54 });
   sites.push({ x: 0, z: 155.4 });
   const bulbs = new T.InstancedMesh(paperSkin(), paper, sites.length);
   const shadows = new T.InstancedMesh(

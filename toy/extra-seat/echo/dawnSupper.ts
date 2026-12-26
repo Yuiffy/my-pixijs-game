@@ -1,40 +1,20 @@
 import * as T from "three";
-import {
-  ball,
-  box,
-  bright,
-  fixed,
-  glow,
-  paint,
-  piece,
-  plane,
-  pool,
-  scene,
-  shadow,
-  tube,
-  pi,
-} from "./art";
+import { ball, box, bright, fixed, glow, paint, piece, plane, pool, scene, shadow, tube, pi } from "./art";
 import type { Play } from "./play";
-import { ramp } from "./walker";
+import { layPair } from "./dawnReach";
 import { morningX, phonePlace } from "./lastMeal";
 import { block } from "./plan";
+import { hotBowl, serve } from "./dawnDish";
 
 const y = -7.2;
 const top = y + 0.885;
 const walnut = 0x523827;
 const celadon = 0x76988c;
 const ivory = 0xf7e7cd;
-const soup = 0xbe824b;
 const brass = 0xf09e55;
 const blue = 0x4a6279;
 
-function turned(
-  x: number,
-  h: number,
-  z: number,
-  profile: number[][],
-  color: number,
-) {
+function turned(x: number, h: number, z: number, profile: number[][], color: number) {
   const points = profile.map(([r, b]) => new T.Vector2(r, b));
   fixed(new T.LatheGeometry(points, 32).translate(x, h, z), color, 5);
 }
@@ -54,58 +34,12 @@ function dish(x: number, z: number, r: number) {
     ],
     0xe0cfb5,
   );
-  fixed(
-    new T.TorusGeometry(r * 0.915, 0.004, 5, 32)
-      .rotateX(pi / 2)
-      .translate(x, top + 0.046, z),
-    blue,
-    5,
-  );
+  fixed(new T.TorusGeometry(r * 0.915, 0.004, 5, 32).rotateX(pi / 2).translate(x, top + 0.046, z), blue, 5);
 }
 function food(x: number, z: number) {
   // Sliced poached chicken, scallion oil, oranges with leaves and three hot bowls.
   dish(x, z, 0.236);
-  for (let j = 0; j < 2; j++) {
-    for (let i = 0; i < 6; i++) {
-      const u = x - 0.122 + i * 0.049;
-        const v = z + j * 0.152 - 0.077;
-      const ht = top + 0.066 + Math.sin(i * 0.61) * 0.014;
-      ball(u, ht, v, 0.062, 0.083, 0.164, 0xedd6a4);
-      ball(u, ht + 0.028, v, 0.054, 0.041, 0.162, 0xd29e48);
-      if (i % 2) ball(
-          u,
-          ht + 0.014,
-          v + (j ? 1 : -1) * 0.076,
-          0.021,
-          0.024,
-          0.009,
-          0xaf7858,
-        );
-    }
-  }
-  for (let i = 0; i < 11; i++) {
-    const u = x - 0.08 + 0.019 * i;
-    const v = z + 0.045 * Math.cos(i * 4);
-    tube(
-      u,
-      top + 0.117,
-      v,
-      u + 0.058 * Math.cos(i),
-      top + 0.127,
-      v + 0.061 * Math.sin(i),
-      0.008,
-      i % 2 ? 0x6c8233 : 0x276441,
-    );
-  }
   dish(x + 0.518, z + 0.263, 0.208);
-  for (let i = 0; i < 5; i++) {
-    const u = x + 0.518 + 0.1 * Math.cos((i * 2 * pi) / 5);
-    const v = z + 0.263 + 0.1 * Math.sin((i * 2 * pi) / 5);
-    const h = top + 0.089 + 0.015 * Math.sin(i);
-    ball(u, h, v, 0.137, 0.123, 0.133, i % 2 ? 0xec9224 : 0xd66816);
-    ball(u, h + 0.062, v, 0.018, 0.009, 0.019, 0x41552b);
-    ball(u + 0.024, h + 0.072, v, 0.082, 0.019, 0.042, 0x325b2e);
-  }
   dish(x - 0.45, z - 0.236, 0.179);
   for (let i = 0; i < 8; i++) {
     const u = x - 0.45 + 0.072 * Math.sin(i * 0.785);
@@ -128,16 +62,7 @@ function food(x: number, z: number) {
     ],
     ivory,
   );
-  tube(
-    x + 0.351,
-    top + 0.048,
-    z - 0.222,
-    x + 0.351,
-    top + 0.051,
-    z - 0.222,
-    0.072,
-    0x713420,
-  );
+  tube(x + 0.351, top + 0.048, z - 0.222, x + 0.351, top + 0.051, z - 0.222, 0.072, 0x713420);
   for (let i = 0; i < 5; i++) ball(
       x + 0.31 + i * 0.017,
       top + 0.051,
@@ -154,37 +79,14 @@ function chopsticks(group: T.Group, pos: T.Vector3, yaw: number) {
   sticks.position.copy(pos);
   sticks.rotation.y = yaw;
   for (const d of [-1, 1]) {
-    const shaft = new T.Mesh(
-      new T.CylinderGeometry(0.0053, 0.008, 0.301, 9),
-      bright(0xb97744),
-    );
+    const shaft = new T.Mesh(new T.CylinderGeometry(0.0053, 0.008, 0.301, 9), bright(0xb97744));
     shaft.rotation.x = pi / 2;
     shaft.position.set(d * 0.012, 0.012, 0);
     sticks.add(shaft);
     for (const z of [-0.139, -0.122]) {
-      piece(
-        sticks,
-        bright(0xd4b27e),
-        d * 0.012,
-        0.012,
-        z,
-        0.016,
-        0.006,
-        0.016,
-        2,
-      ).rotation.x = pi / 2;
+      piece(sticks, bright(0xd4b27e), d * 0.012, 0.012, z, 0.016, 0.006, 0.016, 2).rotation.x = pi / 2;
     }
-    piece(
-      sticks,
-      bright(0x712a1c),
-      d * 0.012,
-      0.012,
-      -0.092,
-      0.016,
-      0.044,
-      0.016,
-      2,
-    ).rotation.x = pi / 2;
+    piece(sticks, bright(0x712a1c), d * 0.012, 0.012, -0.092, 0.016, 0.044, 0.016, 2).rotation.x = pi / 2;
   }
   return sticks;
 }
@@ -208,49 +110,20 @@ function bowl(x: number, z: number, s: number) {
     ],
     ivory,
   );
-  tube(x, h + 0.073, z, x, h + 0.109, z, 0.108, soup);
-  ball(x - 0.031, h + 0.106, z - 0.011, 0.076, 0.041, 0.061, 0xeaddad);
-  ball(x + 0.033, h + 0.108, z + 0.039, 0.064, 0.043, 0.061, 0xe4d6a5);
-  for (let i = 0; i < 5; i++) box(
-      x + 0.048 * Math.cos(i * 1.32),
-      h + 0.116,
-      z + 0.047 * Math.sin(i * 1.32),
-      0.027,
-      0.013,
-      0.011,
-      0x458038,
-      5,
-      i,
-    );
   for (const [r, offset] of [
     [0.123, 0.128],
     [0.121, 0.112],
     [0.064, 0.023],
   ]) {
-    fixed(
-      new T.TorusGeometry(r, 0.0034, 5, 32)
-        .rotateX(pi / 2)
-        .translate(x, h + offset, z),
-      blue,
-      5,
-    );
+    fixed(new T.TorusGeometry(r, 0.0034, 5, 32).rotateX(pi / 2).translate(x, h + offset, z), blue, 5);
   }
   for (let j = 0; j < 9; j++) {
     const a = j * 0.698;
     const u = x + Math.sin(a) * 0.11;
-      const v = z + Math.cos(a) * 0.11;
+    const v = z + Math.cos(a) * 0.11;
     ball(u, h + 0.083, v, 0.016, 0.021, 0.016, celadon);
   }
-  tube(
-    x + 0.18 * s,
-    h,
-    z + 0.053,
-    x + 0.18 * s,
-    h + 0.017,
-    z + 0.053,
-    0.027,
-    blue,
-  );
+  tube(x + 0.18 * s, h, z + 0.053, x + 0.18 * s, h + 0.017, z + 0.053, 0.027, blue);
   return new T.Vector3(x + s * 0.181, h + 0.011, z);
 }
 function seat(x: number, z: number, sign: number) {
@@ -260,7 +133,7 @@ function seat(x: number, z: number, sign: number) {
   for (const s of [-1, 1]) {
     for (const t of [-1, 1]) {
       const u = x + s * 0.231;
-        const v = z + t * 0.217;
+      const v = z + t * 0.217;
       box(u, y + 0.231, v, 0.051, 0.465, 0.051, walnut, 2);
       if (t === sign) box(u, y + 0.743, v, 0.05, 0.563, 0.046, walnut, 2);
     }
@@ -268,16 +141,7 @@ function seat(x: number, z: number, sign: number) {
   }
   box(x, y + 0.458, z, width, 0.061, 0.54, walnut, 2);
   box(x, y + 0.504, z, width - 0.047, 0.043, 0.513, 0x8e5732, 0);
-  for (let i = -2; i <= 2; i++) box(
-      x + i * 0.08,
-      y + 0.771,
-      z + sign * 0.222,
-      0.021,
-      0.414,
-      0.019,
-      walnut,
-      2,
-    );
+  for (let i = -2; i <= 2; i++) box(x + i * 0.08, y + 0.771, z + sign * 0.222, 0.021, 0.414, 0.019, walnut, 2);
   box(x, y + 0.978, z + sign * 0.22, width - 0.04, 0.113, 0.062, walnut, 2);
 }
 function handset(i: number) {
@@ -319,15 +183,7 @@ function runner(x: number, z: number, color: number) {
   box(x, top + 0.001, z, 2.49, 0.004, 0.648, color, 0);
   for (const s of [-1, 1]) {
     for (const b of [0.248, 0.264, 0.291]) box(x, top + 0.004, z + b * s, 2.488, 0.004, 0.006, 0xc09a60);
-    for (let i = 0; i < 30; i++) box(
-        x + 1.21 * s,
-        top + 0.004,
-        z - 0.293 + 0.02 * i,
-        0.097,
-        0.006,
-        0.004,
-        0xceb580,
-      );
+    for (let i = 0; i < 30; i++) box(x + 1.21 * s, top + 0.004, z - 0.293 + 0.02 * i, 0.097, 0.006, 0.004, 0xceb580);
   }
 }
 export function supper(i: number) {
@@ -340,24 +196,18 @@ export function supper(i: number) {
   seat(x + 0.663, z - 0.966, -1);
   seat(x - 0.366, z - 0.971, -1);
   seat(x + 0.084, z + 0.968, 1);
+  // Two settings are already laid. The place nearest the door is ours.
   const settings = [
-    [-0.47, -0.497, 1],
+    [-0.47, -0.497, -1],
     [0.721, -0.45, 1],
     [0.049, 0.471, -1],
   ];
   const places = settings.map(([u, v, d]) => bowl(x + u, z + v, d));
   const sticks = places.map(() => chopsticks(root, new T.Vector3(), 0));
+  let plate: ReturnType<typeof serve> | undefined;
+  let bowls: Array<ReturnType<typeof hotBowl>> | undefined;
   const stem = x - 1.153;
-  tube(
-    stem,
-    top + 0.011,
-    z - 0.411,
-    stem,
-    top + 0.033,
-    z - 0.411,
-    0.102,
-    walnut,
-  );
+  tube(stem, top + 0.011, z - 0.411, stem, top + 0.033, z - 0.411, 0.102, walnut);
   for (let j = 0; j < 10; j++) {
     const a = (j * pi) / 5;
     const u = stem + Math.sin(a) * 0.067;
@@ -365,58 +215,26 @@ export function supper(i: number) {
     tube(u, top + 0.027, v, u, top + 0.183, v, 0.018, 0x82412c);
   }
   for (const b of [0.026, 0.148]) fixed(
-      new T.TorusGeometry(0.076, 0.011, 6, 24)
-        .rotateX(pi / 2)
-        .translate(stem, top + b, z - 0.411),
+      new T.TorusGeometry(0.076, 0.011, 6, 24).rotateX(pi / 2).translate(stem, top + b, z - 0.411),
       brass,
       5,
     );
   if (i === 2) food(x, z);
   if (i === 0) {
     const u = x + 0.491;
-      const v = z + 0.016;
+    const v = z + 0.016;
     for (let j = 0; j < 3; j++) {
       const a = u + 0.152 * j;
       fixed(
-        new T.TorusGeometry(0.051, 0.008, 6, 24)
-          .rotateX(pi / 2)
-          .translate(a, top + 0.017, v),
+        new T.TorusGeometry(0.051, 0.008, 6, 24).rotateX(pi / 2).translate(a, top + 0.017, v),
         brass,
         5,
       );
       box(a, top + 0.017, v - 0.122, 0.024, 0.014, 0.15, brass);
-      for (let b = 0; b < 4; b++) box(
-          a - 0.014,
-          top + 0.018,
-          v - 0.118 - 0.019 * b,
-          b % 2 ? 0.035 : 0.018,
-          0.016,
-          0.01,
-          brass,
-        );
+      for (let b = 0; b < 4; b++) box(a - 0.014, top + 0.018, v - 0.118 - 0.019 * b, b % 2 ? 0.035 : 0.018, 0.016, 0.01, brass);
     }
-    box(
-      x - 0.067,
-      top + 0.013,
-      z + 0.097,
-      0.387,
-      0.014,
-      0.255,
-      0x9d281a,
-      0,
-      0.19,
-    );
-    box(
-      x - 0.081,
-      top + 0.024,
-      z + 0.08,
-      0.243,
-      0.01,
-      0.188,
-      0xf8e8c0,
-      0,
-      0.07,
-    );
+    box(x - 0.067, top + 0.013, z + 0.097, 0.387, 0.014, 0.255, 0x9d281a, 0, 0.19);
+    box(x - 0.081, top + 0.024, z + 0.08, 0.243, 0.01, 0.188, 0xf8e8c0, 0, 0.07);
   }
   if (i === 1) {
     // A late breakfast, one egg and the last two buns.
@@ -424,7 +242,7 @@ export function supper(i: number) {
     for (let j = 0; j < 3; j++) {
       const v = (j * 2 * pi) / 3;
       const u = x - 0.396 + 0.098 * Math.sin(v);
-        const b = z + 0.045 + 0.086 * Math.cos(v);
+      const b = z + 0.045 + 0.086 * Math.cos(v);
       ball(u, top + 0.084, b, 0.171, 0.14, 0.162, 0xfce7b7);
       for (let k = 0; k < 9; k++) ball(
           u + 0.038 * Math.sin(k * 0.7),
@@ -447,42 +265,30 @@ export function supper(i: number) {
   }
   shadow(x, z, 3.87, 2.85);
   pool(x - 0.252, y + 2.196, z, 0xffcf99, 2.473, 3.01);
-  const smoke = places.map((p, j) => glow(
-      p.x - 0.176 * settings[j][2],
-      p.y + 0.271,
-      p.z,
-      0xffeee1,
-      0.141,
-      0.22,
-      0.141,
-    ),);
-  const signal = glow(
-    stem,
-    top + 0.27,
-    z - 0.389,
-    0xffd59c,
-    0.453,
-    0.446,
-    0.27,
-  );
-  const origin = new T.Vector3();
+  const smoke = places.map((p, j) => glow(p.x - 0.176 * settings[j][2], p.y + 0.271, p.z, 0xffeee1, 0.141, 0.22, 0.141),);
+  const signal = glow(stem, top + 0.27, z - 0.389, 0xffd59c, 0.453, 0.446, 0.27);
+  const setThird = layPair(root, sticks[0], stem, places[0]);
   return (g: Play) => {
     phone(g);
     const time = g.echoes.meal.served;
+    const film = g.echoes.meal.filmTime;
+    if (g.echoes.arrived === i) {
+      bowls ??= settings.map(([u, v], seatIndex) => hotBowl(root, x + u, top + 0.113, z + v, seatIndex));
+      bowls.forEach((plateTick, seatIndex) => plateTick(seatIndex === 2 && g.walk.story.supper));
+      if (i === 2) {
+        plate ??= serve(root, x, top, z);
+        plate(g);
+      }
+    }
     signal.visible = !time;
     signal.material.opacity = 0.18 + 0.11 * Math.cos(g.clock * 3);
     sticks.forEach((pair, j) => {
-      const at = ramp((time - j * 0.318) / 0.35);
-      const lift = Math.sin(pi * at);
-      origin.set(stem + 0.039 * (j - 1), top + 0.189, z - 0.411);
-      pair.position.lerpVectors(origin, places[j], at);
-      pair.position.y += lift * 0.481;
-      pair.rotation.set(
-        halfPi * (1 - at),
-        Math.PI * (j === 2 ? 1 : 0) * at + (j - 1) * 0.093,
-        -0.094 * (1 - at),
-        "YXZ",
-      );
+      pair.visible = i !== 2 || j !== 0 || film < 3.71 || film >= 9.807;
+      if (j === 0) setThird(time);
+      else {
+        pair.position.copy(places[j]);
+        pair.rotation.y = (j === 2 ? pi : 0) + (j - 1) * 0.093;
+      }
       const v = smoke[j];
       const phase = (g.clock * 0.44 + 0.359 * j) % 1;
       v.position.y = top + 0.166 + phase * 0.223;
@@ -491,4 +297,3 @@ export function supper(i: number) {
     });
   };
 }
-const halfPi = pi * 0.5;

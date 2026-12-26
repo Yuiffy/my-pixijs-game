@@ -100,8 +100,9 @@ function padMap() {
 function runway(b: LaneBatch) {
   const at = { value: 0 };
   const state = { value: 0 };
+  const opacity = { value: 1 };
   const material = new T.ShaderMaterial({
-    uniforms: { at, state },
+    uniforms: { at, state, opacity },
     transparent: true,
     depthWrite: false,
     vertexShader: `
@@ -112,7 +113,7 @@ function runway(b: LaneBatch) {
       }
     `,
     fragmentShader: `
-      uniform float state,at;
+      uniform float state,at,opacity;
       varying vec3 wp;
       void main(){
         vec2 st=wp.xz-vec2(0.,60.);
@@ -132,7 +133,7 @@ function runway(b: LaneBatch) {
         vec3 color=exitOpen?vec3(.12,.97,.55):vec3(1.,.388,.041);
         float alpha=pressed?.28+.66*pow(pulses,1.88):.14+.238*pulses;
         float halo=.083*exp(-23.*lane);
-        gl_FragColor=vec4(color,(band*mark+halo)*alpha);
+        gl_FragColor=vec4(color,(band*mark+halo)*alpha*opacity);
         #include <colorspace_fragment>
       }
     `,
@@ -140,6 +141,7 @@ function runway(b: LaneBatch) {
   plane(material, 0, 0.035, 63.283, 7.666, 7.499, 0, 0, -half, b.root);
   return (p: Play) => {
     at.value = p.clock;
+    opacity.value = Math.max(0, 1 - p.walk.closeup * 1.5);
     state.value = gates[2].open ? 2 : p.pressure[0] ? 1 : p.pressure[1] ? -1 : 0;
   };
 }

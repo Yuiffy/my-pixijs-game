@@ -53,14 +53,14 @@ function cloth(
   const pos = geo.attributes.position as T.BufferAttribute;
   const uvs = geo.attributes.uv;
   const colors = [];
-    const amounts:[number, number, number][] = [];
+  const amounts: [number, number, number][] = [];
   for (let i = 0; i < pos.count; i++) {
     const u = uvs.getX(i);
-      const v = 1 - uvs.getY(i);
+    const v = 1 - uvs.getY(i);
     const edge = Math.abs(u - 0.5) * 2;
     let w = width;
     let a = pos.getX(i);
-      let b = -v * height;
+    let b = -v * height;
     let ripple = 0;
     let shade = 1;
     const p = (u + 0.013 * Math.sin(v + u * 42 + z)) * 6.1 * pi;
@@ -78,12 +78,9 @@ function cloth(
       const sleeve = 1 - Math.min(1, Math.max(0, (v - 0.278) * 19));
       w = width * (0.72 + 0.28 * sleeve);
       a = w * (u - 0.5);
-      b +=
-        Math.max(0, 1 - v * 3.62) *
-        (-0.177 * edge - 0.108 * Math.exp(-(edge ** 2) * 28));
+      b += Math.max(0, 1 - v * 3.62) * (-0.177 * edge - 0.108 * Math.exp(-(edge ** 2) * 28));
       b -= 0.017 * Math.cos(p) * v;
-      ripple =
-        0.061 * Math.sin(p + 0.62 * v) + 0.017 * Math.sin(2.91 * p + 4 * v);
+      ripple = 0.061 * Math.sin(p + 0.62 * v) + 0.017 * Math.sin(2.91 * p + 4 * v);
       if ((u < 0.149 || u > 0.851) && v < 0.31) shade *= 0.869;
       if (v < 0.039 && edge < 0.337) shade *= 0.28;
       if ((v > 0.926 && v < 0.943) || (v > 0.684 && v < 0.703)) shade *= 1.31;
@@ -94,8 +91,7 @@ function cloth(
       if (v > 0.875 && v < 0.92) shade *= 0.64;
     }
     if (v > 0.969 || v < 0.03 || edge > 0.96) shade *= 0.78;
-    shade *=
-      0.76 + 0.23 * Math.sin(p + 0.63) + 0.13 * Math.cos(u * 58.3 - v * 3);
+    shade *= 0.76 + 0.23 * Math.sin(p + 0.63) + 0.13 * Math.cos(u * 58.3 - v * 3);
     if (form === "curtain") shade *= 0.9 + 0.12 * Math.sin(p * 2.07);
     if (form === "sheet") shade *= 0.75 + 0.25 * Math.cos(v * 2.6);
     colors.push(shade * 1.16, shade, shade * 0.813);
@@ -109,14 +105,10 @@ function cloth(
   return (t: number) => {
     if (t < next) return;
     next = t + 1 / 52;
-    const wind =
-      Math.sin(t * 1.69 + x) * 0.039 + Math.sin(0.73 * t + x * 2) * 0.081;
+    const wind = Math.sin(t * 1.69 + x) * 0.039 + Math.sin(0.73 * t + x * 2) * 0.081;
     for (let i = 0; i < pos.count; i++) {
       const [v, d, u] = amounts[i];
-      pos.setZ(
-        i,
-        d + (wind * 0.73 + 0.035 * Math.sin(t * 2.27 + v * 4 + u)) * v * v,
-      );
+      pos.setZ(i, d + (wind * 0.73 + 0.035 * Math.sin(t * 2.27 + v * 4 + u)) * v * v);
     }
     pos.needsUpdate = true;
   };
@@ -124,18 +116,9 @@ function cloth(
 export function drapes(x: number, index: number) {
   const tick: ((t: number) => void)[] = [];
   for (const side of [-1, 1]) {
-    const u = x + 4.183 * side;
+    const u = x + (index === 0 ? 4.397 : 4.183) * side;
     const z = 180.14;
-    for (let i = -4; i <= 4; i++) tube(
-        u + i * 0.138,
-        y + 2.827,
-        z,
-        u + i * 0.138,
-        y + 2.963,
-        z,
-        0.019,
-        wire,
-      );
+    for (let i = -4; i <= 4; i++) tube(u + i * 0.138, y + 2.827, z, u + i * 0.138, y + 2.963, z, 0.019, wire);
     tick.push(
       cloth(
         u,
@@ -143,7 +126,7 @@ export function drapes(x: number, index: number) {
         z,
         [0xbbb4a7, 0xb98958, 0x913e2c][index],
         "curtain",
-        1.275,
+        index === 0 ? 0.946 : 1.275,
         2.481,
         -side,
       ),
@@ -164,7 +147,7 @@ export function drapes(x: number, index: number) {
     tube(x - 4.75, y + 2.562, 179.62, x + 4.75, y + 2.562, 179.62, 0.014, wire);
     for (const [i, u] of [-3.436, -2.384, 3.316].entries()) {
       const z = 179.63;
-        const h = y + 2.319;
+      const h = y + 2.319;
       const hanger = wood;
       line(
         [
@@ -217,16 +200,7 @@ export function drapes(x: number, index: number) {
       c.textBaseline = "middle";
       c.fillText("福", 0, 0);
     });
-    plane(
-      new T.MeshBasicMaterial({ map }),
-      x - 3.673,
-      y + 1.955,
-      180.636,
-      0.526,
-      0.526,
-      pi,
-      pi / 4,
-    );
+    plane(new T.MeshBasicMaterial({ map }), x - 3.673, y + 1.955, 180.636, 0.526, 0.526, pi, pi / 4);
   }
   return (t: number) => tick.forEach((fn) => fn(t));
 }
@@ -240,8 +214,7 @@ export function fan(x: number, z: number, speed: number) {
     const blade = new T.Group();
     group.add(blade);
     blade.rotation.y = (i * pi * 2) / 3;
-    piece(blade, bright(0x7f684d), 0.506, 0, 0, 0.91, 0.017, 0.163).rotation.x =
-      -0.128;
+    piece(blade, bright(0x7f684d), 0.506, 0, 0, 0.91, 0.017, 0.163).rotation.x = -0.128;
     piece(blade, bright(0x675839), 0.188, -0.009, 0, 0.25, 0.024, 0.067);
   }
   piece(group, bright(0x472f23), 0, 0, 0, 0.361, 0.129, 0.361, 2);

@@ -36,6 +36,7 @@ export function handlePose(r: Rig, p: Person, palm: T.Group) {
     sway: number,
     waiting: number,
     t: number,
+    cup?: { point:T.Vector3, weight:number },
   ) => {
     const reader = p.kind === "date" && p.i === 1;
     if (reader) {
@@ -43,7 +44,7 @@ export function handlePose(r: Rig, p: Person, palm: T.Group) {
       r.held.rotation.x = pi * 0.5;
       r.held.scale.setScalar(Math.max(0.0001, waiting));
     }
-    const strength = Math.max(weight, waiting);
+    const strength = Math.max(weight, waiting, cup?.weight ?? 0);
     if (strength <= 0) return;
     const lift = 1 - pickup;
     parent.copy(hips.quaternion).multiply(chest.quaternion);
@@ -52,7 +53,10 @@ export function handlePose(r: Rig, p: Person, palm: T.Group) {
       .add(handOffset.copy(chest.position).applyQuaternion(hips.quaternion))
       .add(hips.position);
 
-    if (waiting > 0) {
+    if (cup) {
+      line.copy(cup.point);
+      wrist.setFromEuler(palmAim.set(-1.419, 0.405, 0.104, "YXZ"));
+    } else if (waiting > 0) {
       if (reader) {
         // Reading on the high street. A small wrist tilt accompanies the thumb.
         const scroll = Math.sin(t * 2.04);

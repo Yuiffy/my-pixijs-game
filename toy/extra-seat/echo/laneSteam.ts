@@ -17,13 +17,14 @@ export function kitchenSteam(batch: LaneBatch, sources: number[][]) {
         vec4 p=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
         float seed=instanceMatrix[0].x;
         float f=fract(seed+clock*.67);
-        p.y+=.91*f;
+        bool table=p.z>39.18 && p.z<39.56 && p.x>9.7 && p.x<11.1;
+        p.y+=(table?.44:.91)*f;
         p.x+=f*.113*cos(5.2*f+1.3*clock+seed*7.);
         p.z+=f*.166*sin(4.2*f+clock+seed*6.4);
         vec4 v=viewMatrix*p;
-        v.xy+=vec2(.67,.85)*(.21+f)*position.xy;
+        v.xy+=(table?.49:1.)*vec2(.67,.85)*(.21+f)*position.xy;
         st=uv*2.-1.;
-        fade=sin(f*3.14159)*.088*(1.-smoothstep(4.,14.,length(v.xyz)));
+        fade=sin(f*3.14159)*(table?.038:.088)*(1.-smoothstep(4.,14.,length(v.xyz)));
         gl_Position=projectionMatrix*v;
       }
     `,

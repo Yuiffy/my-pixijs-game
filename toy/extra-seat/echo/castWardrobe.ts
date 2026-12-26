@@ -1,3 +1,6 @@
+import { visitor } from "./castDateStyle";
+import { summerSleeve } from "./castDateWear";
+import { linBoots, linSleeve } from "./linTailor";
 import { torso } from "./castCoat";
 import {
   blend,
@@ -31,7 +34,7 @@ function legs(m: Loom, r: Rig, p: Person, limb: Limb) {
   const { trousers, leg, ankle, dead, date, watcher } = p;
   const upper = leg * 0.516;
   const lower = leg * 0.484;
-  const w = (dead ? 0.081 : p.female ? 0.082 : 0.094) * (date ? 0.89 : 1);
+  const w = (dead ? 0.081 : p.female ? 0.082 : 0.094) * (p.chen ? 0.936 : date ? 0.721 : 1);
   m.spindle(
     thigh,
     trousers,
@@ -50,6 +53,7 @@ function legs(m: Loom, r: Rig, p: Person, limb: Limb) {
       rows: 14,
       alternate: shin,
       alter: (q, a, y) => {
+        if (date) q.z *= p.chen ? 0.89 : 0.762;
         q.weight = smooth((-y - upper + 0.12) / 0.175) * 0.77;
         q.shade =
           1 -
@@ -86,12 +90,22 @@ function legs(m: Loom, r: Rig, p: Person, limb: Limb) {
       rows: 14,
       alter: (q, a, y, t) => {
         const f = Math.sin(78 * y + 2 * Math.cos(a * 2));
+        if (date) {
+          q.z *= p.chen ? 0.852 : 0.71;
+          q.x *= 0.963;
+          q.shade = 0.91 + 0.05 * f;
+          return;
+        }
         q.x += 0.00256 * f * Math.sin(a);
         q.z += 0.00256 * f * Math.cos(a);
         q.shade = 0.86 + 0.14 * f + 0.13 * t;
       },
     },
   );
+  if (p.kind === "date") {
+    linBoots(m, p, limb);
+    return;
+  }
   const upperColor = watcher ? 0x1b1414 : date ? 0x49312b : 0x302622;
   const size = dead ? 1.16 : p.female ? 0.939 : 1;
   const sole = 0x171719;
@@ -169,6 +183,8 @@ function legs(m: Loom, r: Rig, p: Person, limb: Limb) {
 function sleeves(m: Loom, p: Person, limb: Limb) {
   const { s, arm, elbow } = limb;
   const { coat, dead, wraith, watcher, upperArm: a, lowerArm: f } = p;
+  if (p.kind === "date" && p.i === 5) { summerSleeve(m, p, limb); return; }
+  if (p.kind === "date") { linSleeve(m, p, limb); return; }
   const material = wraith
     ? embroidery
     : watcher
@@ -176,7 +192,7 @@ function sleeves(m: Loom, p: Person, limb: Limb) {
       : p.female && p.elder
         ? floral
         : cloth;
-  const size = dead ? 0.081 : p.date ? 0.068 : p.female ? 0.071 : 0.079;
+  const size = dead ? 0.081 : p.female ? 0.071 : 0.079;
   m.spindle(
     arm,
     coat,
@@ -314,7 +330,7 @@ function fingers(m: Loom, p: Person, limb: Limb) {
   const grip =
     (p.kind === "relative" && s < 0) ||
     (watcher && s > 0) ||
-    (p.kind === "date" && s > 0) ||
+    (p.kind === "date" && s > 0 && !visitor(p)) ||
     (p.commuter && s < 0);
   const offer = p.date && s < 0;
   const drinking = p.kind === "relative" && s < 0;
@@ -460,7 +476,7 @@ function fingers(m: Loom, p: Person, limb: Limb) {
     0.014,
     { sides: 7, steps: 7 },
   );
-  if (p.date && !wraith) {
+  if (p.date && !wraith && !visitor(p)) {
     m.loop(hand, 0xbd9852, metal, [0, 0.001, 0], 0.036, 0.038, 0.002);
     m.ell(
       hand,
@@ -583,7 +599,7 @@ function cup(m: Loom, p: Person, { prop }: Limb) {
   if (ceramic) m.blossom(prop, [0, 0.008, 0.034], 0.008, 0x385178);
 }
 function satchel(m: Loom, { prop }: Limb, p: Person) {
-  const leather = 0x693825;
+  const leather = [0x724334, 0x85512c, 0x652239, 0x4a3944][p.look];
   for (const s of [-1, 1]) {
     m.strand(
       prop,
@@ -605,14 +621,15 @@ function satchel(m: Loom, { prop }: Limb, p: Person) {
     leather,
     cloth,
     [
-      [-0.387, 0.051, 0.117],
+      [-0.388, 0.0001, 0.0001],
+      [-0.386, 0.051, 0.117],
       [-0.373, 0.062, 0.144],
       [-0.346, 0.064, 0.152],
       [-0.212, 0.062, 0.145],
       [-0.167, 0.057, 0.126],
       [-0.16, 0.054, 0.121],
     ],
-    { cols: 17, rows: 9, power: 0.412 },
+    { cols: 20, rows: 19, power: 0.412 },
   );
   m.spindle(
     prop,
@@ -622,6 +639,7 @@ function satchel(m: Loom, { prop }: Limb, p: Person) {
       [-0.216, 0.064, 0.149],
       [-0.195, 0.064, 0.142],
       [-0.16, 0.061, 0.132],
+      [-0.155, 0.0001, 0.0001],
     ],
     { cols: 17, rows: 4, power: 0.412 },
   );
@@ -706,8 +724,8 @@ export function sew(m: Loom, r: Rig, p: Person) {
     fingers(m, p, limb);
     if (p.watcher && limb.s > 0) keyChain(m, limb);
     if (p.kind === "relative" && limb.s < 0) cup(m, p, limb);
-    if (p.kind === "date" && limb.s > 0) satchel(m, limb, p);
-    if (p.commuter && limb.s < 0) phone(m, limb.prop);
+    if (p.kind === "date" && limb.s > 0 && !visitor(p)) satchel(m, limb, p);
+    if ((p.kind === "camera" || p.commuter) && limb.s < 0) phone(m, limb.prop, p.kind === "camera");
   }
   if (p.kind === "date" && p.i === 1) phone(m, r.held, true);
   if (p.wraith) longTrain(m, r, p);

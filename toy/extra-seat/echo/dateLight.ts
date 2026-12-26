@@ -38,6 +38,7 @@ export function dateLighting(mood: ShadeState) {
 
   const uniforms = {
     ...mood,
+    city: { value: null as T.Texture | null },
     structure: { value: null as T.Data3DTexture | null },
     atlas,
     mirror,
@@ -147,6 +148,21 @@ export const dateFog = `
   }
 `;
 
+export const panorama = `
+  uniform sampler2D city;
+  vec3 skyColor(vec3 dir){
+    float u=.5+atan(dir.x,dir.z)*.15915494;
+    float v=.467+asin(clamp(dir.y,-1.,1.))*.823;
+    v=clamp(v,.005,.995);
+    vec3 a=texture2D(city,vec2(u,v)).rgb;
+    a*=.8+.057*sin(t*1.2+u*386.0);
+    vec3 haze=mix(vec3(.02,.039,.065),vec3(.028,.014,.038),fear);
+    a=mix(a,a*vec3(.85,.53,.83),fear);
+    a=mix(a,vec3(.35,.165,.122),.19*peace);
+    return a+haze*.32;
+  }
+`;
+
 // Static architecture, furniture and leaves share the same light field.
 // The light field has separate diffuse, compact reflection and contact passes.
 export function dateSurface(lights: ReturnType<typeof dateLighting>) {
@@ -171,6 +187,7 @@ export function dateSurface(lights: ReturnType<typeof dateLighting>) {
     `,
     fragmentShader: `${dateFog}
     ${contactGLSL}
+    ${panorama}
     uniform sampler2D atlas, dark, mirror, stone, normalTex, oak, rug;
     varying vec2 st;
     varying vec3 nrm,base;
@@ -199,6 +216,8 @@ export function dateSurface(lights: ReturnType<typeof dateLighting>) {
       float metal=0.;
       float paver=0.;
       float wet=0.;
+      float pooled=0.;
+      float ring=0.;
       float wood=0.;
       float blade=0.;
       float lightOn=0.;
@@ -228,7 +247,8 @@ export function dateSurface(lights: ReturnType<typeof dateLighting>) {
         paver=1.;
         float cool=step(6.,wp.z)*(1.-step(46.,wp.z));
         float inside=step(6.47,abs(plan.x))*(1.-step(16.53,abs(plan.x)))*step(16.,wp.z)*(1.-step(31.,wp.z));
-        wet=max(0.,cool-inside);
+        float awning=(1.-smoothstep(2.53,3.97,abs(plan.x)))*(1.-smoothstep(13.,15.,wp.z));
+        wet=max(0.,cool-inside)*(1.-.91*awning);
         mat*=.34+1.32*stonegrain;
         mat*=.94-.28*joint(grid,vec2(.92,1.38));
         if(inside>.5 || wp.z>49.){
@@ -236,8 +256,23 @@ export function dateSurface(lights: ReturnType<typeof dateLighting>) {
         }
         float grit=texture2D(stone,grid*.113).r;
         vec3 fine=texture2D(normalTex,grid*.58).xyz*2.-1.;
+        // Run-off collects in depressions in the stone. Use the existing
+        // skyline here too, so the reflections respond to turning your head.
+        pooled=wet*smoothstep(.41,.511,grit+.245*(stonegrain-.45));
         float ripple=sin(11.*t+64.*grit+8.*grid.y);
-        n=normalize(vec3(n.xz+.114*fine.rg+.012*ripple*wet,n.y).xzy);
+        vec2 rough=.114*fine.rg+.012*ripple*wet;
+        if(wet>.16 && dist<14.) {
+          vec2 tile=grid*1.34, cell=floor(tile);
+          vec2 seed=fract(sin(vec2(dot(cell,vec2(31.32,14.91)),dot(cell,vec2(16.2,22.5))))*891.41);
+          float a=fract(t*(.81+.88*seed.y)+13.75*seed.x);
+          vec2 p=fract(tile)-.24-.52*seed;
+          float d=length(p), edge=d-a*(.119+.12*seed.x)+fine.x*.014;
+          ring=(1.-smoothstep(.001,.013,abs(edge)))*(1.-a)*wet*(1.-smoothstep(5.,12.,dist));
+          ring*=.29+.54*pooled;
+          rough+=p/max(.02,d)*ring*.21;
+        }
+        n=normalize(vec3(n.xz+rough*(1.-.66*pooled),n.y).xzy);
+        mat*=1.-.31*pooled;
         gloss=.37+wet*(.32+.25*smoothstep(.29,.55,grit));
       } else if(family<8.5){
         mat*=1.-(.36*joint(grid,vec2(.52,.25)));
@@ -250,7 +285,7 @@ export function dateSurface(lights: ReturnType<typeof dateLighting>) {
         gloss=.16;
       } else if(family<11.5){
         mat*=max(.33,.41+stonegrain*1.37);
-      } else {
+      } else if(family<12.5){
         mat*=texture2D(rug,st).rgb*(.21+1.46*texture2D(stone,grid*1.71).r);
         gloss=.026;
       }
@@ -305,12 +340,23 @@ export function dateSurface(lights: ReturnType<typeof dateLighting>) {
         }
         vec3 gl=lamps(sparkle)*gloss*(.22+fr*1.89+wet*.45);
         albedo+=gl+vec3(.015,.037,.084)*fr*wet;
+        if(wet>.16){
+          vec3 reflected=skyColor(reflect(-eye,n));
+          albedo+=reflected*(.045+.36*pooled)*(.21+fr*1.44);
+          albedo+=lamps(vec3(.065,.112,.154))*ring;
+        }
       }
       float aa=texture2D(dark,place(wp.xz)).r;
       float occ=mix(.18+.82*aa,1.,smoothstep(.02,.74,wp.y));
       albedo*=occ;
       albedo=albedo/(1.+.33*albedo);
       if(lightOn>.5) albedo=(lightOn>1.5?base:lamps(base))*(1.28+.18*view);
+      if(family>12.5){
+        float center=pow(max(0.,view),2.21);
+        float paper=.73+.49*stonegrain+.044*sin(133.*st.y);
+        vec3 silk=base*vec3(.46,.14,.11)+vec3(.91,.27,.031)*center;
+        albedo=lamps(silk)*paper;
+      }
       gl_FragColor=vec4(air(caustic(albedo)),1.);
       #include <colorspace_fragment>
     }

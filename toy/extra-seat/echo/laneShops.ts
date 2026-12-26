@@ -1,6 +1,7 @@
 import * as T from "three";
 import { fuseCards } from "./laneCards";
 import { box, half, label, light, paint, pi, plane, pool, shadow } from "./art";
+import { teaView } from "./teaView";
 import { block } from "./plan";
 import { LaneBatch } from "./laneBatch";
 import { curb } from "./lanePlan";
@@ -72,7 +73,7 @@ function entrance(b: LaneBatch, x: number, z: number, yaw: number, run: number, 
     0.574,
     yaw,
     cafe ? "棉 川 家 常 菜" : "云 岸 置 业",
-    cafe ? "白切鸡   ·   老火汤" : "一手现楼   即看即住",
+    cafe ? "云吞面   ·   白切鸡   ·   老火汤" : "一手现楼   即看即住",
     bg,
     ink,
     0,
@@ -171,6 +172,7 @@ function boards(b: LaneBatch, s: number, t: number, cards: ShopCards) {
       b.root,
     );
   }
+  if (cafe && t > 0) return;
   const edge = s * 11.841;
   b.box(edge, 1.766, v, 0.063, 1.441, 1.116, trim, 1);
   plane(
@@ -302,11 +304,13 @@ function meal(b: LaneBatch, x: number, z: number, t: number, steam: number[][], 
   for (const side of [-1, 1]) {
     const q = x + side * 0.385;
     stool(b, x + side * 0.944, z);
+    if (t > 0) { steam.push([q, 0.94, z]); continue }
     plate(b, q, z, side);
     tea(b, q, 0.797, z - 0.219 * t, side < 0);
     b.pot(q, 0.814, z + 0.223 * t, 0.066, 0.032, pearl);
     b.cyl(q, 0.833, z + 0.223 * t, 0.059, 0.006, 0x5c2c1d);
   }
+  if (t > 0) return;
   tea(b, x + 0.13, 0.797, z + 0.408 * t, false);
   for (let i = 0; i < 2; i++) b.rod(
       x - 0.197,
@@ -324,30 +328,6 @@ function meal(b: LaneBatch, x: number, z: number, t: number, steam: number[][], 
     b.box(x - 0.036, 0.811, z - 0.359 * t, 0.231, 0.027, 0.193, iron, 1, 0.274);
     b.box(x - 0.038, 0.832, z - 0.359 * t, 0.216, 0.017, 0.177, pearl, 0, 0.274);
     plane(cards.bill, x - 0.038, 0.845, z - 0.359 * t, 0.153, 0.177, 0.168, 0, -half, b.root);
-  } else {
-    b.pot(x, 0.833, z, 0.231, 0.072, pearl);
-    b.cyl(x, 0.876, z, 0.209, 0.012, 0xd9ba83);
-    for (let j = 0; j < 15; j++) {
-      const a = j * 2.398;
-      const r = 0.034 * Math.sqrt(j);
-      b.ball(
-        x + r * Math.cos(a),
-        0.903,
-        z + r * Math.sin(a),
-        0.092,
-        0.071,
-        0.056,
-        j % 4 === 2 ? moss : 0xf0b465,
-        0,
-        a,
-        0.246,
-      );
-    }
-    b.cyl(x, 0.823, z - 0.349 * t, 0.119, 0.049, pearl);
-    b.ball(x, 0.965, z - 0.349 * t, 0.198, 0.214, 0.198, pearl);
-    b.rod(x - 0.051, 0.957, z - 0.347 * t, x - 0.149, 1.076, z - 0.343 * t, 0.023, pearl);
-    b.cyl(x, 1.062, z - 0.349 * t, 0.069, 0.023, 0x368192);
-    b.cyl(x, 1.083, z - 0.349 * t, 0.021, 0.029, pearl);
   }
 }
 
@@ -651,12 +631,14 @@ export function cornerShops() {
     fuseCards(b.root);
     b.bake();
   }
+  const serve = teaView(dinner.root);
   const update = kitchenSteam(dinner, steam);
   model.bake();
   return (time: number, p?: Play) => {
     const nearby = !p || (p.z > 12 && p.z < 59);
     dinner.root.visible = nearby && (!p || p.x > -15);
     broker.root.visible = nearby && (!p || p.x < 15.42);
+    if (dinner.root.visible) serve(p);
     if (dinner.root.visible) update(time);
   };
 }

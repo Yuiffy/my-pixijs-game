@@ -1,13 +1,11 @@
 // Real RAF, normal pointer events. Do not request native mouse capture in tests.
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { silentBrowser } = require("./browser-check.cjs");
 const assert = require("node:assert/strict");
 const { pathToFileURL } = require("node:url");
 const fs = require("node:fs");
+
 (async () => {
-  const browser = await chromium.launch({
-    channel: "chrome",
-    args: ["--mute-audio", "--disable-speech-api"],
-  });
+  const browser = await silentBrowser();
   try {
     const page = await browser.newPage({
       viewport: { width: 1280, height: 720 },
@@ -24,16 +22,14 @@ const fs = require("node:fs");
         return Promise.reject(new Error("stub: blocked"));
       };
       document.exitPointerLock = () => {};
-      const connect = DynamicsCompressorNode.prototype.connect;
-      DynamicsCompressorNode.prototype.connect = function (...args) {
+      const { connect } = DynamicsCompressorNode.prototype;
+      DynamicsCompressorNode.prototype.connect = function connectLevel(...args) {
         const analyser = this.context.createAnalyser();
         connect.call(this, analyser);
         window.level = () => {
           const samples = new Float32Array(analyser.fftSize);
           analyser.getFloatTimeDomainData(samples);
-          return Math.sqrt(
-            samples.reduce((a, b) => a + b * b, 0) / samples.length,
-          );
+          return Math.sqrt(samples.reduce((a, b) => a + b * b, 0) / samples.length);
         };
         return connect.apply(this, args);
       };
@@ -45,13 +41,13 @@ const fs = require("node:fs");
       requestAnimationFrame(frame);
     });
     await page.goto(pathToFileURL(process.env.ECHO_FILE || "output/extra-seat/echo/play.html").href);
-    await page.waitForFunction(()=>typeof window.render_game_to_text==="function",undefined,{polling:80,timeout:45000});
-    const status = () =>
-      page.evaluate(() => JSON.parse(window.render_game_to_text()));
-    const move = (x, y) =>
-      page.evaluate(
-        ([dx, dy]) =>
-          document.dispatchEvent(
+    await page.waitForFunction(() => typeof window.render_game_to_text === "function", undefined, {
+      polling: 80,
+      timeout: 45000,
+    });
+    const status = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
+    const move = (x, y) => page.evaluate(
+        ([dx, dy]) => document.dispatchEvent(
             new MouseEvent("mousemove", {
               movementX: dx,
               movementY: dy,
@@ -61,8 +57,11 @@ const fs = require("node:fs");
         [x, y],
       );
     const level = () => page.evaluate(() => window.level());
-    await page.locator("#city-btn").click();
-    await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).ready,undefined,{polling:70,timeout:30000});
+    await page.locator("#dates-btn").click();
+    await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).ready, undefined, {
+      polling: 70,
+      timeout: 30000,
+    });
     const first = await status();
     assert.equal(first.mode, "play");
     assert.equal(first.mouse.locked, false);
@@ -76,16 +75,14 @@ const fs = require("node:fs");
     await move(300, 40);
     assert.equal((await status()).player.yaw, after.player.yaw);
     await page.keyboard.up("Alt");
-    const button = (button, down) =>
-      page.evaluate(
-        ([b, down]) =>
-          document.querySelector("canvas").dispatchEvent(
+    const button = (index, pressed) => page.evaluate(
+        ([b, down]) => document.querySelector("canvas").dispatchEvent(
             new MouseEvent(down ? "mousedown" : "mouseup", {
               bubbles: true,
               button: b,
             }),
           ),
-        [button, down],
+        [index, pressed],
       );
     await button(2, true);
     assert((await status()).player.listen);
@@ -105,6 +102,7 @@ const fs = require("node:fs");
     });
     await page.waitForTimeout(2310);
     const sample = await page.evaluate(() => {
+      const { times } = window;
       const dt = times
         .slice(1)
         .map((t, i) => t - times[i])
@@ -140,10 +138,7 @@ const fs = require("node:fs");
     const resumed = await status();
     assert.equal(resumed.mouse.sensitivity, 1.5);
     await move(100, 0);
-    assert(
-      Math.abs((await status()).player.yaw - resumed.player.yaw + 0.3825) <
-        0.003,
-    );
+    assert(Math.abs((await status()).player.yaw - resumed.player.yaw + 0.3825) < 0.003);
     await page.waitForTimeout(375);
     assert((await level()) > 0.001);
     await page.keyboard.press("m");
@@ -155,7 +150,10 @@ const fs = require("node:fs");
     await page.keyboard.up("w");
     assert.equal((await status()).mode, "pause");
     await page.reload();
-    await page.waitForFunction(()=>typeof window.render_game_to_text==="function",undefined,{polling:80,timeout:45000});
+    await page.waitForFunction(() => typeof window.render_game_to_text === "function", undefined, {
+      polling: 80,
+      timeout: 45000,
+    });
     assert.equal((await status()).mouse.sensitivity, 1.5);
     assert.deepEqual(errors, []);
     console.log("Live movement, sensitivity, pause, audio and blur passed");
