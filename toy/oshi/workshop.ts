@@ -1,3 +1,4 @@
+import { availableWeapon } from './loadout';
 import {
   potential,
   schedule,
@@ -182,7 +183,7 @@ export class Workshop {
         : '擅长岗位提速 60%。';
     const gear = weapons
       .map(
-        (w, i) => `<button data-weapon="${i}" ${s.unlock.includes(i) ? '' : 'disabled'} class="${
+        (w, i) => `<button data-weapon="${i}" ${availableWeapon(s, i) ? '' : 'disabled'} class="${
             s.gear === i ? 'selected' : ''
           }">${w}\u3000${s.gear === i ? '✓' : s.unlock.includes(i) ? '' : '未带回'}</button>`,
       )
@@ -203,7 +204,7 @@ export class Workshop {
       `<p>${instructions} 「${shifts[s.rota].name}」换岗转手动。屋内 ${s.owned.length - s.hiddenResidents.length}/${s.owned.length} 人。隐藏会停工。</p>${filters}<div class="products staff">${
         staff || '<p>暂时没有住客。在五星街击倒干员，按 E 俘获后撤离。也可以先去窗边操作矿机。</p>'
       }</div>`,
-      `<h3>出击武器</h3><p>带回的武器永久解锁。每次另带一把备用武器。</p>${
+      `<h3>出击武器\u3000<button id="outfitter">主角换装\u3000↗</button></h3><p>撤离时带回的武器可永久选用。武器箱内的额外效果只在当局生效。</p>${
         gear
       }<h3>生产与消耗</h3><button id="autoForge">自动冶炼和制造\u3000${
         s.autoForge ? '开' : '关'
@@ -252,7 +253,7 @@ export class Workshop {
     else if (data.theme !== undefined) this.s.style = Number(data.theme);
     else if (data.project !== undefined) build(this.s, Number(data.project));
     else if (data.buy) buy(this.s, data.buy);
-    else if (data.weapon !== undefined && this.s.unlock.includes(Number(data.weapon))) this.s.gear = Number(data.weapon);
+    else if (data.weapon !== undefined && availableWeapon(this.s, Number(data.weapon))) this.s.gear = Number(data.weapon);
     else if (b.id === 'autoTeam' && this.s.owned.length > 7) this.s.autoTeam = !this.s.autoTeam;
     else if (b.id === 'autoPack') this.s.autoPack = !this.s.autoPack;
     else if (b.id === 'autoForge') this.s.autoForge = !this.s.autoForge;

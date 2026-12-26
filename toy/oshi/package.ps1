@@ -6,7 +6,9 @@ $three = Get-Content -Raw -LiteralPath 'node_modules/three/LICENSE' -Encoding ut
 $mesh = $three.Replace('Copyright © 2010-2025 three.js authors', 'Copyright (C) 2016-2024, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)')
 if ($mesh -eq $three) {throw 'Review bundled MeshoptDecoder copyright before packaging'}
 $credits = @"
-猛攻我推 · 五星街 ／ 第 45 版
+猛攻我推 · 五星街 ／ 第 47 版
+獭獭栞人、脆鲨人的头套和配饰，以及双美工刀、贝壳伞和脆鲨锚均为本作新建的三维模型。双美工刀的配色与分段刀片参考项目自有的岁己插画。
+应援怪取意于海子姐的脆鲨、灰泽满的绿冻、弥月的小博兔、瑞娅的瑞世糖、犬绒的绒绒民和米米的旁汀生，造型、骨骼和动作由本作独立制作。
 镜前舞蹈取自本地小粉帽 MMD 工程的 Milk Tea Twist、Rise、Celeste、Little Comet 动作轨道。
 本地试玩。地标、建筑、通道和距离均按游戏节奏重新设计。
 柳州地理参考 © OpenStreetMap contributors · Open Database License

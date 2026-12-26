@@ -1,3 +1,5 @@
+const { verify } = require('./verify.cjs');
+const drive = require('./drive.cjs');
 const assert = require('node:assert/strict');
 const {
   fresh,
@@ -27,11 +29,9 @@ function duel(w = 0) {
   return { g, p, target };
 }
 let cases = 0;
-for (const hz of [30, 60, 90, 120])
-  for (let w = 0; w < 6; w++)
-    for (const seconds of [0, 0.12, 0.37, 0.5, 0.66]) {
+for (const hz of [30, 60, 90, 120]) for (let w = 0; w < 9; w++) for (const seconds of [0, 0.12, 0.37, 0.5, 0.66]) {
       const { g, p, target } = duel(w);
-      const hp = target.hp;
+      const { hp } = target;
       g.key('Space');
       tick(g, Math.round(seconds * hz), hz);
       g.key('heavy');
@@ -90,15 +90,10 @@ for (const y of [0, 3.6, 7.2]) {
   assert.equal(target.hp, target.max);
   assert.equal(g.events.filter((e) => e.type === 'plunge').length, 0);
 }
-let jumps = 0,
-  peak = 0,
-  misreads = 0;
-for (const rehearsing of [true, false])
-  for (const hz of [60, 90, 120])
-    for (const k of codes)
-      for (const fast of [false, true])
-        for (const heavy of [false, true])
-          for (const seed of [0.02, 1.2, 3.6, 4.1]) {
+let jumps = 0;
+  let peak = 0;
+  let misreads = 0;
+for (const rehearsing of [true, false]) for (const hz of [60, 90, 120]) for (const k of codes) for (const fast of [false, true]) for (const heavy of [false, true]) for (const seed of [0.02, 1.2, 3.6, 4.1]) {
             const g = new Game(fresh());
             dreamStart(g, true);
             g.dream.rehearsal = rehearsing;
@@ -148,8 +143,6 @@ console.log(
 
 if (!process.argv.includes('--logic')) {
   process.env.FIXED = '36';
-  const { verify } = require('./verify.cjs');
-  const drive = require('./drive.cjs');
   verify(async (ctx) => {
     const { page, state, step, snap } = ctx;
     const { move, aim } = drive(ctx);

@@ -1,3 +1,4 @@
+import { asFan, type Fan } from './fans';
 import type { Game } from './game';
 import { actor, live } from './entity';
 import { mines, lowerCrates, landings } from './tunnel';
@@ -97,6 +98,8 @@ function spawn(g: Game) {
     b.home = t;
     b.goal = t;
     b.breed = [0, 3, 4, 2, 1, 4][n * 2 + (b.id % 2)];
+    const miners: Fan[] = ['sleuth', 'jelly', 'bonbon', 'bunny'];
+    if (b.breed !== 1) asFan(b, miners[(k + n + b.id) % miners.length], b.max);
     b.alert = 9;
     b.target = 0;
     b.lastSeen = t;

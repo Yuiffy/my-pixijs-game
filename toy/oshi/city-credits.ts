@@ -5,7 +5,7 @@ const photos = ['柳州美景-3', '蟠龙山风光', '驾鹤山风光']
   .map((name) => link(`https://commons.wikimedia.org/wiki/File:${name}_-_panoramio.jpg`, name))
   .join('\u3000');
 
-export const cityCredits = `<footer class="cityPrint">抢先试玩\u3000/\u300045\u3000\u3000© OpenStreetMap contributors · ODbL\u3000<button id="sourceInfo" type="button" aria-haspopup="dialog">地图与摄影</button></footer>
+export const cityCredits = `<footer class="cityPrint">抢先试玩\u3000/\u300047\u3000\u3000© OpenStreetMap contributors · ODbL\u3000<button id="sourceInfo" type="button" aria-haspopup="dialog">地图与摄影</button></footer>
 <dialog id="citySources" aria-labelledby="sourceHeading">
   <small>柳州\u3000/\u3000文惠桥</small>
   <h3 id="sourceHeading">柳江南岸的实景</h3>

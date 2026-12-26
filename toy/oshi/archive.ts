@@ -1,3 +1,4 @@
+import { fans, species, supporters } from './fans';
 import { encounters } from './wild-stages';
 import { wildlife } from './wildlife';
 import { headshot } from './models';
@@ -39,6 +40,23 @@ function fieldGuide() {
   });
   return `<p>选一处街区，和异兽单独过招。演练不消耗物资，只有正式出击能带回战利品。</p>
   <div class="encounters">${fights.join('')}</div>`;
+}
+function fanGuide() {
+  const cards = species.map((fan, i) => {
+    const { name, color, move, place, tip, flavor } = fans[fan];
+    const role = supporters[fan];
+    return `<article class="fanCard" style="--ink:${color}">
+      <div class="habitat"><span>0${i + 1}</span>
+        <button class="supporter" data-profile="${roster.indexOf(role)}" aria-label="查看应援干员${names[role]}">
+          <img src="${headshot(role)}" alt="" draggable="false">应援 ${names[role]}<i>↗</i>
+        </button>${place}</div>
+      <button class="specimen" data-preview="${i}" aria-label="旋转查看${name}"><canvas width="384" height="384" aria-hidden="true"></canvas></button>
+      <b>${name}</b><span class="story">${flavor}</span>
+      <span class="counter"><strong>${move}</strong>${tip}</span>
+      <div class="drill"><button data-preview="${i}" aria-label="查看${name}模型">查看模型</button><button data-fan="${i}" aria-label="与${name}单独演练">单独演练\u3000↗</button></div></article>`;
+  });
+  return `<div class="fanGuide">${cards.join('')}</div>
+    <p class="fanNote">出击时会在不同街区遇到它们。击倒可得矿石，无法俘获。演练不消耗物资。</p>`;
 }
 function records(s: Save) {
   const theme = colors
@@ -83,7 +101,7 @@ function transfer(j: Journal) {
       : ''
   }`;
 }
-const tabs = ['record', 'backupTab', 'routeTab', 'guestTab', 'wildTab'];
+const tabs = ['record', 'backupTab', 'routeTab', 'guestTab', 'wildTab', 'fanTab'];
 export class Archive {
   tab = 0;
   filter = 0;
@@ -101,10 +119,10 @@ export class Archive {
       s,
     )}<nav><button id="record" class="${this.tab === 0 ? 'selected' : ''}">纪念章\u3000${s.claims.length} / ${
       medals.length
-    }</button><button id="guestTab" class="${this.tab === 3 ? 'selected' : ''}">干员图鉴</button><button id="wildTab" class="${this.tab === 4 ? 'selected' : ''}">街区异兽</button><button id="routeTab" class="${this.tab === 2 ? 'selected' : ''}">战绩与路线码</button><button id="backupTab" class="${
+    }</button><button id="guestTab" class="${this.tab === 3 ? 'selected' : ''}">干员图鉴</button><button id="wildTab" class="${this.tab === 4 ? 'selected' : ''}">街区异兽</button><button id="fanTab" class="${this.tab === 5 ? 'selected' : ''}">应援怪</button><button id="routeTab" class="${this.tab === 2 ? 'selected' : ''}">战绩与路线码</button><button id="backupTab" class="${
       this.tab === 1 ? 'selected' : ''
     }">存档管理</button><button id="backTitle">Esc\u3000主菜单</button></nav><article>${
-      this.tab === 4
+      this.tab === 5 ? fanGuide() : this.tab === 4
         ? fieldGuide()
         : this.tab === 3
           ? collection(s, this.filter)

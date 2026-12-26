@@ -1,12 +1,13 @@
 process.env.FIXED = '40';
 const { verify } = require('./verify.cjs');
-const { moves, Game, fresh, actor, point, range, visible, clamp, arts } = require('./sim.cjs');
+const { moves, Game, fresh, actor, point, range, visible, arts } = require('./sim.cjs');
 const check = require('node:assert/strict');
+
 function setup(w = 0) {
   const g = new Game(fresh());
   g.mode = 'raid';
-  const p = actor('cookie', point(0, 24), 0),
-    f = actor('nana', point(0, 21), 1);
+  const p = actor('cookie', point(0, 24), 0);
+  const f = actor('nana', point(0, 21), 1);
   Object.assign(g, { player: p, actors: [p, f], lock: 1 });
   p.charge = 0;
   p.weapon = w;
@@ -28,7 +29,7 @@ function setup(w = 0) {
     },
   };
 }
-for (let w = 0; w < 6; w++) {
+for (let w = 0; w < arts.length; w++) {
   const { g, p, f, step } = setup(w);
   step(25);
   check.equal(f.hp, f.max);
@@ -48,7 +49,7 @@ for (let w = 0; w < 6; w++) {
   check.equal(g.save.ripostes, 0);
   check.equal(f.hp, f.max);
 }
-console.log('All six weapons and interrupted contact verified');
+console.log('All weapons and interrupted contact verified');
 verify(async ({ page, state, snap, step, assert }) => {
   const key = (k) => page.keyboard.press(k);
   await page.click('#hunt');
@@ -56,11 +57,11 @@ verify(async ({ page, state, snap, step, assert }) => {
   await step(80);
   await key('q');
   await page.keyboard.down('w');
-  let found = false;
-  for (let i = 0; i < 120; i++) {
-    const s = await state(),
-      p = s.player,
-      a = s.actors[1];
+  const tryParry = async (remaining) => {
+    if (!remaining) return false;
+    const s = await state();
+    const p = s.player;
+    const a = s.actors[1];
     if (range(a, p) < 1.67) await page.keyboard.up('w');
     if (
       a.target === 0 &&
@@ -77,13 +78,13 @@ verify(async ({ page, state, snap, step, assert }) => {
       const t = await state();
       console.log(a.tech, t.time, t.prompt, t.player.act, t.save.parries);
       if (t.prompt.includes('追击')) {
-        found = true;
-        break;
+        return true;
       }
     }
     await step(63);
-  }
-  assert(found);
+    return tryParry(remaining - 1);
+  };
+  assert(await tryParry(120));
   await snap('opening');
   await key('e');
   await step(359);
@@ -92,7 +93,7 @@ verify(async ({ page, state, snap, step, assert }) => {
   await snap('flash');
   await step(184);
   await snap('cut');
-  let t = await state();
+  const t = await state();
   assert.equal(t.save.ripostes, 1);
   await step(510);
   await key('Escape');

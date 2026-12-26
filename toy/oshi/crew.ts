@@ -1,3 +1,4 @@
+import { signatureRole } from './loadout';
 import type { Move } from './combat';
 import type { Job } from './industry';
 
@@ -332,4 +333,4 @@ export const crew: Record<Guest, Profile> = {
 export const profile = (id: string): Profile | undefined => crew[id as Guest];
 export const guestField = <T>(fn: (p: Profile) => T) => Object.fromEntries(visitors.map((id) => [id, fn(crew[id])])) as Record<Guest, T>;
 export const mascot = (id: string) => id === 'otter' || id === 'manqu';
-export const armament = (role: string) => profile(role)?.weapon ?? (role === 'shiori' ? 3 : role === 'nana' ? 4 : role === 'nagisa' ? 5 : 2);
+export const armament = (role: string) => signatureRole(role) ?? profile(role)?.weapon ?? (role === 'nagisa' ? 5 : 2);

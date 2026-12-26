@@ -1,3 +1,5 @@
+import { signatureModel } from './signature-gear';
+import { paired, signature } from './loadout';
 import * as T from 'three';
 import { basic, box, std } from './materials';
 import { arts } from './arts';
@@ -26,6 +28,11 @@ function form(g: T.Group, mat: T.Material, width: number, points: number[][]) {
 export function weapon(n: number) {
   const last = cache.get(n);
   if (last) return last.clone();
+  if (signature(n)) {
+    const special = signatureModel(n);
+    cache.set(n, special);
+    return special.clone();
+  }
   const g = new T.Group();
   const light = basic(arts[n].color);
   const l = [1.13, 1.12, 0.87, 1.6, 1.32, 0.78][n];
@@ -93,4 +100,24 @@ export function weapon(n: number) {
   }
   cache.set(n, g);
   return g.clone();
+}
+
+// A small, centred exhibit for a street case. Use clones of the hand models
+// so that their geometry stays shared and the folded parasol stays closed.
+export function displayWeapon(n: number) {
+  const group = new T.Group();
+  const blade = weapon(n);
+  const box3 = new T.Box3().setFromObject(blade);
+  const length = Math.max(0.5, box3.max.z - box3.min.z);
+  blade.position.copy(box3.getCenter(new T.Vector3())).negate();
+  group.add(blade);
+  if (paired(n)) {
+    const second = blade.clone();
+    blade.position.y -= 0.137 * length;
+    second.position.y += 0.137 * length;
+    second.position.z -= 0.13 * length;
+    group.add(second);
+  }
+  group.scale.setScalar(0.98 / length);
+  return group;
 }

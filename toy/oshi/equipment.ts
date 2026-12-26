@@ -141,10 +141,11 @@ export function pack(index = 0) {
   return { g, star };
 }
 const cases: T.Group[] = [];
-export function chest(kind: number) {
-  if (cases[kind]) return cases[kind].clone();
+export function chest(kind: number, dual = false, spent = false) {
+  const slot = spent ? 5 : dual ? 4 : kind;
+  if (cases[slot]) return cases[slot].clone();
   const { panel, done } = kit();
-  const stripe = lootTint[kind];
+  const stripe = spent ? '#7c8e96' : dual ? '#ffd369' : lootTint[kind];
   panel('#313c44', 0, 0.253, 0, 0.957, 0.46, 0.632, 0.049);
   panel('#4e606a', 0, 0.483, 0, 0.979, 0.175, 0.645, 0.041);
   panel(stripe, 0, 0.421, 0, 0.981, 0.033, 0.648, 0, true);
@@ -160,7 +161,12 @@ export function chest(kind: number) {
     panel(ink, 0, 0.232, s * 0.32, 0.34, 0.145, 0.03);
     panel(silver, 0, 0.235, s * 0.349, 0.204, 0.058, 0.046);
   }
-  if (kind === 1) {
+  if (dual && !spent) {
+    for (const j of [-1, 1]) {
+      panel(stripe, j * 0.112, 0.579, 0, 0.052, 0.012, 0.321, 0, true);
+      panel(stripe, j * 0.112, 0.581, 0, 0.16, 0.013, 0.061, 0, true);
+    }
+  } else if (kind === 1) {
     panel(stripe, 0, 0.574, 0, 0.24, 0.011, 0.07, 0, true);
     panel(stripe, 0, 0.576, 0, 0.073, 0.011, 0.24, 0, true);
   } else {
@@ -169,6 +175,6 @@ export function chest(kind: number) {
   const g = done();
   blob(g, stripe, 2.7, 2.7, 0.42, true).position.y = 0.035;
   blob(g, '#050b11', 2.2, 1.66, 0.91).position.y = 0.026;
-  cases[kind] = g;
+  cases[slot] = g;
   return g.clone();
 }

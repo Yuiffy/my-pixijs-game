@@ -1,3 +1,4 @@
+import { asFan } from './fans';
 import { attackRange, initiate, moves } from './combat';
 import { armament, profile } from './crew';
 import { actor, Actor, live, names, Role, roster } from './entity';
@@ -121,6 +122,9 @@ function deploy(g: Game, flank = false) {
     a.breed = breed;
     a.max = Math.round(chief ? hp * (1 + strength * 0.36) : [48, 36, 44, 48, 70][breed] * (1 + strength * 0.14));
     a.hp = a.max;
+    // Keep the plaza's marksmen and short-step front line. Stacking
+    // multiple carpet attacks with the commanders' starfall boxes in solos.
+    if (!chief && (breed === 3 || breed === 4)) asFan(a, breed === 4 ? 'bonbon' : 'jelly', a.max);
     a.yaw = angle(a, g.player);
     a.cooldown = 1.2 + (a.id % 4) * 0.23;
     a.immune = 0.35;
@@ -299,7 +303,7 @@ export function finaleThink(g: Game, a: Actor, dt: number) {
       }
       if (windups >= 2) return;
     }
-    initiate(a);
+    initiate(a, d);
     if (!a.ally && moves[a.tech].red) g.fx(a, 'warning', '避开', '#ff8150');
     return;
   }

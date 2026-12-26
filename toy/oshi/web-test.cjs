@@ -4,6 +4,7 @@ const { chromium } = require('../../tmp/oshi/node_modules/playwright-core');
 const sharp = require('../../tmp/oshi/node_modules/sharp');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+
 const url = new URL('/games/oshi/play.html', process.argv[2]).href;
 async function run() {
   const check = await fetch(url);
@@ -25,15 +26,15 @@ async function run() {
     });
     page.on('response', (r) => {
       if (!r.url().includes('/games/oshi/assets/')) return;
-      if (!r.ok() || !/immutable/.test(r.headers()['cache-control']))
-        errors.push([r.status(), r.url(), r.headers()['cache-control']]);
+      const cache = r.headers()['cache-control'];
+      if (!r.ok() || !/immutable/.test(cache)) errors.push([r.status(), r.url(), cache]);
     });
     const scene = async (mode, name) => {
       await page.waitForFunction(
-        (mode) => {
+        (targetMode) => {
           if (!window.render_game_to_text) return false;
           const s = JSON.parse(window.render_game_to_text());
-          return s.ready && !s.loading && s.mode === mode;
+          return s.ready && !s.loading && s.mode === targetMode;
         },
         mode,
         { timeout: 25000 },
@@ -58,7 +59,7 @@ async function run() {
       console.log(name, JSON.stringify(report));
       assert(report.canvas.every(Boolean));
       assert.equal(report.audio, 0);
-      const shot = await page.screenshot({ path: 'output/oshi/' + name + '.png', fullPage: true });
+      const shot = await page.screenshot({ path: `output/oshi/${name}.png`, fullPage: true });
       const stats = await sharp(shot).stats();
       assert(stats.channels.slice(0, 3).some((c) => c.mean > 12 && c.stdev > 12));
       return report;
@@ -70,7 +71,57 @@ async function run() {
     await page.goto(url);
     const warm = await scene('title', 'webWarm');
     assert.equal(warm.wire, 0);
+    await page.click('#outfitter');
+    await page.click('[data-look="1"]');
+    await page.click('[data-coat="1"]');
+    await page.click('[data-gear="6"]');
+    const outfit = await scene('title', 'webLook47');
+    assert.equal(outfit.models, warm.models);
+    await page.click('[data-fit="weapon"]');
+    await page.click('[data-gear="7"]');
+    const detail = await scene('title', 'webWeapon47');
+    assert.equal(detail.models, warm.models);
+    const choice = await page.evaluate(() => JSON.parse(window.render_game_to_text()).fitting);
+    assert.equal(choice.view, 'weapon');
+    assert.equal(choice.weapon, 7);
+    assert.equal(choice.equipped, 0);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => JSON.parse(window.render_game_to_text()).save.guise), 0);
+    await page.click('#outfitter');
+    await page.click('[data-look="1"]');
+    await page.click('[data-coat="1"]');
+    await page.click('[data-fit="apply"]');
+    const wearing = async () => {
+      const s = await page.evaluate(() => JSON.parse(window.render_game_to_text()));
+      assert.equal(s.appearance, '獭獭栞人');
+      assert.equal(s.save.jacket, 1);
+    };
+    await wearing();
     await page.click('#archive');
+    await page.click('#fanTab');
+    await page.locator('.fanGuide .supporter img').evaluateAll((imgs) => Promise.all(imgs.map((img) => img.decode())));
+    const fans = await scene('archive', 'webFans46');
+    assert.equal(fans.models, warm.models);
+    assert.equal(await page.locator('.fanGuide [data-fan]').count(), 6);
+    await page.click('.specimen[data-preview="3"]');
+    await page.click('[data-pose="2"]');
+    await page.keyboard.press('ArrowRight');
+    const preview = await scene('archive', 'webStage46');
+    assert.equal(preview.models, warm.models);
+    const inspection = await page.evaluate(() => JSON.parse(window.render_game_to_text()).fanPreview);
+    assert.equal(inspection.kind, 'pup');
+    assert.equal(inspection.supporter, 'mofu');
+    assert.equal(inspection.pose, 2);
+    await page.click('[data-fan="4"]');
+    const training = await scene('raid', 'webDrill46');
+    const drilling = await page.evaluate(() => JSON.parse(window.render_game_to_text()));
+    assert.equal(drilling.practice.fan, 'pup');
+    assert.equal(drilling.actors[0].model, 'pup');
+    assert.equal(drilling.save.runs, 0);
+    assert.equal(training.models, warm.models);
+    await page.keyboard.press('Escape');
+    await page.click('#endPractice');
+    await page.waitForSelector('#fanTab.selected');
     await page.click('#wildTab');
     await page.waitForSelector('[data-encounter="3"]');
     await page.locator('.encounters img').evaluateAll((images) => Promise.all(images.map((image) => image.decode())));
@@ -93,11 +144,14 @@ async function run() {
     await page.click('#dream');
     const dream = await scene('raid', 'webDream');
     assert(dream.decoded <= 3);
+    await wearing();
     // Reach the title before seeding a resident save. Leaving the dream
     // flushes the previous journal on pagehide.
     await page.goto(url);
     await page.waitForSelector('#base');
-    await page.evaluate(() => localStorage.setItem('oshi.wuxing.1', JSON.stringify({ room: 1, owned: ['sui-cat', 'mofu'] })));
+    await page.evaluate(() => {
+      localStorage.setItem('oshi.wuxing.1', JSON.stringify({ guise: 1, jacket: 1, room: 1, owned: ['sui-cat', 'mofu'] }));
+    });
     await page.goto(url);
     await page.click('#base');
     const house = await scene('house', 'webHouse');
@@ -110,6 +164,7 @@ async function run() {
     await page.keyboard.press('e');
     await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).house?.evening?.saved);
     await scene('house', 'webTogether');
+    await wearing();
     await page.keyboard.press('b');
     await page.click('#studio');
     await page.click('[data-shot="crop2"]');
@@ -127,6 +182,7 @@ async function run() {
     await page.click('#exitPrints');
     await page.click('[data-date="sui-cat"]');
     await scene('raid', 'webDate');
+    await wearing();
     // Visit the actual web manifest via the public waypoints. The same
     // three texture files should serve the sky and its reflection.
     await page.goto(url);
@@ -142,9 +198,7 @@ async function run() {
     await scene('raid', 'webWenhui');
     const coast = await page.evaluate(() => {
       const s = JSON.parse(window.render_game_to_text());
-      const pictures = performance.getEntriesByType('resource').filter(
-        (e) => e.name.includes('/textures/jiang-'),
-      );
+      const pictures = performance.getEntriesByType('resource').filter((e) => e.name.includes('/textures/jiang-'));
       return {
         x: s.player.x,
         photos: pictures.map((e) => e.name.split('/jiang-')[1].split('.')[0]).sort(),

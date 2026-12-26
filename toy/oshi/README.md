@@ -2,6 +2,45 @@
 
 第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
 
+## 第 47 版 · 主角换装与街区武器
+
+主菜单的「主角换装」和出租屋的「战备」共用一个试衣间。饼干人、獭獭栞人、脆鲨人可以搭配四款常驻外套和一款收藏外套。角色武器可预览和试招，成功带回后可以在以后的行动里直接装备基础款。免费陪练中数字键 7、8、9 对应双美工刀、贝壳伞、脆鲨锚。
+
+- `cosmetics.ts` 沿用主角的骨骼和动作，用原始模型的颈部接缝分离头部，再给胸部、背部和背包绑定配饰。染色仅影响外套。`fitting.ts` 复用游戏渲染器，预览数据只在保存搭配时写入。
+- 「霓虹」外套以三件角色武器的收藏情况解锁。可随时试穿，只有解锁后才能保存。街区档案原来的「十八般武艺」仍是带回任意六把武器，旧进度不变。
+- `signature-gear.ts` 和 `signature-fx.ts` 为三种新武器建立握点、可动伞面和战技轨迹。五套岁己用双美工刀，栞栞用贝壳伞，海子姐用脆鲨锚。主角的形象与武器独立选择。
+- `finds.ts` 在地图布置完成后，按路线码的独立随机序列分配武器和效果。每九箱覆盖全武器，每四箱有一件双效，末组不足四件也有一件双效。切换主副手、换回旧武器时随物品转移命中计数和回复间隔。加成统计只计算实际收益，溢出的伤害、体力和充能不会计入。单局物品和统计不写入存档。
+- 点名追猎的单人展示可以收起、展开专属武器。M 打开街区地图，切到「物资详图」可以点选蓝色单效箱或金色双效箱导航。地面箱子不显示在简图里。
+- 在「今日追猎」输入游玩指南中的路线码，即可从出生点直接换装。旧路线的出生点及地图布局延续原有规则，武器和效果按本版重新生成。
+
+从仓库根目录运行下列测试。换装、拾取、地图三项不加 `--packed` 会载入带有测试控制的当前源码，需预先生成 dev.html。加上 `--packed` 可对正式离线包进行黑盒操作。
+
+```sh
+node toy/oshi/signatures47.cjs
+node toy/oshi/outfits47.cjs --packed
+node toy/oshi/loot47.cjs --packed
+node toy/oshi/field47.cjs --packed
+node toy/oshi/extract47.cjs
+node toy/oshi/gear-export47.cjs
+```
+
+`extract47.cjs` 在离线包内依次走到撤离点，把三把新武器放在备用栏成功撤离，重载后再检查收藏与外套解锁。`gear-export47.cjs` 生成五个独立道具 GLB 到 `output/oshi/gear47`，逐个读回检查顶点、尺寸和伞面动画。
+
+## 第 46 版 · 五星街应援怪
+
+「街区档案 → 应援怪」可以直接演练或旋转查看实战模型。点卡片左上角的应援对象可查看对应干员，按 Esc 回到应援怪页。模型页左右键切换，1、2、3 切换待机、移动和招式。双击复位，Esc 返回图鉴。
+
+- `fans.ts` 使用独立随机序列从原巡逻点分配怪物，保留开局近处的缓冲区、原有地标异兽和首领。普通怪与干员属于不同阵营，应援怪不会入住或占用干员编号。绒绒民带着 32 矿，击倒它可额外获得这笔矿。
+- `fan-sculptures.ts` 和 `fan-mesh.ts` 每种造型共用一个顶点着色的蒙皮网格。每只怪单独驱动骨骼，图鉴、展台、演练和实际出击共用 `fan-pose.ts`。怪物本身不加载外部贴图或 GLB。图鉴复用干员头像，打开干员详情时再加载本人模型。
+- 粉丝称呼参考 [七海 · 脆鲨](https://seesaawiki.jp/nijisanji_china/d/Nanami)、[灰泽满 · 绿冻](https://wikiwiki.jp/nijisanji/%E7%81%B0%E6%B3%BD%E6%BB%A1)、[弥月 · 小博兔](https://www.bilibili.com/opus/878909445922357255)、[瑞娅 · 瑞世糖](https://www.bilibili.com/opus/1094626536321974275)、[犬绒 · 绒绒民](https://www.bilibili.com/opus/1095727418011811849)、[米汀（米米） · 旁汀生](https://www.bilibili.com/opus/879371635926237186)。本作据称呼重新设计造型与动作，未使用这些页面的模型或图片。
+
+从仓库根目录运行。第一项检查路线复现和战斗，第二项使用本地 dev.html 运行 Chrome 演练，第三项导出独立 GLB 到 output/oshi/fans46 并逐个读回检查骨骼和动画。
+
+    node toy/oshi/fans46.cjs
+    node toy/oshi/fan-book46.cjs --packed
+    node toy/oshi/fan-export46.cjs
+    node toy/oshi/finale.cjs
+
 ## 第 45 版 · 龙城地下街和文惠桥南岸
 
 - 入口与梯段统一由 underground-plan.ts 定义。地面开孔、地板、碰撞、相机、导视和地图共用同一份轮廓。商业区与后勤区使用不同的吊顶和路面，位置依据见[五星街地图参考](./五星街地图参考.md)。
@@ -50,7 +89,7 @@
 npm install --prefix tmp/oshi --no-audit --no-fund esbuild@0.28.2 sharp@0.35.6 playwright-core@1.66.1
 node toy/oshi/pack.cjs
 pnpm exec eslint "toy/oshi/*.ts"
-pnpm exec tsc --noEmit --skipLibCheck --strict --target es5 --lib "esnext,dom" --module esnext --moduleResolution bundler toy/oshi/main.ts
+pnpm exec tsc --noEmit --skipLibCheck --strict --target ES2020 --lib "esnext,dom,dom.iterable" --module esnext --moduleResolution bundler --resolveJsonModule --esModuleInterop toy/oshi/main.ts
 node toy/oshi/regression.cjs
 ```
 

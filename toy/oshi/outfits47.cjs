@@ -1,0 +1,113 @@
+const { verify } = require('./verify.cjs');
+const fixture = require('./fixture.cjs');
+
+process.env.FIXED = '47';
+if (!process.argv.includes('--packed')) fixture('outfits47');
+
+verify(
+  async ({ page, step, state, snap, assert }) => {
+    const click = (sel) => page.click(sel, { timeout: 6000 });
+    const fit = (name) => click(`[data-fit="${name}"]`);
+    const gear = (i) => click(`[data-gear="${i}"]`);
+    const look = (i) => click(`[data-look="${i}"]`);
+    const coat = (i) => click(`[data-coat="${i}"]`);
+    const size = async (width, height) => {
+      await page.setViewportSize({ width, height });
+      await page.waitForFunction(() => document.querySelector('canvas').clientWidth === window.innerWidth);
+      await step(40);
+      const values = await page.evaluate(() => ['.fitRail', '.fitPicker', '.fitControls', '#fitStage'].map((s) => {
+          const o = document.querySelector(s);
+          return [s, o.scrollWidth - o.clientWidth, o.scrollHeight - o.clientHeight];
+        }),);
+      console.log(width, values);
+      for (const [, w] of values) assert(w <= 1);
+      if (height >= 675 && width >= 1000) assert(values[1][2] <= 1);
+    };
+    await step(55);
+    await snap('look47-title');
+    await click('#outfitter');
+    await step(85);
+    await snap('look47-cookie');
+    await look(1);
+    await coat(1);
+    await gear(6);
+    await step(110);
+    const preview = (await state()).fitting;
+    assert.equal(preview.equipped, 0);
+    assert.equal(preview.weapon, 6);
+    await snap('look47-otter');
+    await coat(4);
+    await step(40);
+    await page.locator('.fitCoat button').evaluateAll((buttons) => Promise.all(buttons.flatMap((b) => b.getAnimations().map((a) => a.finished))));
+    await snap('look47-neon');
+    const trying = (await state()).fitting;
+    assert.equal(trying.coat, 4);
+    assert.equal(trying.wearable, 1);
+    assert((await page.locator('#coatStatus').innerText()).includes('双美工刀'));
+    await fit('face');
+    await page.locator('.fitControls button').evaluateAll((buttons) => Promise.all(buttons.flatMap((b) => b.getAnimations().map((a) => a.finished))));
+    await snap('look47-neon-detail');
+    await coat(1);
+    await fit('face');
+    await snap('look47-face');
+    await fit('weapon');
+    await snap('look47-knife');
+    await gear(7);
+    await step(150);
+    await snap('look47-rain');
+    await fit('fold');
+    await step(610);
+    assert((await state()).fitting.open < 0.02);
+    await snap('look47-fold');
+    await gear(8);
+    await snap('look47-anchor');
+    await look(2);
+    await coat(2);
+    await snap('look47-shark');
+    await fit('face');
+    await snap('look47-blue');
+    await page.keyboard.press('ArrowLeft');
+    const box = await page.locator('#fitStage').boundingBox();
+    await page.mouse.move(box.x + box.width * 0.17, box.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.17 + 316, box.height * 0.5, { steps: 5 });
+    await page.mouse.up();
+    assert((await state()).fitting.yaw > 2.9);
+    await snap('look47-back');
+    await gear(7);
+    await fit('demo');
+    await step(465);
+    assert.equal((await state()).fitting.act, 'art');
+    await snap('look47-demo');
+    await page.keyboard.press('Escape');
+    assert.equal((await state()).save.guise, 0);
+    assert.equal((await state()).save.gear, 0);
+    await click('#outfitter');
+    await look(1);
+    await coat(3);
+    await gear(1);
+    await gear(7);
+    await size(1050, 620);
+    await snap('look47-small');
+    await size(390, 780);
+    await snap('look47-mobile');
+    await size(1440, 900);
+    await snap('look47-tea');
+    await coat(4);
+    await fit('apply');
+    const saved = (await state()).save;
+    assert.deepEqual([saved.guise, saved.jacket, saved.gear], [1, 3, 1]);
+    await page.reload();
+    await page.waitForSelector('#launch');
+    assert.deepEqual((await state()).save.unlock, [0, 1]);
+    assert.equal((await state()).appearance, '獭獭栞人');
+    await click('#launch');
+    await step(155);
+    assert.equal((await state()).player.weapon, 1);
+    await snap('look47-raid');
+    console.log('PASS draft, inspection, gestures, save, reload and raid');
+  },
+  'play',
+  1280,
+  720,
+);

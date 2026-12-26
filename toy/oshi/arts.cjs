@@ -1,14 +1,17 @@
 const assert = require('node:assert/strict');
 const { Game, actor, arts, fresh, point, visible, clear, range } = require('./sim.cjs');
+
 function setup(id, at = point(0, 21), target = point(0, 19)) {
   const g = new Game(fresh());
   g.mode = 'raid';
   g.yaw = 0;
-  const p = (g.player = actor('cookie', at, 0)),
-    enemy = actor('nana', target, 1);
+  const p = actor('cookie', at, 0);
+  g.player = p;
+  const enemy = actor('nana', target, 1);
   g.actors = [p, enemy];
   g.act(enemy, 'hurt', 5);
-  enemy.hp = enemy.max = 600;
+  enemy.max = 600;
+  enemy.hp = enemy.max;
   p.hp = 50;
   p.stamina = 57;
   p.weapon = id;
@@ -30,7 +33,7 @@ for (const [i, art] of arts.entries()) {
   if (i === 5) assert.equal(p.hp, 82);
   console.log(art.name, g.hitCount, enemy.max - enemy.hp, p.hp);
 }
-for (const id of [0, 3, 4]) {
+for (const id of [0, 3, 4, 6, 7, 8]) {
   const { g, p, enemy, step } = setup(id, point(-123, 55), point(-123, 51));
   assert(!visible(p, enemy));
   g.key('KeyC');

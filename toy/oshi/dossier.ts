@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { Game } from './game';
+import { Game, weapons } from './game';
+import { signatureRole } from './loadout';
 import { Actor, actor, names, roster, suiTeam } from './entity';
 import { profile } from './crew';
 import { headshot, hasModel } from './models';
@@ -22,6 +23,7 @@ export class Dossier {
   figure?: Puppet;
   body?: Actor;
   group = false;
+  showGear = true;
   team: { figure: Puppet; body: Actor }[] = [];
   cursor = 0;
   facing = 0;
@@ -112,7 +114,8 @@ export class Dossier {
     if (this.group) return `<div class="suiTeam">
       <header><strong>岁己小队</strong><span>${count} / ${suiTeam.length} 已入住</span><button id="backTitle">Esc\u3000返回</button></header>
       <div>${suiTeam.map((id) => `<button data-face="${roster.indexOf(id)}"><b>${names[id]}</b><span>${s.owned.includes(id) ? '✓ 已入住' : '待招募'}\u3000↗</span></button>`).join('')}</div>
-      <p>选择干员查看档案 · 每次撤离可带回一人</p></div>`;
+      <p>选择干员查看档案 · 可进入免费陪练</p></div>`;
+    const gear = signatureRole(r);
     const term = terms(s, r);
     const { accent } = this;
     const cards = roster
@@ -137,6 +140,7 @@ export class Dossier {
             .join('')}</div>`
         : ''
     }
+    ${gear !== null ? `<button id="showSignature" aria-pressed="${this.showGear}" style="--tag:${accent}">${weapons[gear]}\u3000${this.showGear ? '收起' : '展示'}</button>` : ''}
     <div class="spinInfo">←\u3000→\u3000切换干员\u3000\u3000拖动旋转</div>`;
   }
   render(renderer: T.WebGLRenderer, dt: number) {
@@ -176,11 +180,13 @@ export class Dossier {
       this.figure.yaw = pi;
       this.body = actor(this.role, point(0, 0), 2);
     }
+    const gear = signatureRole(this.role);
+    const wield = gear !== null && this.showGear;
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.cam.aspect = w / h;
     this.cam.setViewOffset(w, h, -w * 0.218, 0, w, h);
-    this.cam.position.set(0, 1.36, Math.max(4.16, (3.91 / this.cam.aspect) * 1.22));
+    this.cam.position.set(0, 1.36, Math.max(4.16, (3.91 / this.cam.aspect) * 1.22) * (wield ? 1.1 : 1));
     this.cam.lookAt(0, 0.92, 0);
     this.cam.updateProjectionMatrix();
     const time = performance.now() * 0.001;
@@ -188,9 +194,13 @@ export class Dossier {
     this.movement *= Math.exp(-5.5 * dt);
     if (this.body && this.figure) {
       this.body.yaw = pi + 0.18 + Math.sin(time * 0.82) * 0.31 + this.facing;
+      this.body.weapon = gear ?? 0;
+      this.figure.indoor = !wield;
       this.figure.update(this.body, time, dt);
-      this.figure.arm.visible = false;
-      this.figure.offhand.visible = false;
+      if (!wield) {
+        this.figure.arm.visible = false;
+        this.figure.offhand.visible = false;
+      }
     }
     this.stand.rotation.y = time * 0.08;
     renderer.render(this.scene, this.cam);

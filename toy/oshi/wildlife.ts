@@ -191,7 +191,9 @@ export function awaken(g: Game, a: Actor) {
   if (range(a, g.player) < 25) g.say('逆时 · 钟声先落在外圈，再回到近身', 3.2);
 }
 export interface Field {
-  style: 'tide' | 'clock' | 'petal';
+  style: 'tide' | 'clock' | 'petal' | 'lime' | 'carrot' | 'tape';
+  tape?: { dx: number; dz: number; width: number };
+  from?: Point;
   inner: number;
   damage: number;
   low: boolean;

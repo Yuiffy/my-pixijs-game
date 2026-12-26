@@ -18,7 +18,8 @@ const probe = `
   import { preload } from './models';
 
   const clamp = T.MathUtils.clamp;
-  const length = [1.13, 1.13, .974, 1.59, 1.27, .78];
+  import { paired, twoHanded } from './loadout';
+  const length = [1.13, 1.13, .974, 1.59, 1.27, .78, .744, 1.305, 1.346];
   function grip(f, arm, side) {
     const joint = f.rig.get(side+'HandMiddle2').b;
     const palm = arm.worldToLocal(joint.getWorldPosition(new T.Vector3()));
@@ -39,10 +40,10 @@ const probe = `
     const closest=path.at(clamp(u,0,1),new T.Vector3());
     const distance=Math.hypot(closest.x-p.x,closest.z-p.z,Math.max(0,p.y+.36-closest.y,closest.y-p.y-1.44));
     const right=grip(f,f.arm,'Right');
-    const left=a.weapon===5?grip(f,f.offhand,'Left'):a.weapon===1||a.weapon===4?grip(f,f.arm,'Left'):0;
+    const left=paired(a.weapon)?grip(f,f.offhand,'Left'):twoHanded(a.weapon)?grip(f,f.arm,'Left'):0;
     return { distance, aim, grip: Math.max(right,left), foot: box.min.y-a.y,
       edge: new T.Box3().setFromObject(f.arm,true).min.y-a.y,
-      ranged: distant, slam: a.tech==='slam', armed: f.arm.visible && (a.weapon!==5 || f.offhand.visible) };
+      ranged: distant, slam: a.tech==='slam', armed: f.arm.visible && (!paired(a.weapon) || f.offhand.visible) };
   }
   window.replay = async () => {
     await preload(roster);

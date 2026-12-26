@@ -1,7 +1,8 @@
 const build = require('../../tmp/oshi/node_modules/esbuild');
-const path = require('node:path');
+const nodePath = require('node:path');
 const fs = require('node:fs');
-const file = path.resolve('tmp/oshi/modules.cjs');
+
+const file = nodePath.resolve('tmp/oshi/modules.cjs');
 build.buildSync({
   stdin: {
     contents: [
@@ -12,6 +13,9 @@ build.buildSync({
       'concourse-plan',
       'roam',
       'game',
+      'finds',
+      'loadout',
+      'crew',
       'jump',
       'octave',
       'desktop',
@@ -37,6 +41,9 @@ build.buildSync({
       'arts',
       'elevated',
       'district',
+      'fans',
+      'voyage',
+      'finale',
       'wildlife',
       'wild-stages',
       'patrol',
@@ -48,16 +55,18 @@ build.buildSync({
       'outing',
       'stroll',
     ]
-      .map((m) => "export * from './" + m + "'")
+      .map((m) => `export * from './${m}'`)
       .join('\n'),
-    resolveDir: path.resolve('toy/oshi'),
+    resolveDir: nodePath.resolve('toy/oshi'),
   },
   bundle: true,
   platform: 'node',
   format: 'cjs',
   outfile: file,
 });
-const sim = (module.exports = require(file));
+const sim = require('../../tmp/oshi/modules.cjs');
+
+module.exports = sim;
 if (require.main === module) {
   const { route, clear, spawns, caches, exits, point, range, move, steer, floor, stores, angle } = sim;
   const points = [
@@ -92,17 +101,16 @@ if (require.main === module) {
   console.log('nodes', sim.navCount, 'solid', sim.solids.length);
   const test = (first, to, dt = 1 / 60) => {
     const p = { ...first };
-    let steps = 0,
-      stuck = 0,
-      path = route(p, to),
-      vy = 0;
+    let steps = 0;
+    let stuck = 0;
+    let path = route(p, to);
+    let vy = 0;
     if (!path.length) return range(p, to) < 1 ? null : ['unreachable', first, to];
     while (range(p, to) > 0.73 && steps++ < 60 * 140) {
       if (steps % 43 === 0) path = route(p, to);
-      const t = steer(p, to, path),
-        a = angle(p, t);
-      const x = p.x,
-        z = p.z;
+      const t = steer(p, to, path);
+      const a = angle(p, t);
+      const { x, z } = p;
       move(p, Math.sin(a) * 4.62 * dt, -Math.cos(a) * 4.62 * dt);
       const y = floor(p.x, p.z, p.y);
       vy -= dt * 21;
@@ -118,32 +126,42 @@ if (require.main === module) {
     return range(p, to) > 0.73 ? ['stuck', first, to, p, path.slice(0, 2)] : null;
   };
   const issues = [];
-  for(const q of sim.entries){
-    const [letter,street]=q.name.split(' · ');
-    const title=sim.zone(q);
-    if(street ? (!title.includes(street)||!title.includes(letter+'口')) : title!==q.name)issues.push(['mislabeled entrance',q,title]);
+  for (const q of sim.entries) {
+    const [letter, street] = q.name.split(' · ');
+    const title = sim.zone(q);
+    const valid = street ? title.includes(street) && title.includes(`${letter}口`) : title === q.name;
+    if (!valid) issues.push(['mislabeled entrance', q, title]);
   }
-  for(const name of ['五星广场','五星街','金鱼巷','公园路','柳江大桥','青云菜市','新华书店','客运码头','骑楼里']){
-    const q=sim.sights.find(p=>p.name===name);
-    if(!q||sim.zone(q)!==name)issues.push(['mislabeled landmark',name,q]);
+  for (const name of [
+    '五星广场',
+    '五星街',
+    '金鱼巷',
+    '公园路',
+    '柳江大桥',
+    '青云菜市',
+    '新华书店',
+    '客运码头',
+    '骑楼里',
+  ]) {
+    const q = sim.sights.find((p) => p.name === name);
+    if (!q || sim.zone(q) !== name) issues.push(['mislabeled landmark', name, q]);
   }
-  for(const [x,z] of [[43,-68],[45,-39],[35,-87],[35,-101],[4,-108],[70,-111]]){
-    if(sim.zone(point(x,z))==='金鱼巷')issues.push(['wrong street',x,z]);
+  for (const [x, z] of [
+    [43, -68],
+    [45, -39],
+    [35, -87],
+    [35, -101],
+    [4, -108],
+    [70, -111],
+  ]) {
+    if (sim.zone(point(x, z)) === '金鱼巷') issues.push(['wrong street', x, z]);
   }
   for (const p of points) {
     if (!clear(p) || Math.abs(p.y - floor(p.x, p.z, p.y)) > 0.2) issues.push(['invalid', p]);
     const a = point(0, 6);
     for (const err of [test(a, p), test(p, a)]) if (err) issues.push(err);
   }
-  for (const p of [
-    ...sim.approach,
-    ...sim.cross,
-    ...sim.codes,
-    sim.microphone,
-    sim.tea,
-    sim.rug,
-    ...sim.checkpoint,
-  ]) {
+  for (const p of [...sim.approach, ...sim.cross, ...sim.codes, sim.microphone, sim.tea, sim.rug, ...sim.checkpoint]) {
     if (!clear(p) || Math.abs(p.y - floor(p.x, p.z, p.y)) > 0.2) issues.push(['invalid dream anchor', p]);
     for (const err of [test(sim.start, p), test(p, sim.start)]) if (err) issues.push(err);
   }

@@ -21,6 +21,13 @@ small,.kicker{font-size:11px;letter-spacing:2px;color:var(--accent);font-weight:
 #center,#notice,#prompt{left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}
 #center{top:5%;font-size:13px;letter-spacing:2px}
 #notice{top:15%;font-weight:700;background:linear-gradient(90deg,transparent,#06121edb 22%,#06121edb 78%,transparent);padding:9px 60px}
+.shortcut #full,.shortcut #roam,.shortcut #outfitter{margin:0;padding:7px 14px;font-size:13px}
+.shortcut #routes{flex-basis:100%}.shortcut #outfitter{color:#9bffe1;border-color:#86f5d985;background:#12605e77}.shortcut #outfitter:hover{background:#94ebcf;color:#142e35}
+#prompt:has(.findTip){bottom:19%;border:1px solid #8daac76e;border-left:3px solid #82e6fa;background:#09172af0;text-align:left;white-space:normal;width:max-content;max-width:90vw;line-height:1.55}
+.findTitle{font-size:17px}.findTip,.findSwap{display:block}.findTip{font-size:14px;margin:3px 0}.findSwap{font-size:12px;color:#a0b9c8;font-weight:500}
+.findBag{background:#071729de;font-size:14px;line-height:1.85;border-left:3px solid var(--mint);padding:8px 15px}.findBag>span{color:#aac6d4;font-size:12px}
+.findYield{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;color:#c0d8e3;font-size:14px;line-height:1.35;margin-top:12px}.findYield strong{color:var(--mint)}.findYield b{color:var(--accent);font-variant-numeric:tabular-nums}.findYield span{white-space:nowrap}
+.foundGear{margin:12px 0 0;color:var(--mint)}.foundCoat{color:#edc5ff;font-weight:700;margin-top:8px}.foundGear b{color:#fff}.foundGear button{font-size:14px;padding:6px 14px}
 #prompt{bottom:23%;background:#06121ee0;padding:10px 18px;border-bottom:2px solid var(--accent);font-weight:bold}
 #status{bottom:6%;left:3%;width:min(29vw,315px);font-weight:700}
 #health{height:11px;transform:skew(-16deg)}#health u{background:#f5f6e9}
@@ -109,6 +116,37 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 @media(max-height:675px){.stamp{height:215px;padding:15px}.album h2{font-size:32px}.album p{margin:8px 0}.stamp strong{margin:4px 0}.stamp span{font-size:13px}}
 .dreammap{display:flex;gap:3vw;align-items:center}.dreammap svg{width:min(75vh,54vw)}.dreammap aside{width:min(31vw,291px)}
 #overlay.center section:has(.dreammap){max-width:none}.dreammap p{font-size:14px}
+.archive:has(.fanGuide){width:min(1230px,96vw);padding:clamp(18px,2.1vw,32px)}
+.archive nav button{font-size:14px;padding:10px 7px;margin-right:4px}
+.fanGuide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-top:15px}
+.fanGuide .fanCard{display:grid;grid-template-columns:43% 1fr;grid-template-rows:auto auto auto 1fr auto;align-items:center;position:relative;isolation:isolate;margin:0;text-align:left;padding:15px;letter-spacing:0;border:1px solid #405361;background:linear-gradient(135deg,color-mix(in srgb,var(--ink) 14%,#102430),#0b1c25 78%);color:#f7fcff;line-height:1.4}
+.fanGuide .fanCard:is(:hover,:focus-within){border-color:var(--ink);background:linear-gradient(140deg,color-mix(in srgb,var(--ink) 22%,#122330),#0c202e 74%);transform:translateY(-3px)}
+.fanGuide .habitat,.fanGuide .drill{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;width:100%;color:var(--ink);font-size:12px;letter-spacing:.07em}
+.fanGuide .habitat{padding-bottom:4px;gap:8px}
+.fanGuide .supporter{margin:0 auto 0 0;display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:13px;line-height:1;letter-spacing:0;color:#ebf7ff;background:transparent;border:0;padding:0 4px 0 0}
+.fanGuide .supporter img{width:27px;height:27px;border-radius:50%;background:color-mix(in srgb,var(--ink) 25%,#122230);border:1px solid color-mix(in srgb,var(--ink) 70%,transparent);object-fit:cover}
+.fanGuide .supporter i{font:12px/1 system-ui;color:var(--ink)}
+.fanGuide .supporter:is(:hover,:focus-visible){color:var(--ink);transform:none;box-shadow:inset 0 -1px var(--ink)}
+@media(max-width:400px),(max-height:680px){.fanGuide .supporter{font-size:12px;gap:4px}.fanGuide .supporter img{width:22px;height:22px}}
+.fanGuide .habitat span{padding:3px 6px;border:1px solid currentColor;font:700 12px/1 monospace}
+.fanGuide .specimen{cursor:zoom-in;background:none;border:none;padding:0;margin:0;position:relative;grid-row:2/5;display:block;width:100%;aspect-ratio:1;margin-left:-5px}
+.fanGuide .specimen:before,.fanGuide .specimen:after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid var(--ink);width:80%;aspect-ratio:1;border-radius:50%;opacity:.27;background:radial-gradient(circle,var(--ink),transparent 72%);z-index:-1}
+.fanGuide .specimen:after{opacity:.14;background:none;border-style:dashed;width:96%}
+.fanGuide canvas{display:block;object-fit:contain;width:100%;height:100%;filter:drop-shadow(0 8px 6px #0005)}
+.fanGuide .fanCard b{grid-row:2;grid-column:2;font-size:clamp(21px,1.9vw,27px);letter-spacing:.04em}
+.fanGuide .story,.fanGuide .counter{font-size:13px;font-weight:400;line-height:1.52;color:#aec4d0}
+.fanGuide .story{margin:4px 0 9px;min-height:3em}
+.fanGuide .counter{grid-column:2;grid-row:4;border-top:1px solid #d8f3ff26;padding:8px 0;color:#d8e4ed;width:100%;align-self:start}
+.fanGuide .counter strong{display:block;font-weight:bold;font-size:14px;color:var(--ink);margin-bottom:3px}
+.fanGuide .drill{grid-row:5;gap:6px;margin-top:5px}
+.fanGuide .drill button{flex:1;color:#edfafc;border:0;background:#ffffff0d;margin:0;font-size:14px;padding:7px 0}
+.fanGuide .drill button[data-fan]{background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--ink)}
+.fanGuide .drill button:is(:hover,:focus-visible){color:#0c1b23;background:var(--ink)}
+.archive .fanNote{max-width:none;color:#adbfca;margin:12px 0 0;font-size:13px}
+@media(max-width:1035px){.fanGuide{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:725px){.fanGuide{grid-template-columns:1fr;gap:9px}.fanGuide .fanCard{padding:12px;grid-template-columns:min(37%,148px) 1fr}}
+@media(max-height:880px){.archive:has(.fanGuide){padding:14px 20px}.archive:has(.fanGuide) h3{margin:5px 0}.archive:has(.fanGuide) .process{padding:6px;margin:6px 0}.fanGuide .fanCard{padding:10px 13px}.fanGuide .story{display:none}.fanGuide .specimen{width:min(100%,17vh);max-height:17vh;justify-self:center}.fanGuide .counter{margin-top:4px;padding:6px 0 9px}.fanGuide{margin-top:10px}.archive .fanNote{margin-top:5px}}
+@media(max-height:680px){.archive:has(.fanGuide) .process{display:none}.fanGuide .drill button{padding:5px 0}.fanGuide .fanCard b{font-size:20px}.fanGuide .counter{font-size:12px}.fanGuide .fanCard{padding:7px 11px}.fanGuide .habitat{padding-bottom:3px}}
 /* One shared roster for archive drills and the portable practice build. */
 .encounters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 0}
 .encounters button{display:grid;grid-template-columns:31% 1fr;align-items:center;isolation:isolate;position:relative;overflow:hidden;text-align:left;border:1px solid #465664;border-left:3px solid var(--wild);background:linear-gradient(120deg,#1c3341,#142838 40%,#0b1d2a);padding:0;letter-spacing:0;margin:0}
@@ -199,6 +237,8 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 .suiLooks button:hover,.suiLooks button[aria-pressed=true]{color:white;border-color:#ffc8d9;background:#743755ed;box-shadow:inset 0 -3px #ffacca}
 .suiLooks+.spinInfo{bottom:3%;white-space:nowrap;letter-spacing:1px}
 @media(max-height:660px),(max-width:760px){.suiLooks img{display:none}.suiLooks{right:1vw}.suiLooks button{padding:4px}.suiLooks+.spinInfo{font-size:11px;letter-spacing:0}}
+#showSignature{position:fixed;top:3.4vh;left:72%;transform:translateX(-50%);background:#0c1e2dd9;border-color:#98b2c97d;padding:7px 15px;font-size:clamp(12px,1.6vh,16px);margin:0;white-space:nowrap}
+#showSignature[aria-pressed=true]{color:var(--tag);border-color:var(--tag)}#showSignature:hover{background:#21384b}
 .spinInfo{position:fixed;bottom:6%;left:72%;transform:translateX(-50%);font-size:13px;color:#b1ccd9;letter-spacing:3px}
 @media(max-width:1200px){.actions button:not(.primary){padding:12px 14px}.dossier .faces button{padding:7px 8px}}
 @media(max-height:620px){.dossier p{font-size:13px;margin:7px 0}.dossier .prize{padding:5px 13px}.selectHero h2{font-size:42px}}
@@ -316,7 +356,7 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 @media(max-width:850px){.race #center b{padding:4px 6px;font-size:14px}.octaveScores{grid-template-columns:repeat(4,1fr)}}
 .goal.keyAim.aside::before{content:"";position:absolute;left:-34px;bottom:6px;width:33px;height:1.5px;background:var(--mint);box-shadow:0 1px 4px #11243299}
 .goal.keyAim.aside::after{content:"";position:absolute;left:-39px;bottom:4px;width:6px;height:6px;border-radius:50%;background:#b1ffe6;box-shadow:0 0 2px #0d211b}
-#marks .float.cue{color:#bcfff6;font-size:21px;padding:0 6px;letter-spacing:1px}
+#marks .float.perk{font-size:17px;font-style:normal}#marks .float.cue{color:#bcfff6;font-size:21px;padding:0 6px;letter-spacing:1px}
 .paper{position:relative;line-height:0}.paper svg{display:block}.mapTools,.mapKey,.rose{position:absolute;z-index:1;line-height:1.25}
 .paper .mapTools{position:static;height:5vh;display:flex;align-items:center;gap:.35vh}.paper .mapTools button{font-size:clamp(11px,1.56vh,15px);background:#0c1c28ed;padding:.74vh 1.1vh;margin-right:.2vh;color:#eafaff;border:1px solid #5b7a8a;border-radius:4px}.paper .mapTools button:first-child{background:#1558a6;color:white}
 .rose{right:2%;top:1.4vh;color:#eef9ff;text-align:center;font-weight:800;font-size:14px;pointer-events:none;text-shadow:0 2px 3px #000}
@@ -329,7 +369,7 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 .tactical .pins button small{font-size:11px;letter-spacing:0;color:#96b4c6;margin-right:6px}.tactical .pins button.near{border-left:3px solid #67e7bc}
 .tactical .pins .selected{background:#4b371f;border-color:#ffc65c;color:#ffc65c}
 .mapGoal{color:#ffda84;font-size:13px;margin:1.3vh 0;padding-left:4px}.tactical .pins{max-height:calc(89vh - 220px)}
-.tactical svg{user-select:none}.mapPins text{font-family:"Microsoft YaHei",sans-serif;letter-spacing:0}.locatePulse{animation:locate 1.8s infinite alternate ease-in-out}
+.tactical svg{user-select:none}#atlas [data-case]:hover rect{fill:#29577a;stroke:white}.mapPins text{font-family:"Microsoft YaHei",sans-serif;letter-spacing:0}.locatePulse{animation:locate 1.8s infinite alternate ease-in-out}
 @keyframes locate{from{opacity:.46}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.locatePulse{animation:none}}
 .shortcut #roam{margin:0;color:#99eddb;border-color:#4e8d87;background:#102f35bc}

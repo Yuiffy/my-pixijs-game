@@ -1,3 +1,4 @@
+import { anchor, cutters, paired as isPair, parasol, twoHanded } from './loadout';
 import { datum } from './relief';
 import * as T from 'three';
 import { timing } from './combat';
@@ -8,7 +9,7 @@ import type { Actor } from './entity';
 
 const { lerp, smoothstep: ease } = T.MathUtils;
 const pi = Math.PI;
-const bladeLength = [1.12, 1.09, 0.95, 1.56, 1.27, 0.77];
+const bladeLength = [1.12, 1.09, 0.95, 1.56, 1.27, 0.77, 0.744, 1.305, 1.34];
 // Contact corner along the shaft, cutting-edge height and bevel allowance
 // for each weapon. A blade can meet the ground at either the edge or point.
 const corners = [
@@ -18,6 +19,9 @@ const corners = [
   [1.36, -0.026, 0.031],
   [1.444, 0.39, 0.009],
   [0.663, 0.09, 0.025],
+  [0.744, 0.061, 0.005],
+  [1.305, 0.014, 0.002],
+  [1.112, 0.417, 0.012],
 ];
 export function groundAngle(n: number, height: number) {
   const [z, h, bevel] = corners[n];
@@ -63,12 +67,15 @@ const edges = [
   [[1.361, -0.02, 0.024], [1.608, -0.127, 0.022], [1.36, -0.026, 0.03], [1.6, -0.1263, 0.03]],
   [[1.444, 0.39, 0.1255], [1.076, 0.39, 0.1255]],
   [[0.666, 0.096, 0.024], [0.788, -0.058, 0.022], [0.663, 0.09, 0.03], [0.78, -0.0555, 0.03]],
+  [[0.744, 0.061, 0.014], [0.657, -0.062, 0.014], [0.33, 0.133, 0.036]],
+  [[1.305, 0.014, 0.014], [1.192, 0.057, 0.06], [0.43, 0.117, 0.1]],
+  [[1.112, 0.417, 0.047], [0.84, 0.394, 0.045], [1.346, 0.064, 0.046], [1.203, 0.301, 0.04]],
 ];
 // Align the visible strike to inclines and stair treads. The character and
 // the damage circle remain on the collision ground supplied by the game.
 function divePitch(f: Puppet, n: number, pos: T.Vector3, heading: number, ground: number) {
   const y = pos.y + f.pivot.position.y;
-  const anchor = f.pivot.localToWorld(point.copy(pos));
+  const origin = f.pivot.localToWorld(point.copy(pos));
   const facing = f.root.rotation.y + heading;
   const dx = Math.sin(facing);
   const dz = Math.cos(facing);
@@ -80,8 +87,8 @@ function divePitch(f: Puppet, n: number, pos: T.Vector3, heading: number, ground
     let clear = Infinity;
     for (const [z, h, w] of edges[n]) {
       const d = z * c - h * s;
-      const worldX = anchor.x + dx * d;
-      const worldZ = anchor.z + dz * d;
+      const worldX = origin.x + dx * d;
+      const worldZ = origin.z + dz * d;
       const level = Math.max(
         rise(worldX + dz * w, worldZ - dx * w, ground),
         rise(worldX - dz * w, worldZ + dx * w, ground),
@@ -132,7 +139,7 @@ export function strikeContacts(f: Puppet) {
   };
   return f.offhand.visible ? [edge(f.arm), edge(f.offhand)] : [edge(f.arm)];
 }
-const bladeRadius = [0.115, 0.38, 0.058, 0.17, 0.42, 0.115];
+const bladeRadius = [0.115, 0.38, 0.058, 0.17, 0.42, 0.115, 0.132, 0.137, 0.423];
 // Keep the full forward edge clear of overpasses. Predict the jump apex
 // so the weapon chambers to the side before its tip would meet the roof.
 function clearAngle(n: number, ceil: number, angle: number) {
@@ -200,6 +207,10 @@ export function strikes() {
   let paired = false;
   let descending = 0;
   let dive = false;
+  let crossing = 0;
+  let brace = 0;
+  let haul = false;
+  let cast = false;
   const held = { Left: false, Right: false };
   let foot = false;
   let roof = Infinity;
@@ -218,6 +229,10 @@ export function strikes() {
     foot = planted;
     if (!active) return;
     const n = a.weapon;
+    crossing = art && n === cutters ? ease(a.elapsed, art.times[1] + 0.044, art.times[2] - 0.02) : 0;
+    brace = art && n === parasol ? ease(a.elapsed, 0, 0.12) * (1 - ease(a.elapsed, art.times[0] - 0.18, art.times[0] - 0.012)) : 0;
+    haul = !!art && n === anchor;
+    cast = haul && a.elapsed <= art!.times[0] + 0.024;
     level = ground;
     roof = Infinity;
     if (dive && a.jumping && Number.isFinite(head)) {
@@ -226,15 +241,15 @@ export function strikes() {
       roof = head + 1.65 - crest;
     }
     duck = 1 - ease(roof, 1.72, 3.34);
-    paired = n === 5;
+    paired = isPair(n);
     const down = dive ? downhill(f, ground, paired) : 0;
     heavy = dive || !!art || counter || a.act === 'heavy';
-    twoHands = n === 1 || n === 4;
+    twoHands = twoHanded(n);
     thrust = paired || counter || (!art && a.combo === 2);
     smash = !!art && n === 4;
-    whirl = !!art && n === 2;
+    whirl = !!art && (n === 2 || (haul && !cast));
     descending = a.jumping && !dive ? ease(-a.vy, -1, 5.8) : 0;
-    const overhead = dive || n === 1 || n === 4 || (a.act === 'heavy' && !paired);
+    const overhead = dive || (twoHands && (!haul || cast)) || (a.act === 'heavy' && !paired);
     const now = a.elapsed;
     let plantWeight = +planted;
     if (dive) {
@@ -286,7 +301,13 @@ export function strikes() {
       extension = weight * contactWeight;
       sweep = (out ? follow : -(1 - early) * reload) * swing * weight;
       lift = overhead ? weight * (!out ? (1 - early) * reload : 0) : 0;
-      if (whirl) f.pivot.rotation.y = pi * 2 * (k + progress);
+      if (brace) {
+        // Hold the open canopy forward until the spring retracts, then thrust.
+        sweep *= 1 - brace;
+        weight = Math.max(weight, brace);
+        extension = lerp(extension, 0.49, brace);
+      }
+      if (whirl) f.pivot.rotation.y = pi * 2 * (haul ? progress : k + progress);
     }
     if (!a.jumping || dive) {
       f.pivot.rotation.x = 0;
@@ -336,7 +357,7 @@ export function strikes() {
     f.turn('Head', -lean * 0.64 + 0.12 * descending, -twist * 0.78);
     for (const s of [-1, 1]) {
       const side = s > 0 ? 'Left' : 'Right';
-      const swingArm = paired ? (dive ? 1 : 0.5 - s * direction * 0.5) : +(s < 0);
+      const swingArm = paired ? (dive ? 1 : lerp(0.5 - s * direction * 0.5, s > 0 ? 0.88 : 1, crossing)) : +(s < 0);
       const draw = overhead ? lift : Math.abs(sweep);
       const windup = overhead ? -2.24 + 0.93 * duck : -0.45;
       const main =
@@ -382,7 +403,7 @@ export function strikes() {
         group.position.lerp(point, 0.83);
       }
       if (!active) continue;
-      const swingArm = paired ? 0.5 - s * direction * 0.5 : 1;
+      const swingArm = paired ? lerp(0.5 - s * direction * 0.5, s > 0 ? 0.88 : 1, crossing) : 1;
       const pos = group.position;
       const idleX = s < 0 ? -0.55 : -0.36;
       const idleY = s < 0 ? -0.41 : 0.59;
@@ -390,8 +411,8 @@ export function strikes() {
         // Use the lower corner of the hammer head as the ground contact.
         const light = !heavy;
         const raise = lift * (light ? 0.63 : 1);
-        const forward = n === 4 ? 0.255 : 0.328;
-        const low = dive ? 0.945 : smash ? 0.86 : n === 4 ? 1.05 : 1.13;
+        const forward = n === 4 || n === anchor ? 0.255 : 0.328;
+        const low = dive ? 0.945 : smash ? 0.86 : n === 4 || n === anchor ? 1.05 : 1.13;
         const handHeight = low + (0.59 - 0.33 * duck) * raise - 0.13 * (1 - contactWeight) * (1 - lift);
         const target = point.set(
           -0.034 - 0.12 * duck * raise + sweep * (light ? 0.109 : 0.063),
@@ -402,13 +423,14 @@ export function strikes() {
         const bottom = pos.y + f.pivot.position.y;
         const pitch = dive
           ? divePitch(f, n, pos, 0.028, level)
-          : smash
+          : cast ? groundAngle(n, bottom + f.root.position.y - a.y) : smash
             ? Math.asin(Math.min(1, (bottom - 0.015) / 1.495)) - 0.264
-            : n === 4
+            : n === 4 || n === anchor
               ? 0.112
               : 0.07;
         const angle = dive
           ? lerp(idleX, lerp(-1.99, pitch, contactWeight), weight)
+          : cast ? lerp(idleX, lerp(-1.96, pitch, contactWeight), weight)
           : lerp(idleX, pitch, weight) - raise * 2.07 + descending * extension * 0.46;
         group.rotation.set(
           clearAngle(n, roof - bottom, angle),
@@ -429,7 +451,7 @@ export function strikes() {
         continue;
       }
       const vertical = a.act === 'heavy' && !paired;
-      const pitched = paired ? -0.183 : n === 2 ? -0.07 : heavy ? 0.079 : -0.067 * direction;
+      const pitched = paired ? -0.183 + crossing * (s > 0 ? 0.32 : -0.015) : n === 2 ? -0.07 : heavy ? 0.079 : -0.067 * direction;
       const heading = Math.atan2(-pos.x, bladeLength[n] * (n === 3 ? 0.67 : 0.95));
       const reach = thrust ? 0.51 : vertical ? 0.38 : 1.59;
       const yaw = lerp(idleY, heading, weight) + sweep * reach;
@@ -439,8 +461,8 @@ export function strikes() {
         Math.abs(sweep) * (vertical ? 0.26 : 0.055) +
         descending * extension * 0.57;
       group.rotation.set(
-        lerp(idleX + weight * 0.57, angle, swingArm),
-        lerp(idleY + s * weight * 0.82, yaw, swingArm),
+        lerp(lerp(idleX + weight * 0.57, angle, swingArm), -0.11, brace),
+        lerp(lerp(idleY + s * weight * 0.82, yaw, swingArm), 0.14, brace),
         vertical ? pi * weight : -direction * weight * pi * 0.42,
         'YXZ',
       );

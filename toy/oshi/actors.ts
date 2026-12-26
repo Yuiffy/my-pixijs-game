@@ -1,3 +1,8 @@
+import { costume } from './cosmetics';
+import { anchor, cutters, paired, parasol } from './loadout';
+import { openParasol } from './signature-gear';
+import { fanModel } from './fan-pose';
+import type { Fan } from './fans';
 import * as T from 'three';
 import { wildAura } from './wild-aura';
 import { type Wild, wildlife } from './wildlife';
@@ -26,9 +31,9 @@ export class Puppet {
   root = new T.Group();
   pivot = new T.Group();
   body: T.Group;
-  readonly source: T.Group;
+  private readonly source?: T.Group;
   get outdated() {
-    return this.source !== models.get(this.role);
+    return !this.creature && this.source !== models.get(this.role);
   }
   shadow: T.Mesh;
   arm = new T.Group();
@@ -37,6 +42,7 @@ export class Puppet {
   rig = new Rig();
   mats: T.MeshStandardMaterial[] = [];
   mask?: T.Group | null;
+  dress?: ReturnType<typeof costume>;
   yaw = 0;
   size = 1;
   indoor = false;
@@ -44,6 +50,7 @@ export class Puppet {
   groove = 0;
   private motion?: ReturnType<typeof strikes>;
   private duel?: ReturnType<typeof agentPose>;
+  private creature?: ReturnType<typeof fanModel>;
   private aura?: ReturnType<typeof wildAura>;
   private jump?: ReturnType<typeof jumpPose>;
   harness = new T.Group();
@@ -60,8 +67,8 @@ export class Puppet {
     boss = false,
     paint = 0,
     wild:Wild | null = null,
+    fan: Fan | null = null,
   ) {
-    this.source = models.get(role)!;
     this.relaxedArm =
       role === 'sui-cat'
         ? -0.48
@@ -72,6 +79,18 @@ export class Puppet {
             : role === 'sui-pony' || role === 'sui'
               ? -0.25
               : -0.335;
+    if (fan) {
+      this.creature = fanModel(fan);
+      this.body = new T.Group();
+      this.body.add(this.creature.mesh);
+      this.mats.push(this.creature.material);
+      this.pivot.add(this.body);
+      this.root.add(this.pivot);
+      scene.add(this.root);
+      this.shadow = blob(scene, '#02060c', fan === 'bunny' ? 1.68 : 2.25, fan === 'shark' ? 2.27 : 1.62, 0.91);
+      return;
+    }
+    this.source = models.get(role)!;
     this.body = SkeletonUtils.clone(this.source) as T.Group;
     this.body.rotation.y = -pi / 2;
     this.size = boss ? 3.42 : actorSize(role);
@@ -116,6 +135,7 @@ export class Puppet {
       this.bag = satchel.g;
       this.star = satchel.star;
       this.harness.add(this.bag);
+      this.dress = costume(this);
     }
   }
   carry(role: Role | null, style: Puppet['carryStyle'] = 'pack', second: Role | null = null) {
@@ -165,6 +185,15 @@ export class Puppet {
     shadow.visible = a.act !== 'out';
     root.visible = shadow.visible;
     if (!root.visible) return;
+    if (this.creature) {
+      this.yaw += delta(this.yaw, a.yaw) * Math.min(1, dt * (a.act === 'idle' ? 17 : 35));
+      root.rotation.set(0, pi - this.yaw, 0);
+      root.position.set(a.x, a.y, a.z);
+      shadow.position.set(a.x, verticalContact(a).ground + 0.034, a.z);
+      shadow.rotation.z = -this.yaw;
+      this.creature.pulse(a, time);
+      return;
+    }
     this.aura?.(a, time);
     const duel = a.id > 0 && !this.indoor ? this.duel : undefined;
     const phase = clamp(a.elapsed / (a.duration || 1), 0, 1);
@@ -284,7 +313,7 @@ export class Puppet {
           ? s * 0.58 + 0.022 * Math.sin(time * 2.6 + side) - 0.012
           : side === -1
             ? -0.45 + s * 0.24 - wind * 1.55 - slash * 0.56 - (parry ? 0.72 : 0)
-            : s * 0.61 - (heal ? 1.6 : a.weapon === 5 ? 0.74 + slash * 0.58 : 0.24),
+            : s * 0.61 - (heal ? 1.6 : paired(a.weapon) ? 0.74 + slash * 0.58 : 0.24),
         side === -1 ? -0.46 * wind + 0.75 * slash : 0,
         side * ((this.indoor ? this.relaxedArm : -0.19) + run * 0.09 + wind * 0.49),
       );
@@ -331,7 +360,7 @@ export class Puppet {
       this.arm.clear();
       this.arm.add(weapon(a.weapon));
       this.offhand.clear();
-      if (a.weapon === 5) this.offhand.add(weapon(5));
+      if (paired(a.weapon)) this.offhand.add(weapon(a.weapon));
       this.last = a.weapon;
     }
     const hand = this.rig.get('RightHand');
@@ -348,15 +377,27 @@ export class Puppet {
       );
     }
     const left = this.rig.get('LeftHand');
-    this.offhand.visible = a.weapon === 5 && !!left && this.arm.visible;
+    this.offhand.visible = paired(a.weapon) && !!left && this.arm.visible;
     if (!duel && this.offhand.visible && left) {
       left.b.getWorldPosition(v);
       pivot.worldToLocal(v);
       this.offhand.position.copy(v);
       this.offhand.rotation.set(-0.36 - slash * 1.03, -twist * 1.35 + 0.59, -0.2, 'YXZ');
     }
+    if (!duel && a.act === 'idle') {
+      // Keep the tip out of the wearer's face and the camera's sightline.
+      if (a.weapon === anchor || a.weapon === parasol) this.arm.rotation.set(-0.125, -0.56, 0.19, 'YXZ');
+      else if (a.weapon === cutters) {
+        this.arm.rotation.set(-0.38, -0.71, 0.12, 'YXZ');
+        this.offhand.rotation.set(-0.38, 0.71, -0.12, 'YXZ');
+      }
+    }
     this.motion?.grip(this, a);
     duel?.grip(a);
+    if (a.weapon === parasol && this.arm.visible) {
+      openParasol(this.arm.children[0] as T.Group, a);
+      if (parry && !duel) this.arm.rotation.set(-0.14, 0.18, 0.22, 'YXZ');
+    }
     if (this.carried && (this.carryStyle === 'cradle' || this.carryStyle === 'mixed')) {
       this.arm.visible = false;
       this.offhand.visible = false;

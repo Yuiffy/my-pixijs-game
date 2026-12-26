@@ -1,3 +1,4 @@
+import { stock } from './finds';
 import { musicState, musicTick, musicGoal, resetRun } from './octave';
 import { capBelow, deskWind, inTea } from './desktop';
 import type { Game } from './game';
@@ -98,6 +99,7 @@ export function dreamStart(g: Game, rehearsal = false, race = false) {
     taken: false,
     gun: 2 + Math.floor(g.rng() * 4),
   }));
+  stock(g.loot, g.seed);
   if (rehearsal) {
     g.dream.rehearsal = true;
     g.dream.plug = true;
@@ -135,6 +137,7 @@ export function waking(g: Game, won: boolean) {
   g.bonus = complete ? 6 : 4;
   s.bank += g.earned;
   s.alloy += g.bonus;
+  g.collectWeapons();
   s.dreams++;
   const seconds = Math.ceil(g.time);
   s.dreamBest = s.dreamBest ? Math.min(s.dreamBest, seconds) : seconds;
@@ -323,7 +326,7 @@ export function dreamMap(g: Game, mini = false) {
         pinText(-18, 37, '书脊') +
         pinText(-15, 1, '耳机桥')
   }${bars.map((q, i) => `<rect transform="${pin(q)}" x="${-q.width / 2}" y="${-q.depth / 2}" width="${q.width}" height="${q.depth}" rx=".43" fill="${d.music.notes[i] ? '#7ce7be' : '#d6a0ec'}" stroke="#162b40" stroke-width=".24"/>`).join('')}${mini ? '' : pinText(-27, -28.5, '八音盒')}${g.loot
-    .filter((l) => !l.taken)
+    .filter((l) => !l.taken && (!l.returned || l.find))
     .map((l) => `<circle transform="${pin(l)}" r=".73" fill="#fbcb6c"/>`)
     .join('')}${g.actors
     .filter((a) => a.id && live(a) && (a.boss || !mini || visible(p, a)))

@@ -1,3 +1,4 @@
+import { cutters, paired, twoHanded } from './loadout';
 import * as T from 'three';
 import type { Puppet } from './actors';
 import type { Actor } from './entity';
@@ -258,14 +259,15 @@ export function agentPose(f: Puppet) {
     const whirling = Math.sin(PI * rotation);
     f.pivot.rotation.y = 2 * PI * rotation;
     // Let short daggers reach with the shoulder instead of scaling the blades.
-    const extra = a.weapon === 5 ? T.MathUtils.clamp(0.77 - reach, 0.09, 0.3) : a.weapon === 2 ? 0.062 : 0;
+    const extra = paired(a.weapon) ? T.MathUtils.clamp(0.77 - reach, 0.09, 0.3) : a.weapon === 2 ? 0.062 : 0;
     if (!aim) f.pivot.position.z = extra * w * extension;
     const dash = thrust ? ease(a.pace, 0.25, 4) * (1 - ease(t, m.wind - 0.164, m.wind - 0.069)) : 0;
     const step = (aim ? 0.12 : 0.12 + 0.19 * extension + 0.09 * wind) * (1 - 0.7 * whirling);
-    const bend = 0.19 + 0.087 * whirling + (aim ? 0.09 : 0.12 + 0.09 * extension + wind * (delay ? 0.24 : 0.07));
+    const plunge = a.tech === 'slam' && a.weapon === cutters;
+    const bend = 0.19 + (plunge ? 0.26 * extension : 0) + 0.087 * whirling + (aim ? 0.09 : 0.12 + 0.09 * extension + wind * (delay ? 0.24 : 0.07));
     const lean =
       0.06 +
-      (a.weapon === 5 ? 0.19 * extension : 0) +
+      (paired(a.weapon) ? 0.19 * extension : 0) +
       (aim
         ? 0.06
         : (shield ? 0.48 : over ? 0.43 : 0.31) * extension + (delay ? 0.26 : shield ? 0.16 : -0.075) * wind);
@@ -276,7 +278,7 @@ export function agentPose(f: Puppet) {
     f.turn('Head', -0.66 * lean, -0.82 * twist, 0, w);
     const pulse = aim ? Math.sin(PI * follow) : 0;
     const prep = aim ? -0.65 : shield ? -0.6 : over ? -1.96 : delay ? 0.23 : cut ? -0.84 : 0.09;
-    const strike = aim ? -1.18 : shield ? -1.15 : a.weapon === 5 ? -1.59 : -1.34;
+    const strike = aim ? -1.18 : shield ? -1.15 : plunge ? -0.66 : paired(a.weapon) ? -1.59 : -1.34;
     const sweep = cut ? cross * 0.98 : 0;
     f.turn(
       'RightArm',
@@ -286,9 +288,9 @@ export function agentPose(f: Puppet) {
       w,
     );
     f.turn('RightForeArm', lerp(delay ? -0.64 : -1.07, aim ? -0.45 : -0.23, extension) - 0.24 * pulse, 0, 0, w);
-    if (a.weapon === 5 && !aim) {
+    if (paired(a.weapon) && !aim) {
       const start = thrust ? -0.9 : -0.43;
-      const finish = thrust ? 0.68 : -1.43;
+      const finish = thrust ? 0.68 : plunge ? -0.56 : -1.43;
       f.turn('LeftArm', lerp(start, finish, extension), thrust ? 0.23 : -sweep, 0.1 - 0.33 * extension, w);
       f.turn('LeftForeArm', -0.56 + 0.21 * extension, 0, 0, w);
       return;
@@ -306,7 +308,7 @@ export function agentPose(f: Puppet) {
   function grip(a: Actor) {
     const group = f.arm;
     const { visible } = group;
-    const both = active && a.act !== 'roll' && a.act !== 'hurt' && (a.weapon === 1 || a.weapon === 4);
+    const both = active && a.act !== 'roll' && a.act !== 'hurt' && twoHanded(a.weapon);
     const dual = f.offhand.visible;
     hand.set(visible);
     other.set(visible && (dual || both));
@@ -383,7 +385,11 @@ export function agentPose(f: Puppet) {
           : over
             ? 0.42 * follow
             : -0.4 * follow;
-      const tilt = lerp(pitch, raise, wind) + out;
+      const stab = ground && dual;
+      const height = f.root.position.y - a.y;
+      const lower = (y: number) => groundAngle(a.weapon, y + height);
+      const impact = stab ? lower(pos.y) : pitch;
+      const tilt = lerp(impact, raise, wind) + (stab ? -0.14 * follow : out);
       const turn = lerp(heading, sweep, wind) + (cut ? 1.18 * side : thrust ? -0.47 : 0) * follow;
       group.rotation.set(
         lerp(-0.55, tilt, w),
@@ -394,9 +400,9 @@ export function agentPose(f: Puppet) {
       if (dual) {
         const guard = aim || thrust;
         off.rotation.set(
-          lerp(-0.36, guard ? -0.83 : 0.15 - 0.79 * wind, w),
+          lerp(-0.36, stab ? lerp(lower(off.position.y), -1.72, wind) - 0.22 * follow : guard ? -0.83 : 0.15 - 0.79 * wind, w),
           lerp(0.59, guard ? 1.1 : 1.21 * (wind - follow) - 0.04, w),
-          -0.2 + w * 0.93,
+          -0.2 + w * (stab ? PI + 0.2 : 0.93),
           'YXZ',
         );
       }

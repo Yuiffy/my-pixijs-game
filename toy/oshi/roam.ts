@@ -48,7 +48,7 @@ export function roam(g: Game, index = 0) {
   g.open = true;
   g.powered = true;
   g.actors = [g.player];
-  Object.assign(g.player, point(x, z, y), { yaw });
+  Object.assign(g.player, point(x, z, y), { yaw, weapon: g.save.gear });
   g.yaw = yaw;
   g.pitch = pitch;
   g.raidName = landmark.name;

@@ -18,8 +18,9 @@ export class Sparks {
     scene.add(mesh);
   }
   spawn(e: Event, contacts?: T.Vector3[]) {
-    const field = e.type === 'clock' || e.type === 'tide' || e.type === 'petal';
-    const big = field ||
+    const field = e.type === 'tape' || e.type === 'lime' || e.type === 'carrot' || e.type === 'clock' || e.type === 'tide' || e.type === 'petal';
+    const reward = e.type === 'thunder' || e.type === 'jackpot';
+    const big = field || reward ||
       e.type === 'plunge' ||
       e.type === 'counter' ||
       e.type === 'burst' ||
@@ -27,7 +28,7 @@ export class Sparks {
       e.type === 'parry' ||
       e.type === 'break' ||
       e.type === 'boom';
-    if (!big && e.type !== 'hit' && e.type !== 'pick' && e.type !== 'keycap') return;
+    if (!big && e.type !== 'hit' && e.type !== 'pick' && e.type !== 'trait' && e.type !== 'keycap') return;
     for (let i = 0; i < (big ? 33 : 12); i++) {
       const theta = Math.random() * tau;
       const speed = 1.45 + Math.random() * (big ? 6 : 3.4);
@@ -37,16 +38,17 @@ export class Sparks {
       // contact points while the rest mark the centre of the area hit.
       const reach = field ? (e.radius ?? 1) * (0.72 + 0.28 * Math.random()) : 0.31;
       const tip = contacts?.length && i % 3 !== 0 ? contacts[((i % 3) - 1) % contacts.length] : null;
+      const along = e.tape ? ((i / 32) * 2 - 1) * (e.radius ?? 1) : 0;
       const p = tip
         ? new T.Vector3(tip.x + a * 0.032, tip.y + Math.random() * 0.047, tip.z + b * 0.032)
         : new T.Vector3(
-            e.p.x + a * reach,
+            e.p.x + (e.tape ? along * e.tape.dx : a * reach),
             e.p.y + (field || e.type === 'plunge' || e.type === 'keycap' ? 0.05 : 0.9) + Math.random() * 0.51,
-            e.p.z + b * reach,
+            e.p.z + (e.tape ? along * e.tape.dz : b * reach),
           );
       const v = new T.Vector3(a * speed, tip ? 1.1 + Math.random() * 5.1 : (Math.random() - 0.27) * 7, b * speed);
       const color = new T.Color(
-        field || e.type === 'art' || e.type === 'plunge' || e.type === 'keycap'
+        field || reward || e.type === 'trait' || e.type === 'art' || e.type === 'plunge' || e.type === 'keycap'
           ? e.color
           : e.type === 'parry'
             ? '#92f9ff'

@@ -1,3 +1,7 @@
+import { signature } from './loadout';
+import { displayWeapon } from './weapon';
+import { signatureFx, thunderFx, stepFlashes, type Flash } from './signature-fx';
+import { fanLabel, fans } from './fans';
 import { isBasement } from './river-ground';
 import { altitude } from './relief';
 import { exitPad } from './district';
@@ -6,7 +10,7 @@ import { landingPoint } from './jump';
 import { barAt } from './octave';
 import { capBelow, impactY } from './desktop';
 import { plungeReach } from './plunge';
-import { mascot, profile } from './crew';
+import { armament, mascot } from './crew';
 import { downed } from './capture';
 import { framing } from './counter';
 import { FollowCamera } from './camera';
@@ -26,7 +30,8 @@ import { appearance, wildlife } from './wildlife';
 import { FieldView } from './field-view';
 import { Danger } from './effects';
 import { Sparks } from './sparks';
-import { Game, Actor, actor, title } from './game';
+import { Game, Actor, actor, title, weapons } from './game';
+import { gilded, gloss } from './finds';
 import { city } from './city';
 import { basic, box, std, blob, sign } from './materials';
 import { DispatchView } from './dispatch-view';
@@ -164,8 +169,8 @@ export class View {
   halo = ring(this.scene, 1.3, '#7efffb');
   shield = ring(this.scene, 1.15, '#c3fff5');
   blasts: FieldView[] = [];
-  effects: { m: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>; age: number; duration: number }[] = [];
-  floats: { p: Point; t: string; c: string; age: number; key: boolean }[] = [];
+  effects: Flash[] = [];
+  floats: { p: Point; t: string; c: string; age: number; key: boolean; perk: boolean }[] = [];
   aim = new T.Vector3();
   constructor(public game: Game) {
     this.scene.add(this.safe, this.fuse);
@@ -206,12 +211,7 @@ export class View {
         }
       });
     }
-    for (const o of this.effects) {
-      o.m.removeFromParent();
-      o.m.geometry.dispose();
-      o.m.material.dispose();
-    }
-    this.effects = [];
+    this.effects = stepFlashes(this.effects, Infinity);
     const g = this.game;
     this.last = g.player;
     if (g.dream && !this.room) this.room = new Bedroom();
@@ -219,7 +219,9 @@ export class View {
     this.stage.add(this.sparks.mesh, this.landing, this.landingCore);
     this.blasts.forEach((b) => this.stage.add(b.mesh));
     this.boxes = g.loot.map((l) => {
-      const m = chest(l.kind);
+      const m = new T.Group();
+      m.add(chest(l.kind, gilded(l.find)));
+      m.userData.find = l.find;
       m.position.set(l.x, l.y, l.z);
       this.stage.add(m);
       return m;
@@ -265,12 +267,13 @@ export class View {
     a.act = casting ? 'heavy' : h.swing > 0 ? 'light' : 'idle';
     a.pace = h.pace;
     a.walk = h.walk;
-    a.weapon = profile(h.cast)?.weapon ?? (h.cast === 'shiori' ? 3 : h.cast === 'nana' ? 4 : 0);
+    a.weapon = armament(h.cast);
     a.duration = casting ? 1.84 : 0.56;
     a.elapsed = casting ? 7.84 - h.left : 0.56 - h.swing;
     e.update(a, time, dt);
     const fade = Math.min(1, h.left * 3.8, (7.84 - h.left) * 8);
     e.arm.visible = e.arm.visible && fade > 0.45;
+    e.offhand.visible = e.offhand.visible && fade > 0.45;
     for (const m of e.mats) {
       m.emissive.setHex(0x164245);
       m.opacity = 0.76 * fade;
@@ -319,11 +322,12 @@ export class View {
       x = Math.round(Math.max(68, Math.min(w - 68, x - Math.max(88, hpx * 0.135))));
       y = Math.max(110, Math.min(hpx * 0.84, y));
     }
+    if (cls === 'float perk') x += x > w * 0.76 ? -96 : 96;
     const enemy = cls.includes('enemy');
     const falling = cls.startsWith('fallen');
     const roomTag = cls === 'station' || cls.startsWith('resident');
     const worldTag = roomTag || cls === 'goal' || cls === 'gate' || cls === 'shop';
-    if (enemy || falling || worldTag || cls === 'float') {
+    if (enemy || falling || worldTag || cls.startsWith('float')) {
       const width = Math.max(enemy ? 92 : 64, Number(el.dataset.span) * (cls === 'float' ? 11 : 7.2) + 16);
       x = Math.max(width / 2 + 2, Math.min(w - width / 2 - 2, x));
       const center = Math.abs(x - w * 0.5) < Math.min(w * 0.25, 236) + width * 0.5;
@@ -346,16 +350,26 @@ export class View {
   }
   events(dt: number) {
     const g = this.game;
+    this.effects = stepFlashes(this.effects, dt);
     for (const e of g.events.splice(0)) {
       if (range(g.player, e.p) > 32) continue;
       const blade = e.type === 'plunge' ? strikeContacts(this.bodies[0]) : undefined;
       if (blade) for (const edge of blade) edge.y += impactY(e.p) - e.p.y;
       this.sparks.spawn(e, blade);
+      if (e.type === 'thunder') thunderFx(this.stage, this.effects, e.p, g.yaw);
+      if (e.type === 'jackpot') {
+        for (const i of [0, 1]) {
+          const m = ring(this.stage, 0.91 + i * 0.23, i ? '#fff4ca' : e.color, 1, i ? 0.982 : 0.935);
+          m.position.set(e.p.x, e.p.y + 0.09 + 0.13 * i, e.p.z);
+          this.effects.push({ m, age: 0, duration: 0.51 - i * 0.14 });
+        }
+      }
       if (e.text) this.floats.push({
           p: e.p,
           t: e.text,
           c: e.color,
           age: 0,
+          perk: e.type === 'thunder' || e.type === 'trait',
           key: e.type === 'keyglow' || e.type === 'keycap',
         });
       if (e.type === 'plunge') {
@@ -398,9 +412,9 @@ export class View {
         }
         continue;
       }
-      if (e.type === 'clock' || e.type === 'tide' || e.type === 'petal') {
+      if (e.type === 'lime' || e.type === 'carrot' || e.type === 'clock' || e.type === 'tide' || e.type === 'petal') {
         const radius = e.radius ?? 1.7;
-        const h = e.type === 'tide' ? 1.14 : e.type === 'clock' ? 0.52 : 2.04;
+        const h = e.type === 'lime' ? 0.43 : e.type === 'carrot' ? 0.96 : e.type === 'tide' ? 1.14 : e.type === 'clock' ? 0.52 : 2.04;
         const m = new T.Mesh(new T.CylinderGeometry(radius * 0.92, radius, h, 48, 1, true), new T.MeshBasicMaterial({ color: e.color, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
         m.position.set(e.p.x, e.p.y + h * 0.5, e.p.z);
         m.userData.onSlope = true;
@@ -426,6 +440,10 @@ export class View {
       }
       if (e.type === 'art') {
         const kind = e.weapon || 0;
+        if (signature(kind)) {
+          signatureFx(this.stage, this.effects, kind, e.beat ?? 0, e.p, e.yaw ?? 0);
+          continue;
+        }
         const art = arts[kind];
         const yaw = e.yaw || 0;
         for (let i = 0; i < 3; i++) {
@@ -453,10 +471,12 @@ export class View {
       const a =
         g.actors.find((b) => b.x === e.p.x && b.z === e.p.z) ??
         g.actors.slice().sort((l, r) => range(l, e.p) - range(r, e.p))[0];
-      const c = e.type === 'parry' ? mint : a === g.player ? '#c3f8ff' : '#ff8e53';
-      const r = swing ? (a.boss ? 3.85 : 2.2) : 0.6;
+      const cue = swing && a.fan ? moves[a.tech] : null;
+      const c = cue ? e.color : swing && signature(a.weapon) ? arts[a.weapon].color : e.type === 'parry' ? mint : a === g.player ? '#c3f8ff' : '#ff8e53';
+      const r = cue?.reach || (swing ? (a.boss ? 3.85 : 2.2) : 0.6);
+      const arc = cue?.arc || (swing ? 1.2 : pi);
       const m = new T.Mesh(
-        new T.RingGeometry(r * 0.82, r, 44, 1, swing ? 0.37 : 0, swing ? 2.4 : pi * 2),
+        new T.RingGeometry(r * 0.82, r, 44, 1, pi / 2 - arc, arc * 2),
         new T.MeshBasicMaterial({
           color: c,
           side: T.DoubleSide,
@@ -465,28 +485,15 @@ export class View {
           blending: T.AdditiveBlending,
         }),
       );
-      m.position.set(e.p.x, e.p.y + 1.1, e.p.z);
+      m.position.set(e.p.x, e.p.y + (cue ? 0.75 : 1.1), e.p.z);
       m.rotation.set(swing ? -pi / 2 + 0.15 : 0, swing ? -(e.yaw ?? a.yaw) : -g.yaw, g.mob.lean * 0.134, 'YXZ');
       this.stage.add(m);
       this.effects.push({ m, age: 0, duration: swing ? 0.2 : 0.14 });
     }
     this.sparks.step(dt);
-    this.effects = this.effects.filter((o) => {
-      o.age += dt;
-      if (o.age > o.duration) {
-        o.m.removeFromParent();
-        o.m.geometry.dispose();
-        o.m.material.dispose();
-        return false;
-      }
-      const f = o.age / o.duration;
-      o.m.material.opacity = 1 - f;
-      o.m.scale.setScalar(0.66 + 0.5 * f);
-      return true;
-    });
     this.floats = this.floats.filter((f) => {
       f.age += dt;
-      this.mark(f.p, 1.85 + f.age * 1.35, `<b style="color:${f.c}">${f.t}</b>`, f.key ? 'float cue' : 'float');
+      this.mark(f.p, 1.85 + f.age * 1.35, `<b style="color:${f.c}">${f.t}</b>`, f.key ? 'float cue' : f.perk ? 'float perk' : 'float');
       return f.age < 0.65;
     });
   }
@@ -588,7 +595,8 @@ export class View {
           return;
         }
         if (!b) {
-          b = new Puppet(this.stage, appearance(a), a.boss, g.save.painter, a.wild);
+          b = new Puppet(this.stage, appearance(a), a.boss, g.save.painter, a.wild, a.fan);
+          if (i === 0) b.dress?.(g.save.guise, g.save.jacket);
           if (g.dream) b.root.traverse((o) => {
               if (o instanceof T.Mesh) {
                 o.castShadow = true;
@@ -644,6 +652,8 @@ export class View {
             ? (move.red ? '避 · ' : move.wind - a.elapsed < 0.25 ? '弹 · ' : '') + move.label
             : a.stun > 0
               ? '破势'
+              : a.fan === 'pup' && !g.practice
+                ? `◆ ${a.bag} 矿`
               : a.cargo >= 0
                 ? '押送'
                 : a.deal > 0
@@ -655,11 +665,12 @@ export class View {
                       : '';
         this.mark(
           a,
-          a.wild ? wildlife[a.wild].height + 0.47 : a.boss ? 3.8 : down ? 1.2 : a.role === 'imp' ? 1.62 : 2.18,
+          a.fan ? fanLabel(a) : a.wild ? wildlife[a.wild].height + 0.47 : a.boss ? 3.8 : down ? 1.2 : a.role === 'imp' ? 1.62 : 2.18,
           `${
             (i === g.lock ? '◇ ' : '') +
+            (a.slow > 0 && !down ? '<b style="color:#82efff">❄ </b>' : '') +
             (g.hunt?.role === a.role ? '<b style="color:#ff91a8">◎ 追猎 </b>' : '') +
-            (a.wild ? `<b style="color:${wildlife[a.wild].color}">✧ ${title(a)}</b>` : title(a)) +
+            (a.fan ? `<b style="color:${fans[a.fan].color}">${title(a)}</b>` : a.wild ? `<b style="color:${wildlife[a.wild].color}">✧ ${title(a)}</b>` : title(a)) +
             (tag ? `\u3000<strong>${tag}</strong>` : '')
           }<i><u style="width:${(100 * a.hp) / a.max}%"></u></i>${
             a.posture > 2 ? `<i class="poise"><u style="width:${Math.min(100, a.posture)}%"></u></i>` : ''
@@ -671,7 +682,33 @@ export class View {
         const l = g.loot[i];
         const r = range(l, p);
         m.visible = !l.taken && r < 42;
-        if (m.visible && r < 14 && visible(p, l)) this.mark(l, 1.02, `<b style="color:${color[l.kind]}">◇</b>`, 'gem');
+        if (!m.visible) return;
+        if (l.kind === 2 && m.userData.find !== l.find) {
+          // Each cached chest shares its two materials with other instances.
+          // Swap the child only, preserving terrain placement on its parent.
+          m.clear().add(chest(l.kind, gilded(l.find), !l.find));
+          m.userData.find = l.find;
+        }
+        // Only a nearby case with a clear line of sight shows the actual model.
+        // Leave the lid clear for hand-to-hand combat or when standing on it.
+        const near = r < 14 && visible(p, l);
+        const show = !!l.find && near && r < 9.5 && r > 1.25;
+        if (show && !m.children[1]) m.add(displayWeapon(l.gun));
+        const sample = m.children[1];
+        if (sample) {
+          sample.visible = show;
+          if (show) {
+            sample.position.y = 1.06 + 0.043 * Math.sin(g.time * 2.6);
+            sample.rotation.set(0, pi / 2 - g.yaw + 0.29 * Math.sin(g.time * 1.28), 0.24, 'ZYX');
+          }
+        }
+        if (!near) return;
+        if (l.kind !== 2) this.mark(l, 1.02, `<b style="color:${color[l.kind]}">◇</b>`, 'gem');
+        else if (r > 2.75 && (!l.returned || (l.find && r < 7))) {
+          const icon = gilded(l.find) ? '✦✦' : '✦';
+          const tag = r < 9.5 ? ` ${weapons[l.gun]}` : '';
+          this.mark(l, show ? 1.56 : 1.03, `<b style="color:${gloss(l.find)}">${icon}${tag}</b>`, 'gem');
+        }
       });
       if (g.dream) this.room!.update(
           g,

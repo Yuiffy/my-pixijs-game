@@ -105,9 +105,12 @@ export class FollowCamera {
       // Filter stair steps, then allow more vertical travel on long drops so
       // the camera can decelerate through touchdown. Never pass a low ceiling.
       const lag = airborne ? clamp(this.arm * 0.3, 0.22, 1.32) : 0.22;
+      // Do not smooth the eye through a low lintel. Leave a little extra
+      // room above the swept camera when emerging underneath an obstacle.
+      const radius = airborne && p.y < 0 && p.vy < 0 ? 0.27 : 0.06;
       const smoothing = airborne ? Math.exp(-dt * 15) : 1 - blend;
       const dy = clamp((this.last.y - head.y) * smoothing, airborne ? -0.45 : -0.22, lag);
-      head.y += dy > 0 ? dy * trace(head, eye(head, dy), 0.06) : dy;
+      head.y += dy > 0 ? dy * trace(head, eye(head, dy), radius) : dy;
     }
     if (fresh || shot || !p.riding) {
       this.shift.x = 0;
@@ -151,6 +154,11 @@ export class FollowCamera {
         // Predict both the actual and filtered eye heights on a copy. A flat
         // forecast misses ledges during a descent, even on a stationary jump.
         const probe = airborne ? { ...p } : null;
+        // A falling player can pause against a stairwell header for one frame.
+        // Probe the requested walk on the collision mesh until the head clears it.
+        const descent = probe && p.y < 0 && p.vy < 0 && p.act === 'idle' && p.pace > 0 ? g.input() : null;
+        const dx = descent === null ? vx : Math.sin(descent) * p.pace;
+        const dz = descent === null ? vz : -Math.cos(descent) * p.pace;
         const step = probe ? Math.max(1 / 144, dt / Math.ceil(dt * 60)) : clamp(dt, 1 / 120, 0.02);
         const approach = probe ? 16 : 21;
         let filteredY = head.y;
@@ -159,7 +167,7 @@ export class FollowCamera {
           const pivot = point(head.x + vx * t, head.z + vz * t, head.y);
           let expectedY = head.y;
           if (probe) {
-            move(probe, vx * step, vz * step);
+            move(probe, dx * step, dz * step);
             if (probe.act === 'plunge' && probe.vy < 0) probe.vy = Math.max(-22, probe.vy - step * 14);
             gravity(probe, step);
             expectedY = headY - p.y + probe.y;
@@ -174,7 +182,7 @@ export class FollowCamera {
           // bring the camera close enough to hide the player.
           const margin = probe && probe.y < 0 && probe.vy < -4 ? Math.min(0.12, t * 1.6) : 0;
           const forecast = armLimit(pivot, end(pivot, yaw + omega * t), expectedY, margin) * d;
-          const ahead = margin ? Math.max(0.64, forecast) : forecast;
+          const ahead = margin ? Math.max(0.55, forecast) : forecast;
           target = Math.min(target, ahead + (t - step) * approach);
           speed = Math.max(speed, (this.arm - ahead) / Math.max(dt, t));
         }

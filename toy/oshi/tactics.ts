@@ -1,3 +1,4 @@
+import { gilded } from './finds';
 import { altitude } from './relief';
 import { walks } from './roam';
 import { isBasement, shore } from './river-ground';
@@ -237,14 +238,23 @@ export class Tactical {
     const r = mini ? 0.54 : 1;
     const lower = (mini ? floorNumber(p) : this.layer) === 3;
     let s = '';
-    for (const o of g.loot) {
+    for (const [index, o] of g.loot.entries()) {
       if (
         (mini && (Math.abs(o.x - p.x) > 27 || Math.abs(o.z - p.z) > 27)) ||
-        o.taken ||
+        o.taken || (o.returned && !o.find) ||
         lower !== isBasement(o) ||
         (!mini && Math.abs((this.layer === 0 ? shore(o.z, o.x) : floorHeight(this.layer)) - o.y) > 2.4)
       ) continue;
-      s += marker(o, ['#ffd28c', '#6bffac', '#79c9ff', '#e49bff'][o.kind], r);
+      if (o.kind === 2) {
+        // Shape as well as color distinguishes a double effect from ordinary ore.
+        const dual = gilded(o.find);
+        const size = mini ? 0.93 : Math.max(1.25, this.zoom / 106);
+        const tint = dual ? '#ffe26b' : '#83daff';
+        s += `<g transform="${pos(o)} scale(${size})" ${mini ? '' : `data-case="${index}" style="cursor:pointer"`}>
+          <rect x="-1.15" y="-.91" width="2.3" height="1.82" rx=".28" fill="#082030" stroke="${tint}" stroke-width=".27"/>
+          <path d="${dual ? 'M-.38-.55v1.1M.38-.55v1.1' : 'M0-.55v1.1'}" stroke="${tint}" stroke-width=".46"/>
+          ${mini ? '' : `<circle r="1.95" fill="transparent"><title>${dual ? '双效' : '单效'}武器箱 · 点击导航</title></circle>`}</g>`;
+      } else s += marker(o, ['#ffd28c', '#6bffac', '#79c9ff', '#e49bff'][o.kind], r);
     }
     for (const a of g.actors) {
       if (
@@ -410,6 +420,7 @@ export class Tactical {
       <nav>${levels.map((t, i) => `<button data-layer="${i}" class="${i === layer ? 'selected' : ''}">${t}</button>`).join('')}</nav>
       <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : this.unknown(goal) ? '未探明过街路线' : '步行不可达'}` : '点选导航 · 下方为步行距离')}</div>
       <div class="pins">${g.roaming ? `<div class="strolls">${walksUI}</div>` : ''}${dest}</div>
+      ${this.detailed && !g.roaming ? '<p class="caseLegend"><b style="color:#83daff">Ⅰ 单效</b>　<b style="color:#ffe26b">Ⅱ 双效</b>　点武器箱导航</p>' : ''}
       <p>${g.roaming ? '点地标导航，点直达换起点' : '滚轮缩放，拖动平移　·　N 找出口'}</p>
       <button id="resume" class="primary">M\u3000返回街区</button><button data-pin="-1">清除</button></aside></div>`;
   }
@@ -451,7 +462,15 @@ export class Tactical {
   handle(e: MouseEvent) {
     const node = e.target as HTMLElement;
     this.warning = '';
-    const data = node.closest<HTMLElement>('button,[data-layer],[data-locate],[data-where],[data-sight]')?.dataset;
+    const data = node.closest<HTMLElement>('button,[data-layer],[data-locate],[data-where],[data-sight],[data-case]')?.dataset;
+    if (this.detailed && data?.case !== undefined) {
+      const index = Number(data.case);
+      const item = this.g.loot[index];
+      if (!item?.find || item.taken) return false;
+      const name = gilded(item.find) ? '双效武器箱' : '单效武器箱';
+      this.g.focus = Object.assign(point(item.x, item.z, item.y), { name, caseIndex: index });
+      return true;
+    }
     if (data?.detail) {
       this.detailed = !this.detailed;
       return true;
@@ -529,6 +548,10 @@ export class Tactical {
     if (tier !== this.lastFloor || !document.getElementById('dynamic')) {
       el.innerHTML = `<svg><g>${this.miniMap[tier]}</g><g id="dynamic"></g></svg><b>北</b>`;
       this.lastFloor = tier;
+    }
+    if (g.focus && 'caseIndex' in g.focus) {
+      const item = g.loot[Number(g.focus.caseIndex)];
+      if (!item?.find || item.taken) g.focus = null;
     }
     if (g.focus && 'beacon' in g.focus) {
       const b = beacon(g);

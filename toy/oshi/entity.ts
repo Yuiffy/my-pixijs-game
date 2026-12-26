@@ -1,3 +1,4 @@
+import type { Fan } from './fans';
 import type { Wild } from './wildlife';
 import { altitude } from './relief';
 import { guestNames, visitors, profile } from './crew';
@@ -86,6 +87,8 @@ export function actor(role: Role, p: Point, id: number) {
     combo: 0,
     chain: 0,
     weapon: 0,
+    marked: 0,
+    rainGuard: false,
     bag: 0,
     med: 3,
     target: -1,
@@ -104,6 +107,7 @@ export function actor(role: Role, p: Point, id: number) {
     phase: 1,
     cargo: -1,
     escaping: 0,
+    retreat: null as Point | null,
     cover: 0,
     stun: 0,
     stride: 0,
@@ -113,6 +117,7 @@ export function actor(role: Role, p: Point, id: number) {
     machine: false,
     guard: 0,
     breed: 0,
+    fan: null as Fan | null,
     wild: null as Wild | null,
     wildAim: null as Point | null,
     explained: false,

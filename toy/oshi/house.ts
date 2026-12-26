@@ -459,6 +459,7 @@ export class House {
     this.say(`${names[role]} · ${this.whereabouts(role)}`);
   }
   prepare(roles: Role[]) {
+    this.puppet.dress?.(this.g.save.guise, this.g.save.jacket);
     const partner = this.together.active?.worker;
     if (partner && (this.meet || this.decor.pick >= 0 || !roles.includes(partner.actor.role) || partner.puppet.outdated)) this.together.reset();
     if (
@@ -527,6 +528,7 @@ export class House {
     const check = roomAccess(walls);
     const routes = [...resting, ...stations, ...assignments.slice(1), ...deliveries];
     this.decor = new Interior(this.scene, g, walls, routes, (footprint, other, seats, added) => check(g.save.room, this.spots(), other, footprint, seats, added),);
+    this.puppet.dress?.(g.save.guise, g.save.jacket);
     this.puppet.indoor = true;
     if (this.puppet.bag) this.puppet.bag.visible = false;
     this.scene.traverse((o) => {

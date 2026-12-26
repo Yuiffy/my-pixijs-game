@@ -1,3 +1,4 @@
+import { asFan } from './fans';
 import { shore, waterline } from './river-ground';
 import { booths, offset } from './district';
 import type { Game } from './game';
@@ -51,8 +52,7 @@ export function dockPrompt(g: Game) {
 }
 function patrol(g: Game, x: number, z: number) {
   const a = actor('imp', point(x, z, shore(z)), g.actors.length);
-  a.max = 88;
-  a.hp = a.max;
+  asFan(a, z === 169 || x < 0 ? 'shark' : 'jelly', 88);
   a.guard = 2;
   a.alert = 22;
   a.target = 0;

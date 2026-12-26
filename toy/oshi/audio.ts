@@ -1,3 +1,4 @@
+import { anchor, cutters, parasol } from './loadout';
 import { pitches, barAt } from './octave';
 import { Game, Event, Actor } from './game';
 import { range, angle, delta, clamp, random, visible } from './world';
@@ -140,10 +141,44 @@ export class StreetAudio {
         voice('sine', 1260, 1680, 0.17, 0.08, 0.07);
         break;
       case 'power':
+        if (e.weapon === cutters) {
+          // Ratchet of the two sliders, just ahead of the first cut.
+          for (let i = 0; i < 4; i++)voice('noise', 4850 + i * 560, 2200, 0.026, 0.16, i * 0.028);
+          break;
+        }
+        if (e.weapon === parasol) {
+          voice('noise', 220, 3100, 0.18, 0.29, 0, 0.095);
+          voice('triangle', 348, 104, 0.12, 0.12, 0.083);
+          voice('noise', 3300, 1800, 0.46, 0.105, 0.082);
+          break;
+        }
+        if (e.weapon === anchor) {
+          for (let i = 0; i < 3; i++)voice('triangle', 930 - i * 112, 320 - i * 45, 0.077, 0.107, i * 0.082);
+          voice('noise', 840, 158, 0.26, 0.27, 0.025);
+          break;
+        }
         voice('noise', 250, 2750, 0.27, 0.31, 0, 0.145);
         voice('sine', 100, 490, 0.3, 0.26);
         break;
       case 'art':
+        if (e.weapon === cutters) {
+          voice('noise', 6200, 1450, 0.121, 0.35);
+          voice('triangle', 1275, 482, 0.11, 0.094, 0.019);
+          if (e.beat === 2)voice('noise', 7900, 680, 0.24, 0.32, 0.054);
+          break;
+        }
+        if (e.weapon === parasol) {
+          voice('noise', 5200, 248, 0.28, 0.39);
+          voice('sine', 630, 145, 0.134, 0.176);
+          voice('noise', 1420, 240, 0.24, 0.196, 0.092);
+          break;
+        }
+        if (e.weapon === anchor) {
+          voice('noise', e.beat ? 4300 : 950, 178, 0.34, 0.47);
+          voice('sine', e.beat ? 158 : 102, 42, 0.37, 0.36);
+          if (!e.beat)voice('triangle', 1260, 987, 0.31, 0.098, 0.018);
+          break;
+        }
         voice('noise', 3600, 250, 0.22, 0.59);
         voice('triangle', 320, 35, 0.26, 0.42);
         voice('sine', 88, 52, 0.36, 0.53);
@@ -209,6 +244,16 @@ export class StreetAudio {
         if (g.dream?.lit === 3) this.chime([783.99, 987.77, 1046.5, 1567.98], 0.068);
         break;
       }
+      case 'thunder':
+        voice('noise', 7300, 230, 0.142, 0.32);
+        voice('noise', 1120, 65, 0.4, 0.27, 0.043);
+        voice('triangle', 167, 38, 0.37, 0.27, 0.026);
+        break;
+      case 'jackpot':
+        voice('noise', 750, 5800, 0.18, 0.18, 0, 0.12);
+        voice('sine', 1290, 1680, 0.25, 0.137, 0.1);
+        voice('sine', 2300, 2520, 0.55, 0.084, 0.186);
+        break;
       case 'pick':
         this.chime([660, 988], 0.078);
         break;
@@ -218,6 +263,19 @@ export class StreetAudio {
       case 'warning':
         voice('triangle', 237, 390, 0.31, 0.12);
         voice('noise', 880, 2100, 0.22, 0.22);
+        break;
+      case 'lime':
+        voice('sine', 360, 74, 0.18, 0.23);
+        voice('sine', 412, 1007, 0.091, 0.082, 0.076);
+        voice('noise', 1760, 480, 0.16, 0.13);
+        break;
+      case 'carrot':
+        voice('noise', 3670, 238, 0.15, 0.24);
+        voice('triangle', 212, 70, 0.13, 0.18);
+        break;
+      case 'tape':
+        voice('triangle', 165, 580, 0.076, 0.11);
+        voice('sine', 812, 127, 0.27, 0.15, 0.029);
         break;
       case 'clock':
         voice('noise', 1600, 185, 0.17, 0.21);

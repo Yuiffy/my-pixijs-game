@@ -1,3 +1,4 @@
+import { asFan, type Fan, fanJumpLead, fans } from './fans';
 import type { Encounter } from './wild-stages';
 import { wildActor, wildlife } from './wildlife';
 import { spaceJumps } from './jump';
@@ -10,7 +11,8 @@ import { opening } from './counter';
 
 export const circle = point(0, 41);
 export const exercises = ['对练', '不还手', '精英对练'];
-const create = (role: Role, site: Encounter | null) => ({
+const create = (role: Role, site: Encounter | null, fan: Fan | null) => ({
+  fan,
   role,
   site,
   weapon: 0,
@@ -30,6 +32,7 @@ function prepare(g: Game) {
   const p = g.player;
   const { site } = c;
   const f = site ? wildActor(site.role, site.perch, 1) : actor(c.role, point(circle.x, circle.z - 3.2), 1);
+  if (c.fan) asFan(f, c.fan);
   g.actors[1] = f;
   const source = site ? site.start : point(circle.x, circle.z + 3.2);
   Object.assign(p, actor('cookie', source, 0));
@@ -40,7 +43,7 @@ function prepare(g: Game) {
   f.elite = c.style === 2 ? 1 : 0;
   f.yaw = angle(f, p);
   f.cooldown = 1.43;
-  f.max = c.style === 1 ? 999 : site ? f.max : c.style === 2 ? 225 : 155;
+  f.max = c.style === 1 ? 999 : site || c.fan ? f.max : c.style === 2 ? 225 : 155;
   f.hp = f.max;
   f.med = 0;
   g.slot = 1;
@@ -57,15 +60,20 @@ function prepare(g: Game) {
   g.album.streak = 0;
   c.rest = 0;
 }
-export function practice(g: Game, role: Role, site: Encounter | null = null) {
+export function practice(g: Game, role: Role, site: Encounter | null = null, fan: Fan | null = null) {
   g.reset();
-  g.practice = create(role, site);
-  g.raidName = site ? '异兽演练' : '街头陪练';
+  g.practice = create(role, site, fan);
+  g.practice.weapon = g.save.gear;
+  g.raidName = fan ? '应援怪演练' : site ? '异兽演练' : '街头陪练';
   g.mode = 'raid';
   g.doors = [];
   g.mob.rides = [];
   g.actors = [g.player];
   prepare(g);
+  if (fan) {
+    g.say(fans[fan].tip, 1.96);
+    return;
+  }
   if (site) {
     g.say(site.tip, 1.2);
     return;
@@ -74,11 +82,11 @@ export function practice(g: Game, role: Role, site: Encounter | null = null) {
 }
 export function lesson(g: Game, code: string) {
   const c = g.practice!;
-  if (code === 'KeyT' || code === 'KeyG' || /^Digit[1-6]$/.test(code)) {
-    if (code === 'KeyG') c.style = (c.style + 1) % (c.site ? 2 : exercises.length);
+  if (code === 'KeyT' || code === 'KeyG' || /^Digit[1-9]$/.test(code)) {
+    if (code === 'KeyG') c.style = (c.style + 1) % (c.site || c.fan ? 2 : exercises.length);
     if (code.startsWith('Digit')) c.weapon = Number(code.slice(-1)) - 1;
     prepare(g);
-    g.say(`${exercises[c.style]} · ${c.site ? wildlife[c.site.role].name : names[c.role]}`, 1);
+    g.say(`${exercises[c.style]} · ${c.fan ? fans[c.fan].name : c.site ? wildlife[c.site.role].name : names[c.role]}`, 1);
     return true;
   }
   return c.rest > 0 || ['KeyH', 'KeyX'].includes(code);
@@ -127,6 +135,24 @@ export function coach(g: Game) {
   if (c.rest > 0) return `${c.wins} 胜 · ${c.losses} 负`;
   if (c.site && dist(g.player, c.site.perch) > wildlife[c.site.role].leash - 4.5) return '再走远会重置演练';
   if (opening(g)) return '现在按 E 追击';
+  if (c.fan && c.style !== 1) {
+    const [impact] = g.bursts;
+    if (impact) {
+      if (impact.field?.style === 'carrot') return '走出紫圈';
+      if (g.player.jumping || impact.remaining < 0.11) return '';
+      if (impact.remaining > fanJumpLead) return '等边缘亮金';
+      return `按 ${spaceJumps(g) ? '空格' : 'Z'} 起跳`;
+    }
+    if ((a.act === 'light' || a.act === 'heavy') && !a.landed) {
+      if (a.tech === 'cordon') return '等警戒带亮金边';
+      if (a.tech === 'pudding') return '等落地、圈边亮金';
+      if (a.tech === 'lob') return '萝卜出手后横移';
+      if (moves[a.tech].wind - a.elapsed < 0.25) return '现在按 F';
+      return moves[a.tech].label;
+    }
+    if (c.fan === 'pup' && a.escaping > 0) return '冲刺追上绒绒民';
+    return a.landed && (a.act === 'heavy' || a.act === 'light') ? '趁现在反击' : '';
+  }
   if (c.site && c.style !== 1) {
     if (g.bursts.length) {
       if (a.wild === 'sui') return '花要开了 · 离开花心';

@@ -1,3 +1,6 @@
+import { anchor, cutters, parasol } from './loadout';
+import { benefits, description, epithet, gilded, gloss, npcLoot, onContact, onDefeat, preview, stock, type Find } from './finds';
+import { asFan, distributeFans, fans, fanStrike } from './fans';
 import { wildlife, populate, dealWildReward, wildStrike, awaken } from './wildlife';
 import { traffic } from './traffic';
 import { createOuting, outingTick, outingPrompt } from './outing';
@@ -35,6 +38,8 @@ import {
   delta,
   clamp,
   range,
+  clear,
+  floor,
   move,
   visible,
   random,
@@ -56,7 +61,7 @@ import { think, noise, signal, Intel } from './intent';
 import { names, roster, original, Role, actor, Actor, Action, live } from './entity';
 
 export * from './entity';
-export const weapons = ['折刃', '消防斧', '甩棍', '长刀', '破路锤', '双匕首'];
+export const weapons = ['折刃', '消防斧', '甩棍', '长刀', '破路锤', '双匕首', '双美工刀', '贝壳伞', '脆鲨锚'];
 export const specs = [
   // damage, reach, timing, posture
   [20, 2.65, 0.42, 19],
@@ -65,6 +70,9 @@ export const specs = [
   [23, 3.25, 0.51, 19],
   [42, 2.95, 0.85, 45],
   [14, 2.2, 0.27, 11],
+  [16, 2.18, 0.295, 12],
+  [22, 3.02, 0.46, 22],
+  [36, 2.87, 0.74, 37],
 ];
 export const fresh = () => ({
   ...defaults(),
@@ -85,6 +93,8 @@ export const fresh = () => ({
   dayWon: 0,
   dayBest: 0,
   painter: 0,
+  guise: 0,
+  jacket: 0,
   triple: 0,
   mileage: 0,
   routes: [] as number[],
@@ -127,7 +137,7 @@ export type Mode =
   | 'archive'
   | 'book'
   | 'hunt';
-export const title = (a: Actor) => (a.wild ? wildlife[a.wild].name : a.chief || (a.machine
+export const title = (a: Actor) => (a.fan ? fans[a.fan].name : a.wild ? wildlife[a.wild].name : a.chief || (a.machine
     ? '扫地机器人'
     : a.boss
       ? '夜巡魔王'
@@ -137,8 +147,8 @@ export const title = (a: Actor) => (a.wild ? wildlife[a.wild].name : a.chief || 
           ? minions[a.breed]
           : names[a.role]));
 export const itemNames = ['矿石', '急救包', '武器箱', '稀有矿芯'];
-export type Loot = Point & { kind: number; value: number; taken: boolean; gun: number };
-export type Event = { p: Point; type: string; text: string; color: string; yaw?: number; weapon?: number; radius?:number };
+export type Loot = Point & { kind: number; value: number; taken: boolean; gun: number; find?: Find; returned?: boolean };
+export type Event = { p: Point; type: string; text: string; color: string; yaw?: number; weapon?: number; beat?: number; radius?: number; tape?: NonNullable<Impact['field']>['tape'] };
 export class Game {
   mode: Mode = 'title';
   seed = 1;
@@ -199,6 +209,10 @@ export class Game {
   buffer = '';
   expiry = 0;
   spare = 1;
+  held: Find | undefined = undefined;
+  reserve: Find | undefined = undefined;
+  discovered: number[] = [];
+  benefits = benefits();
   slot = 1;
   hitCount = 0;
   raidName = '';
@@ -382,11 +396,13 @@ export class Game {
     this.doors.push(...districtDoors);
     if (!this.doors.includes(bridgeWalkExit)) this.doors.push(bridgeWalkExit);
     const rival = this.actors[2];
-    const local = this.loot.filter((l) => l.y === 0 && range(l, p) < 12).sort((a, b) => range(a, p) - range(b, p));
+    fill(this);
+    stock(this.loot, seed);
+    const local = this.loot.filter((l) => l.y === 0 && npcLoot(rival, l) && range(l, p) < 12).sort((a, b) => range(a, p) - range(b, p));
     if (mark) this.hunt = accept(this, rival);
     else rival.hunt = local[0] || point(p.x + 1, p.z - 2);
     for (const a of this.actors) if (a.role !== 'imp' && a.id) a.med = 1;
-    fill(this);
+    distributeFans(this);
     this.parcel.reserve = incoming(this);
     this.raidName = zone(p);
     this.keys.clear();
@@ -411,8 +427,17 @@ export class Game {
       color,
       yaw: (p as Actor).yaw,
       radius: (p as Impact).radius,
+      tape: (p as Impact).field?.tape,
       weapon: (p as Actor).weapon,
+      beat: (p as Actor).contact,
     });
+  }
+  collectWeapons() {
+    for (const w of [this.player.weapon, this.spare]) {
+      if (this.save.unlock.includes(w)) continue;
+      this.save.unlock.push(w);
+      this.discovered.push(w);
+    }
   }
   finish(won: boolean, reason: string) {
     if (this.mode !== 'raid') return;
@@ -456,8 +481,7 @@ export class Game {
           place(this.save, role);
         }
       }
-      if (!this.save.unlock.includes(this.player.weapon)) this.save.unlock.push(this.player.weapon);
-      if (!this.save.unlock.includes(this.spare)) this.save.unlock.push(this.spare);
+      this.collectWeapons();
       this.save.best = Math.max(this.save.best, this.earned);
     }
     this.persist();
@@ -608,7 +632,8 @@ export class Game {
       if (p.act === 'idle' && slot !== this.slot) {
         this.slot = slot;
         [p.weapon, this.spare] = [this.spare, p.weapon];
-        this.say(`${weapons[p.weapon]} · ${arts[p.weapon].name}`, 1);
+        [this.held, this.reserve] = [this.reserve, this.held];
+        this.say(`${weapons[p.weapon]} · ${epithet(this.held) || arts[p.weapon].name}`, 1);
       }
       return;
     }
@@ -672,6 +697,8 @@ export class Game {
       p.yaw = target ? angle(p, target) : this.yaw;
       p.charge = 0;
       p.contact = 0;
+      p.rainGuard = false;
+      if (p.weapon === cutters) for (const foe of this.actors) foe.marked = 0;
       p.immune = art.immune;
       if (p.weapon === 2) p.stamina = 100;
       this.act(p, 'art', art.duration);
@@ -728,8 +755,7 @@ export class Game {
     for (const pos of [point(-49, -38, 9), point(-42, -48, 9)]) {
       const a = actor('imp', pos, this.actors.length);
       a.guard = 1;
-      a.max = 85;
-      a.hp = a.max;
+      asFan(a, pos.x === -49 ? 'bonbon' : 'bunny', 85);
       a.goal = vault;
       a.target = 0;
       a.alert = 12;
@@ -744,14 +770,14 @@ export class Game {
     const { down } = downed(this);
     const loot = this.loot
       .filter((l) => !l.taken && range(l, p) < 2.75 && visible(p, l))
-      .sort((a, b) => range(a, p) - range(b, p))[0];
+      .sort((a, b) => Number(!!a.returned) - Number(!!b.returned) || range(a, p) - range(b, p))[0];
     const door = this.doors.find((d) => padDistance(p, d) < 3.6);
     const shop = stores.find((s, i) => range(p, s) < 2.36 && !this.visited.includes(i) && visible(p, s));
     const power = !this.powered && range(p, circuits[this.power]) < 2.45 && visible(p, circuits[this.power]);
     const safe = !this.open && range(p, vault) < 2.7 && visible(p, vault);
     return { down, loot, door, shop, power, safe };
   }
-  prompt() {
+  prompt(card = false) {
     if (canCall(this)) return '拨打电话';
     const outing = outingPrompt(this);
     if (outing) return outing;
@@ -779,33 +805,50 @@ export class Game {
     if (safe) return this.powered ? '开启金库 · 警报 8 秒' : `未通电 · 先到${circuits[this.power].name}`;
     if (door) return this.extractAt < 0 ? `呼叫撤离 · ${door.name}` : `守住撤离点 ${this.extract.toFixed(1)} s`;
     if (shop) return `${shop.name} · ${shop.bonus}`;
-    if (loot) return loot.kind === 2 ? `换取 ${weapons[loot.gun]}` : `拾取 ${itemNames[loot.kind]}`;
+    if (loot?.kind === 2 && this.player.act !== 'idle') return '';
+    if (card && loot?.kind === 2 && loot.returned && !loot.find) return `换回 ${weapons[loot.gun]}`;
+    if (card && loot?.kind === 2) return preview(loot, weapons[loot.gun], this.save.unlock.includes(loot.gun), [epithet(this.held), weapons[this.player.weapon]].filter(Boolean).join(' '));
+    if (loot) return loot.kind === 2
+      ? `换取 ${epithet(loot.find)} ${weapons[loot.gun]} · ${description(loot.find)}`
+      : `拾取 ${itemNames[loot.kind]}`;
     return '';
   }
   take(a: Actor, l: Loot) {
+    const player = a === this.player;
+    if (l.taken || (!player && !npcLoot(a, l))) return;
+    // Do not change the art timeline or contact weapon in the middle of a swing.
+    if (l.kind === 2 && a.act !== 'idle') return;
+    const first = !l.returned;
     l.taken = true;
     let text = '';
     if (l.kind === 1) {
       a.med++;
       text = '急救包 +1';
     } else if (l.kind === 2) {
-      if (a === this.player && l.gun !== a.weapon) this.spare = a.weapon;
-      a.weapon = l.gun;
-      text = weapons[a.weapon];
+      // Replace exactly the active slot, even for two copies of the same
+      // model. The case is now a reversible swap, never a second payout.
+      if (player) {
+        [a.weapon, l.gun] = [l.gun, a.weapon];
+        [this.held, l.find] = [l.find, this.held];
+        l.returned = true;
+        l.taken = false;
+      } else a.weapon = l.gun;
+      text = [epithet(this.held), weapons[a.weapon]].filter(Boolean).join(' · ');
     } else {
       const n = l.kind === 3 ? 45 : l.value;
       a.bag += n;
       text = `矿石 +${n}`;
     }
     if (a === this.player) {
-      points(this, l.kind === 3 ? 28 : 13);
-      if (has(this, 13)) {
+      if (first) points(this, l.kind === 3 ? 28 : 13);
+      if (first && has(this, 13)) {
         a.bag += 10;
         text += ' · 额外 +10';
       }
       noise(this, a, 8, a.id);
       this.say(text, 1.2);
-      this.fx(a, 'pick', text, '#97ffee');
+      const reward = first && l.kind === 2 && gilded(this.held);
+      this.fx(a, reward ? 'jackpot' : 'pick', reward ? `双效 · ${text}` : text, l.kind === 2 ? gloss(this.held) : '#97ffee');
     }
   }
   pickUpAgent(down: Actor, swap = false) {
@@ -889,6 +932,17 @@ export class Game {
       }
       return;
     }
+    if (
+      b === p && p.weapon === parasol && p.act === 'art' && !p.landed &&
+      !burst && !moves[a.tech].red && Math.abs(delta(p.yaw, angle(p, a))) < 1.49
+    ) {
+      if (!p.rainGuard) {
+        this.fx(p, 'parry', '听雨 · 反击', arts[parasol].color);
+        this.freeze = 0.045;
+      }
+      p.rainGuard = true;
+      return;
+    }
     if (b.act === 'block' && !burst && !moves[a.tech].red && Math.abs(delta(b.yaw, angle(b, a))) < 1.58) {
       const cost = moves[a.tech].damage + 4;
       if (b.stamina >= cost) {
@@ -951,11 +1005,20 @@ export class Game {
       return;
     }
     const punish = b.act === 'hurt' && b.stun > 0;
+    // Only the player's own art can spend a mark. A helper, a falling
+    // strike or a riposte may share the same owner or the same art color.
+    const special = a === p && art === arts[p.weapon];
+    const contact = a === p && !ally && !burst && (!art || special || p.act === 'riposte');
+    const effect = contact && this.held ? onContact(this, b, heavy, !!art) : null;
+    const cut = special && p.weapon === cutters && ++b.marked === 3;
+    const reflect = special && p.weapon === parasol && p.rainGuard;
+    const crest = special && p.weapon === anchor && p.contact === 1;
+    if (cut) this.fx(b, 'break', '断线', arts[cutters].color);
     const raw =
       a === p
         ? Math.round(
             (art
-              ? art.damage
+              ? art.damage + (cut ? 29 : reflect ? 37 : crest ? 12 : 0)
               : specs[p.weapon][0] *
                 (a.act === 'plunge'
                   ? 1.46 + plungeDrop(a) * 0.175
@@ -972,7 +1035,7 @@ export class Game {
         : burst
           ? typeof burst === 'number' ? burst : 22
           : Math.round(moves[a.tech].damage * (1 + a.elite * 0.105));
-    let dmg = b === p ? absorbed(this, raw) : raw;
+    let dmg = b === p ? absorbed(this, raw) : effect ? Math.round(raw * effect.damage) + effect.additional : raw;
     if (a.wave) dmg = Math.round(dmg * (a.boss ? 1.16 : 1.1));
     if (a.ally) dmg = Math.round(dmg * (1 + a.potential / 100));
     if (ally) {
@@ -996,15 +1059,33 @@ export class Game {
       if (b.riding && dmg > 0) leaveBike(this, '受击落车');
     }
     if (this.practice && a === p) this.practice.damage += Math.min(b.hp, dmg);
+    // Only effective damage and posture gain count. Overkill and overflow
+    // cannot inflate the equipment report or give a second set of rewards.
+    if (effect && b.hp > raw) this.benefits.damage += Math.max(0, Math.min(b.hp, dmg) - raw);
     b.hp = Math.max(0, b.hp - dmg);
-    b.posture +=
-      a === p
-        ? art
-          ? art.posture
+    const basePosture = a === p
+        ? (art
+          ? art.posture + (cut ? 44 : reflect ? 55 : crest ? 22 : 0)
           : specs[p.weapon][3] *
             (a.act === 'plunge' ? 2.1 + plungeDrop(a) * 0.18 : heavy ? 2 + p.hold * 1.9 : 1) *
-            (has(this, 3) ? 2 : 1)
+            (has(this, 3) ? 2 : 1))
         : 18;
+    const gain = (effect?.posture ?? 1) * basePosture;
+    if (effect && b.hp > 0) this.benefits.posture += Math.max(0, Math.min(100 - b.posture, gain) - basePosture);
+    b.posture += gain;
+    if (
+      special && p.weapon === anchor && p.contact === 0 && !b.boss && !b.chief &&
+      !b.wild && !b.machine && !b.riding && !b.jumping && !b.wave && b.hp > 0
+    ) {
+      const dir = angle(b, p);
+      const pull = Math.min(3.9, Math.max(0, range(b, p) - 1.61));
+      for (let step = 0; step < pull; step += 0.17) {
+        const stride = Math.min(0.17, pull - step);
+        const next = point(b.x + Math.sin(dir) * stride, b.z - Math.cos(dir) * stride, b.y);
+        if (!clear(next, 0.38) || Math.abs(floor(next.x, next.z, b.y) - b.y) > 0.36) break;
+        move(b, next.x - b.x, next.z - b.z);
+      }
+    }
     if (art === arts[p.weapon] && p.weapon === 5) p.hp = Math.min(p.max, p.hp + 8);
     if (art === arts[p.weapon] && p.weapon === 4 && !b.boss && b.wild !== 'xingsha') {
       const dir = angle(p, b);
@@ -1049,6 +1130,7 @@ export class Game {
         this.finish(false, `被${title(a)}击倒`);
         return;
       }
+      if (contact && this.held) onDefeat(this, b);
       if (finaleKO(this, b)) return;
       if (a === p && !b.spent) {
         points(this, b.wild ? (b.wild === 'xingsha' ? 105 : 32) : b.boss ? 84 : b.role === 'imp' ? 16 : 33);
@@ -1111,17 +1193,19 @@ export class Game {
     const p = this.player;
     const dive = a === p && a.act === 'plunge';
     const heavy = dive || a.act === 'heavy' || !!art;
-    const reach = dive
+    const returnWave = art === arts[anchor] && a.contact === 1;
+    const reach = returnWave ? 3.38 : dive
       ? plungeReach(a)
       : art
         ? art.reach
         : a === p
           ? specs[p.weapon][1] + (heavy ? 0.45 : 0)
           : moves[a.tech].reach;
-    const arc = dive ? Math.PI : art ? art.arc : a === p ? (heavy ? 1.85 : 1.26) : moves[a.tech].arc;
-    if (dive) this.fx(p, 'plunge', '', '#67ffe3');
-    else this.fx(a, art ? 'art' : heavy ? 'heavy' : 'slash', '', art?.color);
+    const arc = dive || returnWave ? Math.PI : art ? art.arc : a === p ? (heavy ? 1.85 : 1.26) : moves[a.tech].arc;
     noise(this, a, art ? 29 : heavy ? 19 : 11, a.id);
+    if (a.fan && fanStrike(this, a)) return;
+    if (dive) this.fx(p, 'plunge', '', '#67ffe3');
+    else this.fx(a, art ? 'art' : heavy ? 'heavy' : 'slash', '', a.fan ? fans[a.fan].color : art?.color);
     if (a.wild && wildStrike(this, a)) return;
     for (const b of this.actors) {
       if (
@@ -1133,6 +1217,11 @@ export class Game {
       ) continue;
       if (Math.abs(delta(a.yaw, angle(a, b))) > arc || !visible(a, b)) continue;
       this.hit(a, b, heavy, art);
+    }
+    if (a.fan === 'pup' && a.act !== 'hurt') {
+      a.retreat = null;
+      a.escaping = 2.35;
+      a.brain = 0;
     }
     if (a.tech === 'soda' && a !== p) {
       a.act = 'out';
@@ -1367,8 +1456,8 @@ export class Game {
       }
     }
     if (this.practice) {
-      if (this.practice.site) groundAttacks(this, dt);
-      else this.actors.forEach(insideRing);
+      if (!this.practice.site) this.actors.forEach(insideRing);
+      groundAttacks(this, dt);
       return;
     }
     groundAttacks(this, dt);

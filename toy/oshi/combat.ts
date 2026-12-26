@@ -25,6 +25,17 @@ const define = (
   red = false,
 ): Technique => ({ label, wind, end, damage, reach, arc, step, heavy, red });
 export const moves = {
+  fetchOre: define('叼矿飞扑', 0.74, 0.43, 11, 2.1, 0.85, 2.4),
+  cordon: define('现场封锁', 0.81, 0.88, 0, 0, 0, 0, false, true),
+  lens: define('镜柄敲击', 0.69, 0.71, 13, 2.25, 1.06, 2.86),
+  fin: define('破浪突咬', 0.84, 0.67, 15, 2.08, 0.58, 3.83),
+  tail: define('甩尾', 0.67, 0.81, 12, 2.35, 2.48, 0.36),
+  pudding: define('弹跳震波', 0.88, 1.03, 0, 0, 0, 1.48, true, true),
+  pip: define('果冻拍', 0.65, 0.67, 10, 2.27, 1.42, 0.61),
+  lob: define('萝卜抛射', 0.78, 0.73, 0, 0, 0, 0, false, true),
+  glove: define('兔兔拳', 0.59, 0.66, 10, 2.12, 1.03, 0.68),
+  pinwheel: define('糖翼回旋', 0.97, 1.08, 18, 2.96, Math.PI, 0.36, true),
+  sugarRush: define('硬糖冲撞', 0.79, 0.69, 14, 2.16, 0.92, 1.94),
   tide: define('三叠浪 · 横移', 0.86, 0.94, 0, 0, 0, 0, true, true),
   splash: define('拍浪', 0.86, 0.59, 19, 2.48, 1.6, 1.13),
   pounce: define('伏扑', 0.77, 0.21, 14, 2.22, 0.76, 4.03),
@@ -63,6 +74,15 @@ export const moves = {
 };
 export type Move = keyof typeof moves;
 export function pattern(a: Actor): Move[] {
+  switch (a.fan) {
+    case 'sleuth': return ['cordon', 'lens'];
+    case 'pup': return ['fetchOre'];
+    case 'shark': return ['fin', 'tail'];
+    case 'jelly': return ['pudding', 'pip'];
+    case 'bunny': return ['lob'];
+    case 'bonbon': return ['pinwheel', 'sugarRush'];
+    default: break;
+  }
   switch (a.wild) {
     case 'xingsha': return a.phase === 1 ? ['toll', 'hour', 'midnight'] : ['toll', 'midnight', 'hour', 'hour'];
     case 'otter': return ['tide', 'splash', 'tide'];
@@ -137,8 +157,8 @@ export const nextMove = (a: Actor) => {
   const next = list[a.sequence % list.length];
   return a.ally && next === 'snatch' ? 'knife' : next;
 };
-export function initiate(a: Actor) {
-  a.tech = nextMove(a);
+export function initiate(a: Actor, distance = Infinity) {
+  a.tech = a.fan === 'bunny' && distance < 2.18 ? 'glove' : nextMove(a);
   a.sequence++;
   const m = moves[a.tech];
   a.act = m.heavy ? 'heavy' : 'light';
@@ -149,6 +169,10 @@ export function initiate(a: Actor) {
     a.cooldown = a.duration + (a.tech === 'pounce' ? 0.046 : a.tech === 'mirror' ? 0.24 : a.wild === 'xingsha' ? 0.32 : 0.72);
     return;
   }
+  if (a.fan && !a.wave) {
+    a.cooldown = a.duration + (a.tech === 'fin' ? 0.28 : a.tech === 'lob' ? 1.21 : 0.87);
+    return;
+  }
   const rapid = a.role === 'sui' && a.tech !== 'finale';
   a.cooldown = a.duration + (a.wave ? (a.boss ? 0.12 : 0.64) : rapid ? 0.04 : a.boss ? 0.25 : a.role === 'imp' ? 0.93 : 0.48);
 }
@@ -157,6 +181,9 @@ export function timing(a: Actor) {
 }
 export function attackRange(a: Actor) {
   const next = nextMove(a);
+  if (next === 'cordon') return 7.64;
+  if (next === 'pudding') return 3.71;
+  if (next === 'lob') return 9.55;
   if (next === 'tide') return 12.6;
   if (next === 'toll') return 7.75;
   const m = moves[next];

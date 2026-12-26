@@ -1,3 +1,4 @@
+import { anchor, availableWeapon, coats, looks, missingGear, neon } from './loadout';
 import { decor, decorLimit, canTint, swatches } from './home-catalogue';
 import { hobbies } from './pastimes';
 import type { Activity } from './loft';
@@ -12,7 +13,9 @@ const undo = `${key}.previous`;
 const name = 'wuxing.raid';
 const limits: Record<string, number> = {
   mopeds: 6,
-  gear: 5,
+  gear: anchor,
+  guise: looks.length - 1,
+  jacket: coats.length - 1,
   rota: 3,
   level: 8,
   rig: 6,
@@ -81,8 +84,9 @@ export function readSave(v: unknown): Save {
     ) s.octaveTrail = trail.slice();
   }
   s.support = role(v.support) && s.owned.includes(v.support) ? v.support : null;
-  s.unlock = Array.from(new Set([0, 1, ...indexes(v.unlock, 6)]));
-  if (!s.unlock.includes(s.gear)) s.gear = 0;
+  s.unlock = Array.from(new Set([0, 1, ...indexes(v.unlock, anchor + 1)]));
+  if (!availableWeapon(s, s.gear)) s.gear = 0;
+  if (s.jacket === neon && missingGear(s).length) s.jacket = 0;
   s.projects = indexes(v.projects, 6);
   s.claims = indexes(v.claims, 32);
   s.routes = indexes(v.routes, zips.length);

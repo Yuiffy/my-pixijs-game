@@ -1,3 +1,10 @@
+import { description, epithet, prefix, report as findReport } from './finds';
+import { FittingRoom } from './fitting';
+import { looks, missingGear, signature } from './loadout';
+import { fans, species } from './fans';
+import { displayFans } from './fan-cards';
+import { FanStage } from './fan-stage';
+import { fanSkin } from './fan-sculptures';
 import { Passage, afterPaint, streetScene, type Journey } from './passage';
 import { altitude } from './relief';
 import { dateGesture, dateHint } from './stroll';
@@ -62,6 +69,8 @@ const receiver = new Receiver();
 const $ = (id: string) => document.getElementById(id)!;
 const journal = new Journal();
 const archive = new Archive(journal);
+let stagePreview: FanStage | undefined;
+let fitting: FittingRoom | undefined;
 const save = journal.data;
 const offlineSeconds = journal.away;
 const persist = () => journal.commit();
@@ -179,6 +188,11 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
     };
     if (needs.length) report(0);
     const people = preload(needs, report);
+    // If the player skipped the title, finish only the skins in this raid
+    // while the street illustration is up. Roaming and dates need none.
+    if (crossing && destination === 'raid' && !g.roaming && !g.dream) {
+      for (const a of g.actors) if (a.fan) fanSkin(a.fan);
+    }
     if (firstVisit) {
       // Start building only once the illustration has actually painted.
       // Residents decode while the driver works on the room shaders.
@@ -222,6 +236,19 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
 }
 
 function menu(mode: Mode) {
+  if (fitting) {
+    fitting.dispose();
+    fitting = undefined;
+    if (mode === 'base' && house) {
+      house.puppet.dress?.(save.guise, save.jacket);
+      house.render();
+    } else if (mode === 'title') v.render(0);
+  }
+  if (stagePreview) {
+    stagePreview.dispose();
+    stagePreview = undefined;
+    if (mode === 'archive') v.render(0);
+  }
   printIndex = -1;
   renovation = undefined;
   shutter = -1;
@@ -266,7 +293,7 @@ function menu(mode: Mode) {
     return;
   }
   if (mode === 'raid') {
-    const active = g.actors.map(appearance);
+    const active = g.actors.filter((a) => !a.fan).map(appearance);
     if (g.dream) active.push('sui');
     if (!g.dream && !g.practice) {
       if (g.outing.role) active.push(g.outing.role);
@@ -285,7 +312,7 @@ function menu(mode: Mode) {
       : g.practice
         ? `${leapKeys(
             g,
-          )}\u30001 至 6 切武器\u3000G 切陪练模式\u3000T 重置\u3000F 弹反\u3000E 追击\u3000C 战技\u3000Esc 退出陪练`
+          )}\u30001 至 9 切武器\u3000G 切陪练模式\u3000T 重置\u3000F 弹反\u3000E 追击\u3000C 战技\u3000Esc 退出陪练`
         : g.dream
           ? `${leapKeys(g)}\u3000Shift 奔跑\u3000Q 锁定\u3000F 弹反 / 长按抗风\u3000C 战技\u3000R 治疗\u3000E 交互\u3000T 回存梦点\u3000M 地图`
           : defaultGuide.replace('空格 翻滚', leapKeys(g));
@@ -319,14 +346,14 @@ function menu(mode: Mode) {
   if (mode === 'phone') body = phoneMenu(g, reply);
   if (mode === 'title') body = `<small>01\u3000/\u3000LIUZHOU\u3000\u3000\u3000柳州 · 五星街</small><h1>猛攻<em>我推</em></h1><p>${save.clears ? `人民广场\u3000·\u3000已通关 ${save.clears} 次` : '今夜，带谁回家？'}<br>赶上末班车，或去街北的人民广场，战到天亮。</p><div class="actions">${
       launch
-    }${button('hunt', '点名追猎')}${home}${preview ? button('tryFinale', '试玩广场决战') : ''}${dream}${button('archive', archive.label())}${button('full', '全屏')}</div><div class="shortcut"><button id="suiLooks">岁己小队</button><button id="book">推荐路线\u3000F1</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${headline(save)}</div>${controls()}${cityCredits}`;
+    }${button('hunt', '点名追猎')}${home}${preview ? button('tryFinale', '试玩广场决战') : ''}${dream}${button('archive', archive.label())}</div><div class="shortcut"><button id="outfitter">主角换装</button><button id="suiLooks">岁己小队</button><button id="book">推荐路线\u3000F1</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${button('full', '全屏')}${headline(save)}</div>${controls()}${cityCredits}`;
   if (mode === 'pause') body = `<small>暂停\u3000/\u3000${zone(p)}</small><h2>稍息片刻</h2>${controls()}<p>鼠标灵敏度\u3000<input id="sens" type="range" min="0.25" max="2.5" step=".05" value="${
       save.sensitivity
     }"><br>游戏音量\u3000<input id="volume" type="range" min="0" max="1" step=".05" value="${
       save.volume
-    }"><br>空格操作\u3000<select id="jumpMode"><option value="1">空格跳跃 / Z 翻滚</option><option value="2">空格翻滚 / Z 跳跃</option></select><br>画面质量\u3000<select id="quality"><option value="2">精细 · 光晕和动态灯光</option><option value="1">均衡 · 动态灯光</option><option value="0">流畅 · 关闭实时倒影</option></select><br><label><input type="checkbox" id="motion" ${save.cameraMotion ? 'checked' : ''}> 镜头震动、骑行倾斜和追击特写</label><br><label><input type="checkbox" id="arrows" ${save.arrows ? 'checked' : ''}> 显示导航箭头、跳跃落点和竞速音符</label><br><label><input type="checkbox" id="showPack" ${save.showPack ? 'checked' : ''}> 显示饼干人的背包和挂件</label></p>${
+    }"><br>空格操作\u3000<select id="jumpMode"><option value="1">空格跳跃 / Z 翻滚</option><option value="2">空格翻滚 / Z 跳跃</option></select><br>画面质量\u3000<select id="quality"><option value="2">精细 · 光晕和动态灯光</option><option value="1">均衡 · 动态灯光</option><option value="0">流畅 · 关闭实时倒影</option></select><br><label><input type="checkbox" id="motion" ${save.cameraMotion ? 'checked' : ''}> 镜头震动、骑行倾斜和追击特写</label><br><label><input type="checkbox" id="arrows" ${save.arrows ? 'checked' : ''}> 显示导航箭头、跳跃落点和竞速音符</label><br><label><input type="checkbox" id="showPack" ${save.showPack ? 'checked' : ''}> 显示主角的背包和挂件</label></p>${
       resume
-    }${button('full', '全屏')}${g.roaming ? button('endRoam', g.outing.role ? '结束约会 · 回家' : '结束逛街') : g.practice ? button('endPractice', g.practice.site ? '返回街区异兽' : '结束陪练') : button('retire', '放弃本局')}`;
+    }${button('full', '全屏')}${g.roaming ? button('endRoam', g.outing.role ? '结束约会 · 回家' : '结束逛街') : g.practice ? button('endPractice', g.practice.fan ? '返回应援怪' : g.practice.site ? '返回街区异兽' : '结束陪练') : button('retire', '放弃本局')}`;
   if (mode === 'archive') body = archive.html();
   if (mode === 'book') body = brochure();
   if (mode === 'hunt') {
@@ -349,7 +376,7 @@ function menu(mode: Mode) {
       arts[g.spare].name
     }\u3000${
       arts[g.spare].tip
-    }</small></p><p>命中、弹反和极限闪避为战技充能。蓝光可以弹反，红光需要翻滚。弹反或破势后靠近按 E 追击。</p>${summary(g)}${g.ticket ? `<p>路线码 ${copyField(g.ticket)}</p>` : ''}${resume}`;
+    }</small></p><div class="findBag">${([[p.weapon, g.held], [g.spare, g.reserve]] as const).map(([n, drop], i) => `<div><b>${i ? '备用' : '手持'}\u3000${prefix(drop)}${weapons[n]}</b>\u3000${description(drop)}${!save.unlock.includes(n) && !g.dream?.trial ? '\u3000<em>带回解锁</em>' : ''}</div>`).join('')}<span>武器效果仅限本局。切换时随武器保留。</span></div>${findReport(g)}<p>命中、弹反和极限闪避为战技充能。蓝光可以弹反，红光需要翻滚。弹反或破势后靠近按 E 追击。</p>${summary(g)}${g.ticket ? `<p>路线码 ${copyField(g.ticket)}</p>` : ''}${resume}`;
   if (mode === 'map') {
     if (old !== 'map') tactical.reset();
     body = g.dream ? dreamMap(g) : tactical.full();
@@ -427,12 +454,19 @@ function menu(mode: Mode) {
       ],
     )}<p>${gain}</p>${button('dream', d.rehearsal ? '进入完整梦境\u3000↗' : '再做一次梦\u3000↗', true)}${button('rehearse', '键盘练习')}${home}${button('title', '主菜单')}`;
   }
+  if (mode === 'result') body += findReport(g);
+  if (mode === 'result' && g.won && g.discovered.length) {
+    const count = 3 - missingGear(save).length;
+    const bonus = !g.discovered.some(signature) ? '' : count === 3 ? '霓虹外套已解锁' : `霓虹外套 · 收藏 ${count}/3`;
+    body += `<div class="foundGear">${bonus ? `<div class="foundCoat">${bonus}</div>` : ''}新武器入库\u3000<b>${g.discovered.map(i => weapons[i]).join('、')}</b>\u3000<button id="outfitter">主角换装\u3000↗</button></div>`;
+  }
   if (mode === 'base') body = desk.html(house ? (r) => house!.whereabouts(r) : undefined);
   if (mode === 'title' && preview) body = document.getElementById('flatWelcome')?.innerHTML || body;
   if (mode === 'title' && offlineSeconds > 0 && save.belt > 0) body += `<small>离线生产 ${clock(offlineSeconds)}\u3000${journal.report}</small>`;
   overlay.innerHTML = `<section>${body}${
     journal.stored ? '' : '<p>存档不可写或另一窗口已有新进度，本页暂不覆盖。可在街区档案里导出本页进度。</p>'
   }</section>`;
+  if (mode === 'archive' && archive.tab === 5) displayFans(v.renderer);
   if (mode === 'base' && desk.tab === 5)showCards(v.renderer, furnish);
   if (mode === 'pause') {
     const jump = $('jumpMode') as HTMLSelectElement;
@@ -463,7 +497,7 @@ function menu(mode: Mode) {
       save.quality = Number(q.value);
       persist();
       v.resize();
-      if (!missing(g.actors.map(appearance)).length) v.render(0);
+      if (!missing(g.actors.filter((a) => !a.fan).map(appearance)).length) v.render(0);
     };
   }
   if (mode === 'pause') $('volume').oninput = (e) => {
@@ -535,6 +569,17 @@ overlay.oninput = (e) => {
 overlay.onclick = (e) => {
   if (playing() && waiting) return;
   const b = e.target as HTMLButtonElement;
+  if (fitting) {
+    const result = fitting.action(b);
+    if (result === 'apply') persist();
+    if (result) menu(g.mode);
+    return;
+  }
+  if (b.id === 'outfitter' && (g.mode === 'title' || g.mode === 'base' || g.mode === 'result')) {
+    if (g.mode === 'result') menu('title');
+    fitting = new FittingRoom(overlay, v.renderer, save, journal.stored && !document.body.hasAttribute('data-showroom'));
+    return;
+  }
   if (studio) {
     const action = b.closest<HTMLElement>('[data-shot]')?.dataset.shot;
     if (action && studio.action(action) === 'exit') menu('house');
@@ -617,12 +662,33 @@ overlay.onclick = (e) => {
     }
     return;
   }
+  if (g.mode === 'hunt' && dossier && b.id === 'showSignature') {
+    dossier.showGear = !dossier.showGear;
+    menu('hunt');
+    return;
+  }
   if (g.mode === 'hunt' && dossier && b.dataset.face !== undefined) {
     dossier.select(Number(b.dataset.face));
     menu('hunt');
     return;
   }
   if (g.mode === 'archive') {
+    const specimen = Number(b.closest<HTMLElement>('[data-preview]')?.dataset.preview);
+    if (!stagePreview && species[specimen]) {
+      stagePreview = new FanStage(overlay, v.renderer, specimen);
+      return;
+    }
+    const fan = species[Number(b.closest<HTMLElement>('[data-fan]')?.dataset.fan)];
+    if (fan) {
+      sparFromHome = false;
+      practice(g, 'imp', null, fan);
+      menu('raid');
+      return;
+    }
+    if (stagePreview) {
+      if (stagePreview.action(b) === 'exit') menu('archive');
+      return;
+    }
     const site = encounters[Number(b.closest<HTMLElement>('[data-encounter]')?.dataset.encounter)];
     if (site) {
       sparFromHome = false;
@@ -792,7 +858,7 @@ overlay.onclick = (e) => {
       menu('title');
       break;
     case 'endPractice':
-      if (g.practice?.site) {
+      if (g.practice?.site || g.practice?.fan) {
         g.reset();
         menu('archive');
         break;
@@ -898,7 +964,7 @@ function hudUpdate() {
     'gear',
     `<div style="color:${art.color}"><kbd>C</kbd> ${art.name}\u3000${
       p.charge === 100 ? '就绪' : `${Math.floor(p.charge)}%`
-    }</div><b>${weapons[p.weapon]}</b>\u3000[${3 - g.slot}] ${weapons[g.spare]}<br>矿石 ${p.bag}\u3000急救包 ${
+    }</div>${prefix(g.held)}<b>${weapons[p.weapon]}</b>\u3000[${3 - g.slot}] ${g.reserve ? `${epithet(g.reserve)} ` : ''}${weapons[g.spare]}<br>矿石 ${p.bag}\u3000急救包 ${
       p.med
     }\u3000${g.captive ? `俘获 ${g.passengers.map((r) => names[r]).join('、')} · Y 放下${g.handsFull ? ' · 双手占用' : ''}` : ''}`,
   );
@@ -913,7 +979,7 @@ function hudUpdate() {
           : `集章 ${b.score} / ${goals[b.stamps.length]}`
     }${b.streak && has(g, 2) ? `\u3000连击 +${b.streak * 9}%` : ''}`,
   );
-  $('vital').textContent = `饼干人\u3000${p.hp} / ${p.max}${b.shield ? `\u3000护盾 ${b.shield}` : ''}`;
+  $('vital').textContent = `${looks[save.guise]}\u3000${p.hp} / ${p.max}${b.shield ? `\u3000护盾 ${b.shield}` : ''}`;
   const boss = g.actors.find(a => a.wild === 'xingsha' && a.alert > 0 && a.hp > 0 && range(p, a) < 25) ?? g.actors[1];
   const threat = boss && (boss.boss || boss.wild === 'xingsha') && boss.hp > 0 && range(p, boss) < 25 && boss.alert > 0;
   $('boss').hidden = !threat;
@@ -940,7 +1006,7 @@ function hudUpdate() {
           : '';
   $('health').firstElementChild!.setAttribute('style', `width:${(p.hp / p.max) * 100}%`);
   $('energy').firstElementChild!.setAttribute('style', `width:${p.stamina}%`);
-  const t = g.prompt();
+  const t = g.prompt(true);
   const pickups = nearbyChoice(g);
   show('downChoice', pickups);
   $('prompt').hidden = !t || (!!pickups && t.startsWith('俘获 '));
@@ -961,14 +1027,14 @@ function hudUpdate() {
   show('ambush', behind(g));
   if (g.practice) {
     const c = g.practice;
-    $('district').textContent = c.site ? `${c.site.place} / 异兽演练` : '五星街 / 免费陪练';
-    $('area').textContent = c.site && c.style === 0 ? wildlife[c.site.role].name : `${names[c.role]} · ${exercises[c.style]}`;
+    $('district').textContent = c.fan ? '五星街 / 应援怪演练' : c.site ? `${c.site.place} / 异兽演练` : '五星街 / 免费陪练';
+    $('area').textContent = c.fan ? `${fans[c.fan].name} · ${exercises[c.style]}` : c.site && c.style === 0 ? wildlife[c.site.role].name : `${names[c.role]} · ${exercises[c.style]}`;
     $('mission').textContent = `弹反 ${c.parries} 追击 ${c.ripostes} 总伤害 ${c.damage}`;
     show('center', coach(g));
     show('stampHint', 'T 重置本轮');
     show('time', `${c.wins} 胜 ${c.losses} 负`);
     show('gear', `<b>${weapons[p.weapon]}</b>\u3000C ${art.name} ${Math.floor(p.charge)}%<br>G 切换模式`);
-    show('backup', '1–6 可试用全部武器');
+    show('backup', '1–9 可试用全部武器');
   } else if (g.dream?.music.race) {
     const r = g.dream.music;
     $('area').textContent = '八音盒竞速';
@@ -1053,6 +1119,14 @@ function hudUpdate() {
 }
 window.addEventListener('keydown', (e) => {
   if (!ready) return;
+  if (fitting) {
+    if (e.code === 'Escape') menu(g.mode);
+    else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      e.preventDefault();
+      fitting.turn(e.code === 'ArrowLeft' ? -0.2 : 0.2);
+    }
+    return;
+  }
   if (g.mode === 'title' && document.getElementById('citySources')?.hasAttribute('open')) {
     if (e.code === 'F1') e.preventDefault();
     return;
@@ -1114,6 +1188,12 @@ window.addEventListener('keydown', (e) => {
       departTour(g, Number(k.slice(-1)) - 1);
       menu('raid');
     }
+    return;
+  }
+  if (stagePreview) {
+    if (e.repeat) return;
+    if (k === 'Escape') menu('archive');
+    else stagePreview.key(k);
     return;
   }
   if (g.mode === 'archive' && k !== 'Escape') {
@@ -1377,6 +1457,15 @@ window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function advance(dt: number) {
   if (!ready || waiting) return;
+  if (fitting) {
+    if (g.mode === 'base') desk.tick(dt);
+    fitting.render(dt);
+    return;
+  }
+  if (stagePreview) {
+    stagePreview.render(dt);
+    return;
+  }
   if (celebrating(g) && portrait) {
     portrait.draw(v.renderer, dt);
     return;
@@ -1468,6 +1557,8 @@ function frame(now: number) {
   previous = now;
   if (
     playing() ||
+    fitting ||
+    stagePreview ||
     celebrating(g) ||
     g.mode === 'base' ||
     ((g.mode === 'title' || g.mode === 'hunt') && Math.floor(now / 50) !== Math.floor((now - dt * 1000) / 50))
@@ -1482,12 +1573,19 @@ Object.assign(window, {
         decoded: models.size,
 
         rosterSize: roster.length,
+        appearance: looks[save.guise],
         mode: g.mode,
         house: house?.text(),
         invitation: invited?.role,
         photos: gallerySize(),
         renovation: renovation?.text(),
         floorPlan: plan?.text(),
+        fanPreview: stagePreview?.text(),
+        fitting: fitting?.text(),
+        benefits: g.benefits,
+        held: g.held,
+        reserve: g.reserve,
+        newWeapons: g.discovered,
         studio: studio?.text(),
         buff: g.buff,
         scan: g.scan,
@@ -1566,10 +1664,12 @@ Object.assign(window, {
           role: a.role,
           phase: a.phase,
           breed: a.breed,
+          fan: a.fan,
           wild: a.wild,
-          model: appearance(a),
+          model: a.fan ?? appearance(a),
+          weapon: a.weapon,
           cargo: a.cargo,
-          mission: a.wild ? wildlife[a.wild].name : agendas[a.role],
+          mission: a.fan ? title(a) : a.wild ? wildlife[a.wild].name : agendas[a.role],
           tech: a.tech,
           x: a.x,
           y: a.y,
@@ -1595,6 +1695,18 @@ Object.assign(window, {
     previous = performance.now();
   },
 });
+// Bake one species per idle slice. All puppets share its fixed geometry,
+// while their skeletons, animation clocks and materials stay independent.
+function warmFans() {
+  if (typeof requestIdleCallback !== 'function') return;
+  let i = 0;
+  const warm = (idle: IdleDeadline) => {
+    if (g.mode !== 'title' || waiting || document.hidden) return;
+    if (idle.timeRemaining() >= 8) fanSkin(species[i++]);
+    if (i < species.length) requestIdleCallback(warm);
+  };
+  requestIdleCallback(warm);
+}
 async function boot() {
   passage.open('title', g);
   await afterPaint();
@@ -1619,6 +1731,7 @@ async function boot() {
   advance(0);
   passage.close(true);
   requestAnimationFrame(frame);
+  warmFans();
 }
 boot().catch((e) => {
   passage.close();

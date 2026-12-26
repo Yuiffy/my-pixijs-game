@@ -66,7 +66,7 @@ const probe = `
             const left=f.offhand.visible;
             const aim=Math.min(error(f.arm,t),left?error(f.offhand,t):Infinity);
             const ga=grip(f.arm,'Right');
-            const gb=left?grip(f.offhand,'Left'):(n===1||n===4)?grip(f.arm,'Left'):0;
+            const gb=left?grip(f.offhand,'Left'):(n===1||n===4||n===8)?grip(f.arm,'Left'):0;
             const low=new T.Box3().setFromObject(f.body,true).min.y-p.y;
             const bottom=new T.Box3().setFromObject(f.arm,true).min.y-p.y;
             row.hits.push({aim:rounded(aim),low:rounded(low),grip:rounded(Math.max(ga,gb)),bottom:rounded(bottom),
@@ -117,7 +117,7 @@ async function run() {
         if (test !== 'jump' && Math.abs(hit.low) > 0.025) return true;
         if (test === 'charged' && hit.held < 0.84) return true;
         if (test === 'art' && weapon === 4 && Math.abs(hit.bottom) > 0.025) return true;
-        if (test === 'art' && weapon === 5 && hit.leftFirst !== !!(i % 2)) return true;
+        if (test === 'art' && (weapon === 5 || weapon === 6) && hit.leftFirst !== !!(i % 2)) return true;
         return false;
       });
       if (hits.length !== expected || bad) failed.push(row);

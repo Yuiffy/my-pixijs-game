@@ -10,7 +10,8 @@ const probe = `
   import * as T from 'three';
   import { Game, fresh } from './game';
   import { circle, practice, lesson } from './practice';
-  import { floor, delta } from './world';
+  import { floor, delta, clear, visible } from './world';
+  import { shafts } from './underground-plan';
   import { Puppet } from './actors';
   import { preload } from './models';
   import { View } from './view';
@@ -18,11 +19,14 @@ const probe = `
 
   const { PI }=Math;
   const q=n=>+n.toFixed(4);
+  const flight=shafts.find(s=>s.letter==='B').runs[1];
+  const middle=[(flight.x+flight.endX)/2,(flight.z+flight.endZ)/2,flight.y-flight.drop/2];
+  const facing=Math.atan2(flight.dx,-flight.dz);
   const cases=[
     ['flat',0,41,0,PI], ['turn',0,41,0,PI],
     ['late',0,41,0,PI], ['interrupted',0,41,0,PI],
     ['bridge',-13,0,0,PI,4.02], ['east',5.5,120,0,PI,4.12], ['north',-34,-48,0,PI,4.16],
-    ['uphill',-108,-1,-3,-PI/2], ['downhill',-108,-1,-3,PI/2],
+    ['uphill',...middle,facing-PI], ['downhill',...middle,facing],
     ['upstairs',-29.22,0,2.25,PI/2], ['downstairs',-29.22,0,2.25,-PI/2],
     ['stall',-5,26,2.48,PI],
   ];
@@ -56,7 +60,7 @@ const probe = `
     f.carry('mofu');
     const sparks=new Sparks(stage);
     const rows=[];
-    for(const hz of [60,120])for(let n=0;n<6;n++)for(const [key,x,z,y,yaw,roof] of cases){
+    for(const hz of [60,120])for(let n=0;n<9;n++)for(const [key,x,z,y,yaw,roof] of cases){
       circle.x=x;circle.z=z;
       const dt=1/hz;
       const g=new Game(fresh());practice(g,'sui');lesson(g,'KeyG');lesson(g,'Digit'+(n+1));
@@ -64,10 +68,12 @@ const probe = `
       Object.assign(p,{x,z,y,yaw});
       Object.assign(t,{x:x+Math.sin(yaw)*1.72,z:z-Math.cos(yaw)*1.72,yaw:yaw+PI});
       t.y=floor(t.x,t.z,p.y+1);
+      if(key.endsWith('hill') && (!clear(p,.3) || !clear(t,.3) || !visible(p,t) ||
+        Math.abs(p.y-t.y)<.5 || Math.abs(t.y-p.y)>1.05))throw Error('Expected a walkable inclined test site');
       g.yaw=f.yaw=p.yaw;g.lock=-1;
       const launch=Math.floor((key==='late'?.715:.1)*hz);
       const row={hz,n,key,hits:0,interrupt:false,turn:0,maxY:-Infinity};
-      const tip=()=>f.arm.localToWorld(new T.Vector3(0,0,[1.13,1.12,.97,1.6,1.26,.78][n]));
+      const tip=()=>f.arm.localToWorld(new T.Vector3(0,0,[1.13,1.12,.97,1.6,1.26,.78,.744,1.305,1.34][n]));
       g.key('KeyJ');
       for(let i=0;i<2*hz;i++){
         if(i===launch)g.key('heavy');
@@ -147,12 +153,12 @@ async function run() {
       if (r.key === 'turn' && !(r.turn < 12 && r.spin > 1.8 && r.skew < 0.03)) return true;
       if (r.key === 'late' && !(r.first < 94 / r.hz)) return true;
       return (
-        r.contacts.length !== (r.n === 5 ? 2 : 1) ||
+        r.contacts.length !== (r.n === 5 || r.n === 6 ? 2 : 1) ||
         r.contacts.some((c) => !(Math.abs(c.gap) < 0.025 && c.flare < 0.19))
       );
     });
     console.log(`${rows.length} plunge replays at 60 and 120 Hz`);
-    assert.equal(rows.length, 144);
+    assert.equal(rows.length, 216);
     assert.deepEqual(errors, []);
     assert.deepEqual(failed, []);
   } finally {

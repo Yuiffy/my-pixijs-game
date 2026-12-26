@@ -9,7 +9,7 @@ import { noise } from './intent';
 export const counterTime = 0.89;
 const contact = 0.393;
 export const counterState = () => ({ foe: -1, heading: 0, side: 1 });
-const damage = [47, 58, 45, 55, 64, 48];
+const damage = [47, 58, 45, 55, 64, 48, 52, 56, 62];
 export function opening(g: Game) {
   const p = g.player;
   if (p.riding || p.act === 'riposte' || p.act === 'roll' || p.act === 'heal' || p.act === 'hurt') return null;

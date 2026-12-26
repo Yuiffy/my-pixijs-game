@@ -1,3 +1,5 @@
+import { npcLoot } from './finds';
+import { fans } from './fans';
 import { wildlife, inHabitat, foretell, patrolPoint } from './wildlife';
 import { isBasement } from './river-ground';
 import { finaleThink } from './finale';
@@ -12,7 +14,7 @@ export const agendas: Record<Role, string> = {
   cookie: '自由行动',
   sui: '追声猎手',
   nana: '重装清场',
-  shiori: '武器搜集',
+  shiori: '撑伞防反',
   mizuki: '药品搜集',
   otter: '偷运矿石',
   mofu: '守箱反击',
@@ -70,7 +72,7 @@ function looseLoot(g: Game, a: Actor) {
           : 3;
   const score = (l: Loot) => range(a, l) * (l.kind === wanted ? 0.52 : 1) + Math.abs(l.y - a.y) * 2.2;
   const items = g.loot
-    .filter((l) => !l.taken && isBasement(a) === isBasement(l))
+    .filter((l) => !l.taken && npcLoot(a, l) && isBasement(a) === isBasement(l))
     .sort((x, y) => score(x) - score(y));
   return items[Math.floor(g.rng() * Math.min(3, items.length))] || nearExit(g, a);
 }
@@ -119,8 +121,29 @@ function observe(g: Game, a: Actor) {
   }
   if (a.escaping > 0) {
     a.target = -1;
-    changeGoal(a, nearExit(g, a));
-    return;
+    if (a.fan === 'pup') {
+      // A short route along the ground, never an escape across an exit,
+      // a wall or the northbound traffic. Stop at the end of the run.
+      if (a.retreat) {
+        changeGoal(a, a.retreat);
+        return;
+      }
+      const turn = angle(foe ?? g.player, a);
+      for (const length of [g.practice ? 3.6 : 8.4, 3.1]) {
+        for (const offset of [0.59, -0.59, 1.35, -1.35, 2.05, -2.05]) {
+          const yaw = turn + offset;
+          const q = point(a.x + Math.sin(yaw) * length, a.z - Math.cos(yaw) * length, a.y);
+          if (q.z < -119 || range(q, a.home) > (g.practice ? 6.4 : 16) || !shortcut(a, q) || !shortcut(q, a)) continue;
+          a.retreat = q;
+          changeGoal(a, q);
+          return;
+        }
+      }
+      a.escaping = 0;
+    } else {
+      changeGoal(a, nearExit(g, a));
+      return;
+    }
   }
   if (foe) {
     a.target = foe.id;
@@ -194,7 +217,7 @@ function observe(g: Game, a: Actor) {
     }
   } else if (g.time > a.depart || a.bag > 95 || a.hp < a.max * 0.26) changeGoal(a, nearExit(g, a));
   else if (a.hunt && g.time < 18 && range(a, a.hunt) > 1.2) changeGoal(a, a.hunt);
-  else if (!a.goal || !('kind' in a.goal) || ('taken' in a.goal && a.goal.taken)) {
+  else if (!a.goal || !('kind' in a.goal) || !('taken' in a.goal) || a.goal.taken || !npcLoot(a, a.goal as Loot)) {
     a.hunt = null;
     changeGoal(a, looseLoot(g, a));
   }
@@ -213,7 +236,7 @@ function collect(g: Game, a: Actor) {
       return;
     }
   }
-  const item = g.loot.find((l) => !l.taken && range(a, l) < 1.41 && visible(a, l));
+  const item = g.loot.find((l) => !l.taken && npcLoot(a, l) && range(a, l) < 1.41 && visible(a, l));
   if (item) g.take(a, item);
 }
 function extract(g: Game, a: Actor, dt: number) {
@@ -274,10 +297,14 @@ export function think(g: Game, a: Actor, dt: number) {
           : 0;
       if (count < 2) {
         g.fx(a, 'warning');
-        initiate(a);
+        initiate(a, distance);
         if (a.wild) foretell(g, a, f);
         if (moves[a.tech].red) g.fx(a, 'warning', '避开', '#ff8150');
       }
+    } else if (a.fan === 'bunny' && distance < 4 && a.cooldown > 0.37) {
+      const facing = a.yaw;
+      g.travel(a, facing + (a.id % 2 ? 2.45 : -2.45), 2.35, dt);
+      a.yaw = facing;
     } else if (
       (a.wild === 'manqu' || a.wild === 'sui' || a.role === 'nagisa' || a.role === 'shiori' || profile(a.role)?.tendency === '侧击') &&
       distance > 1.5
@@ -327,5 +354,5 @@ export function think(g: Game, a: Actor, dt: number) {
                   : a.hunt && g.time < 18
                     ? 3.55
                     : 2.76;
-  g.travel(a, a.yaw, a.wild && engaged ? wildlife[a.wild].speed : speed, dt);
+  g.travel(a, a.yaw, a.fan && engaged ? fans[a.fan].speed : a.wild && engaged ? wildlife[a.wild].speed : speed, dt);
 }

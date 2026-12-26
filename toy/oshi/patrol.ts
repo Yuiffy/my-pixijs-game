@@ -44,7 +44,9 @@ export function groundAttacks(g: Game, dt: number) {
     const a = g.actors[w.owner];
     if (!a || a.act === 'out') continue;
     const { field } = w;
-    if (field && a.wild) {
+    if (field && a.fan) {
+      g.fx(w, field.style, '', field.style === 'lime' ? '#a1ff52' : field.style === 'tape' ? '#ffd24a' : '#e6adff');
+    } else if (field && a.wild) {
       const tint = field.style === 'clock' ? '#ffc579' : field.style === 'tide' ? '#87eaff' : '#ff81da';
       g.fx(w, field.style, '', tint);
       if (field.style === 'clock' && range(g.player, w) < 14) g.shake = 0.19;
@@ -52,12 +54,23 @@ export function groundAttacks(g: Game, dt: number) {
     for (const b of g.actors) {
       if (b.act === 'out' || b.act === 'down' || b.role === 'imp') continue;
       const distance = field ? Math.hypot(w.x - b.x, w.z - b.z) : range(w, b);
-      if (distance > w.radius || (field && distance < field.inner) || !visible(w, b)) continue;
+      if (field?.tape) {
+        const { dx, dz, width } = field.tape;
+        const x = b.x - w.x;
+        const z = b.z - w.z;
+        if (Math.abs(x * dx + z * dz) > w.radius || Math.abs(z * dx - x * dz) > width) continue;
+      } else if (distance > w.radius || (field && distance < field.inner)) continue;
+      if (!visible(w, b)) continue;
       if (field) {
         const h = floor(b.x, b.z, b.y);
         if (Math.abs(w.y - h) > 1.87 || b.y - h > (field.low ? 0.58 : 1.78)) continue;
       }
+      const before = b.hp;
       g.hit(a, b, true, undefined, field?.damage ?? true);
+      if (field?.tape && b.hp < before && b.hp > 0) {
+        b.slow = Math.max(b.slow, 1.52);
+        g.fx(b, 'guard', '封锁减速', '#ffd756');
+      }
     }
   }
 }
