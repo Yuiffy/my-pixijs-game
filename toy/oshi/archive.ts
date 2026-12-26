@@ -1,3 +1,5 @@
+import { encounters } from './wild-stages';
+import { wildlife } from './wildlife';
 import { headshot } from './models';
 import { skill } from './industry';
 import { routeBook } from './itinerary';
@@ -27,6 +29,16 @@ function collection(s: Save, filter: number) {
   const hint =
     s.owned.length === roster.length ? '全员到齐，点击可查看战技与陪练。' : '选择头像可查看战技、点名追猎或陪练。';
   return `<div class="collectionTools">${filters.map((x, i) => `<button data-owned="${i}" class="${i === filter ? 'selected' : ''}">${x}</button>`).join('')}<p>${hint}</p></div><div class="collection">${people || `<p>${filter === 1 ? '还没有住客。点名追猎，带回第一位干员。' : '已带回全员。'}</p>`}</div>`;
+}
+function fieldGuide() {
+  const fights = encounters.map(({ role, place, tip, move }, i) => {
+    const { name, color } = wildlife[role];
+    return `<button data-encounter="${i}" style="--wild:${color}" aria-label="在${place}与${name}演练">
+    <img src="${headshot(role)}" alt="" draggable="false">
+    <span><small>0${i + 1}\u3000/\u3000${place}</small><b>${name}</b><span>${tip}</span><strong>练习 · ${move}\u3000↗</strong></span></button>`;
+  });
+  return `<p>选一处街区，和异兽单独过招。演练不消耗物资，只有正式出击能带回战利品。</p>
+  <div class="encounters">${fights.join('')}</div>`;
 }
 function records(s: Save) {
   const theme = colors
@@ -71,6 +83,7 @@ function transfer(j: Journal) {
       : ''
   }`;
 }
+const tabs = ['record', 'backupTab', 'routeTab', 'guestTab', 'wildTab'];
 export class Archive {
   tab = 0;
   filter = 0;
@@ -88,11 +101,13 @@ export class Archive {
       s,
     )}<nav><button id="record" class="${this.tab === 0 ? 'selected' : ''}">纪念章\u3000${s.claims.length} / ${
       medals.length
-    }</button><button id="guestTab" class="${this.tab === 3 ? 'selected' : ''}">干员图鉴</button><button id="routeTab" class="${this.tab === 2 ? 'selected' : ''}">战绩与路线码</button><button id="backupTab" class="${
+    }</button><button id="guestTab" class="${this.tab === 3 ? 'selected' : ''}">干员图鉴</button><button id="wildTab" class="${this.tab === 4 ? 'selected' : ''}">街区异兽</button><button id="routeTab" class="${this.tab === 2 ? 'selected' : ''}">战绩与路线码</button><button id="backupTab" class="${
       this.tab === 1 ? 'selected' : ''
     }">存档管理</button><button id="backTitle">Esc\u3000主菜单</button></nav><article>${
-      this.tab === 3
-        ? collection(s, this.filter)
+      this.tab === 4
+        ? fieldGuide()
+        : this.tab === 3
+          ? collection(s, this.filter)
         : this.tab === 1
           ? transfer(j)
           : this.tab === 2
@@ -116,9 +131,9 @@ export class Archive {
       }
     } else if (b.dataset.owned !== undefined) {
       this.filter = Number(b.dataset.owned);
-    } else if (b.id === 'guestTab' || b.id === 'record' || b.id === 'backupTab' || b.id === 'routeTab') {
+    } else if (tabs.includes(b.id)) {
       if (b.id === 'guestTab') this.filter = 0;
-      this.tab = b.id === 'guestTab' ? 3 : b.id === 'record' ? 0 : b.id === 'backupTab' ? 1 : 2;
+      this.tab = tabs.indexOf(b.id);
       j.pending = null;
       j.notice = '';
     } else if (b.id === 'download') {

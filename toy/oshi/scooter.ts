@@ -1,3 +1,4 @@
+import { datum } from './relief';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons';
 import type { Game } from './game';
@@ -103,7 +104,13 @@ export class Bikes {
       const pos = here ? g.player : v;
       item.position.set(pos.x, pos.y, pos.z);
       const dz = -Math.cos(v.yaw) * 0.6;
-      const pitch = Math.atan2(road(pos.x, pos.z - dz, pos.y) - road(pos.x, pos.z + dz, pos.y), 1.2);
+      const dx = Math.sin(v.yaw) * 0.6;
+      const tread = (s:number) => {
+        const x = pos.x + dx * s;
+        const z = pos.z + dz * s;
+        return road(x, z, pos.y) + datum(x, z);
+      };
+      const pitch = Math.atan2(tread(-1) - tread(1), 1.2);
       item.rotation.set(pitch, pi - v.yaw, here ? g.mob.lean : -0.074, 'YXZ');
       this.wheels[v.id].forEach((w) => {
         w.rotation.x = v.wheels;

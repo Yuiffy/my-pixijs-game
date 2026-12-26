@@ -6,7 +6,16 @@ const path = 'output/oshi/';
 const source = fs.readFileSync(path + 'dev.html', 'utf8');
 const key = 'oshi.wuxing.1';
 const display = {
-  bank: 1000,
+  bank: 20000,
+  layout: [
+    { kind: 9, x: 22.75, z: -4.25, turn: 0 },
+    { kind: 10, x: 28.75, z: -5.25, turn: 0 },
+    { kind: 11, x: 29.75, z: -2.5, turn: 3 },
+    { kind: 12, x: 21, z: -2.5, turn: 1 },
+    { kind: 13, x: 28.25, z: 4.75, turn: 3 },
+    { kind: 14, x: 23.5, z: 4.75, turn: 2 },
+    { kind: 15, x: 30.25, z: 2.25, turn: 3 },
+  ],
   mopeds: 3,
   van: true,
   dates: roster.slice(0, 6),
@@ -24,9 +33,17 @@ const display = {
 const pos = source.indexOf('<script>const assets=');
 const end = source.lastIndexOf('</script>');
 if (pos < 0 || end < pos || /window\.localStorage/.test(source.slice(pos))) throw Error('Check bundle format');
+// The optional trial includes a game-camera shot. Fall back to the
+// apartment's own dusk panorama when building without a local gallery.
+const cover = fs.existsSync(path + 'moment44-lights.png')
+  ? path + 'moment44-lights.png'
+  : 'toy/oshi/textures/home-dusk.png';
+const foyer = fs
+  .readFileSync('toy/oshi/trial-foyer.html', 'utf8')
+  .replace('{{view}}', 'data:image/png;base64,' + fs.readFileSync(cover).toString('base64'));
 const html =
   source.slice(0, pos).replace('<body>', '<body data-showroom>').replace('<title>', '<title>试住 · ') +
-  '<div style="position:fixed;z-index:999;pointer-events:none;left:50%;transform:translateX(-50%);top:0;color:#092531;font-weight:700;background:#80ffe1;padding:3px 14px;font-size:12px">试住 · B 管理出租屋 · 刷新复原</div>' +
+  foyer +
   '<script>((localStorage)=>{' +
   source.slice(pos + 8, end) +
   '})((()=>{const memory=new Map([[' +
@@ -44,7 +61,10 @@ if (process.argv.includes('--test')) {
       await page.context().setOffline(true);
       await page.evaluate(() => localStorage.setItem('oshi.wuxing.1', 'real-save-sentinel'));
       await page.reload();
-      await page.click('#base');
+      await page.waitForSelector('#base');
+      await snap('trialWelcome44');
+      assert(await page.locator('#base.primary').isVisible());
+      await page.keyboard.press('Enter');
       await step(450);
       await require('./walk-home.cjs')(page, step, true);
       await step(1000);

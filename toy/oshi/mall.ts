@@ -1,3 +1,4 @@
+import { bridgeStart, bridgeEnd } from './relief';
 import { fleet } from './bus';
 import { marketStairs } from './market-plan';
 import { promenadeStairs } from './promenade-plan';
@@ -79,7 +80,7 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
   }
   for (const l of links) {
     const { x, z, dx, dz, width, y } = l;
-    if (z === 0 || (x === 95 && z === 84) || (x === 134 && z === 117)) continue;
+    if (z < -157 || (x === 232 && z === bridgeStart) || z === 0 || (x === 95 && z === 84) || (x === 134 && z === 117)) continue;
     const a = dx ? 0 : pi / 2;
     const dir = Math.sign(dx + dz);
     for (const s of [-1, 1]) {
@@ -129,24 +130,20 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
   for (let i = 0; i < 4; i++) cube(chrome, -33, 9.72, -43.5 + i * 3, 26, 0.15, 0.09);
   cube(glass, -33, 9.76, -39, 25.9, 0.047, 8.94);
   pool(-35, 0.04, -39, 17, 16, '#ffab43');
-  for (const f of [-1, 1]) {
-    quad(
-      board('P\u3000五 星 街 停 车 场', '#163646', '#8de6ff'),
-      26,
-      3.76,
-      -16 + f * 6.08,
-      8,
-      0.68,
-      f > 0 ? 0 : pi,
-    );
-    cube(blue, 26, 3.36, -16 + f * 6.09, 8, 0.05, 0.08);
+  quad(board('P　五 星 街 停 车 场', '#163646', '#8de6ff'), 27.5, 3.76, -22.08, 7.4, 0.68, pi);
+  cube(blue, 27.5, 3.36, -22.09, 7.4, 0.05, 0.08);
+  for (const [x, z] of [[16, -15], [26.6, -17.8]]) for (const side of [-1, 1]) {
+    cube(cream, x, 0.015, z + side * 1.36, 5.64, 0.02, 0.085);
+    cube(cream, x + side * 2.82, 0.015, z, 0.085, 0.02, 2.79);
   }
-  for (let x = 14; x < 42; x += 6) cube(cream, x, 0.015, -15, 0.11, 0.02, 6.6);
-  for (let x = 13; x < 42; x += 5) cube(lamp, x, 4.09, -15, 0.19, 0.05, 3.57);
+  for (const [x, z] of [[13, -15], [18, -15], [23, -16], [28, -19.8], [33, -19.8], [39.8, -15]]) {
+    cube(lamp, x, 4.09, z, 0.19, 0.05, 3.57);
+  }
   const bus = fleet(cube, quad, pool, put, black, chrome, lamp, red, cream);
   const carPaint = [std('#863d31'), std('#c2c7c1'), std('#354552')];
   return (s: Solid) => {
     const { x, y, z, w, h, d, type } = s;
+    if (type === 'stair' && x === 232 && z > bridgeStart && z < bridgeEnd) return true;
     if (type === 'stair' && z > 108 && z < 120 && x === -88) return true;
     if (type === 'marketHall') {
       cube(iron, x, y + h * 0.5, z, w, h, d);

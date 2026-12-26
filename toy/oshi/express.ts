@@ -69,7 +69,7 @@ export function express(scene: T.Scene) {
   const body = new T.MeshLambertMaterial({ vertexColors: true, emissive: '#121621' });
   const group = new T.Group();
   const fleet = paint.map((color, i) => {
-    const mesh = new T.InstancedMesh(car(i === 3 || i >= 6, color), body, 18);
+    const mesh = new T.InstancedMesh(car(i === 3 || i >= 6, color), body, Math.max(...lanes.map(l => l.count)));
     mesh.frustumCulled = false;
     group.add(mesh);
     return mesh;
@@ -83,7 +83,7 @@ export function express(scene: T.Scene) {
       blending: T.AdditiveBlending,
       opacity: 0.68,
     }),
-    86,
+    lanes.reduce((n, lane) => n + 2 * lane.count, 0),
   );
   glow.frustumCulled = false;
   const matrix = new T.Matrix4();
@@ -92,7 +92,7 @@ export function express(scene: T.Scene) {
   const rear = new T.Color('#e83211');
   const front = new T.Color('#c1e7ff');
   return (eye: T.Vector3, t: number) => {
-    group.visible = eye.z < -52 && Math.abs(eye.x) < 105 && eye.y > -1;
+    group.visible = eye.z < -52 && eye.x < 105 && eye.y > -1;
     if (!group.visible) return;
     for (const m of fleet) m.count = 0;
     glow.count = 0;

@@ -219,6 +219,19 @@ export class StreetAudio {
         voice('triangle', 237, 390, 0.31, 0.12);
         voice('noise', 880, 2100, 0.22, 0.22);
         break;
+      case 'clock':
+        voice('noise', 1600, 185, 0.17, 0.21);
+        for (const hz of [216, 413, 588, 951]) voice('sine', hz, hz * 0.982, 1.23, 0.118);
+        voice('sine', 84, 32, 0.77, 0.36);
+        break;
+      case 'tide':
+        voice('noise', 3250, 590, 0.35, 0.23, 0, 0.048);
+        voice('sine', 177, 72, 0.22, 0.17);
+        break;
+      case 'petal':
+        voice('noise', 712, 5310, 0.18, 0.32);
+        voice('sine', 1841, 1003, 0.28, 0.09);
+        break;
       case 'burst':
       case 'boom':
         voice('noise', 2200, 110, 0.9, 0.61);

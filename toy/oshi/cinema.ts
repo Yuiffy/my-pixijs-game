@@ -371,7 +371,10 @@ export function cinema(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     const Z = (u: number, v: number) => z - u * sin(rot) + v * cos(rot);
     const bar = (m: T.Material, u: number, y: number, v: number, w: number, h: number, d: number) => cube(m, X(u, v), y, Z(u, v), w, h, d, rot);
     const face = (tile: Tile, u: number, y: number, v: number, w: number, h: number) => panel(tile, X(u, v), y, Z(u, v), w, h, rot);
-    const cap = (m: T.Material, y: number, v: number, h: number, d: number) => bar(m, 0, y, v, length + 0.05, h, d);
+    const cap = (m: T.Material, y: number, v: number, h: number, d: number) => {
+      if (length < 20 || y > 5) return bar(m, 0, y, v, length + 0.05, h, d);
+      for (const [a, b] of [[-17.5, 3.7], [10.3, 17.5]]) bar(m, (center < 0 ? 1 : -1) * ((a + b) / 2), y, v, b - a, h, d);
+    };
     const wide = length > 20;
     cap(burgundy, 2.47, 0.043, 4.94, 0.092);
     cap(dark, 0.16, 0.119, 0.32, 0.102);
@@ -450,6 +453,7 @@ export function cinema(...[cube, quad, pool, put]: Parameters<typeof mall>) {
         bar(amber, corner + j * 1.394, 2.46, 0.267, 0.041, 4.146, 0.052);
       }
       for (let j = 0; j < 5; j++) {
+        if (j === 1 || j === 2) continue;
         const u = center + side * (8.942 + j * 3.386);
         bar(stone, u, 2.56, 0.133, 3.267, 4.57, 0.065);
         if (j % 2 === 1 || j === 4) {
@@ -545,8 +549,21 @@ export function cinema(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     }
   }
   return (s: Solid) => {
-    if (s.type !== 'block' || s.x !== 76.5 || s.z !== -26.5) return false;
-    cube(stone, s.x, s.h / 2, s.z, s.w, s.h, s.d);
+    if (s.type !== 'cinema') return false;
+    cube(stone, s.x, s.y + s.h / 2, s.z, s.w, s.h, s.d);
+    if (!s.y) return true;
+    for (const side of [-1, 1]) {
+      const z = -19.5 + side * 3.26;
+      for (let i = 0; i < 4; i++) panel(posters[(i + (side > 0 ? 1 : 0)) % 3], 71.1 + i * 3.6, 2, z, 1.83, 2.7, side > 0 ? pi : 0);
+      cube(brass, 76.5, 0.53, z, 15, 0.07, 0.1);
+      cube(amber, 76.5, 4.5, z - side * 0.3, 15, 0.09, 0.075);
+    }
+    for (const x of [69, 73, 77, 81, 84]) cube(pearl, x, 4.59, -19.5, 0.09, 0.08, 5.97);
+    for (const x of [69, 84]) {
+      cube(burgundy, x, 4.6, -19.5, 0.49, 0.76, 6.6);
+      cube(amber, x, 4.19, -19.5, 0.54, 0.05, 6.65);
+      pool(x, 0.024, -19.5, 9, 7, '#ff9640');
+    }
     wall(76.5, -44, pi, 15, 0, [1, 0, 2]);
     wall(69, -26.5, -pi / 2, 35, -7, [1, 2, 0]);
     wall(84, -26.5, pi / 2, 35, 7, [2, 1, 0]);

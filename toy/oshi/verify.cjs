@@ -31,7 +31,7 @@ async function quiet(page) {
     if (window.speechSynthesis) window.speechSynthesis.speak = () => {};
   });
 }
-async function verify(run, file = 'dev', width = 1100, height = 640) {
+async function verify(run, file = 'dev', width = 1100, height = 640, panel = '#overlay') {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--disable-speech-api'] });
   try {
     const page = await browser.newPage({ viewport: { width, height } });
@@ -49,7 +49,7 @@ async function verify(run, file = 'dev', width = 1100, height = 640) {
     await quiet(page);
     if (process.env.FIXED)
       await page.addInitScript((seed) => {
-        addEventListener(
+        window.addEventListener(
           'click',
           (event) => {
             if (!['launch', 'accept'].includes(event.target.id)) return;
@@ -70,6 +70,7 @@ async function verify(run, file = 'dev', width = 1100, height = 640) {
     const url = pathToFileURL(path.resolve(out + (process.env.OSHI_BUILD || file) + '.html')).href;
     const state = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
     const snap = async (name) => {
+      await page.locator('#passage.leaving').waitFor({state:'hidden'});
       const s = await state(),
         canvas = await page.locator('canvas').first().boundingBox();
       const png = await page.screenshot({ path: out + name + '.png', fullPage: true });
@@ -80,13 +81,13 @@ async function verify(run, file = 'dev', width = 1100, height = 640) {
           stats.channels[0].stdev > 5 &&
           stats.channels[1].mean > 10,
       );
-      assert((await page.locator('#overlay').isVisible()) === !['raid', 'house'].includes(s.mode));
+      assert((await page.locator(panel).isVisible()) === !['raid', 'house'].includes(s.mode));
       console.log(name, s.mode, s.time, s.player.x, s.player.z, s.player.hp, s.locked, canvas.width, canvas.height);
       fs.writeFileSync(out + name + '.json', JSON.stringify(s, null, 2));
     };
     const step = (ms) => page.evaluate((v) => window.advanceTime(v), ms);
     await page.goto(url);
-    await page.waitForSelector('#launch', { timeout: 15000 });
+    await page.waitForSelector(panel === '#overlay' ? '#launch' : panel, { timeout: 15000 });
     await run({ page, snap, state, step, assert });
     assert.equal(errors.length, 0);
   } finally {

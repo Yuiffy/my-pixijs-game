@@ -76,8 +76,8 @@ const paths = {
     g.pitch = -0.4;
   },
   landing(g, t) {
-    const z = -84 + t * 22;
-    Object.assign(g.player, point(-47, z, floor(-47, z, g.player.y)));
+    const z = -156 + t * 22;
+    Object.assign(g.player, point(-26, z, floor(-26, z, g.player.y)));
     g.yaw = pi;
     g.pitch = -0.47;
   },
@@ -118,15 +118,22 @@ const paths = {
     g.lock = t > 0.2 && t < 0.8 ? 1 : -1;
     if (g.lock >= 0) g.yaw += delta(g.yaw, angle(g.player, g.actors[1])) * Math.min(1, dt * 14);
   },
-  arch(g, t) {
+  oldSign(g, t) {
     Object.assign(g.player, point(3.6 + t * 4.8, 64.12));
   },
+  busStop(g,t) {
+    Object.assign(g.player, point(-11.6 + 10.4 * t, 74.3));
+  },
   tree(g, t) {
-    Object.assign(g.player, point(1.8 + t * 4.2, 58.86));
+    Object.assign(g.player, point(5.38 + t * 4.2, 58.86));
+  },
+  gallery(g, t) {
+    Object.assign(g.player,point(83.5+6*t,-198.71));
+    g.yaw = Math.PI*2*t;
   },
 };
 const durations = { roomJump: 1.5, deskDrop: 2.8, corner: 2.8, entrance: 1.6, pier: 1.6, stairs: 3.2, bridge: 2.4, landing: 4.4,
-  bike: 0.8, mount: 2.1, roll: 0.46, orbit: 3.12, lock: 1.4, arch: 1.5, tree: 1.3 };
+  bike: 0.8, mount: 2.1, roll: 0.46, orbit: 3.12, lock: 1.4, oldSign: 1.5, busStop: 2, gallery: 2, tree: 1.3 };
 function run(name, useOld, fps = 60) {
   const g = new Game(fresh());
   g.start(40);
@@ -146,9 +153,11 @@ function run(name, useOld, fps = 60) {
     const d = range(head, pos);
     assert(Number.isFinite(d + frame.yaw + frame.up), name + ': invalid pose');
     if (name !== 'lock') assert(Math.abs(delta(frame.yaw, g.yaw)) < 1e-5, name + ': delayed manual yaw');
-    // Tree trunks and the gateway pillars are decoration outside the movement grid.
-    const arch = name === 'arch' && Math.abs(p.x - 6) < 0.3 && pos.z >= 65.7;
-    const tree = name === 'tree' && Math.abs(p.x - 3.85) < 0.12 && pos.z >= 60.88;
+    // The old overhead sign is gone. Test both a clean pan across its
+    // previous pillars and a real camera obstruction at the new bus stop.
+    const arch = name === 'busStop' && p.x > -9.8 && p.x < -3.2 && pos.z >= 76.76;
+    if (name === 'oldSign' && !useOld) assert(d>3.85, 'obsolete southern arch collider');
+    const tree = name === 'tree' && Math.abs(p.x - 7.55) < 0.12 && pos.z >= 60.88;
     const sign = name === 'bridge' && pos.z >= 2.49 && pos.y < 5.5;
     const ramp = slope(pos.x, pos.z);
     if (trace(head, pos, 0.041) < 1 || arch || tree || sign || (ramp !== null && pos.y < ramp + 0.041)) m.cut++;
@@ -220,12 +229,14 @@ if (!oldOnly && process.argv.includes('--stress')) {
   const rng = random(7299);
   let frames = 0;
   let ns = 0;
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 1800; i++) {
     const cam = new FollowCamera();
     const room = i % 12 === 1;
     for (let j = 0; j < 128; j++) {
-      const x = (room ? 512 : 0) + (rng() - 0.5) * (room ? 101 : 142);
-      const z = (rng() - 0.5) * (room ? 97 : 163);
+      const north = !room && i % 8 === 3;
+      const east = !room && i % 8 === 2;
+      const x = (room ? 512 : east ? 192 : 0) + (rng() - 0.5) * (room ? 101 : east ? 92 : north ? 184 : 142);
+      const z = north ? -274+110*rng() : east ? -79+224*rng()-Math.max(0,x-150)*.72 : (rng()-.5)*(room?97:163);
       const y = floor(x, z, i % 6 === 3 ? -6 : rng() < 0.4 ? 0 : rng() < 0.6 ? 4.5 : room ? 18 : 9);
       Object.assign(p, point(x, z, y));
       if (clear(p)) break;

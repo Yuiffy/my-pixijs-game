@@ -1,4 +1,6 @@
+import { datum, riverDatum } from './relief';
 import { shoreline } from './shoreline';
+import { surface } from './south-bank';
 import { waterline } from './river-ground';
 import * as T from 'three';
 import { texture, box, boxGeo, basic, std, sign, blob } from './materials';
@@ -109,14 +111,19 @@ export class River {
   kiosks: T.Group[] = [];
   constructor(scene: T.Scene) {
     const g = this.group;
-    g.position.y = waterline;
+    g.position.y = waterline + riverDatum;
     scene.add(g);
     g.add(this.boat, this.gangway);
     const sea = shoreline(g);
     this.ocean = sea;
-    plane(g, sea, 0, -0.58, 234, 780, 164).rotation.x = -pi / 2;
+    // Limit depth compression to distant faces. A single river-wide quad
+    // interpolates the far clip adjustment right across the player and dock.
+    const water = new T.Mesh(new T.PlaneGeometry(840, 321, 28, 12), sea);
+    water.position.set(20, surface - g.position.y, 129.5);
+    water.rotation.x = -pi / 2;
+    g.add(water);
     box(g, iron, 0, -0.48, 152.83, 304, 0.96, 0.49);
-    const boards = new T.MeshStandardMaterial({ map: texture('wood_table_001_diff_1k.jpg'), color: '#9a755c' });
+    const boards = new T.MeshStandardMaterial({ map: texture('wood_table_001_diff_1k.jpg'), color: '#e4c8a4', roughness: 0.6 });
     boards.map!.repeat.set(9, 3);
     box(g, boards, 0, -0.31, 170.5, 48, 0.62, 11);
     for (const side of [-1, 1]) box(g, boards, side * 16, -0.31, 159, 8, 0.62, 12.08);
@@ -139,7 +146,7 @@ export class River {
     }
     for (const p of passage) {
       const k = new T.Group();
-      k.position.set(offset(p.x), p.y - waterline, p.z);
+      k.position.set(offset(p.x), p.y + datum(offset(p.x), p.z) - waterline - riverDatum, p.z);
       g.add(k);
       this.kiosks.push(k);
       const isPier = piers.includes(p);
@@ -160,7 +167,7 @@ export class River {
     batchFittings(g);
   }
   update(g: Game, mark: (p: Point, y: number, text: string, cls: string) => void) {
-    this.group.visible = g.mode !== 'title' && g.player.z > 44;
+    this.group.visible = g.mode !== 'title' && (g.player.z > 24 || g.player.x > 140);
     if (!this.group.visible) return;
     const f = g.boat;
     const t = g.time;
@@ -172,6 +179,7 @@ export class River {
     this.gangway.visible = f.called && f.arrival <= 0;
     this.ocean.uniforms.t.value = t;
     this.ocean.uniforms.ship.value = x;
+    this.ocean.uniforms.haze.value = g.weather === 2 ? 1 : g.weather === 1 ? 0.45 : 0;
     this.ocean.uniforms.storm.value = g.weather === 1 ? 1.42 : 0.89;
     if (g.player.z > 125) mark(
         ferry,

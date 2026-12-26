@@ -1,13 +1,32 @@
 import * as T from 'three';
-import { basic, paint, sign } from './materials';
+import { basic, paint, sign, soft } from './materials';
 import { shore, waterline } from './river-ground';
 import type { Works } from './waterfront';
+import { bridgeFinish } from './bridge-finish';
 
 const pi = Math.PI;
 
 // Dragon City Road, E entrance, and the low, straight spans across the Liu.
 export function liujiang(parts: Works) {
-  const { cube, quad, pool, put, strip, cream, graphite, steel, bark, crimson, warm, pearl, cyan, slate } = parts;
+  const { cube, quad, pool, put, strip, bark, cyan } = parts;
+  // Only the crossing needs a river-scale fog distance. Keep the shared
+  // promenade and subway materials on the normal street falloff.
+  const cream = bridgeFinish(parts.cream.clone());
+  const graphite = bridgeFinish(parts.graphite.clone());
+  const steel = bridgeFinish(parts.steel.clone());
+  const crimson = bridgeFinish(parts.crimson.clone());
+  const warm = bridgeFinish(parts.warm.clone());
+  const pearl = bridgeFinish(parts.pearl.clone());
+  const slate = bridgeFinish(parts.slate.clone());
+  const halo = bridgeFinish(new T.MeshBasicMaterial({
+    map: soft,
+    color: '#ffd38d',
+    opacity: 0.58,
+    transparent: true,
+    blending: T.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  }));
   const mid = -88;
   const hazard = basic('#fff', paint(512, 96, (c, w, h) => {
     c.fillStyle = '#c5c1aa';
@@ -24,7 +43,7 @@ export function liujiang(parts: Works) {
   }));
   // E has a glass-sided pavilion above the ordinary gold street portals.
   const e = basic('#fff', sign('E', '#102a39', '#94ebff', 160, 160));
-  const entrance = basic('#fff', sign('地下金街   ↓', '#c7f4ff', '#134362', 768, 134));
+  const entrance = basic('#fff', sign('桥头地下通道  ↓', '#c7f4ff', '#134362', 768, 134));
   cube(graphite, mid, 4.14, 81.58, 5.04, 0.32, 10.14);
   cube(steel, mid, 4.35, 81.58, 5.14, 0.1, 10.24);
   cube(graphite, mid, 4.81, 86.39, 5.03, 0.98, 0.32);
@@ -91,7 +110,7 @@ export function liujiang(parts: Works) {
     put(facing.rotateY(-pi / 2).translate(edge + 0.065, 0, 108), cream);
     put(new T.BoxGeometry(0.22, 0.46, length).rotateX(-slope).translate(edge, 2.15, 114), crimson);
     cube(crimson, edge, 4.31, 204, 0.22, 0.46, 168);
-    cube(warm, edge + s * 0.12, 4.37, 204, 0.036, 0.081, 168);
+    cube(warm, edge + s * 0.12, 4.37, 204, 0.036, 0.15, 168);
     cube(cream, edge, 4.04, 204, 0.24, 0.13, 168);
     for (let z = 120; z < 288; z += 2) {
       if (s < 0 && z === 142) continue;
@@ -107,7 +126,8 @@ export function liujiang(parts: Works) {
       cube(cream, edge, y + 0.68, z, 0.26, 1.36, 0.26);
       put(new T.BoxGeometry(1.9, 0.1, 0.1).rotateZ(-s * 0.35).translate(edge - s * 0.87, y + 6.38, z), steel);
       cube(steel, edge - s * 1.83, y + 6.73, z, 1.15, 0.12, 0.49);
-      cube(pearl, edge - s * 1.82, y + 6.65, z, 1.1, 0.08, 0.45);
+      cube(pearl, edge - s * 1.82, y + 6.59, z, 1.1, 0.17, 0.5);
+      quad(halo, edge - s * 1.25, y + 6.59, z, 2.8, 2.8, (s * pi) / 2);
       if (z >= 120) pool(edge - s * 1.8, y + 0.097, z, 5.5, 11, '#ffba64');
     }
   }
@@ -177,6 +197,9 @@ export function liujiang(parts: Works) {
       cube(crimson, x, y + 1.59, z, 1.85, 0.3, 2.35);
       cube(warm, x, y + 1.78, z, 1.85, 0.065, 2.35);
       put(joint.clone().translate(x - 0.64, 3.95, z), cream);
+      // Warm downlights on the pier caps, clear of the walkway below.
+      cube(warm, mid + s * 3.55, 3.42, z, 0.09, 0.17, 2.78);
+      quad(halo, mid + s * 3.62, 3.13, z, 5.8, 3.4, (s * pi) / 2);
       if (z < 153) {
         pool(x, y + 0.035, z, 8, 5, '#ed8e4b');
         quad(marker, x + s * 0.92, y + 3.18, z, 1.46, 2.43, (s * pi) / 2);
@@ -193,6 +216,6 @@ export function liujiang(parts: Works) {
   cube(graphite, mid, 4.32, 220, 7.98, 0.46, 136);
   for (const s of [-1, 1]) {
     cube(cream, mid + s * 3.21, 3.75, 204, 0.58, 0.8, 168);
-    cube(warm, mid + s * 3.22, 3.34, 204, 0.14, 0.08, 168);
+    cube(warm, mid + s * 3.22, 3.33, 204, 0.14, 0.13, 168);
   }
 }

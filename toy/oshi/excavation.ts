@@ -26,19 +26,19 @@ export const payouts = [0, 24, 62, 120];
 const waves = [
   [
     [-40, -41],
-    [-46, -50],
+    [-46, -48],
     [-56, -36],
     [-52, -32],
-    [-56, -46],
+    [-56, -48],
     [-46, -32],
   ],
   [
-    [41, 2],
-    [35, 11],
-    [23, 2],
-    [29, -7],
-    [25, -3],
-    [39, 7],
+    [-23, -104],
+    [-29, -95],
+    [-41, -109],
+    [-36, -112],
+    [-38, -101],
+    [-27, -97],
   ],
   [
     [-37, 67],
@@ -78,7 +78,7 @@ export function fill(g: Game) {
       (a, b) => Math.min(...landings.map((k) => range(a, k))) - Math.min(...landings.map((k) => range(b, k))),
     )[0];
   if (!scout) return;
-  const goal = g.loot.filter((l) => l.z < 119 && l.y < -4).sort((a, b) => range(a, scout) - range(b, scout))[0];
+  const goal = g.loot.filter((l) => l.x < 150 && l.z < 119 && l.y < -4).sort((a, b) => range(a, scout) - range(b, scout))[0];
   scout.goal = goal;
   scout.hunt = null;
   scout.repath = 0;

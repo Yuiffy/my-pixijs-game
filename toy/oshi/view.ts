@@ -1,3 +1,6 @@
+import { isBasement } from './river-ground';
+import { altitude } from './relief';
+import { exitPad } from './district';
 import * as T from 'three';
 import { landingPoint } from './jump';
 import { barAt } from './octave';
@@ -19,6 +22,8 @@ import { moves } from './combat';
 import { posts, installed } from './network';
 import { Drone } from './drone';
 import { arts } from './arts';
+import { appearance, wildlife } from './wildlife';
+import { FieldView } from './field-view';
 import { Danger } from './effects';
 import { Sparks } from './sparks';
 import { Game, Actor, actor, title } from './game';
@@ -158,7 +163,7 @@ export class View {
   helper?: Actor;
   halo = ring(this.scene, 1.3, '#7efffb');
   shield = ring(this.scene, 1.15, '#c3fff5');
-  blasts: { red: ReturnType<typeof ring>; fill: ReturnType<typeof ring> }[] = [];
+  blasts: FieldView[] = [];
   effects: { m: T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>; age: number; duration: number }[] = [];
   floats: { p: Point; t: string; c: string; age: number; key: boolean }[] = [];
   aim = new T.Vector3();
@@ -180,6 +185,10 @@ export class View {
     this.night.size(this.renderer.domElement.width, this.renderer.domElement.height);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+  }
+  primeDream() {
+    this.room ??= new Bedroom();
+    return this.night.prime(this.camera, this.game, this.room.scene);
   }
   reset() {
     for (const b of this.bodies) b?.dispose();
@@ -208,7 +217,7 @@ export class View {
     if (g.dream && !this.room) this.room = new Bedroom();
     this.stage = g.dream ? this.room!.scene : this.scene;
     this.stage.add(this.sparks.mesh, this.landing, this.landingCore);
-    this.blasts.forEach((b) => this.stage.add(b.red, b.fill));
+    this.blasts.forEach((b) => this.stage.add(b.mesh));
     this.boxes = g.loot.map((l) => {
       const m = chest(l.kind);
       m.position.set(l.x, l.y, l.z);
@@ -217,6 +226,10 @@ export class View {
     });
     this.gates = g.doors.map((l) => {
       const m = exit();
+      const { yaw, scale } = exitPad(l);
+      m.rotation.y = yaw;
+      m.scale.z = scale;
+      m.userData.onSlope = true;
       m.position.set(l.x, l.y, l.z);
       this.stage.add(m);
       return m;
@@ -274,7 +287,7 @@ export class View {
     this.count--;
   }
   mark(p: Point, h: number, html: string, cls = '') {
-    vec.set(p.x, p.y + h, p.z).project(this.camera);
+    vec.set(p.x, altitude(p) + h, p.z).project(this.camera);
     if (vec.z > 1 || vec.z < 0 || Math.abs(vec.x) > 1.04 || Math.abs(vec.y) > 1.04) return;
     let el = this.labels[this.count];
     if (!el) {
@@ -308,13 +321,14 @@ export class View {
     }
     const enemy = cls.includes('enemy');
     const falling = cls.startsWith('fallen');
-    const worldTag = cls === 'goal' || cls === 'gate' || cls === 'shop';
+    const roomTag = cls === 'station' || cls.startsWith('resident');
+    const worldTag = roomTag || cls === 'goal' || cls === 'gate' || cls === 'shop';
     if (enemy || falling || worldTag || cls === 'float') {
       const width = Math.max(enemy ? 92 : 64, Number(el.dataset.span) * (cls === 'float' ? 11 : 7.2) + 16);
       x = Math.max(width / 2 + 2, Math.min(w - width / 2 - 2, x));
       const center = Math.abs(x - w * 0.5) < Math.min(w * 0.25, 236) + width * 0.5;
       const edge = x < 210 + width * 0.5 || x > w - 173 - width * 0.5;
-      const top = Math.ceil(edge ? hpx * 0.05 + 147 : center ? hpx * 0.05 + 54 : 36);
+      const top = roomTag ? (edge ? 87 : 38) : Math.ceil(edge ? hpx * 0.05 + 147 : center ? hpx * 0.05 + 54 : 36);
       const overlap = (at: number) => this.positions.some((q) => Math.abs(q.y - at) < 33 && Math.abs(q.x - x) < (width + q.width) * 0.5 + 4);
       // Reserve the navigation strip; never put a second line behind it.
       if (worldTag && (y < top - 22 || y > hpx * 0.89)) return this.hideLast(el);
@@ -382,6 +396,16 @@ export class View {
           this.stage.add(mesh);
           this.effects.push({ m: mesh, age: 0, duration: 0.22 + i * 0.039 });
         }
+        continue;
+      }
+      if (e.type === 'clock' || e.type === 'tide' || e.type === 'petal') {
+        const radius = e.radius ?? 1.7;
+        const h = e.type === 'tide' ? 1.14 : e.type === 'clock' ? 0.52 : 2.04;
+        const m = new T.Mesh(new T.CylinderGeometry(radius * 0.92, radius, h, 48, 1, true), new T.MeshBasicMaterial({ color: e.color, transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+        m.position.set(e.p.x, e.p.y + h * 0.5, e.p.z);
+        m.userData.onSlope = true;
+        this.stage.add(m);
+        this.effects.push({ m, age: 0, duration: 0.23 });
         continue;
       }
       if (e.type === 'burst') {
@@ -478,8 +502,7 @@ export class View {
     this.fuse.visible = this.warning.visible;
     this.safe.visible = this.fuse.visible;
     this.blasts.forEach((b) => {
-      b.fill.visible = false;
-      b.red.visible = b.fill.visible;
+      b.mesh.visible = false;
     });
     this.halo.visible = false;
     this.shield.visible = this.halo.visible;
@@ -487,7 +510,7 @@ export class View {
       this.echo.shadow.visible = false;
       this.echo.root.visible = this.echo.shadow.visible;
     }
-    this.arena.visible = !!g.practice && g.mode === 'raid';
+    this.arena.visible = !!g.practice && !g.practice.site && g.mode === 'raid';
     this.arena.position.set(0, 0.045, 41);
     this.drone.root.visible = false;
     this.cabinets.forEach((c) => {
@@ -541,7 +564,7 @@ export class View {
       cam.lookAt(-1, 3, -6);
     } else {
       const { position, yaw, up, body } = this.follow.frame(g, dt, shot);
-      cam.position.set(position.x, position.y, position.z);
+      cam.position.set(position.x, altitude(position), position.z);
       cam.rotation.set(
         -up - 0.055 + (g.save.cameraMotion ? (Math.random() - 0.5) * g.shake * 0.35 : 0),
         -yaw,
@@ -555,8 +578,8 @@ export class View {
       g.actors.forEach((a, i) => {
         let b = this.bodies[i];
         const r = range(a, p);
-        sphere.center.set(a.x, a.y + 1, a.z);
-        sphere.radius = a.boss ? 5.4 : 3.25;
+        sphere.center.set(a.x, altitude(a) + 1, a.z);
+        sphere.radius = a.boss || a.wild === 'xingsha' ? 5.4 : 3.25;
         if (r > 54 || a.act === 'out' || (r > 9 && !screen.intersectsSphere(sphere))) {
           if (b) {
             b.shadow.visible = false;
@@ -565,7 +588,7 @@ export class View {
           return;
         }
         if (!b) {
-          b = new Puppet(this.stage, a.role, a.boss, g.save.painter);
+          b = new Puppet(this.stage, appearance(a), a.boss, g.save.painter, a.wild);
           if (g.dream) b.root.traverse((o) => {
               if (o instanceof T.Mesh) {
                 o.castShadow = true;
@@ -614,7 +637,7 @@ export class View {
         }
         const move = moves[a.tech];
         const warn = danger && !a.landed;
-        if (warn && r < 15) this.danger[i].update(a);
+        if (warn && move.reach > 0 && r < 15) this.danger[i].update(a);
         const tag = down
           ? '本轮结束'
           : warn
@@ -632,11 +655,11 @@ export class View {
                       : '';
         this.mark(
           a,
-          a.boss ? 3.8 : down ? 1.2 : a.role === 'imp' ? 1.62 : 2.18,
+          a.wild ? wildlife[a.wild].height + 0.47 : a.boss ? 3.8 : down ? 1.2 : a.role === 'imp' ? 1.62 : 2.18,
           `${
             (i === g.lock ? '◇ ' : '') +
             (g.hunt?.role === a.role ? '<b style="color:#ff91a8">◎ 追猎 </b>' : '') +
-            title(a) +
+            (a.wild ? `<b style="color:${wildlife[a.wild].color}">✧ ${title(a)}</b>` : title(a)) +
             (tag ? `\u3000<strong>${tag}</strong>` : '')
           }<i><u style="width:${(100 * a.hp) / a.max}%"></u></i>${
             a.posture > 2 ? `<i class="poise"><u style="width:${Math.min(100, a.posture)}%"></u></i>` : ''
@@ -666,27 +689,20 @@ export class View {
         this.warning.position.set(vault.x, vault.y + 0.05, vault.z);
         this.warning.visible = g.unlock > 0;
         const o = g.objective;
-        if (o && (p.y >= -1 || p.z >= 119) && range(o, p) < 48) this.mark(o, 2.24, `◆ ${o.name}\u3000${Math.round(range(o, p))} m`, 'goal');
+        if (o && (!isBasement(p) || p.y >= -1) && range(o, p) < 48) this.mark(o, 2.24, `◆ ${o.name}\u3000${Math.round(range(o, p))} m`, 'goal');
         stores.forEach((s, i) => {
           if (!g.visited.includes(i) && range(p, s) < 16 && visible(p, s)) this.mark(s, 1.69, `<b style="color:${s.color}">＋ ${s.name}</b>`, 'shop');
         });
         this.gates.forEach((m, i) => {
           const q = g.doors[i];
-          if ((p.y >= -1 || p.z >= 119) && range(q, p) < 82) this.mark(q, 3, `⇡ ${q.name}\u3000${Math.round(range(p, q))} m`, 'gate');
+          if ((!isBasement(p) || p.y >= -1) && range(q, p) < 82) this.mark(q, 3, `⇡ ${q.name}\u3000${Math.round(range(p, q))} m`, 'gate');
         });
         for (const q of passage) if (range(q, p) < 22 && visible(q, p)) this.mark(q, 2.18, q.name, 'gate');
       }
       g.bursts.forEach((w, i) => {
-        const b = this.blasts[i] || {
-          red: ring(this.stage, w.radius, '#ff5830'),
-          fill: ring(this.stage, w.radius, '#ffad47'),
-        };
-        this.blasts[i] = b;
-        b.red.position.set(w.x, w.y + 0.11, w.z);
-        b.fill.position.set(w.x, w.y + 0.12, w.z);
-        b.fill.visible = true;
-        b.red.visible = b.fill.visible;
-        b.fill.scale.setScalar(1 - w.remaining / w.delay);
+        if (range(w, p) > 39) return;
+        this.blasts[i] ??= new FieldView(this.stage);
+        this.blasts[i].update(w);
       });
       if (!g.dream && !g.practice && installed(g.save, 0)) this.cabinets.forEach((cab, i) => {
           const q = posts[i];
@@ -709,6 +725,7 @@ export class View {
       this.renderer.shadowMap.enabled = false;
     } else {
       this.concealed = this.street.strings(cam.position, g.mode === 'title' ? null : p);
+      this.street.cull(cam.position, g.weather, !!g.outing.role);
       this.street.ground(g.save.quality);
       this.street.fountain(cam.position, g.time, g.save.quality);
       this.river.update(g, (q, y, t, c) => this.mark(q, y, t, c));

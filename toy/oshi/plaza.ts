@@ -12,7 +12,13 @@ const periwinkle = '#9892ff';
 
 // Two very different surfaces meet at the upper point of the star. The void
 // between the red sheet and the stone is open all the way through.
-function monument(scene: T.Scene) {
+let starModel:T.Group | undefined;
+export function monument(scene: T.Object3D) {
+  if (starModel) {
+    const copy = starModel.clone();
+    scene.add(copy);
+    return copy;
+  }
   const group = new T.Group();
   group.rotation.y = -0.117;
   scene.add(group);
@@ -172,6 +178,8 @@ function monument(scene: T.Scene) {
       }),
     ),
   );
+  // Cache the sculpture only. The fountain and the street glow stay outside.
+  starModel = group.clone();
   return group;
 }
 

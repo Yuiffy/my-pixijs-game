@@ -1,3 +1,4 @@
+import { altitude } from './relief';
 import * as T from 'three';
 import { BufferGeometryUtils } from 'three/addons';
 import type { Point } from './world';
@@ -6,6 +7,7 @@ type Part = (geo: T.BufferGeometry, mat: T.Material) => void;
 type Lamp = (x: number, y: number, z: number, part: Part) => void;
 
 function row(scene: T.Scene, locations: T.Vector3[], geometry: Map<T.Material, T.BufferGeometry[]>, wire: boolean) {
+  for (const pos of locations) pos.y = altitude(pos);
   const parts = Array.from(geometry, ([mat, geos]) => {
     const mesh = new T.InstancedMesh(BufferGeometryUtils.mergeGeometries(geos), mat, locations.length);
     const base = new T.Matrix4();
@@ -21,7 +23,7 @@ function row(scene: T.Scene, locations: T.Vector3[], geometry: Map<T.Material, T
   const center = new T.Vector3();
   return (eye: T.Vector3, p: Point | null) => {
     segment.start.copy(eye);
-    if (p) segment.end.set(p.x, p.y + 1.12, p.z);
+    if (p) segment.end.set(p.x, altitude(p) + 1.12, p.z);
     let hidden = 0;
     let touched = false;
     for (let i = 0; i < locations.length; i++) {

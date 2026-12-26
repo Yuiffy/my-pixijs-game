@@ -8,6 +8,8 @@ build.buildSync({
       'home-tech',
       'loft',
       'atlas',
+      'tactics',
+      'concourse-plan',
       'roam',
       'game',
       'jump',
@@ -35,6 +37,16 @@ build.buildSync({
       'arts',
       'elevated',
       'district',
+      'wildlife',
+      'wild-stages',
+      'patrol',
+      'relief',
+      'river-ground',
+      'east-plan',
+      'avenues',
+      'north-plan',
+      'outing',
+      'stroll',
     ]
       .map((m) => "export * from './" + m + "'")
       .join('\n'),
@@ -64,6 +76,7 @@ if (require.main === module) {
     ...sim.premium,
     ...sim.circuits,
     ...sim.outerDoors,
+    ...sim.districtDoors,
     sim.vault,
     ...spawns,
     ...caches,
@@ -77,12 +90,11 @@ if (require.main === module) {
     point(31, -17),
   ];
   console.log('nodes', sim.navCount, 'solid', sim.solids.length);
-  function test(first, to, dt = 1 / 60) {
+  const test = (first, to, dt = 1 / 60) => {
     const p = { ...first };
     let steps = 0,
       stuck = 0,
       path = route(p, to),
-      last = p.y,
       vy = 0;
     if (!path.length) return range(p, to) < 1 ? null : ['unreachable', first, to];
     while (range(p, to) > 0.73 && steps++ < 60 * 140) {
@@ -102,15 +114,14 @@ if (require.main === module) {
       if (!clear(p, 0.369)) return ['clip', first, to, p];
       stuck = Math.hypot(p.x - x, p.z - z) < 0.001 ? stuck + 1 : 0;
       if (stuck > 65) break;
-      last = p.y;
     }
     return range(p, to) > 0.73 ? ['stuck', first, to, p, path.slice(0, 2)] : null;
-  }
+  };
   const issues = [];
   for(const q of sim.entries){
     const [letter,street]=q.name.split(' · ');
     const title=sim.zone(q);
-    if(!title.includes(street)||!title.includes(letter+'口'))issues.push(['mislabeled entrance',q,title]);
+    if(street ? (!title.includes(street)||!title.includes(letter+'口')) : title!==q.name)issues.push(['mislabeled entrance',q,title]);
   }
   for(const name of ['五星广场','五星街','金鱼巷','公园路','柳江大桥','青云菜市','新华书店','客运码头','骑楼里']){
     const q=sim.sights.find(p=>p.name===name);

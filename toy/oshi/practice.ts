@@ -1,3 +1,5 @@
+import type { Encounter } from './wild-stages';
+import { wildActor, wildlife } from './wildlife';
 import { spaceJumps } from './jump';
 import { armament } from './crew';
 import type { Game } from './game';
@@ -8,8 +10,9 @@ import { opening } from './counter';
 
 export const circle = point(0, 41);
 export const exercises = ['对练', '不还手', '精英对练'];
-const create = (role: Role) => ({
+const create = (role: Role, site: Encounter | null) => ({
   role,
+  site,
   weapon: 0,
   style: 0,
   wins: 0,
@@ -25,23 +28,26 @@ export type Practice = ReturnType<typeof create>;
 function prepare(g: Game) {
   const c = g.practice!;
   const p = g.player;
-  const f = g.actors[1];
-  Object.assign(p, actor('cookie', point(circle.x, circle.z + 3.2), 0));
-  Object.assign(f, actor(c.role, point(circle.x, circle.z - 3.2), 1));
+  const { site } = c;
+  const f = site ? wildActor(site.role, site.perch, 1) : actor(c.role, point(circle.x, circle.z - 3.2), 1);
+  g.actors[1] = f;
+  const source = site ? site.start : point(circle.x, circle.z + 3.2);
+  Object.assign(p, actor('cookie', source, 0));
+  p.yaw = angle(p, f);
   p.weapon = c.weapon;
   p.charge = 100;
   f.weapon = armament(c.role);
   f.elite = c.style === 2 ? 1 : 0;
-  f.yaw = Math.PI;
+  f.yaw = angle(f, p);
   f.cooldown = 1.43;
-  f.max = c.style === 1 ? 999 : c.style === 2 ? 225 : 155;
+  f.max = c.style === 1 ? 999 : site ? f.max : c.style === 2 ? 225 : 155;
   f.hp = f.max;
   f.med = 0;
   g.slot = 1;
   g.spare = c.weapon === 1 ? 0 : 1;
   g.lock = 1;
-  g.pitch = 0.155;
-  g.yaw = 0;
+  g.pitch = site?.pitch ?? 0.155;
+  g.yaw = p.yaw;
   g.shake = 0;
   g.freeze = 0;
   g.buffer = '';
@@ -51,24 +57,28 @@ function prepare(g: Game) {
   g.album.streak = 0;
   c.rest = 0;
 }
-export function practice(g: Game, role: Role) {
+export function practice(g: Game, role: Role, site: Encounter | null = null) {
   g.reset();
-  g.practice = create(role);
-  g.raidName = '街头陪练';
+  g.practice = create(role, site);
+  g.raidName = site ? '异兽演练' : '街头陪练';
   g.mode = 'raid';
   g.doors = [];
   g.mob.rides = [];
-  g.actors = [g.player, actor(role, circle, 1)];
+  g.actors = [g.player];
   prepare(g);
+  if (site) {
+    g.say(site.tip, 1.2);
+    return;
+  }
   g.say(`蓝光按 F 弹反，破势后按 E 追击。红光用${spaceJumps(g) ? 'Z' : '空格'}翻滚。`, 4);
 }
 export function lesson(g: Game, code: string) {
   const c = g.practice!;
   if (code === 'KeyT' || code === 'KeyG' || /^Digit[1-6]$/.test(code)) {
-    if (code === 'KeyG') c.style = (c.style + 1) % exercises.length;
+    if (code === 'KeyG') c.style = (c.style + 1) % (c.site ? 2 : exercises.length);
     if (code.startsWith('Digit')) c.weapon = Number(code.slice(-1)) - 1;
     prepare(g);
-    g.say(`${exercises[c.style]} · ${names[c.role]}`, 1);
+    g.say(`${exercises[c.style]} · ${c.site ? wildlife[c.site.role].name : names[c.role]}`, 1);
     return true;
   }
   return c.rest > 0 || ['KeyH', 'KeyX'].includes(code);
@@ -93,6 +103,11 @@ export function spar(g: Game, dt: number) {
     if (c.rest <= 0) prepare(g);
     return true;
   }
+  if (c.site && dist(p, c.site.perch) > wildlife[c.site.role].leash) {
+    prepare(g);
+    g.say('离开了演练区，已回到起点。', 1.8);
+    return true;
+  }
   if (c.style === 1) {
     f.yaw = angle(f, p);
     if (f.hp < f.max && f.act === 'idle' && f.blink < -0.74) f.hp = f.max;
@@ -110,7 +125,18 @@ export function coach(g: Game) {
   const c = g.practice!;
   const a = g.actors[1];
   if (c.rest > 0) return `${c.wins} 胜 · ${c.losses} 负`;
+  if (c.site && dist(g.player, c.site.perch) > wildlife[c.site.role].leash - 4.5) return '再走远会重置演练';
   if (opening(g)) return '现在按 E 追击';
+  if (c.site && c.style !== 1) {
+    if (g.bursts.length) {
+      if (a.wild === 'sui') return '花要开了 · 离开花心';
+      if (a.wild === 'otter') return '浪来了 · 横移或起跳';
+      const next = g.bursts.reduce((u, v) => (u.remaining < v.remaining ? u : v));
+      return next.field?.inner ? '外圈 · 靠近巨像或起跳' : '内圈 · 拉开距离或起跳';
+    }
+    if ((a.act === 'light' || a.act === 'heavy') && !a.landed) return c.site.tip;
+    return '';
+  }
   if ((a.act === 'light' || a.act === 'heavy') && !a.landed) {
     const move = moves[a.tech];
     if (move.red) return `红光 · ${spaceJumps(g) ? 'Z' : '空格'}翻滚`;

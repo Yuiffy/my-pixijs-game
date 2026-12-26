@@ -65,8 +65,8 @@ function nap(b: Puppet, t: number) {
   if (localBone(b, 'Head', v)) b.pivot.position.set(-v.x, 0.819 - v.y, -v.z);
 }
 
-function bench(b: Puppet, s: DateSpot, t: number, partner: boolean) {
-  const side = partner ? 1 : -1;
+export function bench(b: Puppet, s: DateSpot, t: number, partner: boolean, mirror = 1) {
+  const side = (partner ? 1 : -1) * mirror;
   const breath = Math.sin(t * 1.74);
   const tree = s.act === 'tree';
   const chat = tree || s.act === 'chat';
@@ -84,11 +84,11 @@ function bench(b: Puppet, s: DateSpot, t: number, partner: boolean) {
     b.pivot.position.set(-v.x, (curled ? 0.957 : 0.9) + breath * 0.005 - v.y, -v.z);
     return;
   }
-  const left = chat ? side * 0.493 : s.act === 'lean' ? side * 0.305 : -0.476 + (small ? 0.67 : 0);
+  const left = chat ? side * 0.493 : s.act === 'lean' ? side * 0.305 : mirror * (-0.476 + (small ? 0.67 : 0));
   anchor(b, s, left, tree ? 0.965 : 0.043, chat ? -side * 0.275 : 0);
   sit(b, tree ? 0.564 : 0.506, t);
   if (small) {
-    b.pivot.rotation.z = chat ? 0.08 * breath : 0.26;
+    b.pivot.rotation.z = chat ? 0.08 * breath : 0.26 * mirror;
     return;
   }
   if (chat) {
@@ -107,24 +107,24 @@ function bench(b: Puppet, s: DateSpot, t: number, partner: boolean) {
     );
   } else if (s.act === 'lap') {
     if (partner) {
-      anchor(b, s, -0.383, 0.221);
+      anchor(b, s, -0.383 * mirror, 0.221);
       nap(b, t);
     } else {
-      b.turn('Head', 0.45, 0.17 + 0.06 * breath);
-      b.turn('Spine', 0.15, 0.08);
-      grip(b, 'Left', 0.052 + 0.058 * breath, 0.961 + 0.014 * breath, 0.302, 1, -0.5, -1);
-      grip(b, 'Right', -0.234, 0.78, 0.33, -1, -0.5, -1);
+      b.turn('Head', 0.45, mirror * (0.17 + 0.06 * breath));
+      b.turn('Spine', 0.15, 0.08 * mirror);
+      grip(b, mirror > 0 ? 'Left' : 'Right', mirror * (0.052 + 0.058 * breath), 0.961 + 0.014 * breath, 0.302, mirror, -0.5, -1);
+      grip(b, mirror > 0 ? 'Right' : 'Left', -0.234 * mirror, 0.78, 0.33, -mirror, -0.5, -1);
     }
   } else if (partner) {
     const lean = smoothstep(t, 0, 1.4);
-    b.turn('Spine', 0.15 * lean, -0.035, 0.56 * lean);
-    b.turn('Spine2', 0.103, 0, 0.125 * lean);
-    b.turn('Head', 0.153 + breath * 0.02, -0.095, 0.224 * lean);
+    b.turn('Spine', 0.15 * lean, -0.035 * mirror, 0.56 * lean * mirror);
+    b.turn('Spine2', 0.103, 0, 0.125 * lean * mirror);
+    b.turn('Head', 0.153 + breath * 0.02, -0.095 * mirror, 0.224 * lean * mirror);
     grip(b, 'Right', -0.04, 0.78, 0.39, -1, -0.4, -1);
     grip(b, 'Left', 0.057, 0.74, 0.35, 1, -1, -0.38);
   } else {
-    b.turn('Spine', -0.06, 0.068, -0.07);
-    b.turn('Head', 0.07, 0.18 + breath * 0.035, -0.08);
+    b.turn('Spine', -0.06, 0.068 * mirror, -0.07 * mirror);
+    b.turn('Head', 0.07, (0.18 + breath * 0.035) * mirror, -0.08 * mirror);
   }
 }
 
@@ -293,7 +293,7 @@ export class OutingView {
       }
       if (o.bond === 'hand' && partner && o.partner) {
         const mid = new T.Vector3().lerpVectors(hero.root.position, partner.root.position, 0.5);
-        mid.y = 0.48 * Math.min(hero.size, partner.size);
+        mid.y += 0.48 * Math.min(hero.size, partner.size);
         const left = hero.root.worldToLocal(mid.clone());
         const right = partner.root.worldToLocal(mid);
         const sign = left.x > 0 ? 1 : -1;

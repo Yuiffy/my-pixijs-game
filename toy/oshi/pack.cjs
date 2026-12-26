@@ -160,7 +160,12 @@ async function pack() {
     for (const file of fs.readdirSync(dir)) {
       if (!/\.(png|jpg|webp)$/.test(file)) continue;
       const full = dir + '/' + file;
-      if (file === 'branch.png')
+      // The distant bank projects into a small part of the view, even at
+      // 1440p. Keep the original photographs here, ship smaller mip sources.
+      if (/^jiang-(jiahe|panlong|wenhui)\.jpg$/.test(file)) {
+        const bytes = await sharp(full).resize({ width: 1280, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+        data[file] = 'data:image/webp;base64,' + bytes.toString('base64');
+      } else if (file === 'branch.png')
         data[file] =
           'data:image/webp;base64,' + (await sharp(full).webp({ quality: 89 }).toBuffer()).toString('base64');
       else

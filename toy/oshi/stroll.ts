@@ -1,6 +1,6 @@
 import type { Game } from './game';
 import type { Actor } from './entity';
-import { angle, clamp, clear, delta, dist, move, point, Point } from './world';
+import { angle, clamp, clear, delta, dist, move, point, Point, floor, range } from './world';
 import { route, shortcut, steer } from './nav';
 import { offset } from './outing-plan';
 import { mascot } from './crew';
@@ -26,7 +26,7 @@ export function dateHint(g: Game) {
   if (o.bond === 'ride') return '她在带路 · F 下来';
   if (o.bond === 'carry') return 'F 放下';
   if (o.bond === 'hand') return 'F 松手 · 长按 F 抱起';
-  if (dist(g.player, o.partner) > 2.6) return '';
+  if (range(g.player, o.partner) > 2.6) return '';
   return mascot(o.role) ? 'F 抱起' : 'F 牵手 · 长按 F 抱起 · R 让她抱你';
 }
 function sideSpot(g: Game) {
@@ -38,9 +38,10 @@ function sideSpot(g: Game) {
     [0, 0.8],
   ]) {
     const q = offset(p, side, front);
+    q.y = floor(q.x, q.z, p.y);
     if (q.z < -139 && clear(q, 0.32) && shortcut(p, q)) return q;
   }
-  return point(p.x, p.z);
+  return point(p.x, p.z, p.y);
 }
 export function releaseDate(g: Game) {
   const o = g.outing;
@@ -60,7 +61,7 @@ export function dateGesture(g: Game, key: string) {
     const p = g.player;
   if (!o.role || !o.partner || o.site || p.jumping || p.act !== 'idle') return;
   if (key === 'up' && o.pressed < 0) return;
-  if (o.bond === 'free' && dist(p, o.partner) > 2.6) {
+  if (o.bond === 'free' && range(p, o.partner) > 2.6) {
     o.pressed = -1;
     return;
   }
@@ -80,7 +81,7 @@ export function dateGesture(g: Game, key: string) {
     o.path = [];
     o.blocked = 0;
     o.partner.yaw = p.yaw;
-    Object.assign(o.partner, point(p.x, p.z));
+    Object.assign(o.partner, point(p.x, p.z, p.y));
   } else o.bond = hold || mascot(o.role) ? 'carry' : 'hand';
 }
 
@@ -108,13 +109,21 @@ function lead(g: Game, a: Actor, dt: number) {
   if (Math.abs(delta(a.yaw, yaw)) > 0.65) return;
   const v = 1.53 + 0.15 * Math.sin(g.time);
   move(a, Math.sin(yaw) * v * dt, -Math.cos(yaw) * v * dt, 0.42);
+  settle(a, dt);
   const step = dist(p, a);
   o.blocked = step < dt * 0.21 ? o.blocked + dt : 0;
   a.pace = step / dt;
   a.walk += step * 2.56;
-  Object.assign(p, point(a.x, a.z), { yaw: a.yaw });
+  Object.assign(p, point(a.x, a.z, a.y), { yaw: a.yaw });
 }
 
+// Walking companions are separate from raid actors; give them the same
+// support on the footbridge, gallery and shallow theatre steps.
+function settle(a:Actor, dt:number) {
+  const ground = floor(a.x, a.z, a.y);
+  a.vy = ground >= a.y - 0.29 ? 0 : a.vy - dt * 21;
+  a.y = a.vy === 0 ? ground : Math.max(ground, a.y + dt * a.vy);
+}
 export function stroll(g: Game, a: Actor, dt: number) {
   const o = g.outing;
     const p = g.player;
@@ -124,14 +133,14 @@ export function stroll(g: Game, a: Actor, dt: number) {
     return;
   }
   if (o.bond === 'carry') {
-    Object.assign(a, point(p.x, p.z));
+    Object.assign(a, point(p.x, p.z, p.y));
     return;
   }
   if (o.bond === 'hand') {
     Object.assign(a, sideSpot(g), { yaw: p.yaw, pace: p.pace, walk: p.walk + 0.15 });
     return;
   }
-  const d = dist(p, a);
+  const d = range(p, a);
     const walking = p.pace > 0.1;
   const { trail } = o;
   if (walking !== o.moving) {
@@ -147,9 +156,17 @@ export function stroll(g: Game, a: Actor, dt: number) {
   }
   while (trail.length && (d < 2.25 || dist(a, trail[0]) < 0.52)) trail.shift();
   const follow = offset(p, 1.02 + 0.14 * Math.sin(g.time * 0.83), -0.91);
+  follow.y = floor(follow.x, follow.z, p.y);
   // Footprints guide corners only. On open pavement aim beside the player.
-  const beside = clear(follow, 0.32) && shortcut(a, follow);
-  const target = beside ? follow : trail.length && d > 2.25 ? steer(a, p, trail) : p;
+  const beside = Math.abs(follow.y - p.y) < 0.3 && clear(follow, 0.32) && shortcut(a, follow);
+  // When a runner turns a corner on the stairs the nearest point in XZ
+  // can be a whole floor below. Recover via the actual landing.
+  if (!beside && (o.blocked > 0.55 || Math.abs(p.y - a.y) > 1.55) && g.time > o.paused && !p.jumping) {
+    o.path = route(a, p);
+    o.paused = g.time + 0.59;
+  }
+  if (beside) o.path.length = 0;
+  const target = beside ? follow : o.path.length ? steer(a, p, o.path) : trail.length && d > 2.25 ? steer(a, p, trail) : p;
   const r = dist(a, target);
   const idle = !walking && g.time > o.rest && d < 2;
   const pause = walking && g.time < o.react && d < 3;
@@ -159,15 +176,17 @@ export function stroll(g: Game, a: Actor, dt: number) {
   const speed = idle || pause ? 0 : Math.max(catchUp, clamp((r - 0.22) * 2.4, 0, 6.3));
   o.speed += clamp(speed - o.speed, -dt * 14, dt * (d > 2.5 ? 11 : 5.2));
   const stride = Math.min(r, o.speed * dt);
-  const from = point(a.x, a.z);
+  const from = point(a.x, a.z, a.y);
   if (stride > 0.00001) move(a, ((target.x - a.x) * stride) / r, ((target.z - a.z) * stride) / r, 0.27);
+  settle(a, dt);
   const step = dist(a, from);
+  o.blocked = stride > 0.001 && step < 0.1 * dt ? o.blocked + dt : 0;
   a.pace = step / dt;
   a.walk += step * 2.49;
   const look = idle && Math.sin(g.time * 0.88) < -0.25 ? angle(a, point(0, -208)) : angle(a, p);
   const yaw = step > 0.001 ? angle(from, a) : look;
   a.yaw += clamp(delta(a.yaw, yaw), -dt * 3.8, dt * 3.8);
-  if (d > 14 && step < dt * 0.3) {
+  if (d > 14 && o.blocked > 1.3) {
     const near = trail.find((b) => dist(p, b) < 3 && clear(b));
     if (near) Object.assign(a, near);
     trail.length = 0;

@@ -1,7 +1,12 @@
+import { jiefang, starWalk, sidestreets, onRoad } from './avenues';
+import { northZone } from './north-plan';
+import { easternZone, gateX, gateZ } from './east-plan';
+import { altitude, bridgeStart, bridgeEnd, bridgeRise, datum, reliefTrace } from './relief';
 import { arcadeWalls } from './arcade-plan';
 import { shore } from './river-ground';
 import { foodGate, promenadePlan } from './promenade-plan';
 import { bookWalls, bookRamps, bookName } from './book-plan';
+import { nearMouth } from './underground-plan';
 import { level, inside, edges, underground, surfaceTrace, undergroundName } from './tunnel';
 import { parts, tiny, origin, bedroomName } from './mini-plan';
 import { district, outerBoxes, outerSpawn, outerZones, onLand } from './district';
@@ -10,7 +15,7 @@ import { expansion, links } from './elevated';
 export type Point = { x: number; z: number; y: number };
 export const point = (x: number, z: number, y = 0): Point => ({ x, z, y });
 export const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
-export const range = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+export const range = (a: Point, b: Point) => Math.hypot(a.x - b.x, altitude(a) - altitude(b), a.z - b.z);
 export const angle = (a: Point, b: Point) => Math.atan2(b.x - a.x, a.z - b.z);
 export const delta = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 export const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x));
@@ -26,7 +31,7 @@ export function random(seed: number) {
     return seed / 4294967296;
   };
 }
-export const half = 216;
+export const half = 292;
 export type Solid = Point & { w: number; d: number; h: number; type: string };
 export const solids: Solid[] = [];
 function rect(l: number, t: number, r: number, b: number, h: number, type = 'block', y = 0) {
@@ -34,16 +39,23 @@ function rect(l: number, t: number, r: number, b: number, h: number, type = 'blo
 }
 // Orthogonalised, compressed street plan. Jiefang runs north/south, Zhongshan across, Wuxing hooks east.
 for (const r of district) rect(...r);
-rect(-84, -84, -51, -61, 23);
+rect(-65, -84, -51, -61, 23);
+rect(-84, -67, -65, -61, 17);
+rect(-81, -83, -75, -75, 12);
 rect(-44, -84, -10, -61, 25);
 rect(7, -84, 48, -64, 17);
 rect(48, -84, 84, -52, 26);
-rect(-84, -52, -65, -26, 15);
-rect(-84, -20, -65, -8, 11);
+rect(-84, -52, -65, -40, 15);
+rect(-83, -40, -76, -30, 12);
+rect(-68, -40, -65, -26, 15);
+rect(-84, -21, -65, -17, 11);
 rect(8, -47, 30, -30, 20);
 rect(30, -41, 42, -36, 20);
 rect(50, -43, 60, -30, 11);
-rect(69, -44, 84, -9, 23);
+// The lit passage under the gallery continues into Zhongshan East Road.
+rect(69, -44, 84, -22.8, 23, 'cinema');
+rect(69, -16.2, 84, -9, 23, 'cinema');
+rect(69, -22.8, 84, -16.2, 18.35, 'cinema', 4.65);
 rect(50, -23, 60, -10, 13);
 rect(-84, 9, -62, 39, 18);
 // Offset passages break the long line of fire from the east-west road.
@@ -128,7 +140,7 @@ for (const [x, z] of [
   [-60, 4],
   [63, 4],
   [63, -48],
-  [4, 61],
+  [7.65, 61],
   [-59, 17],
   [-29, 59],
   [27, 50],
@@ -209,8 +221,8 @@ export const caches = [
   point(21, 6),
   point(-8, -25),
 ];
-export const outerCaches = outerBoxes.map(([x, z, y]) => point(x, z, y ?? shore(z)));
-export const outposts = outerSpawn.map(([x, z]) => point(x, z, shore(z)));
+export const outerCaches = outerBoxes.map(([x, z, y]) => point(x, z, y ?? shore(z, x)));
+export const outposts = outerSpawn.map(([x, z]) => point(x, z, shore(z, x)));
 export const within = (p: Point, s: Solid, pad = 0) => Math.abs(p.x - s.x) < s.w / 2 + pad && Math.abs(p.z - s.z) < s.d / 2 + pad;
 // Local broadphase for surface and collider queries.
 const bins = new Map<number, Solid[]>();
@@ -242,6 +254,7 @@ export function walkable(s: Solid) {
 // Keep support and collision footprints identical at slab edges. Stair treads
 // still use their own narrow run and wider crosswise margin.
 export const footRadius = 0.37;
+const onAbutment = (x: number, z: number) => x > 226.07 && x < 237.93 && z >= bridgeStart - 0.001 && z <= bridgeEnd;
 export function floor(x: number, z: number, y: number) {
   let ground = tiny(x) ? 0 : level(x, z, y);
   for (const s of candidates(x, z)) {
@@ -256,10 +269,16 @@ export function floor(x: number, z: number, y: number) {
       Math.abs(z - s.z) <= s.d / 2 + (s.d > 1 ? edge : margin)
     ) ground = height;
   }
+  // Collision boxes below the bridge are discretised for the broad phase.
+  // The actual walkable top is the same continuous surface as the asphalt.
+  if (onAbutment(x, z) && ground > 0) {
+    const deck = bridgeRise(z);
+    if (deck <= y + 0.31) return deck;
+  }
   return ground;
 }
 export function clear(p: Point, r = footRadius, h = 1.65) {
-  if (p.y < 0 && ((p.z < 119 && !inside(p.x, p.z)) || level(p.x, p.z, p.y) > p.y + 0.31)) return false;
+  if (p.y < 0 && ((p.x < 150 && p.z < 119 && !inside(p.x, p.z)) || level(p.x, p.z, p.y) > p.y + 0.31)) return false;
   for (const s of candidates(p.x, p.z)) {
     if (p.y >= s.y + s.h - 0.01 || p.y + h <= s.y) continue;
     if (walkable(s) && p.y + 0.31 >= s.y + s.h) continue;
@@ -272,12 +291,17 @@ export function move(p: Point & { jumping?: boolean }, dx: number, dz: number, r
   // A basement approach to the back of a ramp also samples the street above.
   // Limit the total rise before changing levels, including a two-axis turn.
   // Applying the walking step to a jump would boost its arc on every tread.
-  const top = p.y + (p.jumping ? 0 : 0.31);
+  const top = p.y + 0.31;
   for (const k of ['x', 'z'] as const) {
     test[k] += k === 'x' ? dx : dz;
-    const y = floor(test.x, test.z, p.y);
-    test.y = Math.max(y, p.y);
-    if (y <= top && clear(test, r)) {
+    const shift = p.jumping ? datum(p.x, p.z) - datum(test.x, test.z) : 0;
+    const y = floor(test.x, test.z, p.y + shift);
+    // Returning north on the level bridge decreases local Y. Treating
+    // that as a fall would lift a runner above the surface every few steps.
+    const followingDeck = !p.jumping && y < p.y && (onAbutment(p.x, p.z) || onAbutment(test.x, test.z)) &&
+      Math.abs(p.y - bridgeRise(p.z)) < 0.001 && Math.abs(y - bridgeRise(test.z)) < 0.001;
+    test.y = followingDeck ? y : Math.max(y, p.y + shift);
+    if (y <= (p.jumping ? p.y + shift : top) && clear(test, r)) {
       p[k] = test[k];
       p.y = test.y;
     } else test[k] = p[k];
@@ -285,6 +309,9 @@ export function move(p: Point & { jumping?: boolean }, dx: number, dz: number, r
 }
 // Slab ray intersection shared by camera and combat.
 export function trace(a: Point, b: Point, pad = 0) {
+  return reliefTrace(a, b, pad, tracePlane);
+}
+function tracePlane(a:Point, b:Point, pad:number) {
   let best = surfaceTrace(a, b);
   for (const s of Math.abs(a.x - b.x) + Math.abs(a.z - b.z) < 1
     ? candidates(a.x, a.z)
@@ -317,29 +344,31 @@ export const visible = (a: Point, b: Point) => trace(eye(a), eye(b)) >= 1;
 export function zone(p: Point) {
   if (tiny(p.x)) return bedroomName(p.x, p.z, p.y);
   if (p.z >= 108 && p.z <= 153 && Math.abs(p.x + 88) <= 4.4 && p.y > 0.1) return '柳江大桥';
-  if (p.y < -0.1 && p.z < 119) return undergroundName(p.x, p.z);
-  if (p.z < -137) return Math.abs(p.x + 26) < 3 && p.z >= -157 ? '人民广场 · F口' : '人民广场';
+  if (p.y < -0.1 && p.x < 150 && p.z < 119) return undergroundName(p.x, p.z);
+  const mouth = p.y < 2.7 && nearMouth(p.x, p.z);
+  if (mouth) return mouth.source ? mouth.name : `${mouth.name} · ${mouth.letter}口`;
+  if (p.z < -137) return northZone(p);
   if (p.z < -120) return '五一路';
   // Street names are reserved for verified blocks. The nearest generic
   // neighbourhood below is deliberately not used to extrapolate a road.
   if (p.z > 136 && p.z < 148 && Math.abs(p.x) < 22 && p.y > 2.7) return '观江平台';
+  const eastern = easternZone(p);
+  if (eastern) return eastern;
   if (p.z >= 140 && p.x > 100 && p.y < 0) return '步道东段';
-  if (p.x >= -51 && p.x <= -43 && p.z >= -86 && p.z <= -81) return '百货北巷 · A口';
-  if (p.x >= -120 && p.x <= -114 && Math.abs(p.z + 1) <= 3.3) return '市场西口 · B口';
-  if (p.x >= 71 && p.x <= 76 && Math.abs(p.z) <= 3) return '东街口 · C口';
-  if (p.x >= -92 && p.x <= -84 && p.z >= 85 && p.z <= 93) return '龙城路桥头 · E口';
   if (Math.abs(p.x + 88) <= 6 && p.z >= 68 && p.z < 120) return '龙城路桥头';
   if (Math.abs(p.x + 88) <= 6 && p.z >= 120 && p.z <= 153) return '柳江大桥下';
-  if (p.x >= -56 && p.x <= -41 && p.z >= 104 && p.z <= 119) return '曙光中路 · D口';
+  if (p.y < 3 && p.z >= 91 && p.z < 112 && p.x > 8 && p.x < 19.5) return '沿江小巷';
+  if (p.y < 3 && p.z >= 112 && p.z < 123 && p.x > -42 && p.x < 48.5) return '滨江步道入口';
   if (p.z >= 123 && p.z <= 153 && p.x > -84 && p.x < -25 && p.y < 0) return '滨江步道';
-  if (p.z >= -72 && p.z < 68 && Math.abs(p.x + 88) <= 5) return '龙城路';
+  if (p.z >= -120 && p.z < 68 && onRoad(sidestreets[2], p.x, p.z, 1.2)) return '龙城路';
   if (p.z >= 113 && p.z <= 124 && p.x > 87) return '滨江东路';
-  if (p.z >= 81 && p.z <= 94 && p.x > -84 && p.x < 86) return p.x < 39 ? '曙光中路' : '曙光东路';
+  if (p.y < 3 && p.z > 75 && p.z < 80.8 && p.x >= -11.5 && p.x <= 1.5) return '南口车站';
+  if (p.z >= 78 && p.z <= 91 && p.x > -84 && p.x < 86 && p.y < 3) return p.x < 48.5 ? '曙光中路' : '曙光东路';
   if (p.z >= 111 && p.z <= 119 && p.x >= -83 && p.x < -42) return '曙光中路';
   if (p.x >= 31 && p.x <= 79 && p.z >= 33 && p.z <= 84) return '骑楼里';
   if (p.x >= 30 && p.x <= 39 && p.z > -107 && p.z < -90) return '金鱼巷口';
   if (p.y < 3 && Math.abs(p.x - foodGate.x) < foodGate.half && Math.abs(p.z - foodGate.z) < 5) return foodGate.name;
-  if (p.y < 3 && p.x >= 49 && p.x < 65 && p.z > -30 && p.z < -23) return '中山东路';
+  if (p.y < 3 && p.x >= 49 && p.x < 65 && p.z > -26.7 && p.z < -21.8) return '中山东路';
   if (p.x >= 62 && p.x <= 87 && p.z >= -48 && p.z <= -23) return '星光影城外';
   const bookstore = bookName(p);
   if (bookstore) return bookstore;
@@ -348,7 +377,7 @@ export function zone(p: Point) {
   if (p.x >= 80 && p.x <= 123 && p.z > 31 && p.z < 80) return p.y > 7.5 ? '酒店天台' : p.y > 3 ? '酒店平台' : '观景酒店';
   if (p.x >= -61 && p.x <= -30 && p.z >= 9 && p.z <= 47) return '夜市';
   if (p.z <= -107 && p.x >= 7 && p.x <= 58) return '金鱼巷';
-  if (p.z >= -90 && p.z <= -84 && p.x >= -49 && p.x <= 92) return '公园路';
+  if (p.z >= -94 && p.z <= -83 && p.y < 3 && onRoad(sidestreets[0], p.x, p.z, 1.26)) return '公园路';
   if (
     p.x > 7 &&
     p.x < 62 &&
@@ -357,12 +386,12 @@ export function zone(p: Point) {
     Math.abs(Math.hypot(Math.max(0, p.x - 14), p.z + 26) - 34) < 11
   ) return p.y > 3 ? '五星环廊' : '五星街';
   if (p.x >= -128 && p.x <= -100 && p.z >= 43 && p.z < 82) return p.y > 3 ? '菜市晒台' : '青云菜市';
-  if (p.x > 86 && p.x < 142 && p.z > 84 && p.z < 115) return p.y > 3 ? '东门城墙' : '东门城楼';
   if (p.x >= -57 && p.x <= -11 && p.z >= -52 && p.z <= -26) return p.y > 7.5 ? '百货天台' : p.y > 2.6 ? '百货二楼' : '百货中庭';
+  if (p.y < 2.7 && p.x > 9 && p.x < 47 && p.z > -23 && onRoad(starWalk, p.x, p.z, 0.65)) return starWalk.name;
   if (p.z >= -22 && p.z <= -10 && p.x > 11 && p.x < 42) return p.y > 2 ? '东侧停车楼顶' : '五星街停车场';
   if (Math.abs(p.x) < 8 && p.z >= -68 && p.z <= -12 && p.y < 3) return '解放南路';
   if (Math.abs(p.x) < 11 && Math.abs(p.z) < 12) return '五星广场';
-  if (Math.abs(p.x) <= 8 && p.z >= 12 && p.z < 61) return '解放南路';
+  if (p.z >= 12 && p.z < 78 && p.y < 3 && onRoad(jiefang, p.x, p.z, 2.56)) return '解放南路';
   if (Math.abs(p.z) <= 7 && p.x <= -11 && p.x > -83) return '中山中路';
   if (p.y > 3 && p.z < -3) return p.x < -14 ? '西侧连廊' : '空中步道';
   let result = '';
@@ -427,6 +456,6 @@ export const premium = [
   point(11, 14, 4.5),
   point(20, 32, 4.5),
   point(15, 26),
-  point(104, 100, 4.5),
-  point(121, 101, 4.5),
+  point(gateX - 9, gateZ, 4.5),
+  point(gateX + 8, gateZ + 0.5, 4.5),
 ];

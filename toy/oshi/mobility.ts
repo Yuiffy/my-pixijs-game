@@ -27,9 +27,12 @@ const parking = [
   [-88, 142, pi],
   [-89, -42, pi],
   [6.6, -26, pi],
+  [154, -4.8, pi],
+  [193, 45, pi],
+  [218, 76, -pi / 2],
 ];
 export const garage = () => ({
-  rides: parking.map(([x, z, yaw], i) => ({ ...point(x, z, shore(z)), yaw, id: i, power: 100, wheels: 0 })),
+  rides: parking.map(([x, z, yaw], i) => ({ ...point(x, z, shore(z, x)), yaw, id: i, power: 100, wheels: 0 })),
   index: -1,
   speed: 0,
   lean: 0,
@@ -48,7 +51,11 @@ export function road(x: number, z: number, y: number) {
     const deck = Math.min(4.5, (z - 108) * 0.375);
     if (Math.abs(y - deck) < 0.81) return floor(x, z, deck);
   }
-  return shore(z);
+  if (z >= 55.99 && z < 92 && Math.abs(x - 232) < 6.3) {
+    const deck = Math.min(4.5, (z - 56) * 0.375);
+    if (Math.abs(y - deck) < 0.81) return floor(x, z, deck);
+  }
+  return shore(z, x);
 }
 export function nearbyRide(g: Game) {
   const p = g.player;
@@ -174,7 +181,7 @@ export function ride(g: Game, dt: number) {
   v.y = p.y;
   const travelled = dist(start, p);
   m.trip += travelled;
-  if (!g.roaming)g.save.mileage += travelled;
+  if (!g.roaming) g.save.mileage += travelled;
   v.x = p.x;
   v.z = p.z;
   v.yaw = p.yaw;

@@ -1,6 +1,6 @@
 import type { Save } from './game';
-import type { Point } from './world';
-import type { Furniture } from './furnish';
+import { point, type Point } from './world';
+import type { Furniture } from './home-catalogue';
 
 // Stair treads and navigation share a single rise profile. Furniture heights stay floor-relative.
 export const stairZ = 2.72;
@@ -30,8 +30,24 @@ export type Activity =
   | 'pool'
   | 'ping'
   | 'mop'
-  | 'sweep';
-export type Spot = Point & { id: string; act: Activity; yaw: number; label: string; seat?: Point };
+  | 'sweep'
+  | 'read'
+  | 'feed'
+  | 'garden'
+  | 'paint'
+  | 'swing'
+  | 'tea'
+  | 'frame';
+export type Spot = Point & {
+  id: string;
+  act: Activity;
+  yaw: number;
+  label: string;
+  seat?: Point;
+  pressedAt?: number;
+  swingBoost?: number;
+  touches?: number;
+};
 const pi = Math.PI;
 export const wings = [20, 31, 40, 48, 58, 66];
 // The foot bath and vanity unlock together but have independent approach points.
@@ -63,7 +79,12 @@ export const equipment: Block[] = [
 ];
 export function loftClear(s: Save, x: number, z: number, y = 0, pad = 0.31) {
   if (!s.homeTech.loft || x < 20.12 + pad || x > 65.88 - pad || Math.abs(z) > 6.88 - pad) return false;
-  if (s.homeTech.wash && y < 0.92 && Math.abs(x - (footBath.x - 0.28)) < 0.71 + pad && Math.abs(z - footBath.z) < 0.47 + pad) return false;
+  if (
+    s.homeTech.wash &&
+    y < 0.92 &&
+    Math.abs(x - (footBath.x - 0.28)) < 0.71 + pad &&
+    Math.abs(z - footBath.z) < 0.47 + pad
+  ) return false;
   for (let i = 1; i < wings.length - 1; i++) if (Math.abs(x - wings[i]) < pad + 0.14 && (Math.abs(z) > 1.72 - pad || y > 2.84)) return false;
   if (x < 37.35 && x > 31 && z < -4.4 + pad && !s.homeTech.balcony) return false;
   if (x > 31 && Math.abs(x - 37.35) < 0.1 + pad && z < -4.4 + pad) return false;
@@ -71,7 +92,61 @@ export function loftClear(s: Save, x: number, z: number, y = 0, pad = 0.31) {
   for (const [key, cx, cz, w, d, h] of equipment) if (s.homeTech[key] && y < h && Math.abs(x - cx) < w * 0.5 + pad && Math.abs(z - cz) < d * 0.5 + pad) return false;
   return true;
 }
+export function extraSeats(f: Furniture, id: string): Spot[] {
+  if (f.kind < 9) {
+    const solo = extraSeat(f, id);
+    return solo ? [solo] : [];
+  }
+  const a = (f.turn * pi) / 2;
+  function at(side: number, forward: number, y = 0) {
+    return {
+      x: f.x + side * Math.cos(a) + forward * Math.sin(a),
+      z: f.z - side * Math.sin(a) + forward * Math.cos(a),
+      y,
+    };
+  }
+  const sit = (
+    act: Activity,
+    label: string,
+    d: number,
+    side: number,
+    depth: number,
+    height: number,
+    face = false,
+    second = false,
+  ): Spot => ({
+    id: id + (second ? 'r' : ''),
+    ...at(side, d),
+    seat: at(side, depth, height),
+    yaw: (face ? 0 : pi) - a,
+    act,
+    label,
+  });
+  const face = (act: Activity, label: string, d: number): Spot => ({ id, ...at(0, d), yaw: -a, act, label });
+  switch (f.kind) {
+    case 9:
+      return [sit('read', '坐下读书', 1.087, -0.093, 0.217, 0.523)];
+    case 10:
+      return [face('feed', '观赏游鱼', 0.887)];
+    case 11:
+      return [face('garden', '照料茉莉', 0.936)];
+    case 12:
+      return [face('paint', '画水彩', 0.951)];
+    case 13:
+      return [sit('swing', '荡秋千', 1.362, 0, 0.083, 0.597)];
+    case 14:
+      return [
+        sit('tea', '坐下品茶', 1.461, -0.463, 0.448, 0.483, true),
+        sit('tea', '坐下品茶', 1.461, 0.463, 0.448, 0.483, true, true),
+      ];
+    case 15:
+      return [face('frame', '翻看合影', 0.913)];
+    default:
+      return [];
+  }
+}
 export function extraSeat(f: Furniture, id: string): Spot | undefined {
+  if (f.kind >= 9) return extraSeats(f, id)[0];
   if (![0, 4, 6, 8].includes(f.kind)) return;
   const a = (f.turn * pi) / 2;
   const d = f.kind === 8 ? 1.82 : 1.01;
@@ -91,11 +166,14 @@ export function extraSeat(f: Furniture, id: string): Spot | undefined {
 export function loftSpots(s: Save): Spot[] {
   const out: Spot[] = [];
   s.layout.forEach((f, i) => {
-    const seat = extraSeat(f, `extra${i}`);
-    if (!seat) return;
-    if (seat.x > 17 && !loftClear(s, seat.x, seat.z)) return;
-    if (seat.x <= 17 && (Math.abs(seat.z) > 4.96 || seat.x < (s.room >= 1 ? -14 : -5) || seat.x > (s.room >= 2 ? 14 : 5))) return;
-    out.push(seat);
+    for (const seat of extraSeats(f, `extra${i}`)) {
+      if (seat.x > 17 && !loftClear(s, seat.x, seat.z)) continue;
+      if (
+        seat.x <= 17 &&
+        (Math.abs(seat.z) > 4.96 || seat.x < (s.room >= 1 ? -14 : -5) || seat.x > (s.room >= 2 ? 14 : 5))
+      ) continue;
+      out.push(seat);
+    }
   });
   if (!s.homeTech.loft) return out;
   function at(
@@ -148,4 +226,34 @@ export function loftSpots(s: Save): Spot[] {
     at('ping', side < 0 ? 'ping' : 'ping2', 'ping', '打乒乓球', x, 3.8, (-side * pi) / 2);
   }
   return out;
+}
+export function amenities(save: Save) {
+  const choices: Spot[] = [
+    ...loftSpots(save),
+    ...[2.09, 3.11].map((z, n): Spot => ({
+      id: `homeBed${n}`,
+      act: 'sleep',
+      label: '躺床休息',
+      yaw: -Math.PI / 2,
+      ...point(1.58, z),
+      seat: point(3.82, z, 0.74),
+    })),
+    { id: 'homeWash', act: 'wash', label: '洗脸', yaw: Math.PI, ...point(-3.75, 3.91) },
+    { id: 'homeCook', act: 'cook', label: '准备晚餐', yaw: Math.PI, ...point(-2.13, 3.91) },
+    { id: 'homeDrink', act: 'drink', label: '拿冷饮', yaw: Math.PI * 0.75, ...point(3.36, 4.07) },
+  ];
+  if (save.room >= 2) {
+    for (let n = 0; n < 3; n++) {
+      const z = -1.24 + n * 1.16;
+      choices.push({
+        id: `lounge${n}`,
+        act: 'sit',
+        label: '坐沙发',
+        yaw: -Math.PI / 2,
+        ...point(11.64, z),
+        seat: point(12.54, z, 0.625),
+      });
+    }
+  }
+  return choices;
 }

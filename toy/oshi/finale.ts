@@ -30,7 +30,7 @@ export const finaleState = () => ({
 
 // Check the floor too. A jump on the F stairs must not start combat through the ceiling.
 function onSquare(p: Point) {
-  return p.z <= -135 && p.z > -213 && Math.abs(p.x) < 54 && p.y >= -0.2 && floor(p.x, p.z, p.y) >= -0.2;
+  return p.z <= -135 && p.y >= -0.2 && floor(p.x, p.z, p.y) >= -0.2;
 }
 
 // A seated guest may start inside a bench. Find a free patch beside it, including
@@ -88,7 +88,6 @@ function muster(g: Game) {
   if (f.wave === 1) {
     f.active = true;
     g.focus = null;
-    g.save.foundPassage = true;
     f.overtime = Math.max(0, 240 - g.remaining);
     g.say('人民广场 · 铜鼓将正在集结守卫', 5);
     return;
@@ -168,6 +167,12 @@ function starfall(g: Game, boss: Actor) {
 export function finaleTick(g: Game, dt: number) {
   const f = g.finale;
   if (g.roaming || g.practice || g.dream || f.won || !onSquare(g.player)) return false;
+  // The north-west underpass now also serves Bayi Road. Reaching
+  // that pavement alone must not start a fight across the block.
+  // A walker emerging on the north pavement has already solved the crossing,
+  // even when leaving by the west stairs and staying outside the arena.
+  g.save.foundPassage = true;
+  if (!f.active && (Math.abs(g.player.x) > 53 || g.player.z < -216)) return false;
   if (!f.active) muster(g);
   f.elapsed += dt;
   if (f.wait > 0) {

@@ -1,3 +1,5 @@
+import type { Wild } from './wildlife';
+import { altitude } from './relief';
 import { guestNames, visitors, profile } from './crew';
 import type { Move } from './combat';
 import { point, Point } from './world';
@@ -78,7 +80,7 @@ export function actor(role: Role, p: Point, id: number) {
     cooldown: 0,
     vy: 0,
     jumping: false,
-    jumpHigh: p.y,
+    jumpHigh: altitude(p),
     landTime: 0,
     grace: 0,
     combo: 0,
@@ -111,6 +113,9 @@ export function actor(role: Role, p: Point, id: number) {
     machine: false,
     guard: 0,
     breed: 0,
+    wild: null as Wild | null,
+    wildAim: null as Point | null,
+    explained: false,
     riding: false,
     zipping: false,
     elite: 0,

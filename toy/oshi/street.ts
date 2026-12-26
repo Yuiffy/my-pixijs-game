@@ -1,3 +1,4 @@
+import { lampPosts } from './avenues';
 import * as T from 'three';
 import { random, Solid, solids } from './world';
 import { basic, std, texture, gradient, paint } from './materials';
@@ -8,11 +9,13 @@ type Cube = (m: Mat, x: number, y: number, z: number, w: number, h: number, d: n
 type Put = (g: T.BufferGeometry, m: Mat) => void;
 type Pool = (x: number, y: number, z: number, w: number, d: number, color: string) => void;
 const up = new T.Vector3(0, 1, 0);
-function segment(x: number, y: number, z: number, u: number, v: number, w: number, r: number, end = r) {
+export function segment(x: number, y: number, z: number, u: number, v: number, w: number, r: number, end = r) {
   const p = new T.Vector3(x, y, z);
   const q = new T.Vector3(u, v, w);
   const m = p.clone().lerp(q, 0.5);
-  const g = new T.CylinderGeometry(end, r, p.distanceTo(q), 7);
+  // The fine twigs end inside the leaves and the bamboo picks inside
+  // the fruit. Their end caps used to cost more than the foliage itself.
+  const g = new T.CylinderGeometry(end, r, p.distanceTo(q), r < 0.035 ? 4 : 7, 1, r < 0.075);
   g.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, q.sub(p).normalize()));
   return g.translate(m.x, m.y, m.z);
 }
@@ -154,20 +157,7 @@ export function street(cube: Cube, put: Put, pool: Pool) {
   }
   const basicRed = basic('#fc3923');
   // Street lamps, road paint and drainage details
-  for (const [x, z] of [
-    [-7, 8],
-    [7, 39],
-    [7, -28],
-    [-7, -49],
-    [-31, 7],
-    [30, 7],
-    [63, -6],
-    [-57, -6],
-    [-57, 43],
-    [56, 27],
-    [6, 69],
-    [-8, -69],
-  ]) {
+  for (const [x, z] of lampPosts) {
     const dir = x > 0 ? -1 : 1;
     put(segment(x, 0.01, z, x, 5.34, z, 0.102, 0.063), iron);
     put(segment(x, 4.7, z, x + dir * 1.25, 5.34, z, 0.055), iron);
@@ -178,9 +168,14 @@ export function street(cube: Cube, put: Put, pool: Pool) {
   }
   for (let i = 0; i < 76; i++) {
     const z = -76 + i * 2;
-    for (const x of [-7.72, 7.72]) {
-      cube(iron, x, 0.009, z, 0.14, 0.016, 1.98);
-      if (i % 2 === 0) for (let j = 0; j < 14; j++) cube(silver, x, 0.021, z - 0.5 + j * 0.071, 0.15, 0.014, 0.026);
+    for (const offset of [-7.72, 7.72]) {
+      const drift = offset > 0 && z >= 40 ? 0.083 : 0;
+      const x = offset + drift * (z - 39);
+      cube(iron, x, 0.009, z, 0.14, 0.016, 1.98, drift);
+      if (i % 2 === 0) for (let j = 0; j < 14; j++) {
+        const d = -0.5 + j * 0.071;
+        cube(silver, x + d * drift, 0.021, z + d, 0.15, 0.014, 0.026, drift);
+      }
     }
   }
   for (const [x, z] of [

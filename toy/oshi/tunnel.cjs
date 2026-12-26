@@ -1,7 +1,7 @@
 process.env.FIXED = '2';
 const { verify } = require('./verify.cjs');
 const drive = require('./drive.cjs');
-const { entries, landings, shafts, mines, point, angle, range, visible } = require('./sim.cjs');
+const { entries, landings, shafts, mines, point, range, visible } = require('./sim.cjs');
 const ensure = require('node:assert/strict');
 for (const q of [...mines, ...landings]) {
   ensure(!visible(q, point(q.x, q.z)));
@@ -83,15 +83,15 @@ verify(async (ctx) => {
     return;
   }
   await go(point(-46, 44, -6));
-  await go(point(-40, 18, -6));
-  await go(point(-40, 0, -6));
-  await aim(Math.PI / 2, 0.16);
+  await go(point(-86, 38, -6));
+  await go(point(-86, 0, -6));
+  await aim(0, 0.08);
   await snap('cavern');
-  await go(landings[0]);
-  await aim(0, -0.079);
+  await go(landings[2]);
+  await aim(Math.PI/2, -0.079);
   await snap('ascent');
-  await go(entries[0]);
-  await aim(0, 0.02);
+  await go(entries[2]);
+  await aim(Math.PI, 0.02);
   await snap('sky');
   s = await state();
   assert.equal(s.player.y, 0);

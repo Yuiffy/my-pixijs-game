@@ -85,10 +85,13 @@ verify(
       await step(120);
       assert.equal((await state()).house.action, '');
     }
-    await visit(22, 1.8, Math.PI);
+    // Keep the 2F stair landing clear, and face the bed towards the aisle.
+    await visit(23.7, 1.8, Math.PI);
     await page.keyboard.press('b');
     await page.click('[data-tab="5"]');
     await page.click('[data-decor="8"]', { timeout: 2000 });
+    await page.keyboard.press('r');
+    await page.keyboard.press('r');
     await step(100);
     await page.keyboard.press('e');
     await step(300);

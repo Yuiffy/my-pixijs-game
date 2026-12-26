@@ -1,9 +1,15 @@
+import { archWalk, starWalk, eastLane, jiefang, avenues, sidestreets, centralPaths, way } from './avenues';
+import { northStops, northRoads, sideGalleries, northWidth, northEdge } from './north-plan';
+import { gateX, gateZ, wenhui } from './east-plan';
 import { foodGate } from './promenade-plan';
 import { point, solids, ramps, walkable, type Point } from './world';
-import { entries, landings, mines } from './tunnel';
+import { entries, landings, mines, shafts } from './tunnel';
 import { isBasement } from './river-ground';
 import type { Game } from './game';
 
+export const mapBounds = { x: 46, z: -52, size: 488 };
+// Enough margin on every side for the caption at both river and Wuyi exits.
+export const basementBounds = { x: -42, z: -31, size: 318 };
 export const sights = [
   { ...point(0, 6), name: '五星广场', icon: '★' },
   { ...point(15.6, 13.25), name: '新华书店', icon: '册' },
@@ -12,7 +18,7 @@ export const sights = [
   { ...point(0, 149, -6), name: '客运码头', icon: '船' },
   { ...point(-32, -36), name: '星环百货', icon: '楼' },
   { ...point(-114, 62), name: '青云菜市', icon: '市' },
-  { ...point(113, 100.5, 4.5), name: '东门城楼', icon: '城' },
+  { ...point(gateX, gateZ, 4.5), name: '东门城楼', icon: '城' },
   { ...point(90, 46), name: '观景酒店', icon: '店' },
   { ...point(35, -87), name: '公园路', icon: '路' },
   { ...point(35, -111), name: '金鱼巷', icon: '巷' },
@@ -24,6 +30,12 @@ export const sights = [
   { ...point(65, -26), name: '星光影城', icon: '映' },
   { ...point(-88, 87), name: '龙城路桥头', icon: 'E' },
   { ...point(0, -174), name: '人民广场', icon: '光' },
+  { ...wenhui, name: '文惠桥北端', icon: '桥' },
+  { ...point(176, -26), name: '中山东路', icon: '路' },
+  ...northStops,
+  { ...point(138, 27.87), name: '罗池路东一巷', icon: '巷' },
+  { ...point(169, 104.7), name: '滨江东路', icon: '江' },
+  { ...point(174, 39.5), name: '曙光东路', icon: '路' },
 ];
 export const levels = ['街面', '二层', '天台', 'B1'];
 export const floorNumber = (q: Point) => (isBasement(q) ? 3 : Math.min(2, Math.max(0, Math.round(q.y / 4.5))));
@@ -36,6 +48,7 @@ export const highSites = [
   { ...point(39, -13, 4.5), name: '停车楼顶', icon: 'P' },
   { ...point(-10, 0, 4.5), name: '西观景台', icon: '西' },
   { ...point(11, 0, 4.5), name: '东观景台', icon: '东' },
+  { ...point(165, 14, 4.5), name: '骑楼晒台', icon: '台' },
   { ...point(-5, 142, 4.5), name: '观江平台', icon: '江' },
 ];
 const mint = '#69efc4';
@@ -55,13 +68,33 @@ export function highlights(y: number) {
     const angle = (Math.atan2(s.dz, s.dx) * 180) / Math.PI;
     climbs += `<path transform="translate(${s.x} ${s.z}) rotate(${angle})" d="M0 0h12m-4 -2 4 2 -4 2" fill="none" stroke="#ffe09e" stroke-width="1.27"/>`;
   }
-  return `<rect x="-155" y="-125" width="310" height="310" fill="#07121f85"/><path d="${decks}" fill="#4898ab" stroke="#6cc3d4" stroke-width=".14"/>${climbs}`;
+  return `<rect x="-155" y="-290" width="410" height="482" fill="#07121f85"/><path d="${decks}" fill="#4898ab" stroke="#6cc3d4" stroke-width=".14"/>${climbs}`;
 }
 export function streetPlan() {
+  const boulevard = northRoads.map(({ points }) => way(points)).join('');
+  const arcadeWay = sideGalleries.map(({ points }) => way(points)).join('');
+  const mainRoads = [...sidestreets, ...avenues].map(({ points }) => way(points)).join('');
+  const other = [...centralPaths, archWalk, eastLane.points].map(way).join('');
   let out = `<rect x="-155" y="-125" width="310" height="310" fill="#283d4a"/>
+ <path d="M150 -85H244V85.32L150 153Z" fill="#374654"/>
+ <path d="M150 116L244 48.32V85.32L150 153Z" fill="#234d4c"/>
+ <path d="M150 131L244 63.32M150 142L244 74.32M150 149L244 81.32" stroke="#305b59" stroke-width="2"/>
+ <path d="M150 153L244 85.32H285V192H150Z" fill="#164467"/>
+ <path d="M150 156L244 88.32M150 162L244 94.32M150 169L244 101.32" stroke="#317499" stroke-width=".5"/>
+ <path d="M232 46V92L255 192" stroke="#a97772" stroke-width="12" fill="none"/>
+ <path d="M232 46V92L255 192" stroke="#ffd1ae" stroke-dasharray="4 2" stroke-width=".7" fill="none"/>
+ <rect x="${-northWidth}" y="${northEdge}" width="${northWidth * 2}" height="${-157 - northEdge}" fill="#283d4a"/>
+ <rect x="-132" y="-157" width="80" height="37" fill="#283d4a"/>
  <rect x="-54" y="-214" width="108" height="91" fill="#28514f"/>
- <path d="M-54 -130H54" stroke="#734948" stroke-width="12"/>
- <path d="M-54 -130H54" stroke="#ffb197" stroke-dasharray="5 2"/>
+ <path d="M116 -157V-203L124 -222H129V-157ZM-129 -157H-115L-119 -278H-129Z" fill="#28514f"/>
+ <path d="${boulevard}" fill="none" stroke="#4c6977" stroke-width="7" stroke-linejoin="round"/>
+ <path d="${arcadeWay}" fill="none" stroke="#567582" stroke-width="5"/>
+ <path d="${boulevard}" fill="none" stroke="#adc0c6" stroke-dasharray="3 2" stroke-width=".6"/>
+ <path d="M-12 -217H-26M-12 -217V-247M-12 -240H2" stroke="#60acbc" fill="none" stroke-width="4"/>
+ <path d="M-23 -272H23V-247H-23ZM-88 -205H-68V-185H-88Z" fill="#594e41"/>
+ <ellipse cx="0" cy="-209" rx="15" ry="4" fill="#3f93a7"/>
+ <path d="M-132 -130H54" stroke="#734948" stroke-width="12"/>
+ <path d="M-132 -130H54" stroke="#ffb197" stroke-dasharray="5 2"/>
  <path d="M-25 -142V-201H25V-142Z" fill="#486164"/>
  <circle cx="0" cy="-174" r="18" fill="#536e71" stroke="#ebcb8e"/>
  <path d="M-155 116H155V153H-155Z" fill="#234d4c"/>
@@ -72,11 +105,12 @@ export function streetPlan() {
  <path d="M-155 154H155M-155 158H155M-155 166H155" stroke="#317499" stroke-width=".5"/>
  <path d="M-88 108V185M-117.5 142H-88M43.5 142H14V155" stroke="#8292a0" stroke-width="7" fill="none"/><path d="M-88 108V185" stroke="#e5edfa" stroke-width=".65" stroke-dasharray="4 3"/><path d="M-20 153V176H24V165H20V153H12V165H-12V153Z" fill="#36586b"/>
  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
- <path d="M35 -111V-87H43V-58 M-87 44H-115V84H-88M-57 0V44H-26M88 0V81H113V118 M-46 0V27H-40V44" stroke="#3b525c" stroke-width="4"/>
- <path d="M0 -109L4 -111H55V-87M-48 -87H93M-145 0H145 M43.5 -26.9H65 M-87 -73V112 M-145 117H145" stroke="#49616b" stroke-width="7"/>
- <path d="M0 -109V84 M0 -60H14C30 -60 43.5 -47 43.5 -26.9V0" stroke="#876d4b" stroke-width="9"/>
- <path d="M0 -109L4 -111H55V-87M-48 -87H93M-145 0H145 M43.5 -26.9H65 M-87 -73V112 M-145 117H145" stroke="#9cc5d177" stroke-width=".6" stroke-dasharray="3 2"/>
- <path d="M0 -109V84 M0 -60H14C30 -60 43.5 -47 43.5 -26.9V0" stroke="#ffe4a188" stroke-width=".8" stroke-dasharray="3 2"/>
+ <path d="${way(starWalk.points)}" stroke="#947a58" stroke-width="5.2"/>
+ <path d="${other}" stroke="#435d68" stroke-width="3.37"/>
+ <path d="${mainRoads}" stroke="#516b78" stroke-width="6.6"/>
+ <path d="M0 -109V10.9 ${way(jiefang.points)} M0 -60H14C30 -60 43.5 -47 43.5 -26.9V-7.5" stroke="#876d4b" stroke-width="9"/>
+ <path d="${mainRoads}" stroke="#a2c9d899" stroke-width=".63" stroke-dasharray="3 2"/>
+ <path d="M0 -109V10.9 ${way(jiefang.points)} M0 -60H14C30 -60 43.5 -47 43.5 -26.9V-7.5" stroke="#ffe4a188" stroke-width=".8" stroke-dasharray="3 2"/>
  </g>`;
   for (const s of solids) {
     if (s.y > 0.3 || s.h < 3 || s.type === 'fixture' || s.type === 'stair') continue;
@@ -164,6 +198,14 @@ export function overview(
           if (fits({ x: x - 22, z: z - 7, w: 44, h: 14 })) return [x, z];
         }
       }
+      // In a dense junction all four quadrants can contain pins. Search a
+      // larger ring before giving up; never cover an exit with our caption.
+      for (let r = 17; r < 310; r += 6) for (let i = 0; i < 32; i++) {
+        const a = (i * Math.PI) / 16;
+        const x = ax + r * Math.cos(a);
+        const z = az + r * Math.sin(a);
+        if (fits({ x: x - 22, z: z - 7, w: 44, h: 14 })) return [x, z];
+      }
       return [ax + dx * 33, az + dy * 17];
     }
     const [tx, tz] = chooseAnchor();
@@ -186,11 +228,11 @@ export function overview(
     icons.push(p);
     const id = index >= 0 ? `data-sight="${index}"` : `data-where="${p.x},${p.z},${p.y}"`;
     const attrs = `${switchTo >= 0 ? `data-layer="${switchTo}"` : id} style="cursor:pointer"`;
-    marks += `<g transform="${tag(x, z)}" ${attrs}><title>${name}</title><circle r="4.8" fill="${solid ? color : bg}" stroke="${color}" stroke-width=".85"/><text text-anchor="middle" fill="${solid ? bg : color}" font-weight="900" font-size="6.3" y="2.28">${glyph}</text></g>`;
+    marks += `<g transform="${tag(x, z)}" ${attrs}><title>${name || ('name' in p ? p.name : '')}</title><circle r="4.8" fill="${solid ? color : bg}" stroke="${color}" stroke-width=".85"/><text text-anchor="middle" fill="${solid ? bg : color}" font-weight="900" font-size="6.3" y="2.28">${glyph}</text></g>`;
     occupied.push({ x: x - 4.7, z: z - 4.7, w: 9.4, h: 9.4 });
     if (!name) return;
     captions.push(() => {
-      const width = name.length * 6.65 + 5;
+      const width = Array.from(name).reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 3.95 : 6.65), 5);
       const right = x + 6;
       const west = x - width - 6;
       const middle = x - width * 0.5;
@@ -205,6 +247,12 @@ export function overview(
           [Math.min(ax - width - 11, west), z - 5],
           [middle, Math.max(az + 11, z + 6)],
           [middle, Math.min(az - 21, z - 16)],
+          [ax + 11, az + 11],
+          [ax + 11, az - 21],
+          [ax - width - 11, az + 11],
+          [ax - width - 11, az - 21],
+          [Math.max(2, ax - width * 0.5), az + 17],
+          [Math.max(2, ax - width * 0.5), az - 27],
         );
       if (x > 235) list.unshift(...list.splice(1, 1));
       for (const [l, t] of list) {
@@ -236,7 +284,8 @@ export function overview(
     pin(at, `去${levels[to]}`, down ? '↓' : '↑', '#bce3ff', true, -1, to);
   }
   if (layer === 3) {
-    landings.forEach((p) => pin(p, p.name, '↑', '#acdcff', true));
+    const distance = (p: Point) => Math.hypot(p.x - player.x, p.z - player.z);
+    landings.map((p, i) => ({ p, i })).sort((a, b) => distance(a.p) - distance(b.p)).forEach(({ p, i }) => pin(p, p.name, '↑', shafts[i].color, true));
     mines.forEach((p, i) => {
       if (!g.dig.used[i]) pin(p, p.name, '矿', honey);
     });
@@ -251,6 +300,14 @@ export function overview(
       });
     } else {
       if (exit) pin(exit, exit.name, '↑', mint, true);
+      // In a full-city view the atrium and the mall are only a few map
+      // pixels apart. Keep the actual evac marker, with a name when it
+      // shares space with a landmark. Zooming separates the two pins.
+      for (const d of g.doors) {
+        if (d === exit) continue;
+        const adjacent = sights.some(q => Math.hypot(q.x - d.x, q.z - d.z) < 9.9 * u);
+        pin(d, zoom < 190 || adjacent ? d.name : '', '↑', mint, true);
+      }
       sights.forEach((q, i) => {
         // E and the bridgehead use the same pavement. Let the stair own
         // this icon so it cannot obscure the basement entrance.
@@ -258,10 +315,8 @@ export function overview(
         if (layer === 0 && ['五星环廊', '酒店天台', '星光影城'].includes(q.name) && zoom > 190) return;
         pin(q, q.name, q.icon, i === 0 || q.name === '五星街' ? honey : '#f3e6cc', false, i);
       });
-      g.doors.forEach((d) => {
-        if (d !== exit) pin(d, '', '↑', mint, true);
-      });
-      entries.forEach((q) => pin(q, zoom < 190 || Math.hypot(player.x - q.x, player.z - q.z) < 11 ? q.name : '', '↓', sky, true),);
+      const stairs = entries.slice().sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
+      stairs.forEach((q) => pin(q, zoom < 190 || Math.hypot(player.x - q.x, player.z - q.z) < 11 ? q.name : '', '↓', sky, true));
     }
     for (const a of g.actors) if (a.boss && a.act !== 'out' && a.hp > 0 && floorNumber(a) === layer) pin(a, a.chief || '夜巡魔王', '魔', '#ff846f');
   }
@@ -271,11 +326,22 @@ export function overview(
     // Restrict minor road labels to zoomed views. Set them on their
     // own verified stretch of pavement, never on a neighbouring block.
     for (const [title, x, z, vertical] of [
+      ['广场路', -53, -228, false],
+      ['广场路', 54, -228, false],
+      ['八一路', -108.4, -195, true],
+      ['解放北路', 107.91, -194, true],
+      ['广场东通道', 55.53, -190, true],
+      ['广场西通道', -78, -168.6, false],
       ['中山中路', -48, 0, false],
-      ['中山东路', 56, -26.5, false],
+      ['中山东路', 55, -24.2, false],
+      ['中山东路', 115, -21, false],
+      ['文惠路', 228, -4, true],
+      ['罗池路', 119, 34, true],
+      ['曙光东路', 122, 83, false],
       ['解放南路', 0, -32, true],
       ['龙城路', -88, 29, true],
-      ['解放南路', 0, 39, true],
+      ['解放南路', 0.6, 39, true],
+      ['曙光中路', -27, 81, false],
     ] as const) {
       const a = rx(x);
         const b = rz(z);

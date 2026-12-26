@@ -67,7 +67,10 @@ assert(!shortcut(east, west));
 }
 for (const seed of [15, 76, 102, 2789022526]) {
   const g = new Game({ ...fresh(), runs: 3 });
-  g.start(seed);
+  // This replay predates the two new eastern spawn points. Its number
+  // alone now puts an operator at Dongmen instead of the riverside park.
+  if (seed === 2789022526) g.start(seed,null,{seed,mark:null,expanded:true,east:false,owned:[],first:false});
+  else g.start(seed);
   const a = g.actors.find((v) => v.id && v.role !== 'imp' && range(v, point(-97, 149, -6)) < 1);
   assert(a, 'expected riverside park spawn for ' + seed);
   // Reinforcement positions vary with the cache pool. Always stage a real

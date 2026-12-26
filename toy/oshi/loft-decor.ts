@@ -1,5 +1,7 @@
+import type { HomeMaterials } from './home-materials';
 import * as T from 'three';
-import { basic, blob, box, paint, std, texture } from './materials';
+import { basic, blob, box, std } from './materials';
+import { at, loop, oval, round } from './joinery';
 
 const pi = Math.PI;
 const shell = std('#663b2d');
@@ -8,53 +10,12 @@ const bronze = std('#edb271');
 const cream = basic('#fff2c9');
 const rice = basic('#ffce76');
 
-function woodenFloor() {
-  const boards = paint(1024, 1024, (c) => {
-    for (let row = 0; row < 16; row++) {
-      const y = row * 64;
-      for (let j = -1; j < 2; j++) {
-        const x = 512 * j + ((row * 117) % 512);
-        c.fillStyle = ['#dcac7a', '#d1a378', '#d9a671', '#d7a675'][(row * 3 + j + 1) % 4];
-        c.fillRect(x, y, 512, 64);
-        c.fillStyle = '#71472b88';
-        c.fillRect(x, y, 512, 2);
-        c.fillRect(x, y, 2, 64);
-        c.fillStyle = '#ffe6a388';
-        c.fillRect(x, y + 2, 512, 1);
-        for (let i = 0; i < 21; i++) {
-          c.beginPath();
-          c.strokeStyle = i % 2 ? '#ae764225' : '#fff1ae1c';
-          const h = y + i * 3 + 3;
-          c.moveTo(x, h);
-          c.bezierCurveTo(x + 135, h - 11 * Math.sin(i), x + 321, h + 5, x + 512, h);
-          c.stroke();
-        }
-      }
-    }
-  });
-  boards.wrapS = T.RepeatWrapping;
-  boards.wrapT = T.RepeatWrapping;
-  boards.repeat.set(2.2, 3.35);
-  const normal = texture('wood_table_001_nor_gl_1k.jpg', false);
-  normal.repeat.copy(boards.repeat);
-  return new T.MeshStandardMaterial({
-    map: boards,
-    normalMap: normal,
-    normalScale: new T.Vector2(0.56, 0.56),
-    roughness: 0.6,
-  });
-}
-function wall() {
-  const map = texture('rough_plaster_03_diff_1k.jpg');
-  map.repeat.set(2, 1);
-  return new T.MeshStandardMaterial({ map, color: '#ffe3be', roughness: 0.84 });
-}
 function halo(g: T.Object3D, x: number, y: number, z: number, w: number, h: number) {
   const glow = blob(g, '#ffbe64', w, h, 0.38, true);
   glow.rotation.x = 0;
   glow.position.set(x, y, z);
 }
-function sconces(g:T.Group) {
+function sconces(g: T.Group) {
   for (const side of [-1, 1]) {
     const x = side * 1.98;
     box(g, walnut, x, 2.17, 0.029, 0.18, 0.979, 0.062);
@@ -75,11 +36,58 @@ function panel(parent: T.Object3D, x: number, z: number, yaw: number, width: num
   for (const i of [-1, 1]) box(g, walnut, i * (width / 2 - 0.078), 1.88, 0.034, 0.123, 3.76, 0.07);
   return g;
 }
-export function finishes(g: T.Object3D, wings: number[]) {
-  const masonry = wall();
-  const parquet = woodenFloor();
-  const runner = std('#204e50');
-  const view = basic('#d5e8ff', texture('river.png'));
+// Narrow built-ins only. Leave the floor and the whole west bay available
+// to the furniture planner, including its seat and aisle clearances.
+function landing(g:T.Object3D, m:HomeMaterials) {
+  const wall = at(g, 20.106, 0, 0, pi / 2);
+  for (const [center, width] of [[2.685, 8.16], [-5.435, 2.914]]) {
+    for (const y of [0.131, 3.684])box(wall, m.oak, center, y, 0.031, width, 0.095, 0.059);
+    box(wall, m.lamp, center, 3.606, 0.025, width, 0.022, 0.035);
+    for (const d of [-1, 1]) {
+      const axis = center + d * (width / 2 - 0.125);
+      box(wall, walnut, axis, 1.89, 0.031, 0.145, 3.64, 0.052);
+      box(wall, m.metal, axis, 1.89, 0.057, 0.017, 3.64, 0.017);
+    }
+  }
+  for (const [center, count] of [[-5.43, 9], [2.781, 19]]) {
+    for (let i = -count; i <= count; i++) {
+      box(wall, i % 2 ? m.oak : shell, center + i * 0.137, 1.882, 0.021, 0.069, 3.392, 0.037);
+    }
+  }
+  // A backlit magnolia in turned brass, visible from the top step.
+  const seal = at(wall, 2.881, 2.035, 0.045);
+  round(seal, m.trim, 0, 0, 0.007, 0.941, 0.026).rotation.x = pi / 2;
+  loop(seal, m.metal, 0, 0, 0.023, 0.884).scale.z = 0.243;
+  loop(seal, m.lamp, 0, 0, 0.031, 0.759).scale.z = 0.19;
+  for (let i = 0; i < 5; i++) {
+    const petal = at(seal, 0, 0, 0.052);
+    petal.rotation.z = (2 * pi * i) / 5;
+    oval(petal, m.metal, 0, 0.364, 0, 0.175, 0.319, 0.022).rotation.z = 0.176;
+    oval(petal, m.trim, 0.012, 0.379, 0.019, 0.106, 0.248, 0.019).rotation.z = 0.108;
+    oval(petal, m.lamp, 0, 0.283, 0.034, 0.033, 0.148, 0.009);
+  }
+  oval(seal, m.metal, 0, 0, 0.062, 0.169, 0.169, 0.033);
+  oval(seal, m.warm, 0, 0, 0.093, 0.108, 0.108, 0.02);
+  for (const zz of [-5.426, 0.212, 5.46]) {
+    box(wall, m.metal, zz, 2.13, 0.056, 0.128, 1.32, 0.062);
+    box(wall, m.warm, zz, 2.13, 0.083, 0.066, 1.207, 0.049);
+    halo(wall, zz, 2.13, 0.102, 1.364, 2.63);
+  }
+  const south = at(g, 25.5, 0, 6.888, pi);
+  for (const j of [-1, 1]) {
+    for (let i = 0; i < 12; i++) {
+      const y = 2.431 + 0.185 * Math.sin(i * 0.278);
+      const h = 0.135 + (0.5 + 0.5 * Math.cos(i * 1.482)) * 0.29;
+      const x = j * (0.103 + 0.167 * i);
+      round(south, m.metal, x, y, 0, 0.016, h);
+      oval(south, i % 4 === 1 ? m.lamp : m.metal, x, y - h * 0.5, 0.014, 0.034);
+    }
+  }
+}
+export function finishes(g: T.Object3D, wings: number[], m: HomeMaterials) {
+  const masonry = m.wall;
+  const parquet = m.floor;
+  const runner = m.trim;
   for (let i = 0; i < 5; i++) {
     const x = (wings[i] + wings[i + 1]) / 2;
     const w = wings[i + 1] - wings[i];
@@ -104,14 +112,9 @@ export function finishes(g: T.Object3D, wings: number[]) {
           if ((i === 0 && side === -1) || j === (i % 2 ? 1 : -1)) {
             sconces(p);
           } else {
-            for (const a of [-1, 1]) {
-              box(p, shell, 1.046 * a, 2.265, 0.03, 1.82, 1.934, 0.06);
-              box(p, view, 1.046 * a, 2.265, 0.064, 1.71, 1.83, 0.02);
-              for (const k of [-1, 0, 1]) {
-                box(p, walnut, 1.046 * a + k * 0.546, 2.265, 0.088, 0.034, 1.86, 0.043);
-              }
-              box(p, walnut, 1.046 * a, 2.74, 0.087, 1.71, 0.037, 0.041);
-            }
+            box(p, m.oak, 0, 1.94, 0.052, 3.13, 0.084, 0.24);
+            for (let c = -7; c <= 7; c++) box(p, m.trim, c * 0.22, 2.7, 0.042, 0.04, 1.39, 0.05);
+            box(p, m.lamp, 0, 3.412, 0.073, 3.25, 0.035, 0.066);
           }
           const shadow = blob(p, '#200e05', 1.843, 7, 0.64);
           shadow.position.set(0, 0.016, 0.08);
@@ -121,7 +124,8 @@ export function finishes(g: T.Object3D, wings: number[]) {
     const south = panel(g, x, 6.82, pi, w - 0.25, 1.404);
     if (i === 0) {
       sconces(south);
-      panel(g, x, -6.789, 0, w - 0.28, 1.842);
+      panel(g, x, -6.827, 0, w - 0.28, 0.894);
+      landing(g, m);
     }
     if (i === 2) {
       for (let k = 0; k <= 12; k++) box(g, masonry, x - w / 2 + (k * w) / 12, 0, 0, 0.017, 0.008, 13.8);
@@ -130,6 +134,9 @@ export function finishes(g: T.Object3D, wings: number[]) {
   }
   const key = new T.PointLight('#ffd89e', 9, 10, 1.63);
   key.position.set(28.47, 2.64, 2.9);
+  m.tick((a) => {
+    key.intensity = 10.5 * a.lamp;
+  });
   g.add(key);
   return { parquet, masonry };
 }

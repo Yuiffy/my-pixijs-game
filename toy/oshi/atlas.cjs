@@ -6,6 +6,8 @@ const {
   Game,
   fresh,
   overview,
+  mapBounds,
+  basementBounds,
   floorNumber,
   spawns,
   outposts,
@@ -16,12 +18,13 @@ const {
 } = require('./sim.cjs');
 const g = new Game(fresh());
 g.start(36);
+const {x:mx,z:mz,size}=mapBounds;
 let positions = 0;
 for (const p of [...spawns, ...outposts, ...sights, ...highSites, ...entries, ...landings]) {
-  for (const zoom of [400, 310, 190, 123, 68]) {
+  for (const zoom of [size, 310, 190, 123, 68]) {
     Object.assign(g.player, p);
-    const cx = Math.min(200 - zoom / 2, Math.max(-200 + zoom / 2, p.x));
-    const cz = Math.min(185 - zoom / 2, Math.max(-215 + zoom / 2, p.z));
+    const cx = Math.min(mx + size/2 - zoom / 2, Math.max(mx-size/2 + zoom / 2, p.x));
+    const cz = Math.min(mz + size/2 - zoom / 2, Math.max(mz-size/2 + zoom / 2, p.z));
     const text = overview(g, floorNumber(p), cx, cz, zoom, false, g.doors[0]);
     const box = text.match(/<rect x="([-.\d]+)" y="([-.\d]+)" width="42" height="13"/);
     check(box && text.includes('你在这里'), JSON.stringify({p,zoom}));
@@ -42,9 +45,10 @@ verify(async ({ page, state, step, snap, assert }) => {
   const you = map.locator('[data-locate] circle').first();
   for (const [name, width, height, x, z, y] of [
     ['NW', 960, 540, -140, -105, 0],
+    ['East',1366,768,232,81,4.5],
     ['SE', 1366, 768, 139, 148, -6],
     ['Center', 1920, 1080, 0, 6, 0],
-    ['Tunnel', 1280, 720, -47, -65, -6],
+    ['Tunnel', 1280, 720, -86, -65, -6],
     ['Bridge', 1024, 576, -88, 68, -6],
   ]) {
     await page.setViewportSize({ width, height });
@@ -54,8 +58,9 @@ verify(async ({ page, state, step, snap, assert }) => {
     const arrow = await you.boundingBox();
     const px = arrow.x + arrow.width / 2,
       pz = arrow.y + arrow.height / 2;
-    assert(Math.abs(px - bounds.x - (bounds.width * (200 + x)) / 400) < 2);
-    assert(Math.abs(pz - bounds.y - (bounds.height * (215 + z)) / 400) < 2);
+    const {size:edge,x:cx,z:cz}=floorNumber({x,z,y})===3?basementBounds:mapBounds;
+    assert(Math.abs(px - bounds.x - (bounds.width * (edge/2-cx + x)) / edge) < 2);
+    assert(Math.abs(pz - bounds.y - (bounds.height * (edge/2-cz + z)) / edge) < 2);
     assert(
       await page.evaluate(({ px, pz }) => !!document.elementFromPoint(px, pz)?.closest('[data-locate]'), {
         px,
@@ -64,9 +69,9 @@ verify(async ({ page, state, step, snap, assert }) => {
     );
     assert.equal(
       await page.locator('nav .selected').innerText(),
-      name === 'Tunnel' || name === 'Bridge' ? 'B1' : '街面',
+      name === 'Tunnel' || name === 'Bridge' ? 'B1' : y===4.5 ? '二层' : '街面',
     );
-    assert(await page.locator('#resume').evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight));
+    assert(await page.locator('#resume').evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight));
     if (name === 'Center') {
       const coords = await map
         .locator('[data-sight] circle')

@@ -149,8 +149,8 @@ const jumps = {
   mic: [little(32, -33, 18), pi / 2],
   bridge: [point(-13, 0, 4.5), 0],
   under: [point(-13, 4), 0],
-  entrance: [point(-47, -74, -3.375), pi],
-  tunnel: [point(-47, -65, -6), pi],
+  entrance: [point(-26, -146, -3.375), pi],
+  tunnel: [point(-86, -65, -6), pi],
 };
 if (stress) Object.assign(jumps, {
   grass: [little(0, 39), 0],

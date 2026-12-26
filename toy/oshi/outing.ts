@@ -2,7 +2,7 @@ import { companionship, releaseDate, stroll } from './stroll';
 import { mascot } from './crew';
 import type { Game } from './game';
 import { actor, Actor, names, Role } from './entity';
-import { dist, point, Point } from './world';
+import { dist, point, Point, range } from './world';
 import { dateSpots, DateSpot, offset } from './outing-plan';
 
 export function createOuting(role: Role | null = null) {
@@ -47,7 +47,7 @@ function meet(g: Game) {
   let closest = 3.18;
   for (const v of g.outing.visitors) {
     if (g.called.includes(v.person.role)) continue;
-    const d = dist(v.person, g.player);
+    const d = range(v.person, g.player);
     if (d < closest) {
       best = v;
       closest = d;
@@ -141,7 +141,7 @@ export function outingTick(g: Game, dt: number) {
     p.y = Math.max(0, p.y);
     if (g.msgLife <= 0) g.say('再往前就离开广场啦 · Esc 结束约会回家');
   }
-  if (!o.partner) o.partner = actor(o.role, offset(p, 1.05, -0.36), 1);
+  if (!o.partner) o.partner = actor(o.role, offset(p, 1.05, -0.36, p.y), 1);
   if (o.site) {
     if (g.input() === null) o.stopped = true;
     if (p.jumping || p.act !== 'idle' || (o.stopped && g.input() !== null)) leave(g);
@@ -153,5 +153,5 @@ export function outingTick(g: Game, dt: number) {
     }
   }
   stroll(g, o.partner, dt);
-  if (o.partner.y < -0.1) Object.assign(o.partner, point(p.x, p.z));
+  if (o.partner.y < -0.1) Object.assign(o.partner, point(p.x, p.z, p.y));
 }

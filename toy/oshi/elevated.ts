@@ -81,19 +81,33 @@ counter(-45, -17, 2.5, 2, 4.5, 'vent', 1.45);
 stair(-63, -14, 1, 0, 3.5);
 // Open sightline to the commercial street, with a short west overlook.
 floor(-13, -22, -7, -18);
-floor(11, -22, 42, -10);
+// The parking deck wraps a notch which lets daylight reach the pedestrian crossing.
+floor(11, -22, 25, -10);
+floor(25, -22, 37.5, -17.5);
+floor(37.5, -22, 42, -10);
 floor(15, -10, 19, -2.4);
 rail(-12.8, -22, -7, -21.8);
 rail(-11, -18.16, -7, -18);
 rail(15, -9.9, 15.15, -2.45);
 rail(18.85, -9.9, 19, -2.45);
-for (const x of [12, 23, 33, 41]) for (const z of [-11, -21]) pillar(x, z, 0, 4.19);
-for (const x of [16, 28, 38]) counter(x, -15, 4.8, 2.1, 0, 'car', 1.53);
-counter(34, -18, 4, 2, 4.5, 'vent', 1.4);
+for (const x of [12, 23]) for (const z of [-12.9, -21]) pillar(x, z, 0, 9.03);
+for (const [x, z] of [[32, -21], [39.9, -21.1], [41, -11]]) pillar(x, z, 0, 4.19);
+add(11.6, -13.26, 19.3, -11.75, 4.16, 'civicWall');
+// The retail tower above the two storey arcade has a rounded SW corner.
+add(8.5, -30, 25, -16.5, 30.4, 'civicWall', 9);
+add(9.8, -16.5, 25, -13.4, 30.4, 'civicWall', 9);
+add(12.4, -13.4, 25, -11.3, 30.4, 'civicWall', 9);
+counter(16, -15, 4.8, 2.1, 0, 'car', 1.53);
+counter(26.6, -17.8, 4.8, 2.1, 0, 'car', 1.53);
+counter(29.5, -20.32, 3.3, 1.72, 4.5, 'vent', 1.4);
 counter(21, -13, 2, 1.8, 4.5, 'vent', 1.5);
 stair(36, -34, 0, 1, 3.5);
 rail(11, -10.2, 14.8, -10);
-rail(19.2, -10.2, 41.9, -10);
+rail(19.2, -10.2, 24.9, -10);
+rail(24.8, -17.58, 25, -10);
+rail(25, -17.7, 37.5, -17.5);
+rail(37.5, -17.58, 37.7, -10);
+rail(37.7, -10.2, 41.9, -10);
 rail(11, -22, 33.8, -21.86);
 rail(38.2, -22, 41.8, -21.86);
 rail(41.8, -22, 42, -10);

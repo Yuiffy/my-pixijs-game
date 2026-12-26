@@ -1,0 +1,80 @@
+process.env.FIXED = '44';
+if (!process.argv.includes('--packed')) require('./fixture.cjs')('atelier44', 'window.getHome=()=>house;');
+require('./verify.cjs').verify(
+  async ({ page, step, state, snap, assert }) => {
+    const key = (k) => page.keyboard.press(k);
+    const pick = (name, n) => page.click('[data-finish="' + name + '"][data-index="' + n + '"]', { timeout: 2000 });
+    const open = async () => {
+      await key('b');
+      await page.click('[data-tab="5"]');
+      await page.click('#renovate', { timeout: 2800 });
+    };
+    await page.click('#base');
+    await step(180);
+    await open();
+    await step(1700);
+    await snap('atelierView');
+    await pick('homeSky', 1);
+    await pick('homeFinish', 2);
+    await pick('homeFloor', 1);
+    await pick('homeWall', 1);
+    await key('ArrowRight');
+    await key('ArrowRight');
+    await step(1300);
+    await snap('atelierVine');
+    await key('ArrowLeft');
+    await key('ArrowLeft');
+    await key('ArrowRight');
+    await step(1500);
+    await snap('atelierPane');
+    assert.equal((await state()).renovation.view, '窗前');
+    await pick('homeShades', 2);
+    await step(2200);
+    await snap('atelierShade');
+    assert.equal((await state()).house.homeFinish, 0);
+    await page.click('#cancelDesign');
+    assert.equal((await state()).save.homeSky, 0);
+    await page.click('#renovate');
+    assert.equal((await state()).save.homeWall, 0);
+    await pick('homeFinish', 3);
+    await pick('homeFloor', 3);
+    await pick('homeWall', 3);
+    await step(1800);
+    await snap('atelierReed');
+    await pick('homeFloor', 2);
+    await pick('homeWall', 2);
+    await pick('homeSky', 3);
+    await pick('homeLight', 1);
+    await pick('style', 3);
+    await step(1800);
+    await snap('atelierRain');
+    await page.setViewportSize({ width: 960, height: 540 });
+    await step(140);
+    await snap('atelierSmall');
+    await page.click('#applyDesign');
+    await step(1800);
+    assert.equal((await state()).house.homeFinish, 3);
+    await page.reload();
+    await page.waitForSelector('#base');
+    const after = await state();
+    assert.equal(after.save.homeFloor, 2);
+    assert.equal(after.save.homeWall, 2);
+    assert.equal(after.save.homeFinish, 3);
+    assert.equal(after.save.homeSky, 3);
+    assert.equal(after.save.homeLight, 1);
+    assert.equal(after.save.style, 3);
+    await page.click('#base');
+    await step(200);
+    await page.waitForTimeout(220);
+    await step(220);
+    await snap('atelierReload');
+    await open();
+    await pick('homeSky', 4);
+    await key('Escape');
+    await key('Escape');
+    assert.equal((await state()).house.homeSky, 3);
+  },
+  process.argv.includes('--packed') ? 'play' : 'dev',
+  1366,
+  768,
+);

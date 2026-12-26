@@ -1,3 +1,4 @@
+import { altitude } from './relief';
 import { deskWind, inTea } from './desktop';
 import type { Game } from './game';
 import type { Actor } from './entity';
@@ -25,7 +26,7 @@ export function jumpButton(g: Game, code: string) {
 export const resetLeap = (a: Actor) => {
   a.vy = 0;
   a.jumping = false;
-  a.jumpHigh = a.y;
+  a.jumpHigh = altitude(a);
   a.landTime = 0;
   a.grace = 0;
 };
@@ -35,7 +36,7 @@ export function leap(g: Game) {
   if (p.act !== 'idle' && p.act !== 'block') return false;
   p.vy = jumpSpeed;
   p.jumping = true;
-  p.jumpHigh = p.y;
+  p.jumpHigh = altitude(p);
   p.landTime = 0;
   p.grace = 0;
   p.act = 'idle';
@@ -75,7 +76,7 @@ export function gravity(a: Actor, dt: number) {
     a.y = head;
     a.vy = 0;
   }
-  if (a.jumping) a.jumpHigh = Math.max(a.jumpHigh, a.y);
+  if (a.jumping) a.jumpHigh = Math.max(a.jumpHigh, altitude(a));
   // A nearby raised tread must not cancel takeoff before the feet clear it.
   if (a.y <= ground && a.vy <= 0) {
     if (a.jumping || a.vy < -6) a.landTime = 0.16;

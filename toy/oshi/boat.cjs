@@ -1,10 +1,13 @@
 const free = process.argv.includes('free');
-process.env.FIXED = free ? '4' : '16';
+// Current expanded starts. The western route starts by the market; the
+// eastern route has a premium ore cache on the first river terrace.
+process.env.FIXED = free ? '6' : '1111';
 const { verify } = require('./verify.cjs');
 const drive = require('./drive.cjs');
+
 verify(async (ctx) => {
-  const { page, snap, step, state, assert } = ctx,
-    { move, aim } = drive(ctx);
+  const { page, snap, step, state, assert } = ctx;
+  const { move, aim } = drive(ctx);
   await page.addInitScript(() => localStorage.setItem('oshi.wuxing.1', JSON.stringify({ runs: 2 })));
   await page.reload();
   await page.waitForSelector('#launch');
@@ -35,7 +38,10 @@ verify(async (ctx) => {
   await snap('shore');
   await key('e');
   await step(340);
-  assert((await state()).boat.called);
+  const { boat } = await state();
+  assert(boat.called);
+  assert.equal(boat.paid, free ? 0 : 28);
+  assert.equal(boat.west, free);
   await move(x, 164, -6);
   await aim(Math.PI, 0.18);
   await snap('pier');
@@ -43,6 +49,14 @@ verify(async (ctx) => {
   await move(0, 173, -6, true, 42);
   await aim(Math.PI, 0.06);
   let s = await state();
+  assert.equal(s.player.y, -6);
+  assert(Math.abs(s.player.altitude + 11.64) < 0.02);
+  if (s.boat.arrival > 0.6) {
+    await aim(-1.89, 0.135);
+    await snap(free ? 'pierMarket' : 'pierStorm');
+    await aim(Math.PI, 0.06);
+    s = await state();
+  }
   await step(s.boat.arrival * 1000 + 250);
   await snap('liner');
   await key('e');
@@ -51,12 +65,14 @@ verify(async (ctx) => {
   await key('c');
   await step(800);
   await page.mouse.down();
-  for (let i = 0; i < 25; i++) {
+  async function defend(ticks) {
     const n = await state();
-    if (n.mode !== 'raid') break;
+    if (n.mode !== 'raid' || ticks <= 0) return;
     if (n.lock < 0) await key('q');
     await step(305);
+    await defend(ticks - 1);
   }
+  await defend(25);
   await page.mouse.up();
   s = await state();
   console.log(s.reason, s.save.sailings, s.save.bank, s.save.alloy, s.player.hp);

@@ -5,14 +5,14 @@ import { clamp } from './world';
 // Shared by the renderer and simulation. Leave enough overscan at both
 // tunnel mouths for the longest vehicle to wrap entirely out of sight.
 export const lanes = [
-  { z: -126, speed: 19, spacing: 12, length: 4.65, count: 12 },
-  { z: -130, speed: 26, spacing: 8, length: 6.1, count: 18 },
-  { z: -134, speed: 22, spacing: 11, length: 4.65, count: 13 },
+  { z: -126, speed: 19, spacing: 12, length: 4.65, count: 19 },
+  { z: -130, speed: 26, spacing: 8, length: 6.1, count: 28 },
+  { z: -134, speed: 22, spacing: 11, length: 4.65, count: 20 },
 ];
 export const carX = (i: number, j: number, t: number) => {
   const { speed, count, spacing } = lanes[i];
   const width = spacing * count;
-  return ((speed * t + j * spacing + 3 * i) % width) - width / 2;
+  return ((speed * t + j * spacing + 3 * i) % width) - width / 2 - 39;
 };
 type Bounce = { start: number; from: number; to: number; x: number };
 const knocked = new WeakMap<Actor, Bounce>();

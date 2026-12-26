@@ -89,7 +89,6 @@ export function waterfront(cube: Cube, quad: Quad, pool: Pool, put: Put) {
       }
     }
   }
-  for (const side of [-1, 1]) cube(steel, 151 * side, -3.52, 138.3, 2, 7.1, 31.4);
   const stone = new T.MeshStandardMaterial({
     map: pavement.map, normalMap: slate.normalMap, color: '#9a9d9c', roughness: 0.74,
   });
@@ -120,6 +119,27 @@ export function waterfront(cube: Cube, quad: Quad, pool: Pool, put: Put) {
     }
   }
   const atlas = quayArt();
+  // Return the stone embankment around the west limit. The last landing
+  // uses the karst and truss panel from the adjacent bridge stairs.
+  cube(graphite, -157.5, -1.24, 138.37, 15, 11.68, 31.64);
+  for (let i = 0; i < 10; i++) {
+    const z = 124.18 + 3.16 * i;
+    cube(stone, -150, -3.44, z, 0.09, 6.75, 3.12);
+    if (i < 7 && i % 2) {
+      cube(steel, -149.93, -1.19, z, 0.09, 1.6, 0.34);
+      cube(warm, -149.87, -1.19, z, 0.034, 1.34, 0.23);
+    }
+  }
+  cube(cream, -149.94, -0.06, 138.37, 0.2, 0.23, 31.63);
+  cube(warm, -149.91, -0.2, 138.37, 0.1, 0.05, 31.63);
+  const panel = new T.PlaneGeometry(7.3, 4.87).rotateY(pi / 2).translate(-149.84, -2.97, 149.92);
+  const { uv } = panel.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (0.05 + uv.getX(i) * 11.91) / 25.5, (0.14 + uv.getY(i) * 7.94) / 18);
+  cube(graphite, -149.91, -2.97, 149.92, 0.11, 5.07, 7.5);
+  put(panel, atlas);
+  const title = basic('#ffffff', sign('柳 江 夜 色', '#f4cf86', '#0b1826', 672, 180));
+  quad(title, -149.824, -4.19, 149.92, 3.19, 0.836, pi / 2);
+  pool(-149, -5.973, 150.44, 2, 4.88, '#ffb264');
   const works = { cube, quad, pool, put, strip, cream, graphite, steel, bark, crimson, warm, pearl, cyan, slate };
   // Retaining walls under the upper runs. The lower runs meet the river walk.
   for (const x of [-98, 24]) {

@@ -1,9 +1,11 @@
+import { wildlife, inHabitat, foretell, patrolPoint } from './wildlife';
 import { isBasement } from './river-ground';
 import { finaleThink } from './finale';
 import { guestField, profile } from './crew';
 import type { Actor, Game, Loot, Role } from './game';
 import { point, Point, angle, delta, range, visible, eye, trace, zone } from './world';
 import { attackRange, initiate, moves } from './combat';
+import { padDistance } from './district';
 import { quickExit, route, shortcut, steer } from './nav';
 
 export const agendas: Record<Role, string> = {
@@ -38,6 +40,7 @@ export function noise(g: Game, p: Point, r: number, source = -1) {
       a.escaping > 0
     ) continue;
     const d = range(a, p);
+    if (!inHabitat(a, p)) continue;
     const reach =
       r *
       (g.weather === 1 ? 0.62 : 1) *
@@ -88,13 +91,13 @@ function observe(g: Game, a: Actor) {
     return;
   }
   const guard = a.role === 'imp';
-  const r = (a.elite ? 22 : a.boss ? 21 : guard ? 10 : 16) * (g.weather === 2 ? 0.72 : 1);
+  const r = (a.wild ? wildlife[a.wild].range : a.elite ? 22 : a.boss ? 21 : guard ? 10 : 16) * (g.weather === 2 ? 0.72 : 1);
   let best = Infinity;
   let foe: Actor | undefined;
   for (const b of g.actors) {
     if (a === b || !living(b) || (guard && b.role === 'imp')) continue;
     const d = range(a, b);
-    if (d > r || !visible(a, b)) continue;
+    if (d > r || !inHabitat(a, b) || !visible(a, b)) continue;
     if (
       d > 7 &&
       a.target !== b.id &&
@@ -127,7 +130,7 @@ function observe(g: Game, a: Actor) {
     changeGoal(a, a.lastSeen);
     return;
   }
-  if (a.alert > 0 && g.actors[a.target] && living(g.actors[a.target])) {
+  if (a.alert > 0 && g.actors[a.target] && living(g.actors[a.target]) && inHabitat(a, a.lastSeen)) {
     // A hit updates lastSeen immediately, even if the old goal was a crate.
     if (range(a, a.lastSeen) >= 0.59) {
       changeGoal(a, a.lastSeen);
@@ -177,14 +180,18 @@ function observe(g: Game, a: Actor) {
     changeGoal(a, nearExit(g, a));
     return;
   }
-  if (a.heard > 0 && a.investigate && range(a, a.investigate) > 0.8) {
+  if (a.heard > 0 && a.investigate && inHabitat(a, a.investigate) && range(a, a.investigate) > 0.8) {
     changeGoal(a, a.investigate);
     return;
   }
   a.heard = 0;
   if (guard) {
-    if (range(a, a.home) < 1 && a.id !== 1 && a.guard === 0) a.yaw += 0.36;
-    changeGoal(a, a.home);
+    if (a.wild) {
+      changeGoal(a, patrolPoint(a, g.time));
+    } else {
+      if (range(a, a.home) < 1 && a.id !== 1 && a.guard === 0) a.yaw += 0.36;
+      changeGoal(a, a.home);
+    }
   } else if (g.time > a.depart || a.bag > 95 || a.hp < a.max * 0.26) changeGoal(a, nearExit(g, a));
   else if (a.hunt && g.time < 18 && range(a, a.hunt) > 1.2) changeGoal(a, a.hunt);
   else if (!a.goal || !('kind' in a.goal) || ('taken' in a.goal && a.goal.taken)) {
@@ -239,7 +246,7 @@ export function think(g: Game, a: Actor, dt: number) {
     return;
   }
   if (!guard && !f) {
-    if (g.doors.includes(goal as (typeof g.doors)[number]) && range(a, goal) < 2.2) {
+    if (g.doors.includes(goal as (typeof g.doors)[number]) && padDistance(a, goal) < 2.2) {
       extract(g, a, dt);
       return;
     }
@@ -268,10 +275,11 @@ export function think(g: Game, a: Actor, dt: number) {
       if (count < 2) {
         g.fx(a, 'warning');
         initiate(a);
+        if (a.wild) foretell(g, a, f);
         if (moves[a.tech].red) g.fx(a, 'warning', '避开', '#ff8150');
       }
     } else if (
-      (a.role === 'nagisa' || a.role === 'shiori' || profile(a.role)?.tendency === '侧击') &&
+      (a.wild === 'manqu' || a.wild === 'sui' || a.role === 'nagisa' || a.role === 'shiori' || profile(a.role)?.tendency === '侧击') &&
       distance > 1.5
     ) {
       const facing = a.yaw;
@@ -281,6 +289,11 @@ export function think(g: Game, a: Actor, dt: number) {
     return;
   }
   if (range(a, goal) < 0.59) return;
+  if (a.wild && !engaged && a.target < 0 && a.heard <= 0 && range(a, goal) <= 7.15 && shortcut(a, goal)) {
+    a.yaw = angle(a, goal);
+    g.travel(a, a.yaw, a.wild === 'manqu' ? 2.16 : a.wild === 'sui' ? 1.52 : 1.28, dt);
+    return;
+  }
   // The solid supply case pushes bodies out to 1.21 m until pickup opens.
   if (!engaged && g.parcel.stage === 'landed' && range(goal, g.parcel.drop) < 0.6 && range(a, goal) < 1.5) return;
   if (a.repath <= 0) {
@@ -314,5 +327,5 @@ export function think(g: Game, a: Actor, dt: number) {
                   : a.hunt && g.time < 18
                     ? 3.55
                     : 2.76;
-  g.travel(a, a.yaw, speed, dt);
+  g.travel(a, a.yaw, a.wild && engaged ? wildlife[a.wild].speed : speed, dt);
 }

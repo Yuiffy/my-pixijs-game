@@ -1,11 +1,24 @@
-﻿猛攻我推 · 五星街 ／ 第 41 版
+﻿猛攻我推 · 五星街 ／ 第 45 版
 镜前舞蹈取自本地小粉帽 MMD 工程的 Milk Tea Twist、Rise、Celeste、Little Comet 动作轨道。
 本地试玩。地标、建筑、通道和距离均按游戏节奏重新设计。
 柳州地理参考 © OpenStreetMap contributors · Open Database License
 https://www.openstreetmap.org/copyright
+高低关系参考本地柳州工程重建的地面网格，原始地形来自 Mapzen Terrain Tiles。游戏坡度、台阶和高程经重新设计。
+https://registry.opendata.aws/terrain-tiles/
+
+文惠桥南岸实景摄影 © 涔水影人，来源为 Wikimedia Commons。
+《柳州美景-3》 2011 年
+https://commons.wikimedia.org/wiki/File:柳州美景-3_-_panoramio.jpg
+《蟠龙山风光》 2010 年
+https://commons.wikimedia.org/wiki/File:蟠龙山风光_-_panoramio.jpg
+《驾鹤山风光》 2010 年
+https://commons.wikimedia.org/wiki/File:驾鹤山风光_-_panoramio.jpg
+以上三张照片按 Creative Commons 署名 3.0（CC BY 3.0）使用。
+https://creativecommons.org/licenses/by/3.0/
+游戏对照片取景、转码、分层投影并适配夜色、雨雾和水面倒影。摄影者未参与游戏制作。
 
 电话语音为本地 VoxCPM2 合成，部分角色使用替代声线。
-角色模型使用本地 Tripo 作品与项目自制模型。岁己小队收录小粉帽 R13、JK 侧马尾、地雷双马尾、小蓝帽和紫翼猫帽。二楼展柜收录原库的两顶猫耳帽及五款早期造型。小蓝帽源自本项目 After Hours 的蓝白裙模型。门头、街景、住宅和植被使用项目内的 ImageGen 纹理。推荐路线封面来自本作实机。
+角色模型使用本地 Tripo 作品与项目自制模型。岁己小队收录小粉帽 R13、JK 侧马尾、地雷双马尾、小蓝帽和紫翼猫帽。二楼展柜收录原库的两顶猫耳帽及五款早期造型。小蓝帽源自本项目 After Hours 的蓝白裙模型。门头、街景、住宅和植被使用项目内的 ImageGen 纹理。江景晨光与晚霞使用内置 ImageGen 基于原有远岸素材生成。水面、动态桥面车流、近岸步道和室内家具由本作绘制。推荐路线封面来自本作实机。
 基础材质沿用 extra-seat 的 Concrete Floor 02、Rough Plaster 03、Wood Table 001（Poly Haven，CC0）。
 街区使用自定义几何、骨骼动作、灯光与 Web Audio 合成音效。第三方代码的许可仅适用于相应组件。
 

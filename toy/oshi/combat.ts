@@ -25,6 +25,15 @@ const define = (
   red = false,
 ): Technique => ({ label, wind, end, damage, reach, arc, step, heavy, red });
 export const moves = {
+  tide: define('三叠浪 · 横移', 0.86, 0.94, 0, 0, 0, 0, true, true),
+  splash: define('拍浪', 0.86, 0.59, 19, 2.48, 1.6, 1.13),
+  pounce: define('伏扑', 0.77, 0.21, 14, 2.22, 0.76, 4.03),
+  spring: define('回扑', 0.51, 0.8, 18, 2.33, 1.1, 2.88, true),
+  mirror: define('镜花突进', 0.89, 0.36, 18, 2.82, 0.89, 4.87, true),
+  petal: define('折花', 0.64, 0.65, 14, 2.67, 1.56, 0.59),
+  toll: define('钟摆 · 换圈', 1.01, 1.66, 0, 0, 0, 0, true, true),
+  hour: define('时针横斩', 0.95, 0.66, 25, 4.35, 2.22, 1.13, true),
+  midnight: define('子夜重劈', 1.31, 0.9, 33, 4.58, 1, 2.58, true, true),
   vacuum: define('追尘', 0.93, 0.85, 20, 3.92, 0.99, 5.35, true),
   brush: define('边刷', 0.72, 0.64, 17, 4.29, 2.57, 0),
   clean: define('强力清扫', 1.29, 1.21, 31, 5.18, Math.PI, 0.82, true, true),
@@ -54,6 +63,13 @@ export const moves = {
 };
 export type Move = keyof typeof moves;
 export function pattern(a: Actor): Move[] {
+  switch (a.wild) {
+    case 'xingsha': return a.phase === 1 ? ['toll', 'hour', 'midnight'] : ['toll', 'midnight', 'hour', 'hour'];
+    case 'otter': return ['tide', 'splash', 'tide'];
+    case 'manqu': return ['pounce', 'spring'];
+    case 'sui': return ['mirror', 'petal', 'cross'];
+    default: break;
+  }
   if (a.chief) {
     if (a.wave === 1) return a.phase === 1 ? ['shell', 'wave', 'crash'] : ['charge', 'crash', 'spin'];
     if (a.wave === 2) {
@@ -129,6 +145,10 @@ export function initiate(a: Actor) {
   a.elapsed = 0;
   a.duration = m.wind + m.end;
   a.landed = false;
+  if (a.wild) {
+    a.cooldown = a.duration + (a.tech === 'pounce' ? 0.046 : a.tech === 'mirror' ? 0.24 : a.wild === 'xingsha' ? 0.32 : 0.72);
+    return;
+  }
   const rapid = a.role === 'sui' && a.tech !== 'finale';
   a.cooldown = a.duration + (a.wave ? (a.boss ? 0.12 : 0.64) : rapid ? 0.04 : a.boss ? 0.25 : a.role === 'imp' ? 0.93 : 0.48);
 }
@@ -136,6 +156,9 @@ export function timing(a: Actor) {
   return a.id === 0 ? (a.act === 'heavy' ? 0.54 : 0.36) : moves[a.tech].wind / a.duration;
 }
 export function attackRange(a: Actor) {
-  const m = moves[nextMove(a)];
+  const next = nextMove(a);
+  if (next === 'tide') return 12.6;
+  if (next === 'toll') return 7.75;
+  const m = moves[next];
   return m.reach + m.step * 0.83 - 0.48;
 }

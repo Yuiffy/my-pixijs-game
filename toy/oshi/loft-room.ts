@@ -1,7 +1,11 @@
+import { fittedPiece } from './home-sight';
+import { loftDetail, cookingSteam } from './loft-details';
+import type { HomeMaterials } from './home-materials';
 import type { RecHall } from './rec-hall';
 import * as T from 'three';
-import { Reflector, RoundedBoxGeometry } from 'three/addons';
-import { basic, blob, box, boxGeo, sign, std, texture } from './materials';
+import { Reflector } from 'three/addons';
+import { panel } from './joinery';
+import { basic, blob, box, boxGeo, sign, std } from './materials';
 import { wings, equipment, rise, stairZ, footBath } from './loft';
 import { displayCase } from './display-case';
 import { finishes } from './loft-decor';
@@ -33,13 +37,16 @@ function node(parent: T.Object3D, x: number, y: number, z: number) {
   return g;
 }
 function rounded(g: T.Object3D, m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, r = 0.06) {
-  const part = new T.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), m);
+  const part = new T.Mesh(panel(w, h, d, r), m);
   part.position.set(x, y, z);
   g.add(part);
   return part;
 }
+const pipes = new Map<string, T.CylinderGeometry>();
 function rod(g: T.Object3D, m: T.Material, x: number, y: number, z: number, r: number, h: number, ax = 'y', top = r) {
-  const part = new T.Mesh(new T.CylinderGeometry(top, r, h, 20), m);
+  const key = [top, r, h].join('/');
+  if (!pipes.has(key)) pipes.set(key, new T.CylinderGeometry(top, r, h, 20));
+  const part = new T.Mesh(pipes.get(key)!, m);
   part.position.set(x, y, z);
   g.add(part);
   if (ax === 'x') part.rotation.z = pi / 2;
@@ -70,12 +77,10 @@ function board(
   g.add(part);
   return part;
 }
-function floor(g: T.Object3D) {
-  const river = new T.Mesh(new T.PlaneGeometry(105, 49), basic('#ebedff', texture('river.png')));
-  river.position.set(43, -0.7, -25);
-  g.add(river);
-  const { parquet, masonry } = finishes(g, wings);
-  const trim = [sea, rust, fern, blue, wood];
+const loftBays = [[21.7, 2.88], [29.832, 1.912]];
+function floor(g: T.Object3D, m:HomeMaterials) {
+  const { parquet, masonry } = finishes(g, wings, m);
+  const trim = wings.map(() => m.trim);
   for (let i = 0; i < wings.length - 1; i++) {
     const w = wings[i + 1] - wings[i];
     const x = wings[i] + w / 2;
@@ -87,7 +92,7 @@ function floor(g: T.Object3D) {
     box(plate, brass, 0, 1.42, 6.85, w, 0.05, 0.16);
     for (const z of [-3.8, 3.8]) {
       box(plate, dark, 0, 3.78, z, w - 0.71, 0.08, 0.38);
-      box(plate, light, 0, 3.73, z, w - 0.8, 0.06, 0.25);
+      box(plate, m.warm, 0, 3.73, z, w - 0.8, 0.06, 0.25);
     }
     for (const z of [-0.91, 0.91]) {
       box(plate, fern, 0, 0.01, z, w, 0.012, 0.085);
@@ -104,7 +109,20 @@ function floor(g: T.Object3D) {
         box(plate, fern, -1.3 + j * 2.24, 0.45, -4.4, 1.85, 0.9, 0.16);
         for (const k of [1.37, 2.99]) box(plate, dark, -1.3 + j * k, 1.64, -4.4, 0.074, 3.3, 0.17);
       }
-    } else if (i === 0 || i === 2) {
+    } else if (i === 0) {
+      // Two real openings look past the cabinet at the same bank as downstairs.
+      for (const [left, right] of [[20, 20.26], [23.14, 28.876], [30.788, 31]]) {
+        box(plate, masonry, (left + right) * 0.5 - x, 1.872, -7, right - left, 3.744, 0.18);
+      }
+      box(plate, m.trim, 0, 0.455, -6.94, w, 0.91, 0.181);
+      box(plate, m.oak, 0, 0.932, -6.91, w, 0.081, 0.224);
+      for (const [ax, span] of loftBays) {
+        for (const j of [-1, 1])box(plate, dark, ax - x + (j * span) / 2, 2.14, -6.942, 0.078, 2.45, 0.113);
+        box(plate, dark, ax - x, 2.945, -6.947, span, 0.052, 0.094);
+        box(plate, dark, ax - x, 2.14, -6.942, 0.055, 2.45, 0.109);
+        box(plate, m.lamp, ax - x, 3.357, -6.827, span, 0.032, 0.046);
+      }
+    } else if (i === 2) {
       box(plate, masonry, 0, 1.87, -7, w, 3.74, 0.18);
       box(plate, trim[i], 0, 0.94, -6.85, w, 1.88, 0.12);
     } else {
@@ -117,14 +135,14 @@ function floor(g: T.Object3D) {
     if (i === 0) {
       for (const sideDir of [-1, 1]) {
         const edge = stairZ + sideDir * 1.23;
-        box(g, fern, x, 1.91, (edge + sideDir * 7) / 2, 0.2, 3.83, 7 - sideDir * edge);
+        box(g, m.trim, x, 1.91, (edge + sideDir * 7) / 2, 0.2, 3.83, 7 - sideDir * edge);
         box(g, wood, x, 1.91, edge, 0.28, 3.83, 0.1);
       }
       board(g, '↙   1 F', x + 0.12, 2.18, stairZ - 1.98, 1.22, 0.37, pi / 2);
       return;
     }
     if (i === wings.length - 1) {
-      box(g, fern, x, 1.91, 0, 0.2, 3.83, 14);
+      box(g, m.trim, x, 1.91, 0, 0.2, 3.83, 14);
       return;
     }
     for (const j of [-1, 1]) {
@@ -137,11 +155,6 @@ function floor(g: T.Object3D) {
     box(g, brass, x, 2.93, 0, 0.3, 0.035, 3.38);
   });
   for (let x = 27; x < 62; x += 4) for (const i of [-1, 1]) box(g, brass, x, 0.013, i * 0.17, 0.51, 0.012, 0.09).rotation.y = i * 0.73;
-  const hemi = new T.HemisphereLight('#ffe6c3', '#f9d7a8', 0.88);
-  const sun = new T.DirectionalLight('#ffe7ce', 1.39);
-  sun.position.set(33, 8, -11);
-  sun.target.position.set(39, 0, 0);
-  g.add(hemi, sun, sun.target);
 }
 function screen(g: T.Group, w: number, y: number, z: number, updates: Update[], games: RecHall, tv = false) {
   const h = w * 0.563;
@@ -151,16 +164,16 @@ function screen(g: T.Group, w: number, y: number, z: number, updates: Update[], 
   box(g, display.material, 0, y, z + 0.05, w * 0.963, h * 0.937, 0.009);
   box(g, mint, w * 0.43, y - h * 0.455, z + 0.058, 0.038, 0.018, 0.012);
 }
-function living(g: T.Group, id: string, updates: Update[], games: RecHall) {
+function living(g:T.Group, id:string, updates:Update[], games:RecHall, m:HomeMaterials) {
   if (id === 'sofa') {
-    rounded(g, fern, 0, 0.25, 0, 3.07, 0.36, 1.1);
+    rounded(g, m.trim, 0, 0.25, 0, 3.07, 0.36, 1.1);
     for (let j = -1; j <= 1; j++) {
-      rounded(g, sea, j * 0.88, 0.45, 0.06, 0.87, 0.15, 0.88);
-      rounded(g, sea, j * 0.88, 0.82, -0.397, 0.86, 0.68, 0.27, 0.11).rotation.x = -0.13;
+      rounded(g, m.fabric, j * 0.88, 0.45, 0.06, 0.87, 0.15, 0.88);
+      rounded(g, m.fabric, j * 0.88, 0.82, -0.397, 0.86, 0.68, 0.27, 0.11).rotation.x = -0.13;
     }
     for (const i of [-1, 1]) {
-      rounded(g, fern, i * 1.41, 0.52, 0, 0.22, 0.48, 1.09);
-      rounded(g, i === 1 ? brass : milk, i * 1.24, 0.73, -0.079, 0.22, 0.5, 0.51, 0.1).rotation.z = i * 0.27;
+      rounded(g, m.trim, i * 1.41, 0.52, 0, 0.22, 0.48, 1.09);
+      rounded(g, i === 1 ? m.accent : m.flax, i * 1.24, 0.73, -0.079, 0.22, 0.5, 0.51, 0.1).rotation.z = i * 0.27;
     }
   }
   if (id === 'tv') {
@@ -195,7 +208,7 @@ function living(g: T.Group, id: string, updates: Update[], games: RecHall) {
     rounded(g, sea, 0, 0.64, 1.13, 1.6, 0.91, 0.2);
     rounded(g, milk, 0, 0.478, 0, 1.58, 0.23, 2.22);
     rounded(g, pearl, 0, 0.64, 0.76, 1.09, 0.16, 0.43);
-    rounded(g, rust, 0, 0.594, -0.48, 1.61, 0.106, 1.4);
+    rounded(g, m.fabric, 0, 0.594, -0.48, 1.61, 0.106, 1.4);
     rounded(g, brass, 0, 0.64, 0.21, 1.61, 0.08, 0.14);
   }
   if (id === 'closet') {
@@ -217,12 +230,6 @@ function living(g: T.Group, id: string, updates: Update[], games: RecHall) {
   if (id === 'balcony') {
     rod(g, steel, 0, 2.21, 0, 0.032, 1.68, 'x');
     for (const i of [-1, 1]) rod(g, steel, 0.78 * i, 1.1, 0, 0.04, 2.2);
-    for (let i = 0; i < 3; i++) {
-      const x = -0.48 + i * 0.48;
-      rounded(g, clothes[i + 1], x, 1.79, 0, 0.31, 0.7, 0.054);
-      box(g, milk, x, 1.56, 0, 0.311, 0.046, 0.061);
-      box(g, wood, x, 2.149, 0, 0.053, 0.148, 0.061);
-    }
   }
 }
 type Update = (t: number, occupied: ReadonlySet<string>) => void;
@@ -342,11 +349,6 @@ function wet(g: T.Group, id: string, updates: Update[]) {
       });
       mirror.position.set(0, 1.88, -0.454);
       g.add(mirror);
-      const center = new T.Vector3();
-      const reflect = mirror.onBeforeRender.bind(mirror);
-      mirror.onBeforeRender = (...args: Parameters<typeof reflect>) => {
-        if (args[2].position.distanceTo(mirror.getWorldPosition(center)) < 5) reflect(...args);
-      };
       box(g, light, 0, 2.58, -0.428, 1.48, 0.049, 0.05);
       rod(g, rust, -0.746, 1.031, 0, 0.074, 0.21);
       for (const i of [-1, 1]) box(g, i === 1 ? mint : milk, -0.741 + i * 0.039, 1.211, 0, 0.02, 0.27, 0.022).rotation.z = -i * 0.143;
@@ -379,10 +381,22 @@ function wet(g: T.Group, id: string, updates: Update[]) {
       }
       const shutter = node(room, 0, 0, 1.17);
       box(shutter, fern, 0, -1.06, 0, 1.56, 2.13, 0.046);
-      board(shutter, '使 用 中', 0, -0.65, 0.03, 0.72, 0.24, 0, '#a74127');
+      const signPlate = board(shutter, '有人', 0, -0.83, 0.092, 0.436, 0.162, 0, '#a74127');
+      for (let i = -6; i <= 6; i++)box(shutter, sea, i * 0.115, -1.06, 0.033, 0.062, 2.103, 0.028);
+      for (const side of [-1, 1])box(shutter, wood, side * 0.766, -1.06, 0.033, 0.054, 2.2, 0.07);
+      box(shutter, brass, 0.501, -1.145, 0.081, 0.029, 0.387, 0.064);
+      const shade = node(room, 0, 2.2, 1.089);
+      box(shade, fern, 0, -1.06, 0, 0.69, 2.13, 0.047);
+      shade.position.x = -0.434;
       board(room, key === 'wc' ? '坐 便' : key === 'squat' ? '蹲 位' : '淋 浴', 0, 2.36, 1.18, 1.57, 0.3);
       updates.push((t, o) => {
-        shutter.visible = o.has(key);
+        const occupied = o.has(key);
+        signPlate.visible = occupied;
+        shutter.scale.x = occupied ? 1 : 0.49;
+        shutter.position.x = occupied ? 0 : 0.401;
+        shade.visible = !occupied;
+        shade.position.x = -0.628;
+        shade.scale.x = 0.45;
         shutter.position.y = 2.2;
       });
     }
@@ -439,10 +453,6 @@ function gym(g: T.Group, id: string, updates: Update[]) {
     mirror.rotation.y = pi;
     mirror.position.set(0, 1.59, -0.17);
     g.add(mirror);
-    const reflect = mirror.onBeforeRender.bind(mirror);
-    mirror.onBeforeRender = (...args: Parameters<typeof reflect>) => {
-      if (args[2].position.distanceTo(mirror.getWorldPosition(new T.Vector3())) < 11) reflect(...args);
-    };
     for (const j of [-1, 1]) box(g, mint, 2.12 * j, 1.59, -0.162, 0.033, 2.86, 0.04);
   }
 }
@@ -529,7 +539,10 @@ function sport(g: T.Group, id: string, updates: Update[], games: RecHall) {
 // Batch only the rigid architecture. Keep interactive pieces in their own groups.
 function batch(group: T.Group) {
   const batches = new Map<T.Material, T.Mesh[]>();
-  group.updateMatrixWorld(true);
+  // The loft can be unlocked after the parent has already been rendered.
+  // Instanced matrices are local. Avoid adding the storey height twice.
+  group.updateWorldMatrix(true, true);
+  const fromWorld = group.matrixWorld.clone().invert();
   group.traverse((part) => {
     if (!(part instanceof T.Mesh) || part.geometry !== boxGeo || Array.isArray(part.material)) return;
     const list = batches.get(part.material) || [];
@@ -540,24 +553,39 @@ function batch(group: T.Group) {
     if (list.length < 5) continue;
     const inst = new T.InstancedMesh(boxGeo, mat, list.length);
     list.forEach((part, i) => {
-      inst.setMatrixAt(i, part.matrixWorld);
+      inst.setMatrixAt(i, new T.Matrix4().multiplyMatrices(fromWorld, part.matrixWorld));
       part.removeFromParent();
     });
     group.add(inst);
   }
 }
-function build(parent: T.Group, games: RecHall) {
+function build(parent:T.Group, games:RecHall, m:HomeMaterials, scene:T.Scene) {
   const shell = node(parent, 0, 0, 0);
-  floor(shell);
+  floor(shell, m);
+  for (const [x, w] of loftBays)m.window(parent, x, -6.824, w, 3.413);
+  m.window(parent, 34.18, -4.21, 6.01, 3.44, true);
+  m.window(parent, 53, -6.68, 9.7, 3.43);
+  m.window(parent, 62, -6.68, 7.76, 3.43);
   batch(shell);
-  const spin = displayCase(parent);
+  shell.traverse(o => { if (o instanceof T.Mesh)o.receiveShadow = true; });
+  // The landing wall and shell stay visible through the stairwell.
+  const furniture = node(parent, 0, 0, 0);
+  const casing = node(furniture, 0, 0, 0);
+  const spin = displayCase(casing);
+  fittedPiece(scene, casing);
   const locked = node(parent, 34.18, 0, -4.4);
   box(locked, fern, 0, 1.41, 0, 2.71, 2.82, 0.13);
   board(locked, '待 开 通  /  阳 台', 0, 1.75, 0.084, 1.84, 0.34);
   const items = new Map<string, T.Group>();
   const updates: Update[] = [];
   const empty = new Set<string>();
-  return (save: Save, t: number, occupied?: ReadonlySet<string>) => {
+  loftDetail(furniture, 'loft', m, updates);
+  const vapor = cookingSteam(furniture, 44.175, 1.196, 6.235);
+  updates.push((t, o) => vapor(t, o.has('cook')));
+
+  return (save: Save, t: number, occupied: ReadonlySet<string> | undefined, px: number) => {
+    furniture.visible = px > 10;
+    if (!furniture.visible) return;
     spin(t);
     locked.visible = !save.homeTech.balcony;
     for (const [id, x, z, w, d] of equipment) {
@@ -569,26 +597,35 @@ function build(parent: T.Group, games: RecHall) {
         continue;
       }
       if (!open) continue;
-      const g = node(parent, x, 0, z);
-      items.set(id, g);
+      // Fixed wall joinery must not turn with the TV face or other equipment.
+      const assembly = node(furniture, 0, 0, 0);
+      const g = node(assembly, x, 0, z);
+      items.set(id, assembly);
       const shadow = blob(g, '#100701', w * 1.73, d * 1.76, 0.63);
       shadow.position.y = 0.019;
-      living(g, id, updates, games);
+      if (id === 'balcony') {
+         loftDetail(assembly, 'terrace', m, updates);
+         loftDetail(g, 'balcony', m, updates);
+      } else loftDetail(assembly, id, m, updates);
+      living(g, id, updates, games, m);
       wet(g, id, updates);
       gym(g, id, updates);
       sport(g, id, updates, games);
+      fittedPiece(scene, assembly);
+      g.traverse(o => { if (o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial) { o.castShadow = true; o.receiveShadow = true; } });
+
     }
     for (const tick of updates) tick(t, occupied || empty);
   };
 }
-export function upperFloor(scene: T.Scene, games: RecHall) {
+export function upperFloor(scene:T.Scene, games:RecHall, m:HomeMaterials) {
   const upper = node(scene, 0, rise, 0);
   upper.visible = false;
   let render: ReturnType<typeof build> | undefined;
-  return (save: Save, t: number, occupied?: ReadonlySet<string>) => {
+  return (save: Save, t: number, occupied: ReadonlySet<string> | undefined, px: number) => {
     upper.visible = !!save.homeTech.loft;
     if (!upper.visible) return;
-    if (!render) render = build(upper, games);
-    render(save, t, occupied);
+    if (!render) render = build(upper, games, m, scene);
+    render(save, t, occupied, px);
   };
 }

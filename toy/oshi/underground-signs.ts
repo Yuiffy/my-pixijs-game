@@ -11,8 +11,8 @@ const yellow = '#ffdb78';
 const ink = '#102430';
 const city = (text: string, turn: Turn = 'ahead'): Plate => ({ badge: 'B1', text, turn, color: yellow });
 const gate = (index: number, turn: Turn = 'ahead', text = shafts[index].name): Plate => {
-  const { letter, color } = shafts[index];
-  return { badge: letter, text, turn, color };
+  const { badge, color } = shafts[index];
+  return { badge, text, turn, color };
 };
 
 // All street and concourse signs in one batch. Draw the arrows instead of
@@ -31,7 +31,7 @@ function lettering(c: CanvasRenderingContext2D, { badge, text, turn, color }: Pl
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.fillStyle = ink;
-  c.font = '900 72px Arial,sans-serif';
+  c.font = badge.length > 1 && badge !== 'B1' ? '900 38px "Microsoft YaHei",sans-serif' : '900 64px Arial,sans-serif';
   c.fillText(badge, left ? 462 : 50, 52, 72);
   c.fillStyle = badge === 'B1' ? color : '#fff8e9';
   c.font = '900 65px "Microsoft YaHei",sans-serif';
@@ -98,54 +98,89 @@ export function guideSigns(
   const tiles: Plate[] = [];
   const plots: ((m: Material, h: number) => void)[] = [];
   function panel(data: Plate, x: number, y: number, z: number, w: number, h: number, rot: number) {
-    let n = tiles.findIndex((t) => t.badge === data.badge && t.turn === data.turn && t.text === data.text);
+    let n = tiles.findIndex(
+      (t) => t.badge === data.badge && t.turn === data.turn && t.text === data.text && t.color === data.color,
+    );
     if (n < 0) n = tiles.push(data) - 1;
     const u = (n % 4) * 512;
     const v = Math.floor(n / 4) * 96;
     plots.push((m, height) => quad(m, x, y, z, w, h, rot, 508 / 2048, 92 / height, (u + 2) / 2048, 1 - (v + 94) / height),);
   }
 
-  // The canopy at E already carries the gold street name. Keep the nearest
-  // board within the camera's header and the lower signs within the landing.
-  const street = ['百货北巷', '市场街', shafts[2].name, '滨江步道', '柳江大桥', '人民广场'];
-  const next = ['冷库后巷', '市场仓库', '东侧机房', '旧防空洞', '旧防空洞', '龙城地下街'];
+  // Name the street reached by climbing, and the district reached by
+  // descending. No invented exit numbers on the mapped stairs.
+  const next: Record<string, [string, Turn?]> = {
+    A: ['五一路'],
+    B: ['龙城地下街', 'left'],
+    C: ['龙城地下街', 'right'],
+    D: ['旧防空洞'],
+    E: ['旧防空洞', 'right'],
+    F: ['五一路'],
+    G: ['南区', 'right'],
+    H: ['南区', 'left'],
+    I: ['公园路口', 'right'],
+    J: ['公园路口', 'left'],
+    K: ['公园路口', 'left'],
+    L: ['公园路口', 'right'],
+    M: ['龙城路', 'left'],
+    N: ['龙城路', 'right'],
+    O: ['五一路', 'left'],
+    P: ['五一路', 'right'],
+    Q: ['西区'],
+    R: ['西区'],
+    S: ['东区', 'right'],
+  };
   for (const [i, s] of Array.from(shafts.entries())) {
-    const { x, z, dx, dz } = s;
+    const { x, z, dx, dz, bottom: b, apron: a } = s;
     const yaw = Math.atan2(dx, dz);
+    const exit = Math.atan2(b.dx, b.dz);
     const light = lights[i];
-    const down = gate(i, 'down', i === 4 ? s.name : '地下金街');
-    panel(down, x - dx * 0.193, 3.41, z - dz * 0.193, 4.7, 0.933, yaw + pi);
-    // On the stair side the uprights project beyond the sign face.
-    panel(gate(i, 'ahead', street[i]), x + dx * 0.193, 3.41, z + dz * 0.193, 4.01, 0.866, yaw);
-    panel(gate(i), x + dx * 16.31, -0.695, z + dz * 16.31, 4.37, 0.913, yaw);
-    panel(city(next[i], i === 4 ? 'right' : 'ahead'), x + dx * 15.91, -0.695, z + dz * 15.91, 4.37, 0.913, yaw + pi);
-    panel(gate(i, 'around', '两侧绕行'), x + dx * 16.248, 0.514, z + dz * 16.248, 4.47, 0.833, yaw);
-    cube(light, x + dx * 16.11, 1.035, z + dz * 16.11, 4.64, 0.054, 0.29, yaw);
+    const street = gate(i);
+    const [label, dir] = next[s.letter];
+    panel(gate(i, 'down', s.title), x - dx * 0.193, 3.41, z - dz * 0.193, 4.7, 0.933, yaw + pi);
+    panel(street, x + dx * 0.193, 3.41, z + dz * 0.193, 4.01, 0.866, yaw);
+    panel(street, b.x + b.dx * 0.312, -2.02, b.z + b.dz * 0.312, 4.37, 0.913, exit);
+    panel(city(label, dir), b.x - b.dx * 0.087, -2.02, b.z - b.dz * 0.087, 4.37, 0.913, exit + pi);
+    panel(gate(i, 'around', '两侧绕行'), b.x + b.dx * 0.248, 0.514, b.z + b.dz * 0.248, 4.47, 0.833, exit);
+    cube(light, b.x + b.dx * 0.11, 1.035, b.z + b.dz * 0.11, 4.64, 0.054, 0.29, exit);
     cube(light, x, 2.905, z, 4.81, 0.045, 0.386, yaw);
     cube(white, x, 2.879, z, 3.37, 0.026, 0.15, yaw);
-    cube(light, x + dx * 16.11, -1.547, z + dz * 16.11, 4.55, 0.058, 0.36, yaw);
+    cube(light, b.x + b.dx * 0.11, -2.565, b.z + b.dz * 0.11, 4.55, 0.058, 0.36, exit);
     pool(x - dx, 0.022, z - dz, 6, 6, s.color);
-
-    for (const k of [-1, 1]) {
-      const ux = dz * k;
-      const uz = -dx * k;
-      const side = yaw + (k * pi) / 2;
-      const toward: Turn = k > 0 ? 'right' : 'left';
-      const stairs = k > 0 ? gate(i, 'climb', street[i]) : city('地下金街', 'descend');
-      const u = x + dx * 6.6 + ux * 2.021;
-      const v = z + dz * 6.6 + uz * 2.021;
-      cube(black, u, -0.21, v, 3.66, 0.76, 0.033, side);
-      panel(stairs, u - ux * 0.029, -0.21, v - uz * 0.029, 3.6, 0.69, side + pi);
-
-      for (const n of [4.2, 11.8]) {
-        const px = x + dx * n + ux * 2.34;
-        const pz = z + dz * n + uz * 2.34;
-        panel(gate(i, toward, n < 6 ? s.name : '地下金街'), px, 0.436, pz, 4.44, 0.66, side);
+    if (a) {
+      const turnRight = dx * b.dz - dz * b.dx > 0;
+      const down = gate(i, turnRight ? 'right' : 'left', s.title);
+      const up = gate(i, turnRight ? 'left' : 'right');
+      panel(down, a.x + dx * 2.012, -1.15, a.z + dz * 2.012, 3.77, 0.705, yaw + pi);
+      panel(up, a.x - b.dx * 2.012, -1.15, a.z - b.dz * 2.012, 3.77, 0.705, exit);
+      panel(gate(i, 'around', s.title), x + dx * 5.245, 3.61, z + dz * 5.245, 3.33, 0.49, yaw);
+      for (const k of [-1, 1]) {
+        const side = yaw + (k * pi) / 2;
+        const u = x + dx * 2.65 + dz * k * 2.506;
+        const v = z + dz * 2.65 - dx * k * 2.506;
+        panel(city(s.title, k > 0 ? 'right' : 'left'), u, 3.643, v, 3.39, 0.462, side);
       }
-      cube(black, x + dx * 8 + ux * 2.313, 0.443, z + dz * 8 + uz * 2.313, 15.96, 0.738, 0.03, side);
-      cube(light, x + dx * 8 + ux * 2.333, 0.806, z + dz * 8 + uz * 2.333, 15.98, 0.055, 0.04, side);
-      for (const n of [0.07, 1.4, 7, 9, 14.6, 15.92]) {
-        cube(steel, x + dx * n + ux * 2.342, 0.448, z + dz * n + uz * 2.342, 0.08, 0.73, 0.05, side);
+    }
+    for (const r of s.runs) {
+      const n = r.length * 0.5;
+      const rot = Math.atan2(r.dx, r.dz);
+      const cu = r.x + r.dx * n;
+      const cv = r.z + r.dz * n;
+      for (const k of [-1, 1]) {
+        const side = rot + (k * pi) / 2;
+        const u = r.dz * k;
+        const v = -r.dx * k;
+        panel(
+          gate(i, k > 0 ? 'right' : 'left', r === s.runs[0] ? s.name : s.title),
+          cu + u * 2.392,
+          0.437,
+          cv + v * 2.392,
+          4.04,
+          0.658,
+          side,
+        );
+        const text = k > 0 ? gate(i, 'climb') : city(s.title, 'descend');
+        panel(text, cu + u * 2.019, r.y - r.drop * 0.5 + 1.99, cv + v * 2.019, 3.07, 0.61, side + pi);
       }
     }
   }
@@ -155,21 +190,21 @@ export function guideSigns(
   type Pair = [Plate, Plate?];
   function boards(x: number, z: number, along: 'north' | 'east', front: Pair, back: Pair) {
     const a = along === 'north' ? 0 : -pi / 2;
-    const w = front[1] || back[1] ? 8.4 : 5.4;
-    cube(black, x, -1.56, z, w, 1.07, 0.19, a);
-    cube(white, x, -2.099, z, w - 0.23, 0.019, 0.143, a);
+    const w = front[1] || back[1] ? 7.14 : 4.75;
+    cube(black, x, -2.021, z, w, 1.07, 0.19, a);
+    cube(white, x, -2.563, z, w - 0.23, 0.019, 0.143, a);
     for (const k of [-1, 1]) {
       const s = k * w * 0.34;
-      cube(steel, x + Math.cos(a) * s, -0.58, z - Math.sin(a) * s, 0.073, 0.91, 0.073);
+      cube(steel, x + Math.cos(a) * s, -0.8, z - Math.sin(a) * s, 0.073, 1.49, 0.073);
       const labels = k === 1 ? front : back;
       const r = a + (k === 1 ? 0 : pi);
-      const width = labels.length === 1 ? 5.31 : w / labels.length;
+      const width = w / labels.length;
       labels.forEach((label, i) => {
         const step = (i - (labels.length - 1) * 0.5) * width;
         if (label) panel(
             label,
             x + Math.sin(r) * 0.105 + Math.cos(r) * step,
-            -1.56,
+            -2.021,
             z + Math.cos(r) * 0.105 - Math.sin(r) * step,
             width - 0.11,
             0.93,
@@ -179,44 +214,34 @@ export function guideSigns(
     }
   }
 
-  // The bridge stairs terminate at a wall. The opposite face (liujiang.ts)
-  // already points east; from the tunnel, turn left to reach the E stairs.
+  // Main axis, from the Zhongshan crossing to Wuyi. The green board
+  // indicates the pedestrian crossing; mining and freight stay off to the side.
+  boards(-86, -17.4, 'north', [city('龙城路 · 南区')], [gate(2, 'left'), gate(1, 'right')]);
+  boards(-86, -35, 'north', [city('公园路口'), city('百货冷库', 'right')], [city('人防地下街')]);
+  boards(-97, -40, 'east', [city('南区')], [gate(6, 'left')]);
+  boards(-75, -40, 'east', [gate(7, 'right'), city('百货冷库')], [city('中山中路', 'left'), city('公园路口', 'right')]);
+  boards(-86, -82, 'north', [city('五一路'), city('公园路口', 'right')], [city('中山中路')]);
+  boards(-94.7, -86, 'east', [city('龙城路')], [gate(8, 'left'), gate(10, 'right')]);
+  boards(-77, -86, 'east', [gate(11, 'left'), gate(9, 'right')], [city('龙城路')]);
+  boards(-83, -96, 'north', [gate(12, 'left'), gate(13, 'right')], [city('公园路口')]);
+  boards(-83, -114, 'north', [gate(14, 'left'), gate(15, 'right')], [city('中山中路')]);
+  boards(-83, -123, 'north', [city('西区', 'left'), city('东区', 'right')], [city('龙城路 · 南区')]);
+  boards(-93, -130, 'east', [city('东区'), city('南区', 'right')], [city('映山街口')]);
+  boards(-74, -130, 'east', [gate(5), city('解放南路')], [city('南区', 'left'), city('西区')]);
+  boards(-114, -130, 'east', [city('龙城路')], [gate(16, 'left'), gate(17, 'right')]);
+  boards(-47, -130, 'east', [gate(5), city('机房', 'right')], [city('龙城路')]);
+  boards(-32, -130, 'east', [gate(5, 'left'), gate(0)], [city('龙城路')]);
+  boards(-20, -130, 'east', [gate(0, 'right'), gate(18)], [gate(5, 'right'), city('龙城路')]);
+  boards(-13, -124.6, 'north', [gate(5, 'left'), gate(18, 'right')], [gate(0)]);
+
+  boards(7, -130, 'east', [gate(18)], [gate(5), city('龙城路')]);
+  boards(-86.5, 12, 'north', [city('中山中路')], [city('旧防空洞')]);
+  boards(-76, 38, 'east', [city('旧防空洞')], [city('人防地下街', 'right')]);
+  boards(-48, 42, 'north', [city('人防地下街', 'left')], [city('旧防空洞')]);
+  boards(-47, 60.5, 'north', [city('货运连廊')], [gate(3), gate(4, 'right')]);
   panel(gate(4, 'left'), -92.79, -3.03, 68.45, 5.86, 1.08, pi / 2);
-  boards(-52.7, 68, 'east', [city('仓储区', 'left'), gate(3, 'right')], [gate(4)]);
-  // Moving the two approaches away from the drill leaves the floating
-  // objective clear at the foot of D and still announces both turns in time.
-  boards(-47, 76.1, 'north', [gate(4, 'left'), city('仓储区')], [gate(3)]);
-  boards(-47, 60.5, 'north', [city('地下金街')], [gate(3), gate(4, 'right')]);
-  boards(
-    -43,
-    34,
-    'north',
-    [city('地下金街'), city('地下小吃街', 'right')],
-    [city('地下小吃街', 'left'), city('旧防空洞')],
-  );
-  boards(-33, 34, 'east', [city('地下小吃街')], [city('旧防空洞', 'left'), city('地下金街', 'right')]);
-  boards(-40, 0, 'north', [gate(1, 'left'), gate(2, 'right')], [gate(2, 'left'), gate(1, 'right')]);
-  boards(-45.5, 0, 'east', [gate(0, 'left'), city('仓储区', 'right')], [gate(1)]);
-  boards(-34.5, 0, 'east', [gate(2)], [city('仓储区', 'left'), gate(0, 'right')]);
-  boards(-2, 0, 'east', [gate(2), city('地下小吃街', 'right')], [city('地下小吃街', 'left'), city('地下金街')]);
-  boards(-2, 6, 'north', [gate(1, 'left'), gate(2, 'right')], [city('地下小吃街')]);
-  boards(-7.75, 34, 'east', [city('地下金街', 'left')], [city('仓储区')]);
-  boards(-2, 34, 'north', [city('仓储区', 'left'), city('地下金街')], [city('仓储区', 'right')]);
-  boards(-40, -32, 'north', [gate(0, 'left')], [city('地下金街')]);
-  boards(-47, -43, 'north', [gate(0), gate(5, 'right')], [city('地下金街', 'left')]);
-  boards(-47, -60, 'north', [gate(0), gate(5, 'right')], [gate(5, 'left'), city('地下金街')]);
-  boards(-33, -62, 'east', [gate(5, 'left')], [gate(0, 'right'), city('地下金街', 'left')]);
-  boards(-26, -71, 'north', [gate(5)], [gate(0, 'right')]);
-  boards(-26, -109, 'north', [gate(5)], [gate(0)]);
-  const pink = lights[5];
-  cube(pink, -36.5, -5.968, -62, 21.14, 0.015, 0.14);
-  cube(pink, -26, -5.968, -100.5, 0.14, 0.015, 77);
-  for (const k of [-1, 1]) {
-    for (let i = 0; i < 15; i++) {
-      cube(pink, -26 + k * 0.31, -5.968, -64.5 - i * 5, 0.68, 0.015, 0.13, -k * 0.75);
-      if (i < 4) cube(pink, -45 + i * 5, -5.968, -62 + k * 0.31, 0.68, 0.015, 0.13, k * 0.75);
-    }
-  }
+  boards(-52.7, 68, 'east', [city('货运连廊', 'left'), gate(3, 'right')], [gate(4)]);
+  boards(-47, 76.1, 'north', [gate(4, 'left'), city('货运连廊')], [gate(3)]);
 
   // Continue the blue line from the bridge stairs in D's own colour. It
   // skirts the south stack and cuts back inside the pillars before the steps.

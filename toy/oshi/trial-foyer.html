@@ -1,0 +1,41 @@
+<style>
+#overlay:has(.trialRoom){
+  background:linear-gradient(90deg,#031414f5 0%,#061e20e3 20%,#102629ac 32%,#05212720 52%,#04151e08),
+  linear-gradient(0deg,#0113109e,transparent 44%),url("{{view}}") center center / cover no-repeat;
+  padding:clamp(36px,7.4vw,144px);color:#fff9e9
+}
+#overlay:has(.trialRoom)>section{width:100%;max-width:100%}
+.trialRoom{max-width:45vw}
+.trialRoom small{display:flex;gap:13px;align-items:center;font-size:clamp(11px,.96vw,17px);letter-spacing:.18em;color:#f4d5a0}
+.trialRoom small::before{content:"";width:31px;border-top:1px solid}
+.trialRoom h1{font:700 clamp(36px,5.85vw,104px)/1.2 'STZhongsong','SimSun',serif;text-shadow:0 3px 13px #20190152;transform:none;letter-spacing:.03em;margin:clamp(17px,3.8vh,48px) 0 clamp(12px,2vh,28px)}
+.trialRoom p{color:#f4f6ed;font-size:clamp(14px,1.13vw,21px);margin:0;line-height:1.9;text-shadow:0 2px 5px #0008}
+.trialRoom #base{display:flex;align-items:center;justify-content:space-between;gap:5vw;clip-path:none;min-width:0;background:#ffe0a6;border-color:#ffe0a6;color:#112d2e;border-radius:5px;font:700 clamp(17px,1.34vw,25px) 'Microsoft YaHei UI',sans-serif;padding:clamp(11px,1.45vh,20px) clamp(19px,1.78vw,35px);margin:clamp(22px,4.2vh,49px) 0 16px}
+.trialRoom #base:hover,.trialRoom #base:focus-visible{background:#fff2d4}
+.trialRoom #base span{font-size:.72em;font-weight:500}
+#overlay .trialRoom section{display:grid;grid-template-columns:repeat(5,max-content);justify-content:start;gap:0 clamp(9px,1.33vw,23px);padding-top:clamp(16px,3vh,39px);border-top:1px solid #fff3cf42;margin-top:clamp(25px,5vh,62px);max-width:27em}
+#overlay .trialRoom section button{text-align:left;border:none;border-radius:0;background:none;margin:0;padding:6px 0;color:#e0e8e6;font-size:clamp(12px,.92vw,18px);font-weight:500}
+#overlay .trialRoom section button:is(:hover,:focus-visible){color:#ffe1ae;text-decoration:underline}
+.trialRoom .trialCaption{color:#c5d4d2;line-height:1.7;font-size:clamp(12px,.96vw,17px)}
+.trialRoom .trialMark{position:absolute;right:6%;bottom:6%;font-size:13px;letter-spacing:.12em;color:#f2efe5b5}
+.trialRoom .trialMark b{font-family:Consolas,monospace;font-size:16px;font-weight:400;letter-spacing:.2em;color:#ffe6bb}
+#trialTag{display:none}
+body[data-showroom]:has(#homeHud:not([hidden]):not(.together)) #trialTag{display:block;position:fixed;z-index:4;pointer-events:none;left:50%;transform:translateX(-50%);top:9px;color:#fce1b0;letter-spacing:.09em;background:#082123b8;border-radius:24px;padding:5px 14px;font-size:12px}
+@media(max-height:550px){#overlay:has(.trialRoom){padding-block:20px}.trialRoom h1{margin:12px 0}.trialRoom #base{margin:13px 0 9px}#overlay .trialRoom section{margin-top:17px;padding-top:12px}}
+@media(max-width:790px){.trialRoom{max-width:91vw}.trialRoom .trialMark{display:none}#overlay:has(.trialRoom){background-position:43% center}#overlay .trialRoom section{grid-template-columns:repeat(3,max-content)}}
+</style>
+<div id="trialTag">试住中　·　刷新复原</div>
+<template id="flatWelcome">
+  <div class="trialRoom">
+    <small>猛攻我推　 /　 柳州 1207</small>
+    <h1>柳江边的家</h1>
+    <p>31 位住客，整套公寓都已开放。<br>进门按 B，布置房间，或约她一起看烟花。</p>
+    <button class="primary" id="base">回家试住 <span>回车　↗</span></button>
+    <div class="trialCaption">本次试住有 20,000 矿石。刷新复原，正式存档保持不变。</div>
+    <section>
+      <button id="launch">进入五星街</button><button id="roam">自由逛街</button><button id="tryFinale">广场决战</button><button id="dream">岁己的房间</button><button id="full">全屏</button>
+      <button id="hunt">点名追猎</button><button id="suiLooks">岁己小队</button><button id="book">推荐路线</button><button id="archive">街区档案</button>
+    </section>
+    <div class="trialMark"><b>44</b>　/　公寓试住</div>
+  </div>
+</template>

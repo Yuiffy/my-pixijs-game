@@ -102,12 +102,12 @@ function mascotPose(f: Puppet) {
       const jump = Math.sin(PI * swing);
       pivot.rotation.set(
         -0.31 * coil + (long ? 0.25 : 0.46) * impact,
-        a.tech === 'spin' ? 2 * PI * ease(t, 0.16, m.wind) : 0.09 * coil,
+        a.tech === 'spring' ? 2 * PI * ease(t, 0.08, m.wind) : a.tech === 'spin' ? 2 * PI * ease(t, 0.16, m.wind) : 0.09 * coil,
         0.06 * coil,
       );
       pivot.position.set(
         0,
-        (long ? 0.052 : 0.055) + jump * 0.27 + 0.064 * coil + (long ? 0.02 : 0.055) * impact,
+        (long ? 0.052 : 0.055) + jump * (a.wild && long ? 0.73 : 0.27) + (a.wild && long ? -0.049 : 0.064) * coil + (long ? 0.02 : 0.055) * impact,
         -0.14 * coil + (long ? 0.63 : 0.675) * impact,
       );
     },
@@ -233,6 +233,7 @@ export function agentPose(f: Puppet) {
     thrust =
       !aim &&
       (shield ||
+        a.tech === 'mirror' ||
         a.tech === 'rush' ||
         a.tech === 'ambush' ||
         a.tech === 'knife' ||
@@ -240,9 +241,9 @@ export function agentPose(f: Puppet) {
         a.tech === 'snatch' ||
         a.tech === 'taffy' ||
         a.tech === 'shell');
-    over = a.tech === 'slam' || a.tech === 'finale';
+    over = a.tech === 'slam' || a.tech === 'finale' || a.tech === 'toll' || a.tech === 'midnight';
     cut = !thrust && !aim && !over;
-    side = a.tech === 'cross' || a.tech === 'counter' ? -1 : 1;
+    side = a.tech === 'cross' || a.tech === 'counter' || a.tech === 'hour' ? -1 : 1;
     const draw = m.wind - (aim ? m.wind * 0.75 : delay ? 0.197 : m.heavy ? 0.225 : 0.181);
     const release = m.wind + 0.032;
     const end = release + Math.min(0.22, m.end * 0.37);
@@ -336,7 +337,7 @@ export function agentPose(f: Puppet) {
       if (dual) off.rotation.set(-0.36 - 0.2 * hurt + 0.81 * stun, 0.59 + 0.39 * stun, -0.2, 'YXZ');
     } else {
       const pos = group.position;
-      const ground = a.tech === 'slam';
+      const ground = a.tech === 'slam' || a.tech === 'toll' || a.tech === 'midnight';
       if (both) {
         // The second hand catches the pommel on the way up. Keep the head
         // outside the face during the windup and land the striking edge first.

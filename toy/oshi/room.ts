@@ -1,6 +1,10 @@
+import { bundle, panel as softBox } from './joinery';
+import { cookingSteam } from './loft-details';
+import { furnishBelow } from './apartment-details';
+import { HomeMaterials } from './home-materials';
+import { homeRiver } from './home-river';
 import { carport } from './carport';
 import * as T from 'three';
-import { RoundedBoxGeometry } from 'three/addons';
 import { basic, blob, box, paint, sign, std, texture } from './materials';
 import { random } from './world';
 import { jobs } from './industry';
@@ -10,6 +14,10 @@ import { upperFloor } from './loft-room';
 import type { Save } from './game';
 
 const pi = Math.PI;
+const leafGeometry = new T.SphereGeometry(1, 9, 8);
+const foliage = std('#47633b');
+const amberSky = new T.Color('#ffb388');
+const rods = new Map<string, T.CylinderGeometry>();
 const wood = std('#c28456');
 const steel = std('#45535a');
 const black = std('#22272b');
@@ -44,13 +52,15 @@ function cushion(
   d: number,
   r = 0.06,
 ) {
-  const m = new T.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
+  const m = new T.Mesh(softBox(w, h, d, r), mat);
   m.position.set(x, y, z);
   group.add(m);
   return m;
 }
 function cylinder(group: T.Object3D, mat: T.Material, x: number, y: number, z: number, r: number, h: number, top = r) {
-  const m = new T.Mesh(new T.CylinderGeometry(top, r, h, 24), mat);
+  const key = [top, r, h].join('/');
+  if (!rods.has(key))rods.set(key, new T.CylinderGeometry(top, r, h, 24));
+  const m = new T.Mesh(rods.get(key)!, mat);
   m.position.set(x, y, z);
   group.add(m);
   return m;
@@ -97,7 +107,7 @@ function plant(g: T.Object3D, x: number, z: number, s = 1) {
     const h = 0.37 + (i % 6) * 0.11;
     const stem = cylinder(p, green, Math.sin(a) * 0.088, 0.44 + h * 0.5, Math.cos(a) * 0.088, 0.012, h, 0.006);
     stem.rotation.set(Math.cos(a) * 0.24, 0, -Math.sin(a) * 0.24);
-    const leaf = new T.Mesh(new T.SphereGeometry(1, 9, 8), i % 2 ? green : std('#47633b'));
+    const leaf = new T.Mesh(leafGeometry, i % 2 ? green : foliage);
     leaf.position.set(Math.sin(a) * 0.24, 0.4 + h, Math.cos(a) * 0.24);
     leaf.scale.set(0.115, 0.026, 0.25);
     leaf.rotation.set(i * 0.3 - 0.8, a, 0.1, 'YXZ');
@@ -105,16 +115,16 @@ function plant(g: T.Object3D, x: number, z: number, s = 1) {
   }
   shade(g, x, z, 1.7, 1.4);
 }
-function rug(g: T.Object3D, x: number, z: number, w: number, d: number) {
+function rug(g: T.Object3D, x: number, z: number, w: number, d: number, m:HomeMaterials) {
   const fleece = paint(512, 512, (c) => {
     const rnd = random(313);
-    c.fillStyle = '#253d44';
+    c.fillStyle = '#dfd9ca';
     c.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 25000; i++) {
       c.fillStyle = rnd() < 0.5 ? '#eeeeee16' : '#17131142';
       c.fillRect(rnd() * 512, rnd() * 512, 5, 1.4);
     }
-    c.strokeStyle = '#b8a78d';
+    c.strokeStyle = '#fffaf2';
     c.lineWidth = 3;
     for (const l of [10, 17, 44]) c.strokeRect(l, l, 512 - l * 2, 512 - l * 2);
     c.lineWidth = 1;
@@ -126,21 +136,18 @@ function rug(g: T.Object3D, x: number, z: number, w: number, d: number) {
         c.restore();
       }
   });
-  const m = panel(g, new T.MeshStandardMaterial({ map: fleece }), x, 0.008, z, w, d);
-  m.rotation.x = -pi / 2;
+  const mat = new T.MeshStandardMaterial({ map: fleece, roughness: 1 });
+  const carpet = panel(g, mat, x, 0.008, z, w, d);
+  carpet.rotation.x = -pi / 2;
+  m.tick(() => { mat.color.copy(m.trim.color); });
 }
-function windows(g: T.Object3D, cx: number, w: number) {
+function windows(g: T.Object3D, cx: number, w: number, m:HomeMaterials) {
   box(g, wood, cx, 0.37, -5.51, w, 0.74, 0.23);
-  box(g, lumber, cx, 0.752, -5.44, w, 0.071, 0.46);
+  box(g, lumber, cx, 0.752, -5.51, w, 0.071, 0.205);
   box(g, black, cx, 3.59, -5.51, w, 0.38, 0.22);
   for (let i = 0; i <= 6; i++) box(g, black, cx + w * (i / 6 - 0.5), 2, -5.48, 0.059, 2.77, 0.093);
   for (const y of [0.83, 2.91, 3.38]) box(g, steel, cx, y, -5.49, w, 0.052, 0.11);
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 12; i++) {
-      const x = cx + s * (w * 0.5 - 0.1 - i * 0.072);
-      cylinder(g, i % 2 ? std('#6e887f') : std('#809c99'), x, 1.9, -5.24 + Math.sin(i * 1.45) * 0.073, 0.083, 3.6);
-    }
-  }
+  m.window(g, cx, -5.31, w - 0.08, 3.51);
 }
 function kitchen(g: T.Object3D) {
   box(g, wood, -3.13, 0.49, 4.98, 3.85, 0.98, 0.82);
@@ -159,19 +166,19 @@ function kitchen(g: T.Object3D) {
   box(g, black, -3.75, 1.07, 4.96, 1.02, 0.021, 0.51);
   cylinder(g, steel, -3.78, 1.28, 5.21, 0.03, 0.49);
   box(g, steel, -3.78, 1.52, 5.08, 0.06, 0.066, 0.32);
-  for (let i = 0; i < 5; i++) cylinder(g, i % 2 ? cream : green, -2.73 + i * 0.22, 1.19, 5, 0.084, 0.33, 0.072);
+
   cushion(g, cream, 4.59, 1, 4.91, 1.09, 2, 0.94);
   box(g, black, 4.59, 1.33, 4.428, 1.05, 0.032, 0.038);
   for (let i = 0; i < 3; i++) box(g, i === 1 ? orange : mint, 4.5 + i * 0.13, 1.655 - i * 0.08, 4.436, 0.113, 0.13, 0.018).rotation.z = 0.22 * i;
 }
-function bed(g: T.Object3D) {
-  const blanket = std('#345060');
+function bed(g: T.Object3D, m:HomeMaterials) {
+  const blanket = m.fabric;
   const pillow = std('#e3d9c8');
   shade(g, 3.9, 3.4, 4, 4);
   box(g, lumber, 3.64, 0.2, 2.58, 3, 0.36, 2.16);
   cushion(g, pillow, 3.64, 0.46, 2.58, 3.05, 0.27, 2.18, 0.11);
   cushion(g, blanket, 3.13, 0.632, 2.58, 2.09, 0.21, 2.23, 0.1);
-  cushion(g, green, 3.94, 0.71, 2.58, 0.42, 0.19, 2.26);
+  cushion(g, m.trim, 3.94, 0.71, 2.58, 0.42, 0.19, 2.26);
   for (const z of [2.09, 3.11]) cushion(g, pillow, 4.68, 0.723, z, 0.62, 0.24, 0.91, 0.118).rotation.z = 0.1;
   box(g, lumber, 5.22, 0.56, 2.58, 0.21, 1.09, 2.2);
 }
@@ -280,14 +287,14 @@ function forge(g: T.Object3D) {
   return belt;
 }
 
-function lounge(g: T.Object3D) {
-  rug(g, 10.69, 0.36, 6.27, 5.37);
+function lounge(g: T.Object3D, m:HomeMaterials) {
+  rug(g, 10.69, 0.36, 6.27, 5.37, m);
   for (let i = 0; i < 3; i++) {
     const x = 12.7;
     const z = -1.24 + i * 1.16;
-    cushion(g, green, x, 0.42, z, 1.11, 0.41, 1.15, 0.15);
-    cushion(g, green, x + 0.46, 0.89, z, 0.36, 0.78, 1.15, 0.14).rotation.z = -0.16;
-    cushion(g, i % 2 ? wood : cream, x + 0.22, 0.89, z, 0.24, 0.54, 0.74, 0.117).rotation.z = -0.3;
+    cushion(g, m.trim, x, 0.42, z, 1.11, 0.41, 1.15, 0.15);
+    cushion(g, m.fabric, x + 0.46, 0.89, z, 0.36, 0.78, 1.15, 0.14).rotation.z = -0.16;
+
   }
   for (let i = 0; i < 2; i++) {
     const x = 8.12 + i * 4.33;
@@ -308,11 +315,11 @@ function lounge(g: T.Object3D) {
 }
 export function apartment(scene: T.Scene, games: RecHall) {
   scene.background = new T.Color('#344968');
-  scene.add(new T.HemisphereLight('#c6daff', '#ffbb7b', 0.84));
-  const skyline = texture('river.png');
-  panel(scene, basic('#d4e3ff', skyline), 0, 2.7, -31, 108, 54);
-  const wall = surface('rough_plaster_03_diff_1k', 3, 1, '#ceccb8');
-  const floor = surface('wood_table_001_diff_1k', 5, 6, '#a88b6b');
+  const m = new HomeMaterials(scene);
+  const atmosphere = m.a;
+  const river = homeRiver(scene, atmosphere);
+  const { wall } = m;
+  const { floor } = m;
   const workers: Record<string, T.Group> = {};
   const sections = [new T.Group(), new T.Group(), new T.Group()];
   const endWall = new T.Group();
@@ -330,7 +337,7 @@ export function apartment(scene: T.Scene, games: RecHall) {
     box(hall, wood, 10, 1.18, sideDir * 5.45, 9, 0.06, 0.15);
   }
   box(hall, wall, 5.49, 3.28, 0, 0.15, 1.04, 2.28);
-  rug(hall, 9.9, 0, 6, 2.32);
+  rug(hall, 9.9, 0, 6, 2.32, m);
   lamp(hall, 10, 3.45, 0, '#ffcc91', 18, 9);
   for (const sideDir of [-1, 1]) {
     const edge = stairZ + sideDir * 1.23;
@@ -363,8 +370,12 @@ export function apartment(scene: T.Scene, games: RecHall) {
     box(g, floor, cx, -0.09, 0, w, 0.18, 11);
     box(g, wall, cx, 1.9, 5.59, w, 3.8, 0.18);
     box(g, cream, cx, 3.85, 0, w, 0.12, 11.2);
-    for (let k = 0; k < w * 3; k++) box(g, wood, cx - w / 2 + k / 3, 0.002, 0, 0.005, 0.003, 11);
-    windows(g, cx, w);
+    m.cove(g, cx, 5.493, w, pi);
+    for (const side of [-1, 1]) for (const z of [-3.32, 3.32]) {
+       const inside = cx - side * (w * 0.5 - (i ? 0.052 : 0.107));
+       m.cove(g, inside, z, 4.265, (side * pi) / 2);
+    }
+    windows(g, cx, w, m);
     if (i > 0) {
       const side = i === 1 ? -1 : 1;
       if (i === 2) box(endWall, wall, side * 14.55, 1.9, 0, 0.16, 3.8, 11);
@@ -391,21 +402,26 @@ export function apartment(scene: T.Scene, games: RecHall) {
     const light = new T.SpotLight('#ffe3b4', 49, 14, 1.12, 0.64, 1.5);
     light.position.set(cx, 3.61, 0);
     light.target.position.set(cx, 0, 0);
-    light.castShadow = true;
-    light.shadow.mapSize.set(1024, 1024);
-    light.shadow.bias = -0.00038;
-    light.shadow.normalBias = 0.034;
+    light.castShadow = false;
+    m.tick(a => {
+      light.color.copy(a.light);
+      light.intensity = 24 * a.lamp;
+    });
     g.add(light, light.target);
-    cylinder(g, warm, cx, 3.65, 0, 0.53, 0.17);
-    lamp(g, cx, 2.56, -4.35, '#84b8ff', 8.55, 8);
+
+    const cold = lamp(g, cx, 2.55, -4.3, '#9ac5ff', 4.12, 8);
+    m.tick(a => {
+      cold.intensity = 2.27 + 4.73 * a.daylight;
+      cold.color.set('#9ecaff').lerp(amberSky, a.warmth);
+    });
     for (const z of [5.43, -5.39]) box(g, lumber, cx, 0.085, z, w, 0.17, 0.12);
   }
   const main = sections[0];
   kitchen(main);
   command(main);
-  bed(main);
-  rug(main, 0, 0.6, 4.15, 3.94);
-  plant(main, 1.11, -4.88, 1.28);
+  bed(main, m);
+  rug(main, 0, 0.6, 4.15, 3.94, m);
+  plant(main, 1.25, -4.66, 1.03);
   plant(main, -4.94, 3.26);
   box(main, lumber, 0, 1.31, 5.39, 1.87, 2.62, 0.158);
   box(main, black, 0, 2.25, 5.296, 1.38, 0.34, 0.045);
@@ -415,7 +431,7 @@ export function apartment(scene: T.Scene, games: RecHall) {
   plant(main, -4.91, -4.5);
   const drum = miner(main, -2.72, -4.57);
   const belt = forge(sections[1]);
-  lounge(sections[2]);
+  lounge(sections[2], m);
   for (let i = 1; i < jobs.length; i++) {
     const g = new T.Group();
     workers[jobs[i]] = g;
@@ -431,12 +447,30 @@ export function apartment(scene: T.Scene, games: RecHall) {
     box(main, lumber, x, y, -2.33, 0.667, 0.61, 0.87);
     box(main, steel, x, y, -2.33, 0.31, 0.62, 0.875);
   }
+  // Keep the moving assemblies and the pieces excluded from the indoor
+  // shadow map in their own groups. Batch repeated opaque parts locally.
+  drum.removeFromParent();
+  belt.removeFromParent();
+  bundle(drum);
+  for (const area of [...sections, stairs]) {
+    area.traverse(o => {
+      if (o instanceof T.Mesh && (o.position.y >= 3.41 || o.scale.y >= 3.7))o.userData.mobile = true;
+    });
+    bundle(area);
+  }
+  main.add(drum);
+  sections[1].add(belt);
   const beltGlow = box(sections[1], mint, -8.64, 0.47, -3.79, 4.22, 0.054, 0.04);
+  furnishBelow(m, sections, gates, stairs);
+  const steam = cookingSteam(main, -2.102, 1.26, 4.856);
   const fleet = carport(sections[1]);
-  const loft = upperFloor(scene, games);
-  return (save: Save, t: number, occupied?: ReadonlySet<string>) => {
+  const loft = upperFloor(scene, games, m);
+  return (save: Save, t: number, occupied?: ReadonlySet<string>, px = 0) => {
+    m.update(save, t, px);
+    river(t);
+    steam(t, !!occupied?.has('homeCook'));
     fleet(save);
-    loft(save, t, occupied);
+    loft(save, t, occupied, px);
     stairs.visible = !!save.homeTech.loft;
     hall.visible = stairs.visible && save.room < 2;
     endWall.visible = !stairs.visible;

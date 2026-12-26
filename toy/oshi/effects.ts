@@ -1,3 +1,6 @@
+import { wildlife } from './wildlife';
+import { altitude, datum } from './relief';
+import { shore } from './river-ground';
 import * as T from 'three';
 import { Actor } from './game';
 import { moves } from './combat';
@@ -47,7 +50,7 @@ export class Danger {
     this.mat.color.setHex(col);
     this.mat.opacity = 0.34 + 0.55 * t;
     this.flare.material.color.setHex(col);
-    this.flare.position.set(a.x, a.y + (a.boss ? 2.15 : 1.26), a.z);
+    this.flare.position.set(a.x, altitude(a) + (a.wild ? wildlife[a.wild].height * 0.72 : a.boss ? 2.15 : 1.26), a.z);
     this.flare.scale.setScalar(active ? 1.54 : 0.22 + t * 0.63);
     const step = m.step * clamp(left / Math.min(0.34, m.wind * 0.42), 0, 1);
     const start = eye(a, 0.55);
@@ -58,7 +61,12 @@ export class Danger {
       const d = m.reach + step * Math.max(0.1, Math.cos(theta - a.yaw));
       const p = point(a.x + x * d, a.z + z * d, start.y);
       const r = d * trace(start, p);
-      const set = (n: number, k: number) => this.pos.setXYZ(i * 3 + n, a.x + x * k, a.y + 0.05, a.z + z * k);
+      const set = (n: number, k: number) => {
+        const u = a.x + x * k;
+        const v = a.z + z * k;
+        const y = Math.abs(a.y - shore(a.z, a.x)) < 0.08 ? shore(v, u) : a.y;
+        this.pos.setXYZ(i * 3 + n, u, y + datum(u, v) + 0.065, v);
+      };
       set(0, 0.05);
       set(1, r - 0.095);
       set(2, r);

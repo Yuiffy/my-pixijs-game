@@ -99,7 +99,19 @@ export class Works {
       if (m.visible && range(p, q) < 28 && visible(p, q)) mark(q, 3.74, `↕ ${q.name}`, 'gate');
     });
     if (g.dream) return;
-    const nearest = isBasement(p) ? landings : entries;
-    for (const q of nearest) if (range(p, q) < 31) mark(q, 3.94, isBasement(p) ? `↑ ${q.name}` : `↓ 地下金街\u3000${q.name}`, 'gate');
+    // The street now has several paired vestibules. A single nearby label
+    // stays legible on approach. Physical signs handle the other directions.
+    const lower = isBasement(p);
+    const nearest = lower ? landings : entries;
+    let best = lower ? 13 : 15;
+    let gate;
+    for (const q of nearest) {
+      const gap = range(p, q);
+      if (gap < best && visible(p, q)) {
+        best = gap;
+        gate = q;
+      }
+    }
+    if (gate) mark(gate, lower ? 3.45 : 4.25, `${lower ? '↑' : '↓'} ${gate.name}`, 'gate');
   }
 }

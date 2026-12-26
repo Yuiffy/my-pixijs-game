@@ -44,6 +44,11 @@ export const dateSpots = [
   site(0, -198, north, 'snack', '买木薯羹'),
   site(-32, -191, west, 'lap'),
   site(32, -191, east, 'lean'),
+  site(-83, -164, west, 'chat'),
+  site(83, -164, east, 'lap'),
+  site(-43, -242, 0, 'snack', '买芋头糕'),
+  site(42, -242, 0, 'lean'),
+  site(66, -184, east, 'tree'),
 ];
 export const offset = (s: Pick<DateSpot, 'x' | 'z' | 'yaw'>, left = 0, front = 0, y = 0) => ({
   x: s.x - left * Math.cos(s.yaw) + front * Math.sin(s.yaw),

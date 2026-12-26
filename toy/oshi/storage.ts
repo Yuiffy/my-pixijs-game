@@ -1,3 +1,4 @@
+import { decor, decorLimit, canTint, swatches } from './home-catalogue';
 import { hobbies } from './pastimes';
 import type { Activity } from './loft';
 import { readTech } from './home-tech';
@@ -20,6 +21,12 @@ const limits: Record<string, number> = {
   scans: 3,
   blades: 3,
   style: 3,
+  homeSky: 4,
+  homeFinish: 3,
+  homeFloor: 3,
+  homeWall: 3,
+  homeShades: 2,
+  homeLight: 2,
   painter: 4,
   room: 2,
   radio: 1,
@@ -49,6 +56,15 @@ export function readSave(v: unknown): Save {
   s.sensitivity = Math.max(0.25, s.sensitivity);
   s.owned = Array.isArray(v.owned) ? Array.from(new Set(v.owned.filter(role))) : [];
   if (Array.isArray(v.dates)) s.dates = s.owned.filter(r => (v.dates as unknown[]).includes(r));
+  if (object(v.homeDates)) for (const r of s.owned) {
+    const bits = v.homeDates[r];
+    if (valid(bits, 0xffff) && Number.isInteger(bits)) s.homeDates[r] = bits;
+  }
+  if (object(v.lastEvening)) {
+    const { role: r, chapter } = v.lastEvening;
+    if (role(r) && s.owned.includes(r) && valid(chapter, 15) && Number.isInteger(chapter) &&
+      Math.floor((s.homeDates[r] || 0) / 2 ** chapter) % 2 === 1) s.lastEvening = { role: r, chapter };
+  }
   const splits = v.octaveSplits;
   if (
     Array.isArray(splits) &&
@@ -94,10 +110,10 @@ export function readSave(v: unknown): Save {
     const pref = v.pastimes[r];
     if (typeof pref === 'string' && Object.prototype.hasOwnProperty.call(hobbies, pref)) s.pastimes[r] = pref as Activity;
   }
-  if (Array.isArray(v.layout)) for (const f of v.layout.slice(0, 18)) {
+  if (Array.isArray(v.layout)) for (const f of v.layout.slice(0, decorLimit)) {
       if (
         !object(f) ||
-        !valid(f.kind, 8) ||
+        !valid(f.kind, decor.length - 1) ||
         !Number.isInteger(f.kind) ||
         !valid(f.turn, 3) ||
         !Number.isInteger(f.turn)
@@ -107,7 +123,8 @@ export function readSave(v: unknown): Save {
       const upstairs = s.homeTech.loft && x >= 20 && x <= 31 && valid(Math.abs(z), 7);
       if (!upstairs && (!valid(Math.abs(x), 14.25) || !valid(Math.abs(z), 5.24))) continue;
       if (Math.hypot(x, z - 2.28) < 0.65) continue;
-      s.layout.push({ x, z, kind: f.kind, turn: f.turn });
+      const tint = valid(f.tint, swatches.length - 1) && Number.isInteger(f.tint) && f.tint && canTint(f.kind) ? { tint: f.tint } : {};
+      s.layout.push({ x, z, kind: f.kind, turn: f.turn, ...tint });
     }
   s.hiddenResidents = Array.isArray(v.hiddenResidents) ? Array.from(new Set(v.hiddenResidents.filter(role).filter(r => s.owned.includes(r) && s.jobs[r] === '休息'))) : [];
   s.onBreak = Array.isArray(v.onBreak)

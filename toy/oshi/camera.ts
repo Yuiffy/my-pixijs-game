@@ -1,7 +1,9 @@
+import { datum, inland } from './relief';
 import { riverTrace } from './river-trace';
 import type { Game } from './game';
 import type { framing } from './counter';
-import { depth, shafts, slope } from './tunnel';
+import { hasConcourseCeiling, concourseHeight } from './concourse-plan';
+import { flights, shafts, slope, shaftHalfWidth } from './underground-plan';
 import { Point, clamp, delta, eye, move, point, range, solids, trace } from './world';
 import { gravity } from './jump';
 import { lockTurnRate } from './lock-turn';
@@ -12,12 +14,15 @@ const props = solids.filter((s) => s.type === 'tree').map(({ x, z, y }) => ({
   x: x - 0.1, z, y: y + 0.68, w: 0.46, d: 0.42, h: 3,
 }));
 props.push({ x: -88, z: 115, y: 5.84, w: 8.6, d: 0.36, h: 2.4 });
-for (const z of [66]) {
-  for (const x of [-6, 6]) props.push({ x, z, y: 0, w: 0.6, d: 0.6, h: 6.4 });
-  props.push({ x: 0, z, y: 5.2, w: 13.3, d: 0.64, h: 1.6 });
-}
-for (const x of [-16.35, 16.35]) for (const z of [-2.33, 2.33])props.push({ x, z, y: 4.48, w: 13.3, d: 0.09, h: 1.02 });
-for (const { x, z, dx, dz } of shafts) {
+for (const x of [-16.35, 16.35]) for (const z of [-2.33, 2.33]) props.push({ x, z, y: 4.48, w: 13.3, d: 0.09, h: 1.02 });
+for (const { x, z, dx, dz, apron } of shafts) {
+  if (apron) {
+    props.push({ x: x + dx * 2.5, z: z + dz * 2.5, y: 3.35, w: dx ? 5.56 : 5.05, d: dz ? 5.56 : 5.05, h: 0.65 });
+    props.push({ x: apron.x, z: apron.z, y: -3.32, w: shaftHalfWidth * 2, d: shaftHalfWidth * 2, h: 0.32 });
+    for (const k of [-shaftHalfWidth, shaftHalfWidth]) props.push({
+      x: x + dx * 4.94 + dz * k, z: z + dz * 4.94 - dx * k, y: 1.04, w: 0.23, d: 0.23, h: 2.7,
+    });
+  }
   props.push({ x, z, y: 2.89, w: dx ? 0.38 : 4.9, d: dz ? 0.38 : 4.9, h: 1.04 });
   for (const k of [-2.18, 2.18]) props.push({
     x: x + dz * k + dx * 0.12, z: z - dx * k + dz * 0.12, y: 1.04, w: 0.35, d: 0.35, h: 2.65,
@@ -45,18 +50,22 @@ function clearance(a: Point, b: Point, margin = 0) {
   }
   // Both the pavement and the basement ceiling stop at the entrance cutouts.
   const ground = ((dy < 0 ? radius : -0.165 - radius) - a.y) / dy;
-  if (a.z > 123 || b.z > 123) hit = Math.min(hit, riverTrace(a, b, radius));
+  if (inland(a.x, a.z) > 123 || inland(b.x, b.z) > 123) hit = Math.min(hit, riverTrace(a, b, radius));
   else if (ground > 0 && ground < hit && slope(a.x + dx * ground, a.z + dz * ground) === null) hit = ground;
+  if (dy > 0 && a.y < concourseHeight) {
+    const ceiling = (concourseHeight - radius - a.y) / dy;
+    if (ceiling > 0 && ceiling < hit && hasConcourseCeiling(a.x + dx * ceiling, a.z + dz * ceiling)) hit = ceiling;
+  }
   // Intersect the inclines separately. Their treads rise 0.15 m above the ramp.
-  if (b.y < radius) for (const s of shafts) {
+  if (b.y < radius) for (const s of flights) {
     const u = (a.x - s.x) * s.dx + (a.z - s.z) * s.dz;
     const v = dx * s.dx + dz * s.dz;
-    const from = a.y - (u * depth) / 16 - radius;
-    const to = b.y - ((u + v) * depth) / 16 - radius;
+    const from = a.y - s.y + (u * s.drop) / s.length - radius;
+    const to = b.y - s.y + ((u + v) * s.drop) / s.length - radius;
     if (from < 0 || to >= 0) continue;
     const f = from / (from - to);
     const across = (a.x + dx * f - s.x) * s.dz - (a.z + dz * f - s.z) * s.dx;
-    if (f < hit && u + v * f >= 0 && u + v * f <= 16 && Math.abs(across) < 2.18) hit = f;
+    if (f < hit && u + v * f >= 0 && u + v * f <= s.length && Math.abs(across) < shaftHalfWidth) hit = f;
   }
   return clamp(hit - 0.015, 0.015, 1);
 }
@@ -77,6 +86,7 @@ export class FollowCamera {
   private arm = 0;
   private lock = 0;
   private bike = 0;
+  private giant = 0;
   private riding = false;
   private shift = point(0, 0);
   private body = true;
@@ -113,12 +123,18 @@ export class FollowCamera {
       this.offset = clamp(turn, -maxTurn, maxTurn) - turn;
     } else this.offset += clamp(-this.offset, -maxTurn, maxTurn);
     const yaw = shot?.yaw ?? g.yaw + this.offset - (p.zipping ? 0.19 : 0);
-    const normal = 4.3 + this.lock * 0.9 + this.bike;
+    const towering = g.actors[g.lock]?.wild === 'xingsha';
+    this.giant += (Number(towering) - this.giant) * blend;
+    const normal = 4.3 + this.lock * 0.9 + this.bike + this.giant * 1.66;
     const d = normal + ((shot?.dist || normal) - normal) * (shot?.amount || 0);
-    const up = clamp(g.pitch + this.lock * 0.11, g.dream ? -0.92 : -0.48, 1.1) * (1 - (shot?.amount || 0) * 0.85);
+    const up = clamp(g.pitch + this.lock * 0.11 - this.giant * 0.126, g.dream ? -0.92 : -0.48, 1.1) * (1 - (shot?.amount || 0) * 0.85);
     const reach = d * Math.cos(up);
     const rise = Math.max((p.y < 0 ? p.y : 0) + 0.42 - head.y, Math.sin(up) * d + (p.zipping ? 0.13 : 0.47));
-    const end = (a: Point, angle: number) => point(a.x - Math.sin(angle) * reach, a.z + Math.cos(angle) * reach, a.y + rise);
+    const end = (a: Point, angle: number) => {
+      const x = a.x - Math.sin(angle) * reach;
+      const z = a.z + Math.cos(angle) * reach;
+      return point(x, z, a.y + rise + datum(a.x, a.z) - datum(x, z));
+    };
     const dest = end(head, yaw);
     const limit = armLimit(head, dest, airborne ? headY : head.y) * d;
     let target = limit;
@@ -169,6 +185,7 @@ export class FollowCamera {
     else this.arm += Math.min(dt * 12, (target - this.arm) * blend);
     const f = this.arm / d;
     const position = point(head.x + (dest.x - head.x) * f, head.z + (dest.z - head.z) * f, head.y + rise * f);
+    position.y += datum(head.x, head.z) - datum(position.x, position.z);
     // Lift over the backpack as a wall pushes the camera up against the player.
     // Keep the view centred on the action instead of filling it with the avatar.
     if (this.arm < 1.8 && !shot) {

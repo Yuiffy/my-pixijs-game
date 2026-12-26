@@ -1,3 +1,4 @@
+import { hobbyPose, fold } from './home-hobby-pose';
 import { dance } from './dance';
 import { sportsPose, hideSports } from './sports-pose';
 import type { RecHall } from './rec-hall';
@@ -68,6 +69,7 @@ function tool(b: Puppet, act: string, t: number) {
 }
 
 export function hideTool(b: Puppet) {
+  fold(b);
   clearGym(b);
   hideToiletries(b);
   hideSports(b);
@@ -84,9 +86,10 @@ export function activityPose(b: Puppet, spot: Spot, t: number, elapsed = t, game
   const { root, pivot } = b;
   const beat = Math.sin(3.4 * t);
   const slow = Math.sin(t * 1.3);
-  root.rotation.y = Math.PI - yaw;
+  root.rotation.set(0, Math.PI - yaw, 0);
   root.position.set(body.x, body.y, body.z);
   b.shadow.visible = !spot.seat;
+  if (hobbyPose(b, spot, elapsed)) return;
   // Spring between the two circular pads, then vault onto the top shelf.
   // Keep the body clear of the protruding shelf until the final landing.
   const climb = act === 'cat' && elapsed < 2.18;

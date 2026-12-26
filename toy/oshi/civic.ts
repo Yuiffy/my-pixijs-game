@@ -1,3 +1,6 @@
+import { starCorner } from './corner';
+import { streetKit } from './north-finish';
+import { northDistrict } from './north-district';
 import * as T from 'three';
 import type { mall } from './mall';
 import { pearlGardens } from './district';
@@ -64,7 +67,6 @@ export function civic(scene: T.Scene, ...[cube, quad, pool, put]: Parameters<typ
   const gold = basic('#ffc779');
   const ice = basic('#9aeef5');
   const ivory = basic('#fff3d3');
-  const orange = basic('#ff803f');
   const leaf = std('#2e5d53');
   const trunk = std('#5f4c40');
   const porcelain = std('#d9bb92');
@@ -82,24 +84,23 @@ export function civic(scene: T.Scene, ...[cube, quad, pool, put]: Parameters<typ
   const leaves = ['#c680ac', '#6ba98d', '#fcbedb'].map(
     (color) => new T.MeshLambertMaterial({ map: branch, side: T.DoubleSide, color, alphaTest: 0.43 }),
   );
-  const tower = basic('#e5ebff', texture('flats.png'));
-  const shutters = basic('#bacad2', texture('balcony.png'));
   // The traffic corridor is a single carriageway with no pedestrian phase.
-  cube(slate, 0, -0.092, -130, 149, 0.2, 12.3);
+  cube(slate, -39, -0.092, -130, 226, 0.2, 12.3);
   const crossing = basic('#ffffff', sign('行人请走地下通道', '#ffeb95', '#284049'));
   const laneName = basic('#ffffff', sign('五一路　→', '#f0faff', '#19547b'));
   const directory = basic('#ffffff', sign('人 民 广 场', '#ffe9af', '#293a53'));
   for (const k of [-1, 1]) {
-    cube(edging, 0, 0.018, -130 + k * 5.82, 140, 0.014, 0.19);
-    cube(granite, 0, 0.042, -130 + k * 6.21, 140, 0.085, 0.34);
-    for (let x = -54; x <= 54; x += 6) {
+    cube(edging, -39, 0.018, -130 + k * 5.82, 226, 0.014, 0.19);
+    cube(granite, -39, 0.042, -130 + k * 6.21, 226, 0.085, 0.34);
+    for (let x = -132; x <= 54; x += 6) {
       cube(porcelain, x, 0.018, -130 + k * 2, 3.15, 0.014, 0.14);
       cube(gold, x, 0.094, -130 + k * 6.21, 0.24, 0.022, 0.14);
     }
-    cube(granite, k * 60, 10, -130.4, 12, 10, 13.6);
-    cube(slate, k * 60, 2.48, -137, 12, 4.96, 0.66);
-    cube(slate, k * 60, 2.48, -123.8, 12, 4.96, 0.66);
-    cube(ice, k * 53.97, 5.16, -130.4, 0.11, 0.16, 13.35);
+    const portal = k > 0 ? 60 : -138;
+    cube(granite, portal, 10, -130.4, 12, 10, 13.6);
+    cube(slate, portal, 2.48, -137, 12, 4.96, 0.66);
+    cube(slate, portal, 2.48, -123.8, 12, 4.96, 0.66);
+    cube(ice, portal - k * 6.03, 5.16, -130.4, 0.11, 0.16, 13.35);
     cube(granite, k * 5.6, 2.26, -123.67, 0.18, 4.52, 0.18);
     cube(slate, k * 5.6, 4.24, -123.67, 5.24, 1.15, 0.17);
     quad(k === 1 ? laneName : crossing, k * 5.6, 4.24, -123.57, 5.18, 1.12);
@@ -115,10 +116,21 @@ export function civic(scene: T.Scene, ...[cube, quad, pool, put]: Parameters<typ
       pool(k * x, 0.043, -132, 8, 12, '#ffcf86');
     }
   }
-  for (const z of [-126, -130, -134]) for (let x = -45; x < 54; x += 18) {
+  for (const z of [-126, -130, -134]) for (let x = -117; x < 54; x += 18) {
       cube(edging, x, 0.019, z, 3.1, 0.014, 0.22);
       for (const k of [-1, 1]) cube(edging, x + 1, 0.019, z + k * 0.39, 1.56, 0.014, 0.2, k * 0.55);
     }
+
+  // The western span of Wuyi now reaches the Longcheng crossroads.
+  for (const x of [-60, -81, -105, -126]) {
+    cube(slate, x, 3.42, -136.92, 0.14, 6.84, 0.14);
+    cube(granite, x, 6.81, -135, 0.24, 0.17, 4);
+    cube(lamp, x, 6.68, -133.43, 0.45, 0.12, 1.29);
+    pool(x, 0.043, -132, 8, 12, '#ffcf86');
+  }
+  cube(granite, -79.5, 2.26, -123.67, 0.18, 4.52, 0.18);
+  cube(slate, -79.5, 4.24, -123.67, 5.24, 1.15, 0.17);
+  quad(crossing, -79.5, 4.24, -123.57, 5.18, 1.12);
 
   // Paving inlaid with a five-petal bauhinia blossom. Continue using
   // the city's wet ground for the stone between the brass insets.
@@ -264,97 +276,9 @@ export function civic(scene: T.Scene, ...[cube, quad, pool, put]: Parameters<typ
       pool(u, 0.035, v, 9, 9, '#ffc676');
     }
   }
-  // North promenade and the street beyond the playable fountain gardens.
-  const bronze = std('#947767');
-  const windows = basic('#746051');
-  const garden = std('#25584a');
-  cube(slate, 0, -0.3, -235, 160, 0.5, 46);
-  cube(granite, 0, -0.09, -215, 118, 0.19, 6);
-  for (const x of [-34, 34]) {
-    cube(granite, x, 0.26, -213.5, 40, 0.52, 1.3);
-    cube(garden, x, 0.74, -213.5, 40, 0.52, 1.17);
-    cube(gold, x, 0.33, -212.83, 40, 0.04, 0.04);
-  }
-  for (let x = -62; x <= 62; x += 5)cube(granite, x, -0.04, -225, 3, 0.02, 0.16);
-  // Terraced commercial frontage at the base of the Diwang towers.
-  for (const [x, z, w, h] of [[-44, -239, 30, 14], [-13, -237, 32, 18], [30, -240, 54, 13]]) {
-    cube(slate, x, h / 2, z - 8, w, h, 16);
-    for (let y = 1; y < h - 2; y += 4) {
-      cube(windows, x, y + 1, z, w, 2.7, 0.24);
-      cube(bronze, x, y + 2.8, z, w, 1, 1.2);
-      cube(gold, x, y + 2.34, z + 0.62, w, 0.085, 0.09);
-    }
-    for (let u = 1; u < w; u += 2)cube(slate, x - w / 2 + u, h / 2, z + 0.2, 0.14, h, 0.23);
-    cube(ice, x, h, z, w, 0.13, 0.4);
-    pool(x, 0, -234, w, 8, '#ffbf82');
-  }
-  const fascia = basic('#ffffff', sign('地王国际财富中心', '#ffeabd', '#332a32'));
-  quad(fascia, -13, 15, -236.18, 23, 3.7, 0);
-  // Footbridge crosses the road, with two stairways parallel to the pavement.
-  const bridgeX = -12;
-  cube(granite, bridgeX, 5.38, -225, 4.8, 0.64, 21);
-  for (const s of [-1, 1]) {
-    cube(ice, bridgeX + s * 2.4, 5.4, -225, 0.1, 0.09, 21);
-    cube(granite, bridgeX + s * 2.32, 6.8, -225, 0.1, 0.12, 21);
-    for (let j = -10; j <= 10; j++)cube(granite, bridgeX + s * 2.32, 6.2, -225 + j, 0.08, 1.1, 0.08);
-    const z = -225 + s * 8.5;
-    cube(granite, bridgeX, 2.55, z, 1.4, 5.1, 1.4);
-    cube(granite, bridgeX, 4.65, z, 3.6, 0.8, 2);
-    for (let j = 0; j < 30; j++) {
-      const x = bridgeX - s * (2.6 + j * 0.4);
-      const y = 5.7 - 0.19 * j;
-      cube(granite, x, y - 0.22, z, 0.41, 0.44, 3.2);
-      for (const b of [-1, 1]) {
-        cube(granite, x, y + 0.49, z + b * 1.55, 0.07, 1.17, 0.07);
-        cube(gold, x, y + 1.08, z + b * 1.55, 0.42, 0.1, 0.1);
-      }
-    }
-  }
-  // Contemporary glazed podiums with continuous lit cornices. A break in
-  // the eastern facade accommodates the driveway for arriving helpers.
-  for (const i of [-1, 1]) {
-    const a = (-i * pi) / 2;
-    const ux = Math.cos(a);
-    const uz = -Math.sin(a);
-    const n = 7;
-    const span = 76;
-    const bay = span / n;
-    const x = i * 54;
-    const z = -175;
-    for (let j = 0; j < n; j++) {
-      const u = (j + 0.5) * bay - span / 2;
-      const h = 9 + Math.floor(rng() * 6) * 4;
-      const X = (v: number) => x + ux * u - uz * v;
-      const Z = (v: number) => z + uz * u + ux * v;
-      const drive = i === 1 && j === 5;
-      const base = drive ? 4 : 0;
-      cube(slate, X(-5), (h + base) / 2, Z(-5), bay, h - base, 10, a);
-      quad(j % 2 ? tower : shutters, X(0.015), h / 2 + 2.4, Z(0.015), bay - 0.2, h - 5.3, a, 0.75, (h - 5.3) / 11);
-      cube(granite, X(0.27), 4.38, Z(0.27), bay, 0.51, 0.72, a);
-      cube(i === 1 ? ice : gold, X(0.64), 4.52, Z(0.64), bay, 0.075, 0.09, a);
-      cube(gold, X(0.09), h - 0.16, Z(0.09), bay, 0.14, 0.08, a);
-      if (drive) {
-        const garage = basic('#ffffff', sign('P　地下车库', '#ecf5ff', '#135090'));
-        quad(garage, 53.28, 4.46, -151, 4.1, 0.87, a);
-        cube(slate, 64, 2, -151, 0.2, 4, 10);
-        cube(granite, 59, 2, -155.38, 10, 4, 6.5);
-        cube(granite, 59, 2, -148.77, 10, 4, 2.15);
-        for (const v of [54, 58, 62]) {
-          cube(ice, v, 3.86, -151, 0.18, 0.13, 1.6);
-          cube(gold, v, 0.82, -152.18, 0.28, 1.65, 0.25);
-          cube(gold, v, 0.82, -149.82, 0.28, 1.65, 0.25);
-        }
-        pool(52, 0.03, -151, 9, 6, '#72d2ec');
-        continue;
-      }
-      for (const s of [-1, 0, 1]) {
-        const offset = (s * bay) / 3;
-        cube(granite, X(0.15) + ux * offset, 2, Z(0.15) + uz * offset, 0.32, 4, 0.29, a);
-        cube(orange, X(0.22) + ux * offset, 3.66, Z(0.22) + uz * offset, 0.41, 0.32, 0.26, a);
-      }
-      pool(X(0.77), 0.031, Z(0.77), 10, 10, i === 1 ? '#85cfe7' : '#ff9e73');
-    }
-  }
+  const kit = streetKit();
+  starCorner(kit, cube, quad, pool, put);
+  northDistrict(kit, cube, quad, pool, put);
   return (eye: T.Vector3, t: number, quality: number) => {
     cars(eye, t);
     jets(t, eye.z < -114 && eye.y > -1, quality);

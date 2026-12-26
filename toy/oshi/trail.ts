@@ -1,3 +1,4 @@
+import { altitude } from './relief';
 import * as T from 'three';
 import type { Game } from './game';
 import { angle, dist, Point, range } from './world';
@@ -57,8 +58,8 @@ export class Trail {
       const a = path[i - 1];
       const b = path[i + 1];
       const q = path[i];
-      const dy = b.y - a.y;
-      matrix.position.set(q.x, q.y + (Math.abs(dy) > 0.12 ? 0.226 : 0.078), q.z);
+      const dy = altitude(b) - altitude(a);
+      matrix.position.set(q.x, altitude(q) + (Math.abs(dy) > 0.12 ? 0.226 : 0.078), q.z);
       matrix.rotation.set(Math.atan2(dy, dist(a, b)), -angle(a, b), 0, 'YXZ');
       matrix.scale.setScalar(i > 24 ? 1.32 : 1);
       matrix.updateMatrix();

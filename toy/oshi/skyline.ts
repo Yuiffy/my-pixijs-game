@@ -102,22 +102,34 @@ export function skyline(put: Parameters<typeof mall>[3]) {
     const a = (i * Math.PI) / 24;
     const r = 189 + rng() * 16;
     const x = Math.sin(a) * r;
-    const z = Math.cos(a) * r - (Math.cos(a) < 0 && Math.abs(x) < 70 ? 91 : 0);
-    if (z > 132 || (z < 0 && x > -67 && x < 10)) continue;
+    // Keep skyline-only towers beyond the new museum and Bayi Rd.
+    // In particular the diagonals formerly ran through both pavements.
+    const z = Math.cos(a) * r - (Math.cos(a) < 0 && Math.abs(x) < 158 ? 191 : 0);
+    if (z > 132 || (z < 0 && x > -67 && x < 10) || (x > 130 && z > -103)) continue;
     const h = 25 + rng() * 39;
     const w = 15 + rng() * 10;
-      const d = 16 + rng() * 9;
+    const d = 16 + rng() * 9;
     box(x, h / 2, z, w, h, d, i % 4);
     box(x, h + 1.2, z, w * 0.71, 2.4, d * 0.63, -1);
     if (i % 3 === 1) box(x, h - 0.56, z, w + 0.2, 0.48, d + 0.2, i % 2 ? -4 : -7);
     if (i % 4 === 2) box(x + 2, h + 3, z, 3, 3, 4, -1);
   }
+  // The west edge is seen end-on behind Liujiang Bridge. Carry the
+  // windows around its river-facing return, above the existing shops.
+  for (const [z, height, width, tile] of [[118, 37, 13, 1], [131, 41, 16, 0], [144, 36.5, 15, 2]]) {
+    const x = -150 - width / 2 + 0.08;
+    const end = z === 144 ? 154.15 : z + 12.97;
+    const mid = (end + z) / 2;
+    box(x, (4.58 + height) / 2, mid, width, height - 4.58, end - z, tile);
+    box(x, height, mid, width + 0.14, 0.23, end - z + 0.11, -2);
+    box(x, height + 0.97, mid, width * 0.62, 1.94, (end - z) * 0.63, -1);
+  }
   // The tallest group is just west of due north from the sculpture.
   // Its real footprint is near (-527,-1020) in the local Liuzhou project.
   for (const [x, z, h, w] of [
-    [-23, -259, 85, 18],
-    [-46, -253, 63, 15],
-    [-7, -262, 57, 16],
+    [16, -282, 94, 19],
+    [-37, -284, 60, 16],
+    [40, -280, 53, 15],
   ]) {
     const r = w / 2;
     box(x, h / 2, z, w, h, w, 1);

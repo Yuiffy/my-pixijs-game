@@ -67,7 +67,7 @@ g.keys.clear();
 g.freeze = 0;
 for (let i = 0; i < 27; i++) g.tick(1 / 60);
 mount(0, 65);
-g.key('Space');
+g.key('KeyZ');
 assert(!p.riding && p.act === 'roll');
 console.log('All parking spots connected. Stairs, collision, braking, power, hit and roll verified');
 

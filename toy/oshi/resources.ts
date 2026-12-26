@@ -11,6 +11,10 @@ export async function binaryAsset(key: string): Promise<ArrayBuffer> {
     if (!response.ok) throw new Error(`${key} HTTP ${response.status}`);
     return response.arrayBuffer();
   }
+  // Decode large offline model packs directly into native byte buffers
+  // where supported. The older path keeps existing browser compatibility.
+  const bytesAPI = Uint8Array as typeof Uint8Array & { fromBase64?: (s: string) => { buffer: ArrayBuffer } };
+  if (bytesAPI.fromBase64) return bytesAPI.fromBase64(source).buffer;
   const raw = atob(source);
   const bytes = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);

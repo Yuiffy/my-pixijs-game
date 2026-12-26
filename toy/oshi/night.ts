@@ -1,15 +1,31 @@
+import { fallingPetals } from './blossoms';
+import { lampPosts } from './avenues';
+import { TerrainFrame } from './relief-mesh';
+import { datum } from './relief';
 import { shore } from './river-ground';
 import { coveredFood } from './food';
 import { inArcade, eaves } from './arcade-plan';
 import { inBook } from './book-plan';
 import * as T from 'three';
 import { Game } from './game';
-import { random, point, solids, Point, clamp } from './world';
+import { random, point, candidates, solids, Point, clamp } from './world';
 import { gradient } from './materials';
 
+// Test the actual roof at the drop, not the floor the player occupies.
+// Looking out through an open doorway should still show rain outside.
+function underCover(x: number, z: number, y: number) {
+  if ((inBook(x, z) || (x > -57 && x < -11 && z > -52 && z < -26)) && y < 9) return true;
+  if ((inArcade(x, z) && y < eaves) || (coveredFood(x, z) && y < 4.6)) return true;
+  for (const s of candidates(x, z)) {
+    if (s.y < 1.8 || s.w < 1 || s.d < 1 || s.y + s.h <= y) continue;
+    if (Math.abs(x - s.x) < s.w / 2 && Math.abs(z - s.z) < s.d / 2) return true;
+  }
+  return false;
+}
 // A single HDR scene pass and a pair of quarter-resolution separable filters.
 // This keeps WebGL MSAA and the HUD independent of the glow treatment.
 export class Night {
+  private terrain = new TerrainFrame();
   screen = new T.Scene();
   ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   sceneTex = new T.WebGLRenderTarget(32, 32, { type: T.HalfFloatType, samples: 2 });
@@ -61,6 +77,7 @@ export class Night {
   });
   rain: T.LineSegments<T.BufferGeometry, T.LineBasicMaterial>;
   seeds: Float32Array;
+  petals: ReturnType<typeof fallingPetals>;
   drops = new Float32Array(920 * 6);
   lights: T.PointLight[] = [];
   sunrise = new T.Color(0xffc19c);
@@ -70,6 +87,7 @@ export class Night {
     public scene: T.Scene,
     public renderer: T.WebGLRenderer,
   ) {
+    this.petals = fallingPetals(scene);
     this.pass.frustumCulled = false;
     this.screen.add(this.pass);
     const rng = random(708);
@@ -89,20 +107,7 @@ export class Night {
     this.rain.frustumCulled = false;
     scene.add(this.rain);
     const halo = gradient();
-    for (const [x, z] of [
-      [-7, 8],
-      [7, 39],
-      [7, -28],
-      [-7, -49],
-      [-31, 7],
-      [30, 7],
-      [63, -6],
-      [-57, -6],
-      [-57, 43],
-      [56, 27],
-      [6, 69],
-      [-8, -69],
-    ]) {
+    for (const [x, z] of lampPosts) {
       this.hot.push({ p: point(x - Math.sign(x) * 1.6, z, 5.22), color: '#ffe7ba', intensity: 14 });
     }
     for (const s of solids) {
@@ -128,7 +133,7 @@ export class Night {
       for (const x of [-90.17, -85.83]) this.hot.push({ p: point(x, z, 11.08), color: '#ffdd92', intensity: 14 });
     }
     for (const z of [130.5, 149.5]) {
-      for (const x of [-91.24, -84.76]) this.hot.push({ p: point(x, z, shore(z) + 1.78), color: '#ff9633', intensity: 5 });
+      for (const x of [-91.24, -84.76]) this.hot.push({ p: point(x, z, shore(z, x) + 1.78), color: '#ff9633', intensity: 5 });
     }
     for (const spot of this.hot) {
       const sprite = new T.Sprite(
@@ -162,27 +167,29 @@ export class Night {
   }
   weather(g: Game, cam: T.Camera) {
     const t = g.mode === 'title' ? performance.now() / 1000 : g.time;
-    const { x, z, y } = cam.position;
+    const { x, z } = cam.position;
+    const y = cam.position.y - datum(x, z);
     const q = g.save.quality;
-    const inside =
-      (coveredFood(x, z) && y < 4.6) ||
-      (inArcade(x, z) && y < eaves) ||
-      (inBook(x, z) && y < 9) ||
-      y - shore(z) < 0.58 ||
-      (x > -57 && x < -11 && z > -52 && z < -26 && y < 9);
-    this.rain.visible = !inside && q > 0 && !g.outing.role && !g.finale.won;
+    const below = y - shore(z, x) < 0.58;
+    this.petals(x, z, t, below ? 0 : q);
+    const inside = below || underCover(x, z, y);
+    this.rain.visible = !below && q > 0 && !g.outing.role && !g.finale.won;
     if (this.rain.visible) {
       const a = this.drops;
       const s = this.seeds;
       const count = q === 2 ? 920 : 460;
       const density = g.weather === 1 ? 1 : g.weather === 2 ? 0 : 0.38;
+      let lines = 0;
       for (let i = 0; i < count * density; i++) {
-        const k = i * 6;
         const j = i * 3;
         const dt = (t * (0.72 + s[j] * 0.28) + s[j + 1]) % 1;
         const px = x + s[j] * 26 - 13 + dt * 1.5;
         const pz = z + s[j + 2] * 26 - 13;
-        const py = inArcade(px, pz) || inBook(px, pz) || coveredFood(px, pz) ? -25 : y + 10 - dt * 16;
+        const py = cam.position.y + 10 - dt * 16;
+        const foot = py - datum(px, pz) - 0.28;
+        if (foot < shore(pz, px) || underCover(px, pz, foot)) continue;
+        const k = lines * 6;
+        lines++;
         a[k] = px;
         a[k + 1] = py;
         a[k + 2] = pz;
@@ -190,14 +197,14 @@ export class Night {
         a[k + 4] = py - 0.28;
         a[k + 5] = pz;
       }
-      this.rain.geometry.setDrawRange(0, Math.floor(count * density) * 2);
+      this.rain.geometry.setDrawRange(0, lines * 2);
       this.rain.geometry.attributes.position.needsUpdate = true;
     }
     const score = (p: Point) => (p.x - x) ** 2 + (p.z - z) ** 2;
     const nearest = this.hot
       .filter((s, i) => {
-        const near = y - shore(z) >= 0.42 && score(s.p) < 160;
-        this.glows[i].visible = y - shore(z) >= 0.42 && score(s.p) < 2000;
+        const near = y - shore(z, x) >= 0.42 && score(s.p) < 160;
+        this.glows[i].visible = y - shore(z, x) >= 0.42 && score(s.p) < 2000;
         return near && q !== 0;
       })
       .sort((a, b) => score(a.p) - score(b.p));
@@ -208,7 +215,7 @@ export class Night {
         l.position.set(s.p.x, s.p.y, s.p.z);
         l.color.set(s.color);
       }
-      if (y < 0.42) {
+      if (y - shore(z, x) < 0.42) {
         l.position.set(x + Math.sin(i * 1.57) * 6, -1.36, z + Math.cos(i * 1.57) * 6);
         l.color.setHex(i % 2 ? 0x8ddaff : 0xffb15d);
         l.intensity = q === 0 ? 0 : 5.4;
@@ -231,9 +238,37 @@ export class Night {
     }
   }
   render(cam: T.Camera, g: Game, stage = this.scene) {
+    if (stage !== this.scene) return this.draw(cam, g, stage);
+    this.weather(g, cam);
+    this.terrain.project(stage);
+    try {
+      this.draw(cam, g, stage);
+    } finally {
+      this.terrain.restore();
+    }
+  }
+  private hdr(g: Game) {
+    return g.save.quality === 2 && this.renderer.extensions.has('EXT_color_buffer_float');
+  }
+  // Queue the same programs as draw(). In HDR mode the offscreen target
+  // changes which shader variants Three will use. Never hold renderer state
+  // across an await: the player may back out or switch windows mid-load.
+  prime(cam: T.Camera, g: Game, stage = this.scene) {
     const r = this.renderer;
-    if (stage === this.scene) this.weather(g, cam);
-    if (g.save.quality !== 2 || !r.extensions.has('EXT_color_buffer_float')) {
+    const previous = r.getRenderTarget();
+    const shadows = r.shadowMap.enabled;
+    try {
+      if (this.hdr(g)) r.setRenderTarget(this.sceneTex);
+      r.shadowMap.enabled = stage !== this.scene && g.save.quality > 0;
+      return r.compileAsync(stage, cam);
+    } finally {
+      r.shadowMap.enabled = shadows;
+      r.setRenderTarget(previous);
+    }
+  }
+  private draw(cam:T.Camera, g:Game, stage:T.Scene) {
+    const r = this.renderer;
+    if (!this.hdr(g)) {
       r.render(stage, cam);
       return;
     }

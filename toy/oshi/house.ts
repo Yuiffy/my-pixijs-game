@@ -4,10 +4,21 @@ import { jumpButton } from './jump';
 import { HomeSpar } from './home-spar';
 import { danceName } from './dance';
 import { choosePastime, interestLabel } from './pastimes';
+import { commands, interact, type Use } from './home-hobbies';
+import { keepsake } from './home-keepsake';
+import { HomeMotion } from './home-motion';
+import { Offers } from './home-offers';
+import { known } from './home-stories';
+import { releasePose } from './home-grip';
+import { behindWall, hideFittings, openMirrors, reflected } from './home-sight';
+import { FootTraffic } from './home-traffic';
+import { HomeWalk } from './home-walk';
+import { Household } from './household';
+import { Together } from './home-together';
 import { RecHall } from './rec-hall';
 import { homeCamera } from './home-camera';
 import { indoorPaths } from './indoor-paths';
-import { floorY, stairZ, loftClear, loftSpots, Spot } from './loft';
+import { floorY, stairZ, loftClear, amenities, Spot } from './loft';
 import { activityPose, hideTool } from './life-pose';
 import { box, std } from './materials';
 import type { Point } from './world';
@@ -22,6 +33,7 @@ import { roomAccess } from './room-access';
 import { apartment } from './room';
 import type { View } from './view';
 
+const loftHint = '沿右侧 2F 指示上楼';
 const stations = [
   { ...point(2.47, 1.14), id: 'bed', label: '进入岁己的房间' },
   { ...point(-2.72, -3.78), id: 'drill', label: '手动采矿' },
@@ -98,38 +110,7 @@ function clear(x: number, z: number, room: number, y = 0, pad = 0.31) {
 export function present(s: Save) {
   return s.owned.filter((r) => !s.hiddenResidents.includes(r));
 }
-function amenities(save: Save) {
-  const choices: Spot[] = [
-    ...loftSpots(save),
-    ...[2.09, 3.11].map((z, n): Spot => ({
-      id: `homeBed${n}`,
-      act: 'sleep',
-      label: '躺床休息',
-      yaw: -Math.PI / 2,
-      ...point(1.58, z),
-      seat: point(3.82, z, 0.74),
-    })),
-    { id: 'homeWash', act: 'wash', label: '洗脸', yaw: Math.PI, ...point(-3.75, 3.91) },
-    { id: 'homeCook', act: 'cook', label: '准备晚餐', yaw: Math.PI, ...point(-2.13, 3.91) },
-    { id: 'homeDrink', act: 'drink', label: '拿冷饮', yaw: Math.PI * 0.75, ...point(3.36, 4.07) },
-  ];
-  if (save.room >= 2) {
-    for (let n = 0; n < 3; n++) {
-      const z = -1.24 + n * 1.16;
-      choices.push({
-        id: `lounge${n}`,
-        act: 'sit',
-        label: '坐沙发',
-        yaw: -Math.PI / 2,
-        ...point(11.64, z),
-        seat: point(12.54, z, 0.625),
-      });
-    }
-  }
-  return choices;
-}
-
-type Worker = {
+export type Worker = {
   actor: Actor;
   puppet: Puppet;
   job: Job;
@@ -142,6 +123,7 @@ type Worker = {
   breakAt: number;
   visit?: Spot;
   visitedAt?: number;
+  manual?: boolean;
   prior?: string;
   toss?: { start: Point; age: number; duration: number };
   rest: number;
@@ -151,9 +133,17 @@ export class House {
   orbitStart = 0;
   pitchStart = 0;
   scene = new T.Scene();
-  camera = new T.PerspectiveCamera(64, 1, 0.035, 124);
+  camera = new T.PerspectiveCamera(64, 1, 0.035, 425);
   games = new RecHall();
   world = apartment(this.scene, this.games);
+  together = new Together(this);
+  social = new Household(this);
+  offers = new Offers();
+  private pairWalk = new HomeWalk();
+  private traffic = new FootTraffic(this);
+  private schedule = '';
+  slow = false;
+  private motion = new HomeMotion();
   player = actor('cookie', point(0, 2.24), 0);
   puppet = new Puppet(this.scene, 'cookie');
   staff = new Map<Role, Worker>();
@@ -278,11 +268,12 @@ export class House {
       if (match.done) this.endBout(match.manual ? match.result : '');
       return;
     }
-    if (!this.g.save.homeTech.spar || this.time < this.nextBout || this.greeting || this.using || this.companion) return;
+    if (this.together.active || !this.g.save.homeTech.spar || this.time < this.nextBout || this.greeting || this.using || this.companion) return;
     this.nextBout = this.time + 3;
     const available = Array.from(this.staff.values()).filter(
       (w) => !mascot(w.actor.role) &&
         !w.toss &&
+        !this.social.has(w) &&
         (w.job === '休息' || w.rest > 0) &&
         (!w.visit || w.route.length) &&
         range(w.actor, this.player) > 1.85,
@@ -299,6 +290,12 @@ export class House {
   }
   private greeting?: { visitor: Worker; start: number };
   private nextGreeting = 0;
+  petting(w: Worker) {
+    return this.greeting?.visitor === w || (w.actor.role === 'manqu' && (!!this.greeting || this.using?.id === 'manqu'));
+  }
+  gestureWorker() {
+    return this.gesture?.worker;
+  }
   private petSpot(at: Point): Spot | undefined {
     const pet = this.staff.get('manqu');
     if (!pet || pet === this.companion || pet.toss || (pet.visit && !pet.route.length && pet.visit.id !== 'nest')) return;
@@ -312,6 +309,7 @@ export class House {
     return { ...point(x, z), act: 'pet', label: '摸摸满区', id: 'manqu', yaw };
   }
   private greetings() {
+    if (this.together.active) return;
     const pet = this.staff.get('manqu');
     const active = this.greeting;
     if (
@@ -330,6 +328,7 @@ export class House {
     for (const visitor of Array.from(this.staff.values())) {
       if (
         visitor === pet ||
+        this.social.has(visitor) ||
         visitor === this.companion ||
         visitor.toss ||
         mascot(visitor.actor.role) ||
@@ -366,10 +365,13 @@ export class House {
       !this.decor.walls.some((o) => overlaps(x, z, o, pad, y))
     );
   }
+  private get upstairs() {
+    return this.player.x >= 20;
+  }
   zone() {
     const { x } = this.player;
     if (x < -14.5) return '车库';
-    return x >= 20
+    return this.upstairs
       ? '二楼'
       : x > 14.5
         ? '楼梯'
@@ -396,7 +398,7 @@ export class House {
         .map(([, q]) => q),
     ];
     const options = [goal, ...this.corners].filter(
-      (q) => clear(q.x, q.z, this.g.save.room) && !this.decor.walls.some((o) => overlaps(q.x, q.z, o, 0.31)),
+      (q) => !this.together.reserved(q) && clear(q.x, q.z, this.g.save.room) && !this.decor.walls.some((o) => overlaps(q.x, q.z, o, 0.31)),
     );
     let best = goal;
     let score = Infinity;
@@ -457,6 +459,8 @@ export class House {
     this.say(`${names[role]} · ${this.whereabouts(role)}`);
   }
   prepare(roles: Role[]) {
+    const partner = this.together.active?.worker;
+    if (partner && (this.meet || this.decor.pick >= 0 || !roles.includes(partner.actor.role) || partner.puppet.outdated)) this.together.reset();
     if (
       this.spar &&
       (this.meet ||
@@ -469,22 +473,43 @@ export class House {
         this.decor.pick >= 0 ||
         Array.from(this.staff.values()).some((w) => this.finish?.has(w.actor) && !roles.includes(w.actor.role)))
     ) this.finish = undefined;
-    this.layout = undefined;
+    // Opening the camera or browsing an invitation does not change the
+    // household. Retain delivery progress, queues and the current seat map.
+    // Furniture changes already replace decor.walls and invalidate paths.
+    const { save } = this.g;
+    const schedule = JSON.stringify([roles, save.jobs, save.autoTeam, save.room, save.homeTech, save.mopeds, save.van]);
+    if (schedule !== this.schedule) {
+      this.layout = undefined;
+      this.roster = roles;
+      this.schedule = schedule;
+    }
     this.gesture = undefined;
-    this.roster = roles;
     this.helpers = teams(this.g.save);
     if (this.companion && !roles.includes(this.companion.actor.role)) {
       this.companion = undefined;
       this.holding = false;
     }
     for (const [r, w] of Array.from(this.staff)) {
-      if (roles.includes(r) && !w.puppet.outdated) continue;
+      if (roles.includes(r) && !w.puppet.outdated) {
+        // A manual change of duty supersedes an old break or social outing.
+        const next = this.helpers.helpers[r]?.job || this.g.save.jobs[r] || '休息';
+        if (w.job !== next && w.rest > 0 && !w.toss && w !== this.companion) {
+          w.visit = undefined;
+          w.route = [];
+          w.rest = 0;
+          w.slot = -2;
+          this.places.delete(r);
+        }
+        continue;
+      }
       if (this.companion === w) this.companion = undefined;
       w.puppet.dispose();
+      this.places.delete(r);
       this.staff.delete(r);
     }
   }
   time = 0;
+  photo = false;
   lastMine = -1;
   msg = '';
   ttl = 0;
@@ -501,17 +526,38 @@ export class House {
     this.helpers = teams(g.save);
     const check = roomAccess(walls);
     const routes = [...resting, ...stations, ...assignments.slice(1), ...deliveries];
-    this.decor = new Interior(this.scene, g, walls, routes, (footprint) => check(g.save.room, this.spots(), this.decor.walls, footprint),);
+    this.decor = new Interior(this.scene, g, walls, routes, (footprint, other, seats, added) => check(g.save.room, this.spots(), other, footprint, seats, added),);
     this.puppet.indoor = true;
     if (this.puppet.bag) this.puppet.bag.visible = false;
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh) {
-        o.castShadow = o.material instanceof T.MeshStandardMaterial;
+        o.castShadow = o.material instanceof T.MeshStandardMaterial && o.position.y < 3.41 && o.scale.y < 3.7;
         o.receiveShadow = true;
       }
     });
   }
+  clearHands() {
+    if (this.companion) {
+      this.companion.slot = -2;
+      this.companion.route = [];
+      this.companion.visit = undefined;
+      this.companion.rest = 0;
+    }
+    this.gesture = undefined;
+    this.greeting = undefined;
+    this.companion = undefined;
+    this.using = undefined;
+    this.holding = false;
+    this.cancelThrow();
+    this.dodgeUntil = 0;
+    this.decor.pick = -1;
+    this.puppet.carry(null);
+    if (this.games.anchor) this.games.start();
+  }
   enter() {
+    this.offers.enter(this.time);
+    this.social.reset();
+    this.together.reset();
     this.endBout();
     this.finish = undefined;
     this.gesture = undefined;
@@ -523,7 +569,15 @@ export class House {
     this.g.pitch = 0.12;
     this.g.yaw = 0;
     this.g.lock = -1;
-    this.say(this.g.save.homeTech.loft ? '沿右侧 2F 指示上楼' : '走近住客，轻按 F 牵手，长按抱起');
+    this.msg = '';
+    this.ttl = 0;
+    const { save } = this.g;
+    if (!save.homeTech.loft) this.say('走近住客，轻按 F 牵手，长按抱起');
+    else if (!save.loftVisited) {
+      // Older saves have no visit flag. These dates only take place upstairs.
+      save.loftVisited = save.owned.some((r) => known(save, r, 'film') || known(save, r, 'lights') || known(save, r, 'duet'));
+      if (!save.loftVisited) this.say(loftHint);
+    }
   }
   say(text: string) {
     this.msg = text;
@@ -544,9 +598,34 @@ export class House {
       .sort((a, b) => range(a, this.player) - range(b, this.player))[0];
   }
   get resident() {
-    return Array.from(this.staff.values())
-      .filter((w) => !this.spar?.has(w.actor) && !this.finish?.has(w.actor) && !w.toss && range(w.actor, this.player) < 1.72)
-      .sort((a, b) => this.focus(a.actor) - this.focus(b.actor))[0];
+    const p = this.player;
+    let best: Worker | undefined;
+    let score = Infinity;
+    for (const w of this.staff.values()) {
+      const a = w.actor;
+      if (w.toss || this.spar?.has(a) || this.finish?.has(a)) continue;
+      // A bed or chair can be a full metre from its approach marker. Aim
+      // at the seated resident, while keeping the foot of the bed usable.
+      const seat = (!w.route.length && w.visit?.seat) || a;
+      const d = range(a, p);
+      const close = seat !== a && range(seat, p) < 1.73;
+      if (d >= 1.72 && !close) continue;
+      if (Math.abs(floorY(a.x) - floorY(p.x)) > 1.06) continue;
+      const rate = close ? Math.min(this.focus(seat), this.focus(a) + 0.32) : this.focus(a);
+      if (rate >= score) continue;
+      const at = close ? seat : a;
+      let visible = true;
+      for (let i = 1; i <= 4; i++) {
+        if (!this.free(p.x + (at.x - p.x) * (i / 5), p.z + (at.z - p.z) * (i / 5), 1.36, 0.052)) {
+          visible = false;
+          break;
+        }
+      }
+      if (!visible && (d >= 1.72 || seat === a)) continue;
+      best = w;
+      score = rate;
+    }
+    return best;
   }
   focus(q: Point) {
     return range(q, this.player) + 0.37 * Math.abs(delta(this.g.yaw, angle(this.player, q)));
@@ -683,7 +762,7 @@ export class House {
       !press ||
       this.spar?.has(press.worker.actor) ||
       press.worker.toss ||
-      (this.companion ? press.worker !== this.companion : range(press.worker.actor, this.player) > 2.1)
+      (this.companion ? press.worker !== this.companion : range(press.worker.actor, this.player) > 2.1 && this.resident !== press.worker)
     ) return;
     if (!long && !this.companion && this.joinDance()) {
       this.lifeKey('KeyT');
@@ -709,11 +788,13 @@ export class House {
     return bays.find((b, i) => i < this.g.save.mopeds && Math.abs(b.x - p.x) <= 0.73 && Math.abs(b.z - p.z) < 1.83);
   }
   lifeTip() {
+    if (this.together.active) return this.together.hint();
     if (this.player.riding) return '<kbd>F</kbd> 下车\u3000·\u3000室内仅可试坐';
     if (this.testRide) return '<kbd>F</kbd> 试坐电摩';
     const aid = !this.using && !this.companion && this.finish?.hint();
     if (aid) return aid;
     if (this.spar?.manual) return this.spar.hint();
+    if (this.using && commands[this.using.act]) return `<kbd>E</kbd> ${commands[this.using.act]}\u3000<kbd>F</kbd> 结束`;
     if (this.using?.act === 'dance') return `${danceName(this.puppet)}\u3000<kbd>F</kbd> 结束`;
     if (this.using) return `${this.games.hint() || this.using.label}\u3000<kbd>F</kbd> 结束`;
     const spot = this.option();
@@ -730,11 +811,12 @@ export class House {
           : this.holding
             ? '放下'
             : '松手';
-      return `<kbd>F</kbd> ${drop}${this.holding ? `\u3000<kbd>左键</kbd> ${aim ? '抛送 · 长按蓄力' : '抛出 · 长按蓄力'}` : '\u3000长按抱起'}`;
+      return `<kbd>F</kbd> ${drop}${this.holding ? `\u3000<kbd>左键</kbd> ${aim ? '抛送 · 长按蓄力' : '抛出 · 长按蓄力'}` : '\u3000长按抱起\u3000<kbd>E</kbd> 相约'}`;
     }
     const w = this.resident;
     if (w && this.joinDance()) return '<kbd>F</kbd> 加入对镜跳舞';
     if (w?.actor.role === 'manqu' && spot?.id === 'manqu') return '<kbd>F</kbd> 摸摸满区 · 长按抱起';
+    if (w && this.offers.suggested(w)) return `<kbd>E</kbd> 回应${names[w.actor.role]}\u3000<kbd>F</kbd> 牵手 · 长按抱起`;
     if (w) return `${names[w.actor.role]}\u3000<kbd>F</kbd> 牵手 · 长按抱起`;
     if (spot) return `<kbd>F</kbd> ${spot.label}`;
     return '';
@@ -750,6 +832,10 @@ export class House {
     const bike = this.testRide;
     if (key === 'KeyF' && bike) {
       Object.assign(p, bike, { yaw: Math.PI, riding: true });
+      return true;
+    }
+    if (this.using && commands[this.using.act] && key === 'KeyE') {
+      interact(this.using, this.time - this.startedUsing);
       return true;
     }
     if (this.using && this.games.game && (key === 'Space' || key === 'KeyE')) {
@@ -781,7 +867,7 @@ export class House {
       if (w) {
         this.assign(w, spot);
       } else {
-        this.using = spot;
+        this.using = { ...spot };
         this.ttl = 0;
         this.games.start(spot);
         this.startedUsing = this.time;
@@ -823,6 +909,7 @@ export class House {
   }
   restAt(w: Worker, spot: Spot, seconds: number, manual = false) {
     w.visit = spot;
+    w.manual = manual;
     w.visitedAt = undefined;
     w.rest = seconds;
     this.places.set(w.actor.role, spot);
@@ -857,33 +944,58 @@ export class House {
   follow(w: Worker, dt: number) {
     const p = this.player;
     const { puppet: b, actor: a } = w;
-    const side = p.yaw + Math.PI / 2;
-    const options = [side, p.yaw + Math.PI, side - Math.PI, p.yaw].map((yaw) => point(p.x + 0.78 * Math.sin(yaw), p.z - 0.78 * Math.cos(yaw)),);
-    const q = options.find((pos) => this.free(pos.x, pos.z)) || p;
-    a.x = q.x;
-    a.z = q.z;
-    a.yaw = p.yaw;
-    a.walk = p.walk;
-    a.pace = p.pace;
     b.root.visible = !this.holding;
     b.shadow.visible = !this.holding;
-    if (this.holding) return;
+    if (this.holding) {
+      const side = p.yaw + Math.PI / 2;
+      const at = [side, p.yaw + Math.PI, side - Math.PI, p.yaw]
+        .map(yaw => point(p.x + 0.78 * Math.sin(yaw), p.z - 0.78 * Math.cos(yaw)))
+        .find(q => this.free(q.x, q.z)) || p;
+      a.x = at.x;
+      a.z = at.z;
+      a.yaw = p.yaw;
+      a.pace = p.pace;
+      a.walk = p.walk;
+      return;
+    }
+    this.pairWalk.tick(this, w, dt);
     b.update(a, this.time, dt);
     b.arm.visible = false;
     b.offhand.visible = false;
-    if (q === options[0] && !mascot(a.role)) {
-      this.puppet.turn('RightArm', -0.2, 0, -0.12);
-      this.puppet.turn('RightForeArm', -0.19);
-      b.turn('LeftArm', -0.17, 0, 0.14);
-      b.turn('LeftForeArm', -0.22);
-    }
+  }
+  // The flat is already lived in when the door opens. Keep the first two
+  // idle guests nearby, then start other residents at their favourite free
+  // amenities. This only runs when their model first joins the household.
+  private settle(w:Worker) {
+    const { save } = this.g;
+    const { role } = w.actor;
+    if (w.slot !== -1 || w.index < 2 || save.jobs[role] !== '休息' || this.helpers.helpers[role]) return;
+    const taken = new Set(Array.from(this.staff.values(), o => o.visit?.id));
+    if (this.using)taken.add(this.using.id);
+    const open = this.choices.filter(q => !taken.has(q.id) && q.act !== 'wc' && q.act !== 'shower' &&
+      !this.together.reserved(q) && range(q, this.player) > 1.37 &&
+      Array.from(this.places.values()).every(p => range(p, q) > 0.72));
+    const seed = w.index * 47 + save.runs * 13;
+    const spot = choosePastime(save, role, open, seed, 0);
+    if (!spot) return;
+    w.slot = 0;
+    w.prior = spot.id;
+    w.visit = spot;
+    w.actor.x = spot.x;
+    w.actor.z = spot.z;
+    w.actor.yaw = spot.yaw;
+    w.visitedAt = this.time - 1.3 - (seed % 66) * 0.11;
+    w.rest = 9.7 + (seed % 176) * 0.154;
+    w.rounds = 1;
+    this.places.set(role, spot);
+    this.motion.seated(w.puppet, spot, this.time);
   }
   pauseWorker(w: Worker) {
     const taken = new Set(Array.from(this.staff.values(), (v) => v.visit?.id));
     if (this.using) taken.add(this.using.id);
     const round = w.rounds++;
     const seed = this.roster.indexOf(w.actor.role) + round * 11;
-    const open = this.choices.filter((q) => !taken.has(q.id) && range(q, this.player) > 1.18);
+    const open = this.choices.filter((q) => !this.together.reserved(q) && !taken.has(q.id) && range(q, this.player) > 1.18);
     if (w.actor.role === 'manqu' && this.g.save.homeTech.pet && round % 2 === 0) {
       this.restAt(
         w,
@@ -922,6 +1034,12 @@ export class House {
     b.indoor = true;
     hideTool(b);
     if (w.load) w.load.visible = false;
+    if (this.together.active?.worker === w) {
+      b.update(a, this.time, dt);
+      b.arm.visible = false;
+      b.offhand.visible = false;
+      return;
+    }
     if (this.spar?.has(a) || this.finish?.has(a)) {
       b.update(a, this.time, dt);
       b.arm.visible = false;
@@ -999,8 +1117,10 @@ export class House {
       const offset = slot === 1 ? 1.06 : slot === 2 ? -1.06 : 0;
       const target = moving ? stops[w.stop] : point(anchor.x + (j === 5 ? 0 : offset), anchor.z + (j === 5 ? offset : 0));
       const goal = this.reserve(a.role, target);
-      if (init || !this.free(a.x, a.z)) Object.assign(a, goal);
-      else w.route = this.route(a, goal);
+      if (init || !this.free(a.x, a.z)) {
+        Object.assign(a, goal);
+        a.yaw = moving ? angle(a, this.player) : angle(a, stations[[0, 1, 1, 6, 7, 10, 8, 9][j]]);
+      } else w.route = this.route(a, goal);
     }
     a.pace = 0;
     // Stagger breaks so the same fixed station never sends two people off
@@ -1018,24 +1138,45 @@ export class House {
         w.pause = j === 2 ? 1.25 : 4.5 + i * 0.53;
       }
     }
+    const flow = w.route.length ? this.traffic.progress(w) : 1;
     const target = w.route[0];
     if (target) {
       const d = range(a, target);
-      if (d < 0.035) w.route.shift();
+      if (d < 0.003) w.route.shift();
       else {
-        a.yaw = angle(a, target);
-        const step = Math.min(dt * (a.x > 17 ? 2.63 : j === 2 ? 1.93 : 1.4), d);
-        a.x += Math.sin(a.yaw) * step;
-        a.z -= Math.cos(a.yaw) * step;
-        a.walk += step * 3.75;
-        a.pace = step / Math.max(dt, 0.001);
+        const heading = angle(a, target);
+        const turn = delta(a.yaw, heading);
+        a.yaw += clamp(turn, -dt * 6.16, dt * 6.16);
+        // Turn before striding, but never round a corner through a wall.
+        const speed = a.x > 17 ? 2.63 : j === 2 ? 1.93 : this.social.has(w) && w.visit && range(a, w.visit) > 2.3 ? 2.34 : 1.4;
+        const stride = Math.max(0.06, Math.cos(Math.min(1.52, Math.abs(turn) * 0.812)));
+        const step = Math.min(d, dt * flow * stride * Math.min(speed, w.route.length > 1 ? speed : 0.511 + d * 3.48));
+        const x = a.x + Math.sin(heading) * step;
+        const z = a.z - Math.cos(heading) * step;
+        const ax = a.x;
+        const az = a.z;
+        // A smoothed segment can graze the very tip of a bed or a games
+        // table between grid samples. Follow its edge for the final step.
+        if (this.free(x, z) || !this.free(ax, az)) {
+          a.x = x;
+          a.z = z;
+        } else if (Math.abs(x - ax) > 0.0001 && this.free(x, az)) a.x = x;
+        else if (Math.abs(z - az) > 0.0001 && this.free(ax, z)) a.z = z;
+        else w.route = this.route(a, w.route[w.route.length - 1]);
+        const travel = Math.hypot(a.x - ax, a.z - az);
+        a.walk += travel * 3.75;
+        a.pace = travel / Math.max(dt, 0.001);
       }
     } else if (w.rest > 0) {
       a.yaw = w.visit?.yaw ?? angle(a, this.player);
     } else if (!moving) {
       const machine = stations[[0, 1, 1, 6, 7, 10, 8, 9][j]];
-      a.yaw = angle(a, machine);
-    } else if (!j) a.yaw = Math.atan2(-a.x, a.z) + Math.sin(this.time * 0.67 + i) * 0.22;
+      a.yaw += clamp(delta(a.yaw, angle(a, machine)), -dt * 5.27, dt * 5.27);
+    } else if (!j) {
+      const near = range(a, this.player) < 2.86;
+      const look = near ? angle(a, this.player) : Math.atan2(-a.x, a.z) + Math.sin(this.time * 0.53 + i * 2.17) * 0.52;
+      a.yaw += clamp(delta(a.yaw, look), -dt * 2.43, dt * 2.43);
+    }
     a.act = 'idle';
     b.update(a, this.time, dt);
     b.arm.visible = false;
@@ -1043,6 +1184,7 @@ export class House {
     if (w.rest > 0) {
       if (!target && w.visit) {
         w.visitedAt ??= this.time;
+        if (this.social.staged(w)) return;
         activityPose(
           b,
           w.visit,
@@ -1097,9 +1239,9 @@ export class House {
     }
     this.bouts(dt);
     const rolling = this.time < this.dodgeUntil && !this.spar?.manual;
-    const dir = p.riding || this.spar?.manual || this.finish?.has(p) ? null : rolling ? this.dodgeYaw : g.input();
+    const dir = this.together.active || p.riding || this.spar?.manual || this.finish?.has(p) ? null : rolling ? this.dodgeYaw : g.input();
     if (dir !== null || this.decor.pick >= 0) this.using = undefined;
-    const speed = rolling ? 6.4 : (g.keys.has('ShiftLeft') ? 5.4 : 3.1) * (this.companion && this.holding ? 0.79 : 1);
+    const speed = rolling ? 6.4 : (g.keys.has('ShiftLeft') || g.keys.has('ShiftRight') ? 5.4 : this.slow ? 1.268 : 3.1) * (this.companion && this.holding ? 0.79 : 1);
     if (!this.spar?.manual) p.pace = dir === null ? 0 : speed;
     if (dir !== null) {
       p.yaw = dir;
@@ -1112,7 +1254,16 @@ export class House {
     p.act = rolling && !this.holding ? 'roll' : this.time - this.lastMine < 0.45 ? 'light' : 'idle';
     p.duration = rolling ? 0.43 : 0.46;
     p.elapsed = rolling ? 0.43 + this.time - this.dodgeUntil : this.time - this.lastMine;
+    this.together.tick(dt);
+    if (save.homeTech.loft && !save.loftVisited && this.upstairs) {
+      save.loftVisited = true;
+      if (this.msg === loftHint) this.ttl = 0;
+      g.persist();
+    }
     this.puppet.carry(this.companion && this.holding ? this.companion.actor.role : null, 'cradle');
+    this.motion.enter(this.puppet, this.time, this.using, !!this.together.active || !!this.spar?.manual ||
+      !!this.finish?.has(p) || rolling || !!p.jumping || !!p.riding || !!this.meet);
+    releasePose(this.puppet);
     this.puppet.update(p, this.time, dt);
     this.puppet.arm.visible = false;
     this.puppet.offhand.visible = false;
@@ -1135,11 +1286,19 @@ export class House {
           this.corners.push(point(x, z));
         }
       const priority = (r: Role) => (this.helpers.helpers[r] ? 1 : save.jobs[r] === '休息' ? 2 : 0);
-      this.roster.sort((a, b) => priority(a) - priority(b));
+      const last = save.lastEvening?.role;
+      // Seat the last date by the front door only when they are free to lounge.
+      this.roster.sort((a, b) => priority(a) - priority(b) ||
+        (priority(a) === 2 ? Number(b === last) - Number(a === last) : 0));
       this.paths = indoorPaths((x, z) => this.free(x, z), !!save.homeTech.loft);
       for (const worker of Array.from(this.staff.values())) {
         const q = worker.visit;
         if (q?.id === 'nest' && save.homeTech.pet) continue;
+        if (q && this.social.retain(worker)) {
+          this.places.set(worker.actor.role, q);
+          if (worker.route.length) worker.route = this.route(worker.actor, q);
+          continue;
+        }
         const visit = q && this.choices.find((v) => v.id === q.id && range(v, q) < 0.1);
         if (visit) {
           worker.visit = visit;
@@ -1157,10 +1316,11 @@ export class House {
       this.games.tick(dt, g.keys);
       activityPose(this.puppet, this.using, this.time, this.time - this.startedUsing, this.games);
       this.syncSport(p, this.puppet, this.using);
-    } else if (this.games.anchor) this.games.start();
+    } else if (this.games.anchor && this.together.active?.plan.key !== 'film') this.games.start();
     this.puppet.root.position.y += floorY(p.x);
     this.puppet.shadow.position.y += floorY(p.x);
     this.greetings();
+    this.social.tick();
     this.games.residents(
       dt,
       Array.from(this.staff.values(), (w) => (w.visit && !w.toss && !w.route.length ? w.visit.id : '')),
@@ -1186,14 +1346,50 @@ export class House {
         this.staff.set(r, w);
       }
       w.index = save.jobs[r] === '休息' && !this.helpers.helpers[r] ? lounge++ : i;
+      if (w.slot === -1) this.settle(w);
+      const seated = w.rest > dt && !w.route.length ? w.visit : undefined;
+      this.motion.enter(w.puppet, this.time, seated, !!w.toss || this.companion === w ||
+        this.together.active?.worker === w || !!this.finish?.has(w.actor) || !!this.spar?.has(w.actor) || this.social.staged(w));
+      releasePose(w.puppet);
       this.updateWorker(w, dt);
       w.puppet.root.position.y += floorY(w.puppet.root.position.x);
       w.puppet.shadow.position.y += floorY(w.actor.x);
     }
+    if (this.together.pending) {
+      const { role, key, nearby } = this.together.pending;
+      this.together.pending = undefined;
+      this.together.begin(role, key, nearby);
+    }
+    this.social.pose();
+    this.offers.tick(this);
+    this.offers.pose(this);
+    this.motion.apply(this.puppet, this.time);
+    for (const w of this.staff.values()) this.motion.apply(w.puppet, this.time);
+    if (this.companion && !this.holding) this.pairWalk.pose(this, this.companion);
+    else this.pairWalk.clear();
+    this.together.pose();
     if (this.meet) {
       this.using = undefined;
       this.findResident(this.meet);
       this.meet = undefined;
+    }
+  }
+  // Prepare the visible apartment in one batch. Compiling the full scene
+  // would also compile every locked room and hidden furnishing. Reuse the
+  // scene's lights, and do not reparent the meshes used by the simulation.
+  prime() {
+    this.world(this.g.save, this.time, this.occupied, this.player.x);
+    const { renderer } = this.view;
+    const batch = new T.Group();
+    this.scene.traverseVisible((o) => {
+      if (o instanceof T.Mesh) batch.children.push(o);
+    });
+    const prior = renderer.shadowMap.enabled;
+    try {
+      renderer.shadowMap.enabled = true;
+      return renderer.compileAsync(batch, this.camera, this.scene);
+    } finally {
+      renderer.shadowMap.enabled = prior;
     }
   }
   render() {
@@ -1208,20 +1404,33 @@ export class House {
       this.landingRing.scale.setScalar(1 + 0.09 * Math.sin(this.time * 6));
     }
     this.occupied.clear();
+    const evening = this.together.active;
+    if (evening && !evening.onFoot) for (const id of evening.plan.hold) this.occupied.add(id);
     if (this.using) this.occupied.add(this.using.id);
     for (const w of Array.from(this.staff.values())) if (w.visit && !w.toss && !w.route.length) this.occupied.add(w.visit.id);
-    this.world(g.save, this.time, this.occupied);
-    this.decor.update(p);
-    const { yaw } = g;
+    this.world(g.save, this.time, this.occupied, p.x);
+    const using = new Map<string, Use>();
+    if (this.using)using.set(this.using.id, { spot: this.using, elapsed: this.time - this.startedUsing });
+    for (const w of this.staff.values()) if (w.visit && !w.toss && !w.route.length && w.visitedAt !== undefined)using.set(w.visit.id, { spot: w.visit, elapsed: this.time - w.visitedAt });
+    this.together.decorate(using);
+    this.decor.update(p, this.time, using);
+    // A small three-quarter view keeps both walkers in the frame. Use
+    // the ordinary obstruction ray for the offset, including on the stairs.
+    const walking = evening?.onFoot ? evening : undefined;
+    const coverage = walking ? T.MathUtils.smoothstep(walking.time, 0, 0.52) : 0;
+    const yaw = g.yaw + coverage * 0.168;
     const slope = clamp((p.x - 12.5) / 2, 0, 1) * clamp((22 - p.x) / 2, 0, 1);
     const lift = p.y * 0.62;
-    const up = clamp(g.pitch - Math.sin(yaw) * 0.52 * slope, -0.55, 0.96);
+    const up = this.decor.pick >= 0 ? clamp(0.497 + g.pitch * 0.63, 0.231, 0.912) : clamp(g.pitch + coverage * 0.14 - Math.sin(yaw) * 0.52 * slope, -0.55, 0.96);
     const cam = this.camera;
     let d = 0.1;
     for (let j = 0.15; j <= 3.22; j += 0.067) {
       const x = p.x - Math.sin(yaw) * j * Math.cos(up);
       const y = floorY(p.x) - floorY(x) + lift + 1.46 + Math.sin(up) * j + 0.12 * j;
       const z = p.z + Math.cos(yaw) * j * Math.cos(up);
+      // At high pitch the ray through the centre still clears the balcony
+      // door, while the lintel covers the upper third of the actual viewport.
+      if (p.x > 31 && p.x < 37.37 && p.z < -5.08 && z > -4.736 && y > 2.169) break;
       if (!this.free(x, z, y, 0.13) || y > 3.58 || y < 0.24) break;
       d = j;
     }
@@ -1242,6 +1451,21 @@ export class House {
       );
     cam.position.y += floorY(p.x) + lift;
     cam.aspect = window.innerWidth / window.innerHeight;
+    if (walking && coverage && d > 1.17) {
+      const other = walking.worker.actor;
+      const weight = (1 - T.MathUtils.smoothstep(range(p, other), 1.56, 3.41)) * 0.445;
+      const target = this.tag.set(
+        p.x + (other.x - p.x) * weight,
+        floorY(p.x) + 1.104 + (floorY(other.x) - floorY(p.x)) * weight,
+        p.z + (other.z - p.z) * weight,
+      );
+      if (target.distanceTo(cam.position) > 0.91) {
+        this.walkView.copy(cam.quaternion);
+        cam.lookAt(target);
+        cam.quaternion.slerp(this.walkView, 1 - coverage * T.MathUtils.smoothstep(d, 1.17, 2.37));
+      }
+    }
+    if (evening) this.together.camera(cam);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     v.count = 0;
@@ -1249,46 +1473,142 @@ export class House {
     const raidCam = v.camera;
     v.camera = cam;
     if (aim) v.mark(aim.seat || aim, floorY(aim.x) + 1.05, `<em>▼ 抛送 · ${aim.label}</em>`, 'station');
-    const close = this.nearby;
-    for (const q of this.spots()) {
-      if (range(q, p) > 7 || Math.abs(q.x - p.x) > 5.6) continue;
-      if ((q.id === 'lease1' || q.id === 'lease2') && q !== close) continue;
-      if (Math.abs(delta(yaw, angle(p, q))) < 1.62 && q !== close) v.mark(q, q.id === 'drill' ? 2.42 : 1.93, `<small>◇\u3000${q.label}</small>`, 'station');
-    }
-    for (const [r, w] of Array.from(this.staff)) {
-      const a = w.actor;
-      if ((this.companion === w && this.holding) || w.toss || (this.using?.act === 'dance' && w.visit?.act === 'dance')) continue;
-      if (range(p, a) < 5.7 && (w.job !== '休息' || r === g.save.lastHome || range(p, a) < 2.7)) v.mark(
-          a,
-          floorY(a.x) + (mascot(r) ? 1.55 : 2.04),
-          `${names[r]}\u3000<small>${this.activity(w) || duty(g.save, r, this.helpers).replace('休息', '闲逛')}</small>`,
-          'resident',
-        );
-    }
+    if (!evening && this.decor.pick < 0 && !this.spar?.manual) this.markRoom(v);
     for (let i = v.count; i < v.labels.length; i++) v.labels[i].hidden = true;
     v.camera = raidCam;
-    const { renderer } = v;
+    this.draw(cam);
+    this.together.after(v.renderer);
+    if (this.photo) {
+      this.photo = false;
+      keepsake(v.renderer, this.zone(), (ok, saved) => this.say(ok ? (saved ? '已拍照 · B 约会页可翻看相簿' : '已下载 · 相簿仅本次有效') : saved ? '已存相簿' : '拍照失败'));
+    }
+  }
+  private walkView = new T.Quaternion();
+  private tag = new T.Vector3();
+  private markRoom(v: View) {
+    const { player: p, g } = this;
+    const near = this.using ? undefined : this.resident;
+    const speechOf = (w: Worker) => this.offers.hello(w) || this.social.speech(w);
+    const rank = (w:Worker) => (w === near ? -2 : speechOf(w) ? -1 : this.focus(w.actor));
+    const visible = Array.from(this.staff.values()).filter(w => {
+      if (w.toss || (this.companion === w && this.holding)) return false;
+      const d = range(w.actor, p);
+      if (d > 5.25 || Math.abs(floorY(p.x) - floorY(w.actor.x)) > 1.43) return false;
+      if (speechOf(w)) return true;
+      if (this.using || this.companion) return false;
+      return w === near || d < 2.61 || w.actor.role === g.save.lastHome;
+    }).sort((a, b) => rank(a) - rank(b));
+    for (const w of visible) {
+      if (v.count >= 2) break;
+      const r = w.actor.role;
+      const speech = speechOf(w);
+      const { puppet: b } = w;
+      const head = b.rig.get('Head')?.b;
+      if (head)head.getWorldPosition(this.tag);
+      else b.pivot.localToWorld(this.tag.set(0, b.size * 0.83, 0));
+      const status = speech || this.activity(w) || duty(g.save, r, this.helpers).replace('休息', '闲逛');
+      const cls = speech ? 'resident saying' : 'resident';
+      v.mark(this.tag, head ? 0.386 : 0.397, `${names[r]}\u3000<small>${status}</small>`, cls);
+    }
+    if (this.using || this.companion) return;
+    const close = this.nearby;
+    for (const q of this.spots()) {
+      if (q === close || range(q, p) > 5.61 || Math.abs(delta(g.yaw, angle(p, q))) > 1.24) continue;
+      if (q.id === 'lease1' || q.id === 'lease2') continue;
+      v.mark(q, q.id === 'drill' ? 2.42 : 1.93, `<small>◇\u3000${q.label}</small>`, 'station');
+    }
+  }
+  private frustum = new T.Frustum();
+  private bounds = new T.Sphere(new T.Vector3(), 2.23);
+  private worldToClip = new T.Matrix4();
+  private culled: T.Object3D[] = [];
+  draw(cam: T.PerspectiveCamera, portrait = false) {
+    const { renderer } = this.view;
+    const { x, z } = cam.position;
+    // The rigged meshes have no usable animation bounds. Cull a whole resident
+    // conservatively, and keep reflected dancers (even behind the main camera).
+    this.frustum.setFromProjectionMatrix(this.worldToClip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const date = portrait || cam === this.camera ? this.together.active : undefined;
+    const glass = openMirrors(this.scene, cam.position, this.frustum);
+    hideFittings(this.scene, cam.position, this.culled, glass);
+    for (const [i, o] of this.decor.content.children.entries()) {
+      const b = this.decor.walls[i];
+      if (o.visible && b && behindWall(cam.position, b[0], b[1], b[2] + 0.18, b[3] + 0.18)
+        && !reflected(glass, b[0], b[1], b[2] + 0.18, b[3] + 0.18)) {
+        this.culled.push(o);
+        o.visible = false;
+      }
+    }
+    for (const w of this.staff.values()) {
+      const { root, shadow } = w.puppet;
+      if (!root.visible) continue;
+      this.bounds.center.copy(root.position).y += 0.92;
+      let inFront = false;
+      if (date && date.worker !== w) {
+        // Clear just the narrow view of the walkers on the way there,
+        // then make room for the close-up. Restore before the next draw.
+        const dest = date.onFoot ? this.player : date.plan.center;
+        const dx = dest.x - x;
+        const dz = dest.z - z;
+        const along = clamp(((root.position.x - x) * dx + (root.position.z - z) * dz) /
+          Math.max(0.01, dx * dx + dz * dz), 0, 1);
+        const side = Math.hypot(root.position.x - x - along * dx, root.position.z - z - along * dz);
+        inFront = date.onFoot
+          ? side < (mascot(w.actor.role) ? 0.806 : 0.628)
+          : side < 0.943 + (mascot(w.actor.role) ? 0.373 : 0.072) + 0.182 * along;
+      }
+      if (inFront && shadow.visible) {
+        shadow.visible = false;
+        this.culled.push(shadow);
+      }
+      const reach = w.visit?.act === 'sleep' ? 1.47 : 1.113;
+      const hidden = !this.frustum.intersectsSphere(this.bounds) || behindWall(cam.position, root.position.x, root.position.z, reach);
+      if (inFront || (x < 9 && root.position.x > 24) || (x > 29 && root.position.x < 9) ||
+          (hidden && !reflected(glass, root.position.x, root.position.z, reach))) {
+        this.culled.push(root);
+        root.visible = false;
+      }
+    }
     renderer.shadowMap.enabled = true;
-    renderer.render(this.scene, cam);
-    renderer.shadowMap.enabled = false;
+    try {
+      renderer.render(this.scene, cam);
+    } finally {
+      renderer.shadowMap.enabled = false;
+      for (const root of this.culled) root.visible = true;
+      this.culled.length = 0;
+      if (glass) for (const { o } of glass)o.visible = false;
+    }
   }
   activity(w: Worker) {
+    if (this.together.active?.worker === w) return '宅家约会';
     if (this.finish?.loser === w.actor) return this.finish.text().gettingUp ? '正在起身' : '倒地休息';
     if (this.spar?.has(w.actor)) return '切磋中';
     if (this.greeting?.visitor === w) return '摸摸满区';
     if (w.actor.role === 'manqu' && (this.greeting || this.using?.id === 'manqu')) return '被摸摸';
     if (this.companion === w) return this.holding ? '公主抱' : '牵手';
+    const scene = this.social.label(w);
+    if (scene) return scene;
     if (w.visit) return (w.route.length ? '准备' : '') + w.visit.label;
     return w.rest > 0 ? '小憩' : '';
   }
   text() {
     return {
+      evening: this.together.text(),
+      gatherings: this.social.text(),
+      hello: this.offers.welcome(),
+      offer: this.resident && this.offers.suggested(this.resident),
+      homeDates: this.g.save.homeDates,
       spar: this.spar?.text(),
       finish: this.finish?.text(),
       decor: this.decor.pick,
+      move: this.decor.move,
+      preview: this.decor.pick >= 0 ? this.decor.target(this.player) : undefined,
+      homeSky: this.g.save.homeSky,
+      homeFinish: this.g.save.homeFinish,
       tip: this.decor.tip(this.player),
       time: this.time,
       player: { ...this.player, y: floorY(this.player.x) + this.player.y },
+      slow: this.slow,
       throwPower: this.throwPower,
       near: this.nearby,
       zone: this.zone(),

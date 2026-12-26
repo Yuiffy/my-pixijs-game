@@ -1,3 +1,14 @@
+import { southStop } from './south-stop';
+import { pressCourt } from './press-court';
+import { printHouse } from './print-house';
+import { bauhinia, flowering } from './bauhinia';
+import { streetSigns } from './street-signs';
+import { northSurface } from './north-surface';
+import { streetSurface } from './street-surface';
+import { oldTown } from './old-town';
+import { eastBank, wenhuiBridge } from './wenhui';
+import { drape } from './relief-mesh';
+import { datum, bridgeStart, riverDatum } from './relief';
 import { skyline } from './skyline';
 import { arcade } from './arcade';
 import { food, foodBays } from './food';
@@ -15,6 +26,7 @@ import { plaza } from './plaza';
 import { lanterns } from './lanterns';
 import * as T from 'three';
 import { Reflector, BufferGeometryUtils } from 'three/addons';
+import { streetBatches } from './street-batches';
 import { streetPlane, basement } from './subterranean';
 import { street } from './street';
 import { mall } from './mall';
@@ -24,7 +36,15 @@ import { texture, basic, std, sign, soft } from './materials';
 
 const pi = Math.PI;
 function wet(scene: T.Scene) {
-  const mesh = new Reflector(streetPlane(), {
+  // The bridge top shares the existing rain reflector. An attribute keeps
+  // its asphalt separate from the pavement underneath the deck.
+  const road = streetPlane();
+  const deckY = riverDatum + 4.5;
+  const bridge = new T.PlaneGeometry(11.43, 90 - bridgeStart).translate(232, 15 - (bridgeStart + 90) / 2, deckY + 0.047);
+  for (const g of [road, bridge]) {
+    g.setAttribute('deck', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(g === bridge ? 1 : 0), 1));
+  }
+  const mesh = new Reflector(BufferGeometryUtils.mergeGeometries([road, bridge]), {
     textureWidth: 640,
     textureHeight: 360,
     multisample: 0,
@@ -39,13 +59,15 @@ function wet(scene: T.Scene) {
         norm: { value: null },
         rough: { value: null },
         mirrors: { value: 1 },
+        streets: { value: null },
+        northern: { value: null },
       },
       vertexShader: `uniform mat4 textureMatrix;
- varying vec4 proj; varying vec2 uvw; varying float depth;
- void main(){proj=textureMatrix*vec4(position,1.);uvw=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);depth=gl_Position.w;}`,
-      fragmentShader: `uniform sampler2D tDiffuse,slab,norm,rough;
+ varying vec4 proj; varying vec2 uvw; varying float depth; attribute float deck; varying float onDeck;
+ void main(){onDeck=deck;proj=textureMatrix*vec4(position,1.);uvw=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);depth=gl_Position.w;}`,
+      fragmentShader: `uniform sampler2D tDiffuse,slab,norm,rough,streets,northern;
  uniform float mirrors;
- varying vec4 proj;varying vec2 uvw;varying float depth;
+ varying vec4 proj;varying vec2 uvw;varying float depth;varying float onDeck;
  void main(){
  vec2 uv=uvw/4.;
  vec2 n=texture2D(norm,uv).rg-.5;
@@ -63,18 +85,70 @@ function wet(scene: T.Scene) {
  float fres=clamp(depth/18.,0.,1.);
  vec3 rgb=pavement*vec3(.21,.28,.38)+ref*(.13+.52*film+.23*fres);
  rgb*=mix(.52,1.,edge);
+ vec4 road=uvw.y>171. ? texture2D(northern,(uvw+vec2(128.,-171.))/vec2(256.,128.)) : texture2D(streets,(uvw+vec2(112.,122.))/vec2(368.,240.));
+ if(onDeck>.5){
+   road=vec4(.224,.267,.325,1.);
+   float lateral=abs(uvw.x-232.);
+   float line=abs(lateral-2.63);
+   float pixel=max(.013,fwidth(lateral)*.5);
+   float dashed=(1.-smoothstep(.066-pixel,.066+pixel,line))*step(.55,fract((uvw.y+.92)/6.03));
+   road.rgb=mix(road.rgb,vec3(.68,.69,.64),dashed);
+ }
+ // Tighten painted edges at walking distance without causing subpixel
+ // lane markings to shimmer on the far side of the junction.
+ float close=1.-smoothstep(7.,19.,depth);
+ vec3 ink=mix(road.rgb,smoothstep(vec3(.26),vec3(.65),road.rgb)*.58+vec3(.219,.257,.308),close*.75);
+ float grain=texture2D(rough,uv*4.6).g;
+ vec3 paint=ink*ink*(.35+.72*pavement.g+.31*grain);
+ rgb=mix(rgb, paint+ref*(.077+.22*film+.097*fres),smoothstep(.05,.95,road.a));
+ // Fine masonry at walking distance. The street mask only holds inlays
+ // and broad widths, so the seams don't depend on its texel density.
+ vec2 zz=vec2(uvw.x,15.-uvw.y);
+ vec2 tile=zz*vec2(1.45,2.35);
+ vec2 footprint=fwidth(tile);
+ if(close>0. && road.a>.5 && zz.x>-10. && zz.x<18. && ((zz.y>=12. && zz.y<=78.9) || (zz.y>85.25 && zz.y<111.9 && zz.x>5.))){
+   tile.x+=mod(floor(tile.y),2.)*.5;
+   vec2 grout=abs(fract(tile+.5)-.5);
+   vec2 panel=smoothstep(vec2(.002),vec2(.012)+footprint*.64,grout);
+   float colour=fract(dot(floor(tile),vec2(.391,.193)))-.5;
+   float inlay=(1.-smoothstep(.09,.27,max(footprint.x,footprint.y)))*close;
+   rgb=mix(rgb,rgb*(.89+.19*colour+.13*grain)+ref*.19,inlay);
+   rgb*=mix(1.,.53+.47*panel.x*panel.y,inlay);
+ }
  gl_FragColor=vec4(mix(rgb,vec3(.043,.085,.14),smoothstep(28.,88.,depth)),1.);
  #include <colorspace_fragment>
  }`,
     },
   });
   const u = (mesh.material as T.ShaderMaterial).uniforms;
+  u.streets.value = streetSurface();
+  u.northern.value = northSurface();
   u.slab.value = texture('concrete_floor_02_diff_1k.jpg');
   u.norm.value = texture('concrete_floor_02_nor_gl_1k.jpg', false);
   u.rough.value = texture('concrete_floor_02_rough_1k.jpg', false);
   const mirror = mesh.onBeforeRender.bind(mesh);
+  // One reflection pass. Mirror through the tangent at the camera, then
+  // remap its projector back to the draped pavement's own model matrix.
+  const original = new T.Matrix4();
+  const tangent = new T.Matrix4();
+  const normal = new T.Vector3();
+  const axis = new T.Vector3(0, 0, 1);
+  const turn = new T.Quaternion();
   mesh.onBeforeRender = (...args) => {
-    if (u.mirrors.value) mirror(...args);
+    if (!u.mirrors.value) return;
+    const { x, z, y } = args[2].position;
+    const onDeck = x >= 226 && x <= 238 && z >= bridgeStart && z <= 92 && y > deckY;
+    const base = onDeck ? deckY : datum(x, z);
+    if (y <= base) return;
+    original.copy(mesh.matrixWorld);
+    const gx = onDeck ? 0 : (datum(x + 2, z) - datum(x - 2, z)) / 4;
+    const gz = onDeck ? 0 : (datum(x, z + 2) - datum(x, z - 2)) / 4;
+    normal.set(-gx, 1, -gz).normalize();
+    tangent.makeRotationFromQuaternion(turn.setFromUnitVectors(axis, normal)).setPosition(x, base, z);
+    mesh.matrixWorld.copy(tangent);
+    mirror(...args);
+    mesh.matrixWorld.copy(original);
+    u.textureMatrix.value.multiply(tangent.invert().multiply(original));
   };
   mesh.position.z = 15;
   mesh.rotation.x = -pi / 2;
@@ -83,26 +157,7 @@ function wet(scene: T.Scene) {
     u.mirrors.value = quality > 0 ? 1 : 0;
   };
 }
-export function city(scene: T.Scene) {
-  const rnd = random(314159);
-  scene.background = new T.Color('#506584');
-  scene.fog = new T.FogExp2('#384c68', 0.019);
-  scene.add(new T.HemisphereLight('#d0e6ff', '#f6b894', 1.55));
-  const sun = new T.DirectionalLight('#fff2e3', 2.04);
-  sun.position.set(6, 11, 7);
-  scene.add(sun);
-  const rim = new T.DirectionalLight('#8ddcff', 1.35);
-  rim.position.set(-4, 6, -7);
-  scene.add(rim);
-  const ground = wet(scene);
-  const batches = new Map<T.Material, T.BufferGeometry[]>();
-  let grade = 0;
-  const put = (g: T.BufferGeometry, m: T.Material) => {
-    if (grade) g.translate(0, grade, 0);
-    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
-    if (!batches.has(m)) batches.set(m, []);
-    batches.get(m)!.push(g);
-  };
+function shapes(put: Parameters<typeof mall>[3]) {
   const cube = (m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, rot = 0) => put(new T.BoxGeometry(w, h, d).rotateY(rot).translate(x, y, z), m);
   const quad = (
     m: T.Material,
@@ -122,6 +177,29 @@ export function city(scene: T.Scene) {
     for (let i = 0; i < 4; i++) uv.setXY(i, ox + uv.getX(i) * rx, oy + uv.getY(i) * ry);
     put(g, m);
   };
+  return { cube, quad };
+}
+export function city(scene: T.Scene) {
+  const rnd = random(314159);
+  scene.background = new T.Color('#506584');
+  scene.fog = new T.FogExp2('#384c68', 0.019);
+  scene.add(new T.HemisphereLight('#d0e6ff', '#f6b894', 1.55));
+  const sun = new T.DirectionalLight('#fff2e3', 2.04);
+  sun.position.set(6, 11, 7);
+  scene.add(sun);
+  const rim = new T.DirectionalLight('#8ddcff', 1.35);
+  rim.position.set(-4, 6, -7);
+  scene.add(rim);
+  const ground = wet(scene);
+  const batches = new Map<T.Material, T.BufferGeometry[]>();
+  let grade = 0;
+  const put = (g: T.BufferGeometry, m: T.Material, flat?: number) => {
+    if (grade) g.translate(0, grade, 0);
+    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
+    if (!batches.has(m)) batches.set(m, []);
+    batches.get(m)!.push(flat === undefined ? drape(g) : flat ? g.translate(0, flat, 0) : g);
+  };
+  const { cube, quad } = shapes(put);
   const lamps = new T.MeshBasicMaterial({
     map: soft,
     transparent: true,
@@ -175,20 +253,33 @@ export function city(scene: T.Scene) {
   promenade(cube, quad, pool, put, lane, retail, balcony);
   northLane(cube, quad, pool, put);
   const buildCinema = cinema(cube, quad, pool, put);
-  const buildHotel = hotel(cube, quad, pool, put);
+  const buildHotel = hotel(cube, quad, pool, put, lane, retail);
   const buildMarket = market(cube, quad, pool, put);
   const buildArcade = arcade(cube, quad, pool, put, retail, lane);
   const buildBooks = books(cube, quad, pool, put, shops, retail);
   const detail = street(cube, put, pool);
+  const bloom = bauhinia(put);
+  // A denser, mostly green canopy beyond the western fence of the park.
+  for (let j = 0; j < 9; j++) {
+    bloom(133.1 + (j % 2) * 4.16, -157 - j * 8.6, 1.48 + 0.12 * (j % 3), j % 4 === 0 ? 0.46 : 0.12);
+  }
   const buildFood = food(cube, quad, pool, put, detail.lantern, balcony);
+  for (let j = 0; j < 6; j++) {
+    bloom(149.21 + (j % 2) * 4.76, -160.21 - j * 11.6, 2.11 + 0.16 * (j % 3), 0.065);
+  }
+  streetSigns(cube, quad, pool, put);
+  pressCourt(cube, quad, pool, put);
+  const printer = printHouse(cube, quad, pool, put);
+  const older = oldTown(cube, quad, pool, put);
   const gate = dongmen(cube, quad, pool, put);
   const buildMall = mall(cube, quad, pool, put);
   for (const s of solids) {
-    grade = s.z > 123 && /^(tree|stall|planter|freight)$/.test(s.type) ? s.y : 0;
+    grade = s.y < 0 && /^(tree|stall|planter|freight)$/.test(s.type) ? s.y : 0;
     if (
       s.type === 'arcWalk' ||
       s.type === 'basin' ||
       s.type === 'fixture' ||
+      s.type === 'civicWall' ||
       s.type === 'outing' ||
       s.type === 'callbox' ||
       buildArcade(s) ||
@@ -197,6 +288,8 @@ export function city(scene: T.Scene) {
       buildCinema(s) ||
       buildHotel(s) ||
       buildMarket(s) ||
+      printer(s) ||
+      older(s) ||
       gate(s) ||
       buildMall(s)
     ) continue;
@@ -214,15 +307,32 @@ export function city(scene: T.Scene) {
     } else if (type === 'tree') {
       cube(stone, x, 0.28, z, w, 0.55, d);
       cube(green, x, 0.6, z, w, 0.2, d);
-      detail.canopy(s);
+      if (flowering(x, z)) bloom(x, z, 1, (Math.round(Math.abs(z)) % 3) * 0.11 + 0.64);
+      else if (x >= 165 && x < 218 && z > 49 && z < 84 && (x < 171 || x > 210)) bloom(x, z, 1.41, 0);
+      else detail.canopy(s);
       cube(gold, x, 0.42, z, w + 0.01, 0.04, d + 0.01);
     } else if (type === 'bridge' || type === 'column') {
       cube(stone, x, y + h / 2, z, w, h, d);
     } else {
+      // Concrete still meets the grade exactly, even above an underpass.
+      // Windows and parapets share one level foundation. Ground-floor
+      // tenants step down independently like shops on a real hillside.
+      const left = x - w / 2;
+      const right = x + w / 2;
+      const near = z - d / 2;
+      const far = z + d / 2;
+      const corners = [datum(left, near), datum(right, near), datum(left, far), datum(right, far)];
+      const roof = Math.max(...corners);
+      const drop = roof - Math.min(...corners);
+      const stepped = type === 'block' && drop > 0.04 && drop < 3.65 && h > 5 && !y;
+      let plane = stepped ? roof : undefined;
+      const { cube: box, quad: front } = shapes((geo, material) => put(geo, material, plane));
       cube(dark, x, h / 2, z, w, h, d);
-      cube(iron, x, 4.4, z, w + 0.6, 0.34, d + 0.6);
-      cube(stone, x, h, z, w + 0.4, 0.45, d + 0.4);
+      if (stepped) box(dark, x, h - drop / 2, z, w, drop, d);
+      box(iron, x, 4.4, z, w + 0.6, 0.34, d + 0.6);
+      box(stone, x, h, z, w + 0.4, 0.45, d + 0.4);
       for (let i = 0; i < 4; i++) {
+        plane = stepped ? roof : undefined;
         const rot = (i * pi) / 2;
         const dx = Math.round(Math.sin(rot));
         const dz = Math.round(Math.cos(rot));
@@ -230,10 +340,10 @@ export function city(scene: T.Scene) {
         const dep = i % 2 ? w : d;
         const X = (u: number, v = 0) => x + dx * (dep / 2 + 0.025 + v) + dz * u;
         const Z = (u: number, v = 0) => z + dz * (dep / 2 + 0.025 + v) - dx * u;
-        if (Math.abs(X(0)) > 150.5 || Z(0) < -120.5 || Z(0) > 153 || length < 3) continue;
+        if (X(0) < -150.5 || X(0) > 244 || Z(0) < -120.5 || Z(0) > 153 || length < 3) continue;
         const bright = Math.floor(x * 7 + z * 11 + w * 13) % 3 !== 0;
         const rows = Math.max(1, Math.round((h - 4.4) / 3.35));
-        quad(
+        front(
           bright ? balcony : flats,
           X(0),
           h / 2 + 2.2,
@@ -247,7 +357,7 @@ export function city(scene: T.Scene) {
           0,
         );
         if (bright) for (let k = 4; k < rows; k += 4) {
-            cube(stone, X(0, 0.03), 4.4 + ((h - 4.4) * k) / rows, Z(0, 0.03), length, 0.13, 0.26, rot);
+            box(stone, X(0, 0.03), 4.4 + ((h - 4.4) * k) / rows, Z(0, 0.03), length, 0.13, 0.26, rot);
           }
         const n = Math.max(1, Math.round(length / 6.6));
         // The two north-facing rows in north-lane.ts have four and two fixed snack signs.
@@ -264,14 +374,14 @@ export function city(scene: T.Scene) {
             if (id === 1) {
               // Leave out the breakfast shop's printed menu between the two window panes.
               const split = u + bay * 0.08;
-              quad(lane, X(u - bay * 0.21), 1.51, Z(u), bay * 0.58, 3.02, rot, 0.156, 0.231, ox, oy);
-              quad(lane, X(u + bay * 0.29), 1.51, Z(u), bay * 0.42, 3.02, rot, 0.115, 0.231, ox + 0.209, oy);
-              cube(wood, X(split, 0.08), 1.51, Z(u, 0.08), 0.13, 3.02, 0.12);
+              front(lane, X(u - bay * 0.21), 1.51, Z(u), bay * 0.58, 3.02, rot, 0.156, 0.231, ox, oy);
+              front(lane, X(u + bay * 0.29), 1.51, Z(u), bay * 0.42, 3.02, rot, 0.115, 0.231, ox + 0.209, oy);
+              box(wood, X(split, 0.08), 1.51, Z(u, 0.08), 0.13, 3.02, 0.12);
             } else if (id === 3 && j === 1) {
               // Dessert counter with stacked jars and six ceramic bowls.
-              quad(lane, X(u), 1.96, Z(u), bay - 0.09, 2.12, rot, 0.189, 0.118, ox + 0.007, oy + 0.107);
-              cube(green, X(u, 0.12), 0.48, Z(u, 0.12), bay, 0.96, 0.23);
-              cube(wood, X(u, 0.17), 1, Z(u, 0.17), bay, 0.09, 0.32);
+              front(lane, X(u), 1.96, Z(u), bay - 0.09, 2.12, rot, 0.189, 0.118, ox + 0.007, oy + 0.107);
+              box(green, X(u, 0.12), 0.48, Z(u, 0.12), bay, 0.96, 0.23);
+              box(wood, X(u, 0.17), 1, Z(u, 0.17), bay, 0.09, 0.32);
               for (let b = -2.5; b <= 2.5; b++) {
                 put(
                   new T.CylinderGeometry(0.155, 0.08, 0.123, 10).translate(X(u + b * 0.59), 1.1, Z(u, 0.18)),
@@ -280,7 +390,7 @@ export function city(scene: T.Scene) {
               }
             } else {
               const flip = x === 45;
-              quad(
+              front(
                 lane,
                 X(u),
                 1.51,
@@ -294,8 +404,8 @@ export function city(scene: T.Scene) {
                 oy,
               );
             }
-            cube(wood, X(u, 0.14), 3.58, Z(u, 0.14), bay - 0.07, 1.24, 0.27, rot);
-            cube(iron, X(u - bay / 2, 0.08), 2.13, Z(u - bay / 2, 0.08), 0.21, 4.26, 0.23);
+            box(wood, X(u, 0.14), 3.58, Z(u, 0.14), bay - 0.07, 1.24, 0.27, rot);
+            box(iron, X(u - bay / 2, 0.08), 2.13, Z(u - bay / 2, 0.08), 0.21, 4.26, 0.23);
           }
           // Keep the seeded storefront and blade rolls for the rest of town stable.
           for (let j = 0; j < n * 2; j++) rnd();
@@ -304,6 +414,21 @@ export function city(scene: T.Scene) {
         const span = length / n;
         for (let j = 0; j < n; j++) {
           const u = span * (j + 0.5) - length / 2;
+          if (stepped) {
+            plane = datum(X(u), Z(u));
+            const gap = Math.max(0, roof - plane);
+            const riser = Math.abs(datum(X(u - span / 2), Z(u - span / 2)) - datum(X(u + span / 2), Z(u + span / 2)));
+            if (gap > 0.05) {
+              box(iron, X(u, 0.029), 4.275 + gap / 2, Z(u, 0.029), span, gap, 0.091, rot);
+              for (let l = 0.16; l < gap; l += 0.24) box(stone, X(u, 0.078), 4.26 + l, Z(u, 0.078), span, 0.033, 0.025, rot);
+              box(iron, X(u, 0.25), 4.282, Z(u, 0.25), span, 0.16, 0.526, rot);
+              box(silver, X(u, 0.51), 4.28, Z(u, 0.51), span, 0.066, 0.035, rot);
+            }
+            if (riser > 0.04) {
+              box(stone, X(u, 0.056), 0.064, Z(u, 0.056), span - 0.08, riser + 0.2, 0.134, rot);
+              box(silver, X(u, 0.127), 0.14 + riser / 2, Z(u, 0.127), span - 0.08, 0.045, 0.066, rot);
+            }
+          }
           const anchor = stores.find(
             (o) => Math.abs(o.z - Z(u)) < 0.1 && Math.abs(o.x - X(u, 1.425)) < 0.1 && dx === o.face,
           );
@@ -312,9 +437,9 @@ export function city(scene: T.Scene) {
           const roll = Math.floor(rnd() * 16);
           const alt = bay ? bay.id : shopAt(X(u), Z(u), roll);
           if (anchor) {
-            cube(iron, X(u, 0.45), 0.47, Z(u, 0.45), 2.34, 0.93, 0.84, rot);
-            cube(basic(anchor.color), X(u, 0.45), 0.97, Z(u, 0.45), 2.36, 0.075, 0.87, rot);
-            quad(
+            box(iron, X(u, 0.45), 0.47, Z(u, 0.45), 2.34, 0.93, 0.84, rot);
+            box(basic(anchor.color), X(u, 0.45), 0.97, Z(u, 0.45), 2.36, 0.075, 0.87, rot);
+            front(
               basic('#fff', sign('免费补给\u3000＋', anchor.color, '#112333', 512, 128)),
               X(u, 0.89),
               0.56,
@@ -323,7 +448,7 @@ export function city(scene: T.Scene) {
               0.49,
               rot,
             );
-            for (const side of [-1, 1]) cube(
+            for (const side of [-1, 1]) box(
                 basic(anchor.color),
                 X(u + span * 0.47 * side, 0.09),
                 2.16,
@@ -336,7 +461,7 @@ export function city(scene: T.Scene) {
           }
           if (!anchor && alt > 6) {
             const id = alt - 7;
-            quad(
+            front(
               lane,
               X(u),
               2.13,
@@ -358,7 +483,7 @@ export function city(scene: T.Scene) {
               id === 2 ? '#76a9ff' : id === 8 ? '#70f9ff' : id === 3 ? '#8ade74' : '#f68228',
             );
           } else if (!anchor && alt !== 6) {
-            quad(
+            front(
               retail,
               X(u),
               2.13,
@@ -379,7 +504,7 @@ export function city(scene: T.Scene) {
                 dx ? span * 1.5 : 9,
                 alt === 3 ? '#8aeaff' : alt === 5 ? '#ef3594' : '#ff992b',
               );
-          } else quad(
+          } else front(
               shops,
               X(u),
               2.13,
@@ -392,7 +517,7 @@ export function city(scene: T.Scene) {
               (k % 2) * 0.5 + 0.002,
               k < 2 ? 0.502 : 0.002,
             );
-          cube(iron, X(u - span / 2, 0.08), 2.13, Z(u - span / 2, 0.08), 0.21, 4.26, 0.23);
+          box(iron, X(u - span / 2, 0.08), 2.13, Z(u - span / 2, 0.08), 0.21, 4.26, 0.23);
           if (k !== 2) pool(
               X(u, 0.88),
               0.015,
@@ -412,10 +537,10 @@ export function city(scene: T.Scene) {
             const ox = (id % columns) / columns + 0.006;
             const top = 1 - Math.floor(id / columns) / tileRows;
             const height = m === lane ? 0.081 : 0.109;
-            cube(frame, X(u, 1), 5.92, Z(u, 1), 0.13, 0.67, 2, rot);
+            box(frame, X(u, 1), 5.92, Z(u, 1), 0.13, 0.67, 2, rot);
             for (const e of [-1, 1]) {
               const v = u + e * 0.073;
-              quad(
+              front(
                 m,
                 X(v, 1),
                 5.92,
@@ -436,6 +561,8 @@ export function city(scene: T.Scene) {
   }
   grade = 0;
   waterfront(cube, quad, pool, put);
+  eastBank(cube, quad, pool, put);
+  wenhuiBridge(cube, quad, pool, put);
   const star = plaza(scene, put, pool);
   const people = civic(scene, cube, quad, pool, put);
   const fountain = (eye: T.Vector3, t: number, quality: number) => {
@@ -443,23 +570,8 @@ export function city(scene: T.Scene) {
     people(eye, t, quality);
   };
   overlooks(cube, quad, pool, put);
-  for (const z of [66]) {
-    for (const x of [-6, 6]) cube(iron, x, 3.2, z, 0.6, 6.4, 0.6);
-    cube(iron, 0, 6, z, 13.3, 1.6, 0.6);
-    for (const f of [-1, 1]) quad(
-        basic('#fff', sign(f > 0 ? '↑  五 星 广 场' : '↑  南 口 车 站', '#f4f6ed', '#116956')),
-        0,
-        6,
-        z + f * 0.31,
-        13,
-        1.55,
-        f < 0 ? pi : 0,
-      );
-  }
+  southStop(cube, quad, pool, put);
   const strings = lanterns(scene, detail.lantern, iron);
-  for (const [m, geos] of Array.from(batches)) {
-    const mesh = new T.Mesh(BufferGeometryUtils.mergeGeometries(geos), m);
-    scene.add(mesh);
-  }
-  return { ground, strings, fountain };
+  const cull = streetBatches(scene, batches);
+  return { ground, strings, fountain, cull };
 }

@@ -6,7 +6,7 @@ const build = require(path.resolve('tmp/oshi/node_modules/esbuild'));
 const outfile = path.resolve('tmp/oshi', 'terrain-' + path.basename(__dirname) + '.cjs');
 build.buildSync({
   stdin: {
-    contents: ['game', 'arts', 'world', 'tunnel', 'dream', 'jump', 'mini-plan', 'octave']
+    contents: ['game', 'arts', 'world', 'relief', 'tunnel', 'dream', 'jump', 'mini-plan', 'octave']
       .map((name) => "export * from './" + name + "'")
       .join('\n'),
     resolveDir: __dirname,
@@ -26,6 +26,8 @@ const {
   tiny,
   random,
   footRadius,
+  altitude,
+  datum,
   verticalContact,
   dreamStart,
   shafts,
@@ -128,20 +130,30 @@ for (const s of [...solids, ...parts]) {
 assert(counts.edges >= 50);
 
 for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
-  for (const { x, z, dx, dz } of shafts) {
+  for (const { x, z, dx, dz, apron, bottom: b } of shafts) {
     const top = point(x - dx, z - dz);
-    const bottom = point(x + 18 * dx, z + 18 * dz, -6);
+    const bottom = point(b.x + b.dx * 2, b.z + b.dz * 2, -6);
     for (const sprint of [false, true]) {
       const run = scene(top, hz);
-      run.walk(dx, dz, 19, sprint);
+      if(apron) {
+        run.walk(dx, dz, 11, sprint);
+        run.step(Math.ceil(.22*hz));
+        run.near(apron);
+        run.walk(b.dx,b.dz,12,sprint);
+      } else run.walk(dx, dz, 19, sprint);
       run.step(Math.ceil(0.3 * hz));
-      run.near(bottom);
-      run.walk(-dx, -dz, 19, sprint);
-      run.near(top);
+      run.near(bottom,.3);
+      if(apron){
+        run.walk(-b.dx,-b.dz,12,sprint);
+        run.near(apron,.3);
+        run.walk(-dx,-dz,11,sprint);
+      }else run.walk(-dx,-dz,19,sprint);
+      run.near(top,.3);
       counts.ramps++;
     }
-    // Walk around the side of the tunnel and approach the ramp from behind.
-    // The street is 6 m above us here. Only the front is a usable incline.
+    // The older service halls allow walking fully around their straight
+    // ramps. The elbow stairwells are enclosed at the back.
+    if(apron)continue;
     const rear = scene(bottom, hz);
     rear.walk(-dz, dx, 3.27);
     rear.walk(-dx, -dz, 19);
@@ -191,7 +203,7 @@ for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
       roof.step();
       peak = Math.max(peak, roof.p.y);
     }
-    assert(peak + 1.65 <= 4.335 + eps && Math.abs(roof.p.jumpHigh + 1.65 - 4.335) < eps);
+    assert(peak + 1.65 <= 4.335 + eps && Math.abs(roof.p.jumpHigh - datum(roof.p.x,roof.p.z) + 1.65 - 4.335) < eps);
     assert(Math.abs(roof.p.y - 2.48) < eps);
     counts.jumps++;
   }
@@ -225,7 +237,7 @@ for (const hz of stress ? [24, 30, 45, 59, 60, 61, 75, 90, 120, 144, 165, 240] :
     const aim = landingPoint(g);
     assert(aim);
     for (let i = 0; i < 2 * hz && p.jumping; i++) run.step();
-    assert(!p.jumping && Math.abs(p.jumpHigh - q.y - 1.4208) < 0.001, hz + ' Hz jump ' + at(q));
+    assert(!p.jumping && Math.abs(p.jumpHigh - altitude(q) - 1.4208) < 0.001, hz + ' Hz jump ' + at(q));
     assert.equal(p.y, tiny(p.x) ? 0 : q.y);
     run.near(aim, 0.08 + 5.15 / hz);
     counts.jumps++;

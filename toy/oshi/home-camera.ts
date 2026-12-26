@@ -38,7 +38,8 @@ export function homeCamera(
   const { act, seat, id } = q;
   const closed = act === 'wc' || act === 'shower';
   const anchor = closed ? q : seat || q;
-  const offset = act === 'pet' ? 0.26 : 0;
+  const focus = ['feed', 'garden', 'paint', 'frame'].includes(act);
+  const offset = act === 'pet' ? 0.26 : focus ? 0.346 : 0;
   const x = act === 'dance' ? 55.39 : anchor.x + Math.sin(q.yaw) * offset;
   const z = act === 'dance' ? 4.12 : anchor.z - Math.cos(q.yaw) * offset;
   let spec = act === 'dance' ? views.dance : views[id];
@@ -70,7 +71,9 @@ export function homeCamera(
     cam.lookAt(cx, 0.84, cz + (at?.z || 0) * 0.14);
     return;
   }
-  if (closed) spec = [0, 1.2, 2.8, 0.42];
+  if (focus) spec = [q.yaw + (act === 'frame' ? 0.632 : 1.016), 1.117, 1.82, 0.536];
+  else if (act === 'tea' || act === 'swing' || act === 'read') spec = [q.yaw + Math.PI - 0.495, 0.968, act === 'swing' ? 2.586 : 1.899, 0.488];
+  else if (closed) spec = [0, 1.2, 2.8, 0.42];
   else if (act === 'sit') spec = [q.yaw + Math.PI + (id === 'sofa0' ? 0.59 : -0.59), 0.98, 2.6, 0.68];
   else if (act === 'sleep' && !spec) spec = [q.yaw + Math.PI - 0.65, 0.86, 2.95, 1.56];
   const [az, target, distance, rise] = spec || [q.yaw + 0.7, 1.05, 2.8, 0.77];

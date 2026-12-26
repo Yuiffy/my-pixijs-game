@@ -34,10 +34,7 @@ export function postcard(v: View) {
     }
     hide(v.sparks.mesh);
     hide(v.night.rain);
-    for (const b of v.blasts) {
-      hide(b.fill);
-      hide(b.red);
-    }
+    for (const b of v.blasts) if (b) hide(b.mesh);
     for (const b of v.effects) hide(b.m);
     for (const b of v.danger) if (b) hide(b.root);
     scene.add(light);

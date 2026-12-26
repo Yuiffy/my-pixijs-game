@@ -24,6 +24,7 @@ import { interestLabel } from './pastimes';
 import { techNodes, tree, unlockTech } from './home-tech';
 import { headshot } from './models';
 import { factory, lines, forecast } from './plant';
+import { decorLimit } from './home-catalogue';
 import { catalogue, decor } from './furnish';
 import { canBuild, construction, build } from './network';
 import { services } from './support';
@@ -41,6 +42,7 @@ const products: [string, string, string][] = [
 ];
 export class Workshop {
   tab = 0;
+  arranged = false;
   specialty = 0;
   redraw = 0;
   review = 0;
@@ -105,7 +107,7 @@ export class Workshop {
       }
     });
     panel.querySelectorAll<HTMLButtonElement>('button[data-decor]').forEach((el) => {
-      el.disabled = s.layout.length >= 18 || s.bank < decor[Number(el.dataset.decor)].cost;
+      el.disabled = s.layout.length >= decorLimit || s.bank < decor[Number(el.dataset.decor)].cost;
     });
     panel.querySelectorAll<HTMLButtonElement>('button[data-project]').forEach((el) => {
       el.disabled = !canBuild(s, Number(el.dataset.project));
@@ -212,7 +214,7 @@ export class Workshop {
         support || '<p>带回一名干员后即可解锁。</p>'
       }</div>`,
       construction(s),
-      catalogue(s),
+      this.tab === 5 ? catalogue(s, this.arranged) : '',
       this.tab === 6 ? factory(s) : '',
       this.tab === 7 ? tree(s) : '',
       this.tab === 8 ? outingMenu(s) : '',
@@ -225,7 +227,7 @@ export class Workshop {
       .map((n, i) => `<button data-tab="${i}" class="${i === this.tab ? 'selected' : ''}">${n}</button>`)
       .join('')}</nav><article>${
       content
-    }</article><div class="actions"><button class="primary" id="house">返回</button><button id="launch">出击五星街\u3000↗</button><button id="title">主菜单</button></div></div>`;
+    }</article><div class="actions"><button class="primary" id="house">返回</button><button id="launch">出击五星街\u3000↗</button><button id="studio">宅家相机</button><button id="title">主菜单</button><label class="homeVolume" for="homeVolume">游戏音量 <input id="homeVolume" type="range" min="0" max="1" step="0.05" value="${s.volume}"></label></div></div>`;
   }
   handle(b: HTMLElement) {
     const data = b.closest('button')?.dataset;
@@ -234,8 +236,10 @@ export class Workshop {
       this.specialty = Number(data.duty);
       return true;
     }
+    if (data.roomlist !== undefined) { this.arranged = data.roomlist === '1'; return true; }
     if (data.tab !== undefined) {
       this.tab = Number(data.tab);
+      this.arranged = false;
       this.specialty = 0;
     } else if (data.park !== undefined) {
       if (!park(this.s, data.park)) return true;

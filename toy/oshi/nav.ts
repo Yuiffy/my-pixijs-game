@@ -1,3 +1,4 @@
+import { cityLimit } from './north-plan';
 import { isBasement, shore } from './river-ground';
 import { slope, inside, depth } from './tunnel';
 import { tiny, origin } from './mini-plan';
@@ -27,7 +28,7 @@ for (const [cx, h] of [
   [0, half],
   [origin, 58],
 ]) for (let z = 1 - h; z < Math.min(h, 177); z++) {
-    const width = cx ? h : z < -120 ? 55 : 151;
+    const width = cx ? h : z < -120 ? cityLimit(z) + 1 : z < -85 ? 151 : 245;
     for (let x = cx + 1 - width; x < cx + width; x++) {
       const cell: number[] = [];
       cells[idx(x, z)] = cell;
@@ -42,14 +43,14 @@ for (const [cx, h] of [
       const ramp = slope(x, z);
       // Surface traffic sweeps the road. Both AI and walking routes must
       // enter the concourse; the F ramp and basement remain connected.
-      if (z > -125 || z < -135) add(ramp ?? shore(z));
+      if (z > -125 || z < -135) add(ramp ?? shore(z, x));
       if (ramp === null && inside(x, z)) add(depth);
       for (const s of candidates(x, z)) {
         if (!walkable(s) || Math.abs(s.x - x) > s.w / 2 + 0.001 || Math.abs(s.z - z) > s.d / 2 + 0.001) continue;
         add(floor(x, z, s.y + s.h));
       }
     }
-}
+  }
 const link = (i: number, j: number) => {
   if (Math.abs(nodes[i].y - nodes[j].y) > 0.52) return;
   const a = nodes[i];
@@ -108,7 +109,7 @@ export function streetPin(player: Point, p: Point, layer: number) {
       for (const id of cells[k + x + z * size] || []) {
         const q = nodes[id];
         if (!adj[id].length || tiny(q.x) || Math.abs(q.x - p.x) > radius || isBasement(q) !== (layer === 3)) continue;
-        const grade = layer === 0 ? shore(q.z) : layer === 3 ? depth : 4.5 * layer;
+        const grade = layer === 0 ? shore(q.z, q.x) : layer === 3 ? depth : 4.5 * layer;
         if (Math.abs(q.y - grade) > 0.45) continue;
         candidatesOnLevel.push({ q, cost: dist(q, p) + Math.abs(q.y - grade) });
       }
@@ -126,16 +127,17 @@ const ids = new Int32Array(nodes.length * 4);
 const weight = new Float64Array(ids.length);
 const closed = new Uint32Array(nodes.length);
 let run = 0;
-export function route(a: Point, b: Point) {
+function startCell(a: Point) {
   // Knockback can strand an agent on a planter just below an elevated path.
   // Start with a clear step off the prop before following the ground route.
   const perched =
     a.y > floor(a.x, a.z, a.y) + 0.31 &&
     candidates(a.x, a.z).some((s) => !walkable(s) && Math.abs(s.y + s.h - a.y) < 0.011 && within(a, s, footRadius));
-  const first = closest(a, perched);
-  const last = closest(b);
-  if (first < 0 || last < 0) return [];
-  if (first === last) return perched ? [nodes[first]] : [];
+  return { first: closest(a, perched), perched };
+}
+// Individual routes use A*. The list in M needs many of the same paths
+// at once. Omitting the heuristic gives a single shared shortest-path tree.
+function explore(first: number, last: number, below = false) {
   const t = nodes[last];
   let n = 1;
   ids[1] = first;
@@ -165,12 +167,13 @@ export function route(a: Point, b: Point) {
     for (const j of adj[q]) {
       if (closed[j] === run) continue;
       const p = nodes[j];
+      if (below && p.y >= -0.42) continue;
       const next = cost[q] + (p.x !== current.x && p.z !== current.z ? 1.41421 : 1);
       if (next >= cost[j]) continue;
       from[j] = q;
       cost[j] = next;
-      const dx = Math.abs(t.x - p.x);
-      const dz = Math.abs(t.z - p.z);
+      const dx = t ? Math.abs(t.x - p.x) : 0;
+      const dz = t ? Math.abs(t.z - p.z) : 0;
       const f = next + Math.max(dx, dz) + 0.41421 * Math.min(dx, dz);
       let h = ++n;
       while (h > 1 && weight[Math.floor(h / 2)] > f) {
@@ -182,11 +185,38 @@ export function route(a: Point, b: Point) {
       weight[h] = f;
     }
   }
-  if (closed[last] !== run) return [];
+}
+function readPath(first: number, last: number, perched: boolean) {
+  if (last < 0 || closed[last] !== run) return [];
   const path: Point[] = [];
   for (let i = last; i !== first; i = from[i]) path.push(nodes[i]);
   if (perched) path.push(nodes[first]);
   return path.reverse();
+}
+export function route(a: Point, b: Point) {
+  const { first, perched } = startCell(a);
+  const last = closest(b);
+  if (first < 0 || last < 0) return [];
+  if (first === last) return perched ? [nodes[first]] : [];
+  // The connected B1 has its own routes. Don't send a walker straight up
+  // an exit and back down another for a destination on the same concourse.
+  explore(first, last, isBasement(nodes[first]) && isBasement(nodes[last]));
+  return readPath(first, last, perched);
+}
+export function streetDistances(a: Point, targets: Point[]) {
+  const { first, perched } = startCell(a);
+  if (first < 0) return targets.map(() => Infinity);
+  const stops = targets.map((q) => closest(q));
+  const lower = stops.map((j) => j >= 0 && isBasement(nodes[first]) && isBasement(nodes[j]));
+  const result = targets.map(() => Infinity);
+  for (const below of [true, false]) {
+    if (!lower.includes(below)) continue;
+    explore(first, -1, below);
+    for (const [i, j] of stops.entries()) {
+      if (lower[i] === below) result[i] = walkingDistance(a, readPath(first, j, perched), targets[i]);
+    }
+  }
+  return result;
 }
 export function walkingDistance(a: Point, path: Point[], b: Point) {
   if (!path.length && range(a, b) > 1.6) return Infinity;

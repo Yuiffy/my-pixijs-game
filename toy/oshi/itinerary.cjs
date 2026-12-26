@@ -59,6 +59,8 @@ for(const [i,id] of team.slice(1).entries()){
 }
 const full={...oldWide,legacy27:false,mark:roster[30],owned:roster};
 assert.deepEqual(decode(encode(full)),full);
+const eastFull = { ...full, east: true };
+assert.deepEqual(decode(encode(eastFull)),eastFull);
 const rng = random(1939);
 const layout = (g) => [
   g.actors.map(({ role, x, y, z, breed }) => [role, x, y, z, breed]),

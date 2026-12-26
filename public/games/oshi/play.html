@@ -43,6 +43,14 @@ kbd{display:inline-block;min-width:19px;padding:2px 5px;text-align:center;backgr
 .keys{font-size:13px;line-height:2.2;color:#d3dbdf}
 #atlas{width:min(76vh,84vw);max-height:76vh;background:#132734e8;border:1px solid #88ced759}
 .stat{display:flex;gap:28px;margin:24px 0;flex-wrap:wrap}.stat b{display:block;font-size:27px}.stat div{border-left:2px solid #a8c6d26b;padding-left:13px}
+.cityPrint button{font:inherit;letter-spacing:inherit;color:#c2e5e9;padding:5px 8px;margin:0;border-color:#d2f3ff45;border-radius:3px;background:#0b2034c9}
+.cityPrint button:hover,.cityPrint button:focus-visible{color:white;background:#245069}
+#citySources{max-width:min(480px,88vw);max-height:88vh;overflow:auto;padding:clamp(18px,3vw,36px);border:1px solid #77969a80;border-top:3px solid var(--accent);color:#fff;background:#0b1c2cf7;box-shadow:0 14px 70px #0008}
+#citySources::backdrop{background:#03111ebd}
+#citySources a{color:#92eadb;text-underline-offset:4px}
+#citySources form{text-align:right}
+#citySources p{font-size:14px}
+#citySources button{margin:5px 0 0}
 footer{position:fixed;bottom:3%;right:3%;font-size:11px;color:#bdcbd6;letter-spacing:1px;text-shadow:0 1px 5px black}
 .workshop{width:min(830px,94vw);max-height:97vh;overflow:auto;background:linear-gradient(140deg,#172a33f7,#0a1720fa);padding:clamp(14px,2.4vw,34px);box-shadow:0 14px 64px #0006;border-top:3px solid var(--accent)}
 #overlay.center section:has(.workshop){max-width:none}
@@ -61,7 +69,9 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 .workshop p{font-size:13px;margin:8px 0;line-height:1.6}
 .products p{color:#b7cad4;font-weight:400;margin:4px 0 0;font-size:12px}
 .workshop .actions{margin:15px 0 0;position:sticky;bottom:-18px;background:#0e1c25;padding:8px 0;z-index:4}.workshop #launch{margin-left:10px;border-color:#ffcf65a8;color:#ffdb88}.workshop #launch:hover,.workshop #launch:focus-visible{color:#17212c;background:#ffdc91}
-.station,.resident{background:#071422b3;padding:5px 10px;border-radius:2px}
+.station,.resident{background:#071422bf;padding:5px 10px;border-radius:5px}
+.resident.saying{background:#211c1be6;border:1px solid #f3c99280;border-radius:12px;padding:6px 12px;color:#ffd38d}
+.resident.saying small{color:#fff5e3;font-weight:500}
 #homeHud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 4px #000}
 #homePlace,#homeWallet,#homeTip,#homeHint{position:absolute;background:linear-gradient(100deg,#061621e6,#0718238c);border-left:3px solid var(--accent);padding:11px 16px}
 #homePlace{left:3%;top:4%}#homeWallet{right:3%;top:4%;border-color:var(--mint)}
@@ -99,6 +109,18 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 @media(max-height:675px){.stamp{height:215px;padding:15px}.album h2{font-size:32px}.album p{margin:8px 0}.stamp strong{margin:4px 0}.stamp span{font-size:13px}}
 .dreammap{display:flex;gap:3vw;align-items:center}.dreammap svg{width:min(75vh,54vw)}.dreammap aside{width:min(31vw,291px)}
 #overlay.center section:has(.dreammap){max-width:none}.dreammap p{font-size:14px}
+/* One shared roster for archive drills and the portable practice build. */
+.encounters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 0}
+.encounters button{display:grid;grid-template-columns:31% 1fr;align-items:center;isolation:isolate;position:relative;overflow:hidden;text-align:left;border:1px solid #465664;border-left:3px solid var(--wild);background:linear-gradient(120deg,#1c3341,#142838 40%,#0b1d2a);padding:0;letter-spacing:0;margin:0}
+.encounters button::before{content:"";position:absolute;top:50%;left:15%;width:min(29%,106px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,var(--wild),transparent 72%);border:1px solid var(--wild);outline:1px dashed var(--wild);outline-offset:6px;transform:translate(-50%,-50%);opacity:.32;z-index:-1}
+.encounters img{width:100%;height:clamp(91px,16vh,142px);object-fit:contain;filter:drop-shadow(1px 6px 5px #0006);transition:transform .2s}
+.encounters button>span{padding:14px 7px 13px 9px;display:grid;gap:5px;color:#bfcedb;font-size:12px;font-weight:400;line-height:1.48}
+.encounters button b{font-size:clamp(14px,1.65vw,18px);color:#fff;line-height:1.35}
+.encounters button small{color:var(--wild);font-size:12px;letter-spacing:.045em}
+.encounters strong{color:var(--wild);margin-top:5px;font-size:13px}
+.encounters button:is(:hover,:focus-visible){background:#214050;border-color:var(--wild)}
+.encounters button:is(:hover,:focus-visible) img{transform:translateY(-3px) scale(1.03)}
+@media(max-width:740px){.encounters{grid-template-columns:1fr;gap:7px}}
 .archive .medals{display:grid;gap:8px;grid-template-columns:1fr 1fr;max-height:46vh;overflow:auto;padding:4px 5px 4px 0;margin-top:6px;scrollbar-color:#506974 #102332}
 .medals button{display:flex;align-items:center;padding:11px;gap:15px;text-align:left;margin:0;color:#fbf9f2;border-left:2px solid #62818e;background:#172932}
 .medals .claim{border-color:#ffcd47;background:#624826}.medals button.claim:hover{background:#86602b;color:white}
@@ -300,6 +322,7 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 .rose{right:2%;top:1.4vh;color:#eef9ff;text-align:center;font-weight:800;font-size:14px;pointer-events:none;text-shadow:0 2px 3px #000}
 .paper .mapKey{position:static;display:flex;gap:2vh;justify-content:center;background:#071722ef;padding:.8vh .6vh;font-size:clamp(10px,1.52vh,15px);border-radius:5px;pointer-events:none}
 .mapKey b:nth-child(1){color:#8bbeff}.mapKey b:nth-child(2),.pins button.near{color:#72fed1}.mapKey b:nth-child(3){color:#90d7ff}.mapKey b:nth-child(4){color:#ffcf63}
+.mapHeight{display:flex;align-items:baseline;justify-content:space-between;gap:7px;flex-wrap:wrap}.mapHeight span{font-size:12px;color:#9cd6d4;font-weight:600;letter-spacing:0;font-variant-numeric:tabular-nums}
 .tactical aside{text-align:left}.tactical .paper{background:#0c1b25e3;border-radius:5px}.tactical .mapTools button{letter-spacing:0}.tactical .paper .mapTools button.selected{color:#ffca60;border-color:#ffca60}.tactical aside h3{font-size:clamp(20px,3.5vh,32px)}.tactical aside h3 small{font-size:13px;letter-spacing:0}
 .tactical aside nav{display:flex}.tactical aside nav button{flex:1;padding:.89vh 0}.tactical button.selected{border-color:#ffd26a;color:#ffd26a;background:#473620b0}
 .tactical .pins button{background:#0f2534;margin-bottom:4px;border:1px solid #325063;border-radius:3px;letter-spacing:0;padding:1.2vh 10px}
@@ -311,7 +334,7 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 @media(prefers-reduced-motion:reduce){.locatePulse{animation:none}}
 .shortcut #roam{margin:0;color:#99eddb;border-color:#4e8d87;background:#102f35bc}
 #hud.roaming :is(#gear,#status,#backup,#action,#ambush,#feed,#quarry){display:none}
-.tactical .strolls{display:flex;gap:5px}.tactical .pins .strolls button{flex:1;background:#263331;color:#ffdb8c;text-align:center;padding:1vh 3px;border-color:#715d33}
+.tactical .strolls{display:flex;flex-wrap:wrap;gap:5px}.tactical .pins .strolls button{flex:1 1 44%;background:#263331;color:#ffdb8c;text-align:center;padding:1vh 3px;border-color:#715d33}
 .tactical .pins .waypoint{display:flex;align-items:stretch}
 .tactical .pins .waypoint button[data-pin]{flex:1;width:auto;min-width:0}
 .tactical .pins [data-hop]{color:#82f3de;padding-inline:9px;white-space:nowrap;background:#113838;border-color:#376966}
@@ -324,13 +347,279 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 #center .wave{display:block;background:#091424d9;padding:8px 16px;border-top:2px solid #ffc86b;color:#ffd987}
 #center .wave span{color:#94ffdf;letter-spacing:1px}
 .chiefBar{display:inline-block;color:white;padding:4px 6px 7px;position:relative;min-width:124px;background:#290f1ec7;margin-right:5px;border-radius:3px;overflow:hidden}.chiefBar i{height:4px;position:absolute;bottom:0;left:0;background:linear-gradient(90deg,#fa6049,#ffcf81)}
+#overlay.center:has(.decorPreview){padding:0;background:none;align-items:stretch;cursor:grab;touch-action:none}
+#overlay.center:has(.decorPreview):active{cursor:grabbing}
+#overlay.center section:has(.decorPreview){max-width:none;width:100%}
+.decorPreview{--milk:#fff6e3;--evergreen:#154b47;--bar:clamp(292px,27vw,374px);--gap:clamp(10px,2.6vh,26px);font-size:clamp(12px,1.68vh,15px);position:absolute;inset:0;background:linear-gradient(90deg,#1a131321,transparent 30%,transparent 68%,#0b182480)}
+.finishCard{font-size:1em;width:min(var(--bar),49vw);cursor:auto;position:absolute;right:var(--gap);top:50%;transform:translateY(-50%);max-height:calc(100vh - 2 * var(--gap));overflow:auto;background:#fff7e9f5;box-shadow:0 12px 56px #1b0e1044;border-radius:14px;padding:1.1em 1.35em;color:#263f3c;border:1px solid #fff9ef;}
+.decorPreview button{margin:0;padding:.51em .15em;font-size:1em;line-height:1.5;border-radius:6px}
+.finishCard button{background:#714f2f0a;color:#474b46;border-color:#604f3e21;}
+.finishCard button:hover,.finishCard button:focus-visible{background:white;border-color:var(--evergreen);transform:none}
+.finishCard button[aria-pressed="true"],.finishCard #applyDesign{background:var(--evergreen);color:var(--milk);border-color:var(--evergreen)}
+.finishCard header{border-bottom:1px solid #14393a26;padding-bottom:.87em}
+.finishCard header button{float:right;padding:.33em .8em;font-size:.88em}
+.finishCard header h3{font-size:1.47em;margin:0;font-weight:800;letter-spacing:.07em}
+.finishCard .swatches{display:grid;grid-template-columns:repeat(3,1fr);gap:.35em;}
+.finishCard .swatches.homeFinish{grid-template-columns:repeat(2,1fr)}
+.finishCard .swatches:is(.homeWall,.homeFloor,.style){grid-template-columns:repeat(4,1fr)}
+.finishCard .swatches:is(.homeWall,.homeFloor) button{padding-inline:0}
+.finishCard:has(.homeWall) .swatches label{padding-top:.62em}
+.finishCard:has(.homeWall) .accept{margin-top:.76em;padding-top:.8em}
+.finishCard:has(.homeWall){font-size:clamp(11px,1.84vh,15px)}
+.finishCard .swatches.homeSky{grid-template-columns:repeat(6,1fr)}
+.finishCard .homeSky button{grid-column:span 2}.finishCard .homeSky button:nth-last-child(-n+2){grid-column:span 3}
+.finishCard label{font-size:.87em;letter-spacing:.14em;grid-column:1/-1;padding:.94em 0 .13em;font-weight:700;color:#786147}
+.finishCard button b{display:flex;margin:.11em auto .34em;border:1px solid #fffa;border-radius:5px;overflow:hidden;width:85%}
+.finishCard i{width:25%;height:1em;margin:0;box-shadow:none}
+.finishCard .accept{display:grid;grid-template-columns:1fr 2fr;gap:6px;margin-top:1.24em;border-top:1px solid #14393a26;padding-top:1.15em}
+.finishCard #applyDesign:hover{background:#287568}
+.homeFinder{position:absolute;left:var(--gap);bottom:var(--gap);color:var(--milk);background:#102121df;border:1px solid #fff3;padding:1.1em 1.52em;box-shadow:0px 6px 20px #16111c33;border-radius:12px;}
+.homeFinder div{display:flex;align-items:center;justify-content:space-between;gap:1em;margin:.59em 0}
+.homeFinder b{font-size:1.22em}.homeFinder span{color:#f2d2a1;font-size:.82em;letter-spacing:.16em;display:block;text-align:center}
+.homeFinder button{font-size:1.41em;line-height:1;padding:.2em .55em .36em;background:#fdf8da13;color:white}
+.homeFinder button:hover{background:#fcf1dc34;color:white}
+.homeFinder small{font-size:.83em;letter-spacing:0;font-weight:500;color:#fffbd4c9}
+.openDesign{display:flex;width:100%;margin:.7em 0 .5em;border:1px solid #ddbd8866;background:linear-gradient(100deg,#164847,#28464098);text-align:left;align-items:center;gap:.58em}
+.openDesign i{width:21px;height:21px;margin:0;border-radius:50%;box-shadow:0 0 0 1px #ffffff52}
+.openDesign span{margin-left:auto;font-size:12px;opacity:.8}
+@media(max-height:660px){.finishCard .swatches label{padding-top:.55em}.finishCard button{padding-block:.32em}.finishCard{padding:.92em 1.15em}.finishCard .accept{margin-top:.74em;padding-top:.55em}}
+@media(max-width:600px){.homeFinder{font-size:10px}.homeFinder small{display:none}.finishCard{font-size:11px}.finishCard .swatches.style{grid-template-columns:1fr 1fr}}
+
+.products.staff.homeDates{grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:10px;overflow-y:auto}
+.homeDate{display:grid;grid-template-columns:1fr 1fr;gap:4px 7px;padding:12px;background:linear-gradient(138deg,#ffffff11,transparent);border:1px solid #71909b45;border-radius:5px;align-items:center}
+.homeDate img.member{grid-row:1/3;grid-column:1;justify-self:start}
+.homeDate>b,.homeDate>span{grid-column:1/3;padding-left:58px}
+.homeDate>b{grid-row:1;align-self:end}.homeDate>span{grid-row:2;color:#e8c68a;font-size:11px;align-self:start}
+.workshop .homeDate button{font-size:13px;margin:5px 0 0;min-height:34px;padding:7px 4px;text-align:center;color:#d3e4ed;background:#162b3b}
+.workshop .homeDate [data-stay]{color:#fee6c1;background:#5f4a35a6;border-color:#cc9b62b8}
+#overlay.center:has(.inviteHome){background:radial-gradient(ellipse at 50% 70%,#4e2e1e66,#09151fe8)}
+#overlay.center section:has(.inviteHome){max-width:none}
+.inviteHome{width:min(770px,93vw);max-height:91vh;overflow:auto;padding:clamp(15px,3vh,32px) clamp(17px,2.5vw,36px);background:radial-gradient(ellipse at 20% 0%,#59453c99,transparent 66%),#112331f9;border:1px solid #d2c0aa57;box-shadow:0 16px 50px #060d1860;border-radius:13px;text-align:left}
+.inviteFace,.inviteHome footer{display:flex;align-items:center;gap:15px}
+.inviteFace h2{font-size:clamp(22px,3.8vh,36px);letter-spacing:1px;margin:2px 0 4px;color:#fff8e9}
+.inviteFace img{height:clamp(58px,11vh,97px);aspect-ratio:1;border:1px solid #e6d7b87a;object-fit:contain;background:linear-gradient(#524538,#a58768);border-radius:50%}
+.inviteFace small{font-size:11px;letter-spacing:.2em;color:#f1c486}
+.inviteHome span{color:#c6d1d1;font-size:13px;font-weight:400}
+.inviteFace button,.inviteHome footer button{margin:0 0 0 auto;font-size:13px;border-radius:4px;padding:9px 14px}
+.inviteHome footer{position:static;gap:8px;text-shadow:none;letter-spacing:0}.inviteHome footer button{margin:0}.inviteHome footer span{flex:1;color:#b6c3c8}
+.homeChapters{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:clamp(12px,3.1vh,28px) 0}
+.homeChapters button{position:relative;display:grid;grid-template-columns:clamp(27px,3.1vw,42px) auto;padding:clamp(12px,2.55vh,22px) 10px;margin:0;align-items:center;text-align:left;gap:4px 9px;border-radius:7px;border:1px solid #f5d9b52f;background:linear-gradient(123deg,#ffffff12,#f5b96104);color:#f9efe2}
+.homeChapters button:hover,.homeChapters button:focus-visible{background:#e9ad6526;border-color:#f3c67f;color:#ffdeab}
+.homeChapters button.wasInvited{border-color:#ffd49f;background:linear-gradient(120deg,#c462392e,#f8ac543b);box-shadow:inset 3px 0 0 #ffd49f}
+.homeChapters button.wasInvited span{color:#ffd49f}
+.homeChapters:has(:nth-child(13)){gap:clamp(5px,1.074vh,10px);margin:2vh 0}
+.homeChapters:has(:nth-child(13)) button{padding-block:clamp(6px,1.56vh,18px)}
+@media(max-height:600px){.homeChapters:has(:nth-child(13)) button{padding-block:4px;gap:2px 9px}.homeChapters:has(:nth-child(13)) span{font-size:12px}}
+.homeChapters svg{grid-row:1/3;width:100%;padding:4px;fill:none;stroke:#ebc18b;stroke-width:1.43;stroke-linecap:round;stroke-linejoin:round}
+.homeChapters i{position:absolute;right:7px;top:5px;color:#dfb18e;font:11px monospace}
+.homeChapters button b{font-size:clamp(14px,1.35vw,17px)}
+#homeCaption{position:absolute;top:4%;left:50%;transform:translateX(-50%);width:max-content;max-width:85vw;padding:11px 19px;border-radius:32px;color:#fff8e6;font-size:clamp(15px,1.23vw,19px);background:#0c1726ba;box-shadow:0 3px 22px #0001;letter-spacing:.04em}
+#homeCaption b{color:#ffdfa6;font-size:.9em}
+#homeHud.together #homePlace,#homeHud.together #homeWallet{display:none}
+#homeHud.together #homeTip{font-size:14px;background:#0b1722be;border:none;border-radius:30px;padding:8px 18px}
+#homeHud.together .soon{opacity:.62}
+@media(max-width:687px){.homeChapters{grid-template-columns:repeat(2,1fr)}.inviteHome footer{flex-wrap:wrap}.inviteHome footer span{flex-basis:100%}.inviteFace{gap:7px}.inviteFace button{font-size:12px;padding:7px}.inviteFace small{letter-spacing:0}}
+
+#overlay.center:has(.homeStudio){padding:0;overflow:hidden;background:#101d22}
+.homeStudio{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;align-content:center;padding:1.6vh 2.6vw;gap:1.3vh;font-size:clamp(12px,1.8vh,17px);color:#f9edda;background:radial-gradient(ellipse at 50% 40%,#284544,#0f201f 61%,#0a161a)}
+.homeStudio header,.homeStudio footer,.homeStudio header>div,.homeStudio aside,.homeStudio footer>div,.homeStudio footer>div>div{display:flex;align-items:center;gap:.45em}
+.homeStudio header,.homeStudio footer,.homeStudio aside{justify-content:space-between}
+.homeStudio header b{font-size:1.25em;margin-right:.6em}
+.homeStudio header small{font:700 1em Georgia,serif;color:#eac992;border:1px solid #ffdfaa49;letter-spacing:.11em;padding:.28em .6em;margin-right:.6em;border-radius:.3em}
+.homeStudio header span,.homeStudio aside{color:#d6ddd0;font-size:.95em}
+.homeStudio aside{padding:0 .12em}
+#shotInfo{color:#f5d496;font-size:1.02em;font-weight:600;letter-spacing:.065em}
+.finishCard button,.homeChapters button,.inviteFace button,.inviteHome footer button,.homeStudio button{transition-property:color,background-color,border-color,box-shadow}
+@media(max-height:735px){
+.finishCard:has(.homeWall) .swatches label{padding-top:.46em}
+.finishCard:has(.homeWall) .accept{margin-top:.61em;padding-top:.54em}
+.finishCard:has(.homeWall) button{padding-block:.33em}
+}
+@media(max-height:660px){
+.finishCard:has(.homeWall) .swatches{gap:.3em}
+.finishCard:has(.homeWall) button{padding-block:.26em}
+.finishCard .swatches.homeSky{grid-template-columns:repeat(4,1fr) 1.46fr}
+.finishCard .swatches.homeSky button:nth-child(n){grid-column:auto}
+}
+@media(max-height:560px){
+.finishCard:has(.homeWall) .swatches label{padding-top:.33em}
+.finishCard:has(.homeWall) .accept{margin-top:.46em;padding-top:.43em}
+.finishCard:has(.homeWall) button{padding-block:.21em}
+}
+@media(max-height:510px){
+.finishCard:has(.homeWall) .swatches.homeFinish{grid-template-columns:repeat(4,1fr)}
+.inviteHome{padding-block:9px;max-height:95vh}
+.homeChapters:has(:nth-child(13)){margin:8px 0}
+}
+.homeStudio button{margin:0;font-size:.99em;border-radius:.5em;background:#ffffff09;border-color:#ffffff29;padding:.63em .86em;line-height:1.3;color:#f9edda}
+.homeStudio button:hover,.homeStudio button:focus-visible{transform:none;border-color:#e7cb9b;background:#dfbd8d23}
+.homeStudio button[aria-pressed=true]{background:#d0e8db;color:#143833;border-color:#d0e8db}
+.homeStudio [data-shot=take]{background:#f6d395;color:#2c2921;padding:.75em 1.3em}
+.homeStudio [data-shot=take]:hover{background:#ffebbc;color:#423629}
+.homeStudio [data-shot=take] i{display:inline-block;vertical-align:middle;width:.84em;height:.84em;box-shadow:0 0 0 1px #574832 inset,0 0 0 2px #f6d395 inset;background:#574832;margin:-.16em .59em 0 0;border-radius:50%}
+.homeStudio footer{position:static;font-size:1em;text-shadow:none;letter-spacing:0;padding-top:1.41vh;border-top:1px solid #f8dfb231}
+.homeStudio footer>div:first-child{gap:1.24em}
+.homeStudio .photoStage{display:flex;align-items:center;justify-content:center;min-height:0;overflow:hidden}
+#finder{position:relative;background:#0a1417;outline:1px solid #cfcbac45;touch-action:none;cursor:grab}
+#finder:active{cursor:grabbing}
+#shotPreview{width:100%;height:100%;position:static;pointer-events:none}
+#gLines{pointer-events:none;position:absolute;inset:0;background-image:linear-gradient(90deg,#fffbfc7d 1px,transparent 1px),linear-gradient(0deg,#fffaff80 1px,transparent 1px);background-size:33.33333% 33.33333%}
+@media(max-width:1220px){.homeStudio footer{font-size:clamp(11px,1.19vw,15px)}.homeStudio footer button{padding:.61em .69em}.homeStudio footer>div:first-child{gap:.75em}}
+@media(max-width:870px){.homeStudio footer>div:first-child{flex-direction:column;align-items:flex-start}.homeStudio footer>div:last-child{flex-direction:column-reverse}}
+.homeAgenda,.prints header,.labelPrint{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.homeAgenda {margin:6px 0 10px}.homeAgenda #openPrints,.prints button{font-size:13px;padding:7px 12px;margin:0}.homeAgenda #openPrints{color:#f2c785}
+#overlay.center section:has(.prints){max-width:none}
+.prints{width:min(88vw,104vh,990px);background:linear-gradient(149deg,#393337eb,#0b1c28f0);padding:2.1vh 1.65vw;border:1px solid #60727e;border-radius:8px}
+.prints .largePrint{display:block;width:100%;height:53vh;object-fit:contain;background:#08131cb5;margin:1vh 0 1.6vh;outline:1px solid #e2c5a385}
+.prints small,.labelPrint b{color:#ffdaa6;letter-spacing:.09em}.labelPrint span,.prints p{color:#aec1c9;margin:0;font-size:13px}
+.prints .roll{display:flex;gap:7px;overflow-x:auto;margin:1.2vh 0;scrollbar-width:thin;scrollbar-color:#738596 #11212e}
+.prints .roll button{padding:2px;border:1px solid transparent;opacity:.64;flex-shrink:0}.prints .roll img{height:7.7vh;display:block}
+.prints .roll .chosen{border-color:#ffd998;opacity:1}
+
+.workshop:has(.furnishing){padding-block:clamp(12px,2.45vh,25px)}
+.workshop .products.furnishing{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-height:clamp(168px,calc(95vh - 397px),55vh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#738596 #11212e;padding-right:8px}
+.workshop .furnishing button{position:relative;display:grid;grid-template-columns:74px 1fr;grid-template-rows:auto auto;gap:0 10px;padding:5px 7px;border-radius:5px;background:linear-gradient(118deg,#ffffff14,transparent),#11202b;border:1px solid #58727e77;margin:0}
+.furnishing img{width:74px;height:64px;grid-row:1/3;background:radial-gradient(ellipse at 50% 58%,#9f846642,#13161933);border-radius:5px;align-self:center;pointer-events:none}
+.furnishing b,.furnishing p{grid-column:2;align-self:end;letter-spacing:0}
+.furnishing b{font-size:14px}
+.products.furnishing p{align-self:start;font-size:11px;margin:5px 0;line-height:1.5;color:#aabfc9}
+.products.furnishing span{position:absolute;top:8px;right:9px;font-size:12px;color:#ffce83}
+.workshop .shopBar,.roomLight{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.shopBar{margin:9px 0}.roomLight{margin-top:9px;color:#c3ced0}.shopBar small{margin-left:auto;font-size:12px;color:#b4ccd8;letter-spacing:.5px}
+.shopBar button,.roomLight button{font-size:13px;padding:5px 11px;margin:0;border:0;border-radius:4px}
+.shopBar .selected,.roomLight .selected{background:#ba885330;color:#ffd795}
+@media(max-width:1100px){.workshop .products.furnishing{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:690px){.workshop .products.furnishing{grid-template-columns:1fr}.shopBar small{display:none}}
+@media(max-height:675px){.workshop .products.furnishing{max-height:clamp(130px,calc(96vh - 329px),51vh)}.shopBar,.roomLight{margin:4px 0}.workshop:has(.furnishing) .actions{margin-top:7px}}
+
+.workshop:has(.furnishing) .process{display:none}
+.workshop .openDesign{color:#f8f0de;background:linear-gradient(104deg,#175351,#29483e);transition:background .16s,color .16s;border-radius:4px}
+.workshop .openDesign:hover,.workshop .openDesign:focus-visible{color:#fff6d7;background:linear-gradient(101deg,#246461,#31584c);border-color:#eab678}
+.workshop .products.furnishing{max-height:clamp(164px,calc(94vh - 331px),65vh)}
+@media(max-height:700px){.workshop .products.furnishing{max-height:clamp(135px,calc(93vh - 272px),58vh)}.workshop:has(.furnishing) .actions{padding-block:2px 5px}.workshop:has(.furnishing) .actions button{padding-block:8px;margin-block:0}.workshop:has(.furnishing) .openDesign{margin:4px 0;padding:6px 14px}.workshop:has(.furnishing) h3{margin:1px 0 4px}.workshop:has(.furnishing) nav{margin-block:5px}}
+.designBar{display:grid;grid-template-columns:1.52fr 1fr;gap:10px}
+.workshop .designBar .openDesign{width:100%;padding-inline:14px}
+.designBar .openDesign:last-child{color:#fee1b1;background:linear-gradient(110deg,#584531,#6d4b3359)}
+#overlay.center:has(.floorPlan){padding:0;overflow:hidden;background:none}
+#overlay.center section:has(.floorPlan){max-width:none}
+.floorPlan{position:absolute;inset:0;--gap:clamp(10px,2.3vh,26px);--edge:clamp(228px,25vw,362px);--wood:#fff4e0;--leaf:#164e48;font-size:clamp(12px,1.81vh,16px);letter-spacing:0;display:grid;grid-template-columns:minmax(0,1fr) var(--edge);grid-template-rows:auto minmax(0,1fr) auto;gap:var(--gap);padding:var(--gap);color:var(--wood)}
+.floorPlan button{margin:0;padding:.58em .97em;line-height:1.35;border-radius:.47em;font-size:1em;letter-spacing:0}
+.floorPlan button:hover,.floorPlan button:focus-visible{transform:none}
+.planTools,.planControls{position:relative;z-index:2;border-radius:13px;background:#142527f5;display:flex;align-items:center;gap:1em;justify-content:space-between;min-height:3.98em;box-shadow:0 1px 0 #f0ceb253 inset,0 5px 29px #0c0a0a3d;padding:.59em .87em}
+.planTools{grid-row:1;grid-column:1}
+.planControls{grid-row:3;grid-column:1}
+.planTools>div,.planTools nav,#planActions{display:flex;align-items:center;gap:.37em}
+.planTools span{color:#eac689;font:700 .86em monospace;letter-spacing:.12em;padding:.28em .57em;border:1px solid #eac68954;border-radius:.4em;margin-right:.42em}
+.planTools b{font-size:1.2em}
+.planTools button,.planControls button{background:#e4ddbd0c;border-color:#f2d4af27}
+.planTools button[aria-pressed=true],.planTools button:not(:disabled):hover,.planControls button:not(:disabled):hover,.planControls [data-plan-action=put]{background:#ebc995;color:#262018}
+#planLine{font-weight:600;padding-left:.46em}
+#planLine.warn{color:#ffb290}
+#planActions{flex-shrink:0}
+#drawPlan{grid-area:2/1;touch-action:none;display:flex;justify-content:center;align-items:center;cursor:grab}
+#drawPlan:active{cursor:grabbing}
+#drawPlan>*{pointer-events:none}
+#planGrid{background-image:linear-gradient(#fff5da44 1px,transparent 1px),linear-gradient(90deg,#fff5da44 1px,transparent 1px);background-position:center;box-shadow:0 0 0 max(130vw,130vh) #07191ccf,0 0 0 2px #f6dcad97 inset;outline:1px solid #ffe7bc9e}
+#planGrid canvas{display:block;position:static;width:100%;height:100%;max-width:none;max-height:none;background:transparent;pointer-events:none}
+#drawPlan i{margin:0}#drawPlan .planHere{height:2.1em}#drawPlan .arrow{height:1em;background:transparent;box-shadow:none;line-height:1}
+#planFocus,#drawPlan i{position:absolute;transform:translate(-50%,-50%) rotate(var(--rot,0deg));font-style:normal;--target:#6ffde3}
+#planFocus{background:#21d19819;box-shadow:0 0 0 2px var(--target),0 0 25px #6bd1d3bf;border-radius:5px;--rot:0deg!important}
+#planFocus.bad,#drawPlan .bad{--target:#ff7459}
+#planFocus.bad{background:#ff402347}
+#drawPlan .arrow{font-size:1.12em;color:var(--target);text-shadow:0 1px 4px #000b}
+.planPin,.planSeat,.planHere{border-radius:50%;color:white;box-shadow:0 1px 6px #160f0ba6}
+.planPin{width:.8em;height:.8em;border:2px solid white;background:#2e4941a3}
+.planHere{font-size:.83em;font-weight:800;background:#1878ba;border:1px solid #fff9;line-height:2em;width:2.1em;text-align:center}
+.planSeat{width:1.2em;height:1.2em;border:2px solid var(--target);background:#13202155}
+.planStore{grid-row:1/4;grid-column:2;z-index:2;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;background:#fff6e9fb;color:#293d38;border:1px solid #fff8f1;border-radius:13px;box-shadow:0 5px 38px #0c0a0a57;padding:1em 1.08em;gap:.78em}
+.planStore header,.planAccount>div{display:flex;align-items:center;justify-content:space-between}
+.planStore nav{display:flex;gap:.15em;background:#83634816;border-radius:.55em;padding:.18em}
+.planStore nav button{background:none;color:#805d40;border-color:transparent;padding:.3em .77em}
+.planStore nav button[aria-pressed=true]{color:#fff;background:var(--leaf)}
+.planStore nav button:hover{border-color:var(--leaf)}
+#planSuites{display:flex;flex-direction:column;gap:.62em;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#b9a690 transparent;padding-right:4px}
+#planSuites p{font-size:.93em;line-height:1.6;color:#725643;margin:0}
+#planSuites button{color:#253f38;background:linear-gradient(118deg,#f6e6cb,#f7edde);border-color:#94603527;text-align:left;padding:.68em .75em;flex-shrink:0}
+#planSuites button[aria-pressed=true],#planSuites button:hover{border-color:var(--leaf);background:#e0eee5}
+#planSuites span{display:flex;align-items:center;justify-content:space-between}
+#planSuites img{width:24%;aspect-ratio:176/152;object-fit:contain;margin:.35em 0;pointer-events:none}
+#planSuites button>small{font-size:.8em;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:100%}
+#planSuites [data-plan-bookmark]{text-align:center;color:var(--leaf);border:1px dashed #164e4889;background:transparent}
+#planMoney.short{color:#a53c25}
+.planStore small,.planAccount span{color:#866548;font-weight:700;font-size:.9em}
+.planAccount{border-top:1px solid #73503a30;line-height:1.78;padding-top:.65em}
+.planStock{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:.46em;overflow:auto;scrollbar-color:#b9a690 transparent;scrollbar-width:thin;padding-right:4px}
+.planStock button{background:linear-gradient(146deg,#91603716,#77543708);color:#243932;padding:.38em .08em .46em;border-color:#8052262b;display:flex;flex-flow:column;align-items:center;gap:.19em;text-align:center}
+.planStock button[aria-pressed=true],.planStock button:hover,.planStock button:focus-visible{background:#ecfffb;border-color:var(--leaf)}
+.planStock button[aria-pressed=true]{box-shadow:0 0 0 1px var(--leaf) inset}
+.planStock button b{font-size:.91em}
+.planStock button img{width:68%;aspect-ratio:176/152;margin:.1em auto;object-fit:contain;pointer-events:none}
+#planPalette:not([hidden]){display:flex;align-items:center;justify-content:space-around;padding:.1em 0 .5em;margin-bottom:.5em;gap:.33em;border-bottom:1px solid #73503a30}
+#planPalette img{width:32%;aspect-ratio:176/152;object-fit:contain}
+#planPalette b{font-size:.98em}
+#planPalette>div>div{display:flex;gap:.3em;margin:.32em 0}
+#planPalette button{background:linear-gradient(130deg,var(--main) 64%,var(--edge-color) 65%);width:1.5em;height:1.5em;min-width:0;padding:0;border-radius:50%;border:2px solid #fff6e9;box-shadow:0 0 0 1px #63452c42}
+#planPalette button[aria-pressed=true],#planPalette button:hover{box-shadow:0 0 0 2px var(--leaf)}
+@media(max-width:900px){#planPalette button{width:1.28em;height:1.28em}#planPalette>div>div{gap:.18em}}
+.planSave{display:flex;gap:.5em}
+.planSave button{color:var(--leaf);background:#1535290e;border-color:#15352922}
+.planSave button:last-child{background:var(--leaf);color:white;flex:1}
+.planSave button:hover{background:#287568;color:white}
+@media(max-width:1000px){.planTools span{display:none}.planTools button,.planControls button{padding-inline:.59em}.planTools,.planControls{gap:.25em}}
+@media(max-width:800px){.floorPlan{--edge:183px;font-size:11px}.planSave button{padding-inline:.37em}.planTools b{display:none}.planControls{flex-wrap:wrap}.designBar .openDesign span{display:none}}
+.homeVolume{display:inline-flex;align-items:center;margin-left:auto;gap:9px;font-size:12px;color:#b9cad3;float:right;line-height:2em;padding:10px 4px}
+.homeVolume input{margin:0;width:98px;accent-color:#a3e6d9}
+@media(max-width:765px){.homeVolume{float:none}}
+.labelPrint{flex-wrap:wrap}.printTools{display:flex;gap:5px}
+.printTools button[aria-pressed=true]{color:#ffdea7;border-color:#ecae65}
+.printTools button[data-confirm=yes]{color:#ffb59d;border-color:#ff765b}
+.prints .roll button.pinned{position:relative;opacity:1}.prints .roll .pinned:before{content:'★';position:absolute;right:4px;top:1px;color:#ffce78;text-shadow:0 1px 4px #232023}
+
+/* A river crossing. Only opacity and transforms move while the GL thread is busy. */
+#passage{position:fixed;inset:0;z-index:140;overflow:hidden;isolation:isolate;pointer-events:none;background:#112437;color:#fff5da;--gold:#ffcf79;--water:#123b4a;--line:66%;--edge:clamp(22px,6vw,105px)}
+#passage[data-sky="sun"]{--gold:#fff1b7;--water:#27585b;background:#64b6e3}
+#passage[data-sky="dusk"]{--gold:#ffd088;--water:#433749;background:#5c5369}
+#passage[data-sky="dream"]{--gold:#ffe1f8;--water:#323353;background:#565788}
+#passage.leaving{opacity:0;transition:opacity .16s linear}
+#passage .view,#passage .water,#passage .mirror,#passage .sheen,#passage .scape{position:absolute;width:100%;left:0}
+#passage .scape{height:100%;inset:0;animation:passageFocus 9s ease-out both;transform-origin:58% 66%}
+#passage .view{height:var(--line);top:0;object-fit:cover;object-position:center bottom}
+#passage .water{top:var(--line);bottom:0;overflow:hidden;background:var(--water)}
+#passage .mirror{bottom:100%;height:194.2%;object-fit:cover;object-position:center bottom;opacity:.79;transform-origin:bottom;transform:scaleY(-.72);filter:blur(4px)}
+#passage .sheen{inset:-4%;width:108%;background:repeating-linear-gradient(176deg,#ffdfb82b 0,transparent 1.5px,transparent 7px,#010b1a40 8px,transparent 10px,transparent 16px);animation:passageLight 4s linear infinite alternate}
+#passage .ferry{position:absolute;top:73.5%;width:clamp(132px,23vw,410px);right:13%;transform:translateY(-68%);animation:passageBoat 56s linear -18s infinite}
+#passage .wake{transform-origin:center;animation:passageWake 2.3s ease-in-out infinite alternate}
+#passage:after{content:"";position:absolute;inset:0;background:linear-gradient(86deg,#081527b0,transparent 67%),linear-gradient(#13152146,transparent 24%,transparent 63%,#05152640 71%,#031020ec)}
+#passage[data-sky="dream"] .view{height:100%;object-position:center 47%;filter:saturate(1.21)}
+#passage[data-sky="dream"] .water,#passage[data-sky="dream"] .ferry{display:none}
+#passage[data-sky="dream"]:after{background:linear-gradient(85deg,#29203ae0,transparent 82%),linear-gradient(transparent 50%,#100e24e8)}
+#passage .where,#passage .cross{position:absolute;left:var(--edge);z-index:1}
+#passage .where{top:clamp(20px,10vh,140px);text-shadow:0 3px 18px #30152246}
+#passage .where div{display:flex;gap:14px;align-items:center;font-size:clamp(11px,1.2vw,20px);font-weight:700;letter-spacing:.19em;color:var(--gold)}
+#passage .where div:before{content:"";height:2px;width:clamp(30px,4vw,60px);background:currentColor}
+#passage .where strong{display:block;margin-top:.18em;font-size:clamp(33px,min(6vw,10vh),110px);line-height:1.26;letter-spacing:.083em}
+#passage .cross{right:var(--edge);bottom:clamp(20px,6vh,74px);display:flex;align-items:center;gap:14px;padding-top:clamp(10px,2vh,25px);font-size:clamp(13px,1.26vw,22px);line-height:1.4;font-weight:600;letter-spacing:.04em;border-top:1px solid #fbeed745;color:#fff4df}
+#passage .status{margin-left:auto;display:flex;align-items:center;gap:12px;color:var(--gold);white-space:nowrap;font-variant-numeric:tabular-nums}
+#passage .pulse{display:flex;gap:3px;align-items:center}
+#passage .pulse b{display:block;width:.29em;height:.89em;background:currentColor;animation:passageBeat 1.1s ease-in-out infinite}
+#passage .pulse b:nth-child(2){animation-delay:.15s}
+#passage .pulse b:nth-child(3){animation-delay:.3s}
+@keyframes passageFocus{from{transform:scale(1.045)}to{transform:scale(1)}}
+@keyframes passageLight{to{transform:translateX(3%)}}
+@keyframes passageBoat{from{transform:translate(45vw,-68%)}to{transform:translate(-90vw,-68%)}}
+@keyframes passageWake{to{transform:scaleX(1.12);opacity:.64}}
+@keyframes passageBeat{0%,60%,100%{transform:scaleY(.54);opacity:.37}30%{transform:scaleY(1.19);opacity:1}}
+@media(max-width:670px){#passage .cross{align-items:start;flex-direction:column-reverse;gap:7px}#passage .status{margin-left:0}#passage .ferry{right:4%;top:72%}}
+@media(max-height:390px){#passage .cross{flex-direction:row;align-items:center;bottom:12px}#passage .status{margin-left:auto}#passage .ferry{width:142px;top:70%}#passage .hint{font-size:11px}}
+#passage.still *,#passage.still{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){#passage *,#passage{animation:none!important;transition:none!important}}
 </style></head>
 <body>
-<div id="homeHud" hidden><div id="homePlace"></div><div id="homeWallet"></div><div id="homeTip"></div><div id="homeHint">WASD 走动　E 互动　B 据点管理　Esc 菜单</div></div><div id="vignette"></div><div id="marks"></div>
+<div id="homeHud" hidden><div id="homeCaption" hidden></div><div id="homePlace"></div><div id="homeWallet"></div><div id="homeTip"></div><div id="homeHint">WASD 走动　E 互动　B 据点管理　Esc 菜单</div></div><div id="vignette"></div><div id="marks"></div>
 <div id="hud" hidden><div id="ambush"></div>
 <div id="location"><small id="district">LIUZHOU　/　五星街</small><b id="area"></b></div>
 <div id="riding"></div><div id="quarry"></div><div id="feed"></div><div id="radar"></div><div id="mission"></div><div id="center"></div><div id="time"></div><div id="notice"></div><div id="prompt"></div><div id="downChoice"></div>
 <div id="status"><div id="stampHint"></div><span id="vital"></span><i id="health"><u></u></i><i id="energy"><u></u></i></div>
 <div id="backup"></div><div id="boss" hidden></div><div id="action"></div><div id="gear"></div><div id="guide">Q 锁定　左键 连击　右键 重击 / 蓄力　空格 翻滚　F 弹反 / 长按抵挡　C 战技　R 治疗　E 交互　H 搭乘　N 撤离导航　M 地图　Tab 背包</div>
 </div><div id="wardrobe" role="status" hidden></div><div id="overlay"><section><small id="district">LIUZHOU　/　五星街</small><h1>猛攻<em>我推</em></h1><p id="progress">载入五星街…</p></section></div>
-<script>const assets={"sui":"./assets/models/sui.2a02a55163cb2e3b4a09.glb","sui-pony":"./assets/models/sui-pony.07f7c76918e7c1d7cfe5.glb","sui-jirai":"./assets/models/sui-jirai.e2d60a15fb92137ff7f4.glb","sui-blue":"./assets/models/sui-blue.51ec642cb162b5b473de.glb","sui-cat":"./assets/models/sui-cat.e3cd9f8dfaf97e1866d7.glb","cookie":"./assets/models/cookie.07110f2c89bb9763dde0.glb","shiori":"./assets/models/shiori.0a47c0dd8bccc55cde06.glb","otter":"./assets/models/otter.6c588b605808ee4e6ec4.glb","imp":"./assets/models/imp.8f16c287a69fe582aea1.glb","nana":"./assets/models/nana.e23e3ee3a43400a17c7b.glb","mofu":"./assets/models/mofu.cf222044bd242ee8c4af.glb","mizuki":"./assets/models/mizuki.106f09b904005a1d47b0.glb","nagisa":"./assets/models/nagisa.9bcbf919bcaca2a8a247.glb","exhibits/cat_hat_game.glb":"./assets/exhibits/cat_hat_game.fd2149de2458c48fc0af.glb","exhibits/harei.glb":"./assets/exhibits/harei.b962ae164c3f7a3c11e9.glb","exhibits/izayoi.glb":"./assets/exhibits/izayoi.ef6bf9e7e662b03e4ab8.glb","exhibits/rhea.glb":"./assets/exhibits/rhea.46d802a39743b57145a2.glb","exhibits/shiori.glb":"./assets/exhibits/shiori.2cd09b46faadd4bca97e.glb","exhibits/sui_cat_hat_reference.glb":"./assets/exhibits/sui_cat_hat_reference.7c981aabea04ad983a66.glb","exhibits/sumi.glb":"./assets/exhibits/sumi.bf1b538e8faa257750b0.glb","azi":"./assets/models/azi.a7f622152b04aa9df86c.glb","chu2u":"./assets/models/chu2u.db3e9e9ca5e74de836de.glb","harei":"./assets/models/harei.02cdb258e64fc6699442.glb","hazel":"./assets/models/hazel.8b29dd1fbbffe1aa006e.glb","izayoi":"./assets/models/izayoi.ac5ee6ebc8928b8a7ebe.glb","joi":"./assets/models/joi.fba50cdbd11d9327abbf.glb","kloa":"./assets/models/kloa.cab3b0aba07a60fedaff.glb","liko":"./assets/models/liko.5bc7dd16b0a6e6652de7.glb","manqu":"./assets/models/manqu.d970c343df98488050a6.glb","michiya":"./assets/models/michiya.1868b1d100d41eb52fb8.glb","mitsuri":"./assets/models/mitsuri.8858d53c3801b75c1ad5.glb","nailv":"./assets/models/nailv.99816a61b6b1e8b1ec72.glb","nightin":"./assets/models/nightin.fc554b801e84010a6e54.glb","rhea":"./assets/models/rhea.d516d0572090aca1c92b.glb","seki":"./assets/models/seki.cdfbf79d8f7077380d90.glb","sumi":"./assets/models/sumi.a3002ac7122cd0634c77.glb","sumire":"./assets/models/sumire.fdeef4eef5b59e29d967.glb","viridis":"./assets/models/viridis.fc5d0db3f7e6b29ab644.glb","xingsha":"./assets/models/xingsha.360703560c182ce0d41c.glb","yua":"./assets/models/yua.d7e22e61d9b8034518a0.glb","phone/azi-bike":"./assets/phone/azi-bike.3856d956071ec692ff4b.mp3","phone/azi-here":"./assets/phone/azi-here.9e11ec044b10a8e3502c.mp3","phone/azi-stay":"./assets/phone/azi-stay.ad25794f636406c4e0fd.mp3","phone/chu2u-bike":"./assets/phone/chu2u-bike.15a167a11a1812a08fd2.mp3","phone/chu2u-here":"./assets/phone/chu2u-here.debb404007d8966fd7b3.mp3","phone/chu2u-stay":"./assets/phone/chu2u-stay.ddae9711511211136496.mp3","phone/harei-bike":"./assets/phone/harei-bike.8c2e1ea9bfd375e387c0.mp3","phone/harei-here":"./assets/phone/harei-here.b5ec3699b3c5fad9e3d9.mp3","phone/harei-stay":"./assets/phone/harei-stay.3afb2d5fed999120d824.mp3","phone/hazel-bike":"./assets/phone/hazel-bike.6668da9da22313c43e8a.mp3","phone/hazel-here":"./assets/phone/hazel-here.d3c27aabe6c4631551f8.mp3","phone/hazel-stay":"./assets/phone/hazel-stay.16ebb33e60ab80f4c0af.mp3","phone/izayoi-bike":"./assets/phone/izayoi-bike.6ba4bfec993c144ab6ce.mp3","phone/izayoi-here":"./assets/phone/izayoi-here.f89a51efe667f37f5956.mp3","phone/izayoi-stay":"./assets/phone/izayoi-stay.6b87d9f0d707da6c9fee.mp3","phone/joi-bike":"./assets/phone/joi-bike.964024e9b08841267bd7.mp3","phone/joi-here":"./assets/phone/joi-here.0e30053c703c53f4acaf.mp3","phone/joi-stay":"./assets/phone/joi-stay.7f75084d39ee1ba9ee64.mp3","phone/kloa-bike":"./assets/phone/kloa-bike.5df11b5deaa71965b0fe.mp3","phone/kloa-here":"./assets/phone/kloa-here.514c415c3e0d95309069.mp3","phone/kloa-stay":"./assets/phone/kloa-stay.8bd378fb0cd28cd8d67b.mp3","phone/liko-bike":"./assets/phone/liko-bike.3d37fdbd7736e7547bf7.mp3","phone/liko-here":"./assets/phone/liko-here.60dea8464fc457f8b632.mp3","phone/liko-stay":"./assets/phone/liko-stay.54fed729413ee876279c.mp3","phone/michiya-bike":"./assets/phone/michiya-bike.aa00424c6587dcda5d8e.mp3","phone/michiya-here":"./assets/phone/michiya-here.7665b1ada0784a6fa37b.mp3","phone/michiya-stay":"./assets/phone/michiya-stay.da0c058d240a320b8c30.mp3","phone/mitsuri-bike":"./assets/phone/mitsuri-bike.c194fffafa768975a6f7.mp3","phone/mitsuri-here":"./assets/phone/mitsuri-here.42bb91bcba1f80e3a677.mp3","phone/mitsuri-stay":"./assets/phone/mitsuri-stay.dd2334551898f449ae44.mp3","phone/mizuki-bike":"./assets/phone/mizuki-bike.44b05beed9fb163f53ef.mp3","phone/mizuki-here":"./assets/phone/mizuki-here.c973e0b674ac411d3655.mp3","phone/mizuki-stay":"./assets/phone/mizuki-stay.bebbb877d6a442d460b4.mp3","phone/mofu-bike":"./assets/phone/mofu-bike.d13fc7aa559f49dfd078.mp3","phone/mofu-here":"./assets/phone/mofu-here.9d41eef5a701a16d7f7f.mp3","phone/mofu-stay":"./assets/phone/mofu-stay.306c933f117e043bb0ac.mp3","phone/nagisa-bike":"./assets/phone/nagisa-bike.df5d79b6779b31670d81.mp3","phone/nagisa-here":"./assets/phone/nagisa-here.90fd3808aa7f24858a00.mp3","phone/nagisa-stay":"./assets/phone/nagisa-stay.cddc038656b7f7445d72.mp3","phone/nailv-bike":"./assets/phone/nailv-bike.c1165741435f20b9dbf1.mp3","phone/nailv-here":"./assets/phone/nailv-here.12c1e049503772e0157c.mp3","phone/nailv-stay":"./assets/phone/nailv-stay.1f6457379d866c95b787.mp3","phone/nana-bike":"./assets/phone/nana-bike.d126430f73daed84fa6f.mp3","phone/nana-here":"./assets/phone/nana-here.56f1b8f2de73d854b73f.mp3","phone/nana-stay":"./assets/phone/nana-stay.4baa98d3b1f31837b8a0.mp3","phone/nana-van":"./assets/phone/nana-van.c68bcd3c3076ba4c8148.mp3","phone/nightin-bike":"./assets/phone/nightin-bike.391673c66362a0af56fe.mp3","phone/nightin-here":"./assets/phone/nightin-here.de0785bd4d181788955e.mp3","phone/nightin-stay":"./assets/phone/nightin-stay.926f77555bad2461155d.mp3","phone/rhea-bike":"./assets/phone/rhea-bike.0fef10ec4c30aa432a17.mp3","phone/rhea-here":"./assets/phone/rhea-here.b9ae4ac02658cf52c81d.mp3","phone/rhea-stay":"./assets/phone/rhea-stay.1011b1da1525eecf3926.mp3","phone/seki-bike":"./assets/phone/seki-bike.b67c63432b4a64c2dbfe.mp3","phone/seki-here":"./assets/phone/seki-here.0b7869ee9a49dddb17b3.mp3","phone/seki-stay":"./assets/phone/seki-stay.9d8463f034c9c5cf6a93.mp3","phone/shiori-bike":"./assets/phone/shiori-bike.5c84f189ffb37790ad65.mp3","phone/shiori-here":"./assets/phone/shiori-here.7270b0ed89d700ce00ff.mp3","phone/shiori-stay":"./assets/phone/shiori-stay.43bb6e67d93120ab5ca5.mp3","phone/shiori-van":"./assets/phone/shiori-van.7e93d63e0677f8e5ea7f.mp3","phone/sos":"./assets/phone/sos.781c79ac4fca232fd2c1.mp3","phone/sui-bike":"./assets/phone/sui-bike.be5629bf1f80e27156bd.mp3","phone/sui-here":"./assets/phone/sui-here.e68236c9536a08d5174a.mp3","phone/sui-stay":"./assets/phone/sui-stay.c921cdca832a19d3662a.mp3","phone/sui-van":"./assets/phone/sui-van.22325f5686dba4c0ffa0.mp3","phone/sumi-bike":"./assets/phone/sumi-bike.dbb90a0aa6a55a5f43fa.mp3","phone/sumi-here":"./assets/phone/sumi-here.3cb26df2ff82f15fba8c.mp3","phone/sumi-stay":"./assets/phone/sumi-stay.ba74d4515d270a95ccba.mp3","phone/sumire-bike":"./assets/phone/sumire-bike.9fe2823083e3f0080573.mp3","phone/sumire-here":"./assets/phone/sumire-here.49b477dd7efa201895dc.mp3","phone/sumire-stay":"./assets/phone/sumire-stay.029b4fc520fbd0551570.mp3","phone/viridis-bike":"./assets/phone/viridis-bike.b7fe609645ce64d0a9f5.mp3","phone/viridis-here":"./assets/phone/viridis-here.06507937ba20c7d6f829.mp3","phone/viridis-stay":"./assets/phone/viridis-stay.424af48c69c9fcee86a8.mp3","phone/xingsha-bike":"./assets/phone/xingsha-bike.501d6e269f92c8c7deff.mp3","phone/xingsha-here":"./assets/phone/xingsha-here.ebc03b5000deb4ad617c.mp3","phone/xingsha-stay":"./assets/phone/xingsha-stay.cd357cf2d5dd63cfeb38.mp3","phone/yua-bike":"./assets/phone/yua-bike.07119e7ad4019ba5e15e.mp3","phone/yua-here":"./assets/phone/yua-here.83ec9c5cef487967c425.mp3","phone/yua-stay":"./assets/phone/yua-stay.33665695661eac7c184a.mp3","heads/azi.webp":"./assets/heads/azi.89054944584b23077bd5.webp","heads/chu2u.webp":"./assets/heads/chu2u.711e449c2fc8b4aaa50a.webp","heads/harei.webp":"./assets/heads/harei.767dd8bce48056e82a6a.webp","heads/hazel.webp":"./assets/heads/hazel.2310302df6399999a712.webp","heads/izayoi.webp":"./assets/heads/izayoi.1e8b42199a32583aa52e.webp","heads/joi.webp":"./assets/heads/joi.60c6786fd4579840907c.webp","heads/kloa.webp":"./assets/heads/kloa.55a608a1b35e7b7226d5.webp","heads/liko.webp":"./assets/heads/liko.75c3cd718272caf5d1a6.webp","heads/manqu.webp":"./assets/heads/manqu.38177477a2b1c2e889e3.webp","heads/michiya.webp":"./assets/heads/michiya.3abee88bb8157e2602b4.webp","heads/mitsuri.webp":"./assets/heads/mitsuri.3583d884d63ce8426a2d.webp","heads/mizuki.webp":"./assets/heads/mizuki.e2d1b8fcba152ea636de.webp","heads/mofu.webp":"./assets/heads/mofu.c006a9dbea3c2a3a7318.webp","heads/nagisa.webp":"./assets/heads/nagisa.4735b170dadadaff315c.webp","heads/nailv.webp":"./assets/heads/nailv.c77e2441cb3f8d498af3.webp","heads/nana.webp":"./assets/heads/nana.d42532af0a573eb18ead.webp","heads/nightin.webp":"./assets/heads/nightin.245c80d38b95c228f9ff.webp","heads/otter.webp":"./assets/heads/otter.6fe02b2f2837866650ce.webp","heads/rhea.webp":"./assets/heads/rhea.089acec53bd1ebd6aa92.webp","heads/seki.webp":"./assets/heads/seki.597d5299e35be670853f.webp","heads/shiori.webp":"./assets/heads/shiori.f066ea4b89005da9c985.webp","heads/sui-blue.webp":"./assets/heads/sui-blue.c5e2a7b97530ffdd7b45.webp","heads/sui-cat.webp":"./assets/heads/sui-cat.2b81ea1ac134999e9431.webp","heads/sui-jirai.webp":"./assets/heads/sui-jirai.8fd584be6752936183c5.webp","heads/sui-pony.webp":"./assets/heads/sui-pony.2c064747ec7a84f6b165.webp","heads/sui.webp":"./assets/heads/sui.3765b78a9187ca175646.webp","heads/sumi.webp":"./assets/heads/sumi.4b7373d535d515b1a271.webp","heads/sumire.webp":"./assets/heads/sumire.60dc6cd926aa3347e483.webp","heads/viridis.webp":"./assets/heads/viridis.21efcb98d4fa945bef61.webp","heads/xingsha.webp":"./assets/heads/xingsha.7f5f848544f0cbcc30ab.webp","heads/yua.webp":"./assets/heads/yua.a922e892088733343c21.webp","concrete_floor_02_diff_1k.jpg":"./assets/textures/concrete_floor_02_diff_1k.7cad3707e8c6b9b34db0.jpg","concrete_floor_02_nor_gl_1k.jpg":"./assets/textures/concrete_floor_02_nor_gl_1k.a71f9325ba46aeeddd9c.jpg","concrete_floor_02_rough_1k.jpg":"./assets/textures/concrete_floor_02_rough_1k.8c75497dad756655a850.jpg","rough_plaster_03_diff_1k.jpg":"./assets/textures/rough_plaster_03_diff_1k.89da0b0ddc9ff2d4adca.jpg","rough_plaster_03_nor_gl_1k.jpg":"./assets/textures/rough_plaster_03_nor_gl_1k.08fc4ac4cf3e3edb31b0.jpg","rough_plaster_03_rough_1k.jpg":"./assets/textures/rough_plaster_03_rough_1k.b2345ddb3b7c5b9f85ec.jpg","wood_table_001_diff_1k.jpg":"./assets/textures/wood_table_001_diff_1k.71b849fb03b5effb2064.jpg","wood_table_001_nor_gl_1k.jpg":"./assets/textures/wood_table_001_nor_gl_1k.2085592a8642412aad2d.jpg","wood_table_001_rough_1k.jpg":"./assets/textures/wood_table_001_rough_1k.ee8fb0c90ed2e659e65f.jpg","balcony.png":"./assets/textures/balcony.d9034ad1139e10074b6a.jpg","bank.png":"./assets/textures/bank.d8899c9f64412b2279cc.jpg","boutique.png":"./assets/textures/boutique.743a833e6b43963f0200.jpg","branch.png":"./assets/textures/branch.c0becbfffaba57e380c7.webp","flats.png":"./assets/textures/flats.3b21b0f972625aa1e3d5.jpg","lane.png":"./assets/textures/lane.3bb5e9158b43209f538d.jpg","retail.png":"./assets/textures/retail.97fbd8230560ad023795.jpg","river.png":"./assets/textures/river.772060bc766bbdc5fe89.jpg","shops.png":"./assets/textures/shops.6675bb5b84e8330216b1.jpg","boat.jpg":"./assets/textures/boat.f3a8dbd5b9a34e0f752a.jpg","dream.jpg":"./assets/textures/dream.5a5c4864919b60283d19.jpg","hunt.jpg":"./assets/textures/hunt.f1ef75264e5c17a0fde0.jpg","mall.jpg":"./assets/textures/mall.3cb29f3fd9d52cd88361.jpg","shops.jpg":"./assets/textures/shops.7916c908a33f0639d4f1.jpg","tunnel.jpg":"./assets/textures/tunnel.ac3b29202ee638dee6df.jpg"};</script><script src="./assets/runtime/game.e955ab9dc18dd8713804.js"></script></body></html>
+<script>const assets={"sui":"./assets/models/sui.2a02a55163cb2e3b4a09.glb","sui-pony":"./assets/models/sui-pony.07f7c76918e7c1d7cfe5.glb","sui-jirai":"./assets/models/sui-jirai.e2d60a15fb92137ff7f4.glb","sui-blue":"./assets/models/sui-blue.51ec642cb162b5b473de.glb","sui-cat":"./assets/models/sui-cat.e3cd9f8dfaf97e1866d7.glb","cookie":"./assets/models/cookie.07110f2c89bb9763dde0.glb","shiori":"./assets/models/shiori.0a47c0dd8bccc55cde06.glb","otter":"./assets/models/otter.6c588b605808ee4e6ec4.glb","imp":"./assets/models/imp.8f16c287a69fe582aea1.glb","nana":"./assets/models/nana.e23e3ee3a43400a17c7b.glb","mofu":"./assets/models/mofu.cf222044bd242ee8c4af.glb","mizuki":"./assets/models/mizuki.106f09b904005a1d47b0.glb","nagisa":"./assets/models/nagisa.9bcbf919bcaca2a8a247.glb","exhibits/cat_hat_game.glb":"./assets/exhibits/cat_hat_game.fd2149de2458c48fc0af.glb","exhibits/harei.glb":"./assets/exhibits/harei.b962ae164c3f7a3c11e9.glb","exhibits/izayoi.glb":"./assets/exhibits/izayoi.ef6bf9e7e662b03e4ab8.glb","exhibits/rhea.glb":"./assets/exhibits/rhea.46d802a39743b57145a2.glb","exhibits/shiori.glb":"./assets/exhibits/shiori.2cd09b46faadd4bca97e.glb","exhibits/sui_cat_hat_reference.glb":"./assets/exhibits/sui_cat_hat_reference.7c981aabea04ad983a66.glb","exhibits/sumi.glb":"./assets/exhibits/sumi.bf1b538e8faa257750b0.glb","azi":"./assets/models/azi.a7f622152b04aa9df86c.glb","chu2u":"./assets/models/chu2u.db3e9e9ca5e74de836de.glb","harei":"./assets/models/harei.02cdb258e64fc6699442.glb","hazel":"./assets/models/hazel.8b29dd1fbbffe1aa006e.glb","izayoi":"./assets/models/izayoi.ac5ee6ebc8928b8a7ebe.glb","joi":"./assets/models/joi.fba50cdbd11d9327abbf.glb","kloa":"./assets/models/kloa.cab3b0aba07a60fedaff.glb","liko":"./assets/models/liko.5bc7dd16b0a6e6652de7.glb","manqu":"./assets/models/manqu.d970c343df98488050a6.glb","michiya":"./assets/models/michiya.1868b1d100d41eb52fb8.glb","mitsuri":"./assets/models/mitsuri.8858d53c3801b75c1ad5.glb","nailv":"./assets/models/nailv.99816a61b6b1e8b1ec72.glb","nightin":"./assets/models/nightin.fc554b801e84010a6e54.glb","rhea":"./assets/models/rhea.d516d0572090aca1c92b.glb","seki":"./assets/models/seki.cdfbf79d8f7077380d90.glb","sumi":"./assets/models/sumi.a3002ac7122cd0634c77.glb","sumire":"./assets/models/sumire.fdeef4eef5b59e29d967.glb","viridis":"./assets/models/viridis.fc5d0db3f7e6b29ab644.glb","xingsha":"./assets/models/xingsha.360703560c182ce0d41c.glb","yua":"./assets/models/yua.d7e22e61d9b8034518a0.glb","phone/azi-bike":"./assets/phone/azi-bike.3856d956071ec692ff4b.mp3","phone/azi-here":"./assets/phone/azi-here.9e11ec044b10a8e3502c.mp3","phone/azi-stay":"./assets/phone/azi-stay.ad25794f636406c4e0fd.mp3","phone/chu2u-bike":"./assets/phone/chu2u-bike.15a167a11a1812a08fd2.mp3","phone/chu2u-here":"./assets/phone/chu2u-here.debb404007d8966fd7b3.mp3","phone/chu2u-stay":"./assets/phone/chu2u-stay.ddae9711511211136496.mp3","phone/harei-bike":"./assets/phone/harei-bike.8c2e1ea9bfd375e387c0.mp3","phone/harei-here":"./assets/phone/harei-here.b5ec3699b3c5fad9e3d9.mp3","phone/harei-stay":"./assets/phone/harei-stay.3afb2d5fed999120d824.mp3","phone/hazel-bike":"./assets/phone/hazel-bike.6668da9da22313c43e8a.mp3","phone/hazel-here":"./assets/phone/hazel-here.d3c27aabe6c4631551f8.mp3","phone/hazel-stay":"./assets/phone/hazel-stay.16ebb33e60ab80f4c0af.mp3","phone/izayoi-bike":"./assets/phone/izayoi-bike.6ba4bfec993c144ab6ce.mp3","phone/izayoi-here":"./assets/phone/izayoi-here.f89a51efe667f37f5956.mp3","phone/izayoi-stay":"./assets/phone/izayoi-stay.6b87d9f0d707da6c9fee.mp3","phone/joi-bike":"./assets/phone/joi-bike.964024e9b08841267bd7.mp3","phone/joi-here":"./assets/phone/joi-here.0e30053c703c53f4acaf.mp3","phone/joi-stay":"./assets/phone/joi-stay.7f75084d39ee1ba9ee64.mp3","phone/kloa-bike":"./assets/phone/kloa-bike.5df11b5deaa71965b0fe.mp3","phone/kloa-here":"./assets/phone/kloa-here.514c415c3e0d95309069.mp3","phone/kloa-stay":"./assets/phone/kloa-stay.8bd378fb0cd28cd8d67b.mp3","phone/liko-bike":"./assets/phone/liko-bike.3d37fdbd7736e7547bf7.mp3","phone/liko-here":"./assets/phone/liko-here.60dea8464fc457f8b632.mp3","phone/liko-stay":"./assets/phone/liko-stay.54fed729413ee876279c.mp3","phone/michiya-bike":"./assets/phone/michiya-bike.aa00424c6587dcda5d8e.mp3","phone/michiya-here":"./assets/phone/michiya-here.7665b1ada0784a6fa37b.mp3","phone/michiya-stay":"./assets/phone/michiya-stay.da0c058d240a320b8c30.mp3","phone/mitsuri-bike":"./assets/phone/mitsuri-bike.c194fffafa768975a6f7.mp3","phone/mitsuri-here":"./assets/phone/mitsuri-here.42bb91bcba1f80e3a677.mp3","phone/mitsuri-stay":"./assets/phone/mitsuri-stay.dd2334551898f449ae44.mp3","phone/mizuki-bike":"./assets/phone/mizuki-bike.44b05beed9fb163f53ef.mp3","phone/mizuki-here":"./assets/phone/mizuki-here.c973e0b674ac411d3655.mp3","phone/mizuki-stay":"./assets/phone/mizuki-stay.bebbb877d6a442d460b4.mp3","phone/mofu-bike":"./assets/phone/mofu-bike.d13fc7aa559f49dfd078.mp3","phone/mofu-here":"./assets/phone/mofu-here.9d41eef5a701a16d7f7f.mp3","phone/mofu-stay":"./assets/phone/mofu-stay.306c933f117e043bb0ac.mp3","phone/nagisa-bike":"./assets/phone/nagisa-bike.df5d79b6779b31670d81.mp3","phone/nagisa-here":"./assets/phone/nagisa-here.90fd3808aa7f24858a00.mp3","phone/nagisa-stay":"./assets/phone/nagisa-stay.cddc038656b7f7445d72.mp3","phone/nailv-bike":"./assets/phone/nailv-bike.c1165741435f20b9dbf1.mp3","phone/nailv-here":"./assets/phone/nailv-here.12c1e049503772e0157c.mp3","phone/nailv-stay":"./assets/phone/nailv-stay.1f6457379d866c95b787.mp3","phone/nana-bike":"./assets/phone/nana-bike.d126430f73daed84fa6f.mp3","phone/nana-here":"./assets/phone/nana-here.56f1b8f2de73d854b73f.mp3","phone/nana-stay":"./assets/phone/nana-stay.4baa98d3b1f31837b8a0.mp3","phone/nana-van":"./assets/phone/nana-van.c68bcd3c3076ba4c8148.mp3","phone/nightin-bike":"./assets/phone/nightin-bike.391673c66362a0af56fe.mp3","phone/nightin-here":"./assets/phone/nightin-here.de0785bd4d181788955e.mp3","phone/nightin-stay":"./assets/phone/nightin-stay.926f77555bad2461155d.mp3","phone/rhea-bike":"./assets/phone/rhea-bike.0fef10ec4c30aa432a17.mp3","phone/rhea-here":"./assets/phone/rhea-here.b9ae4ac02658cf52c81d.mp3","phone/rhea-stay":"./assets/phone/rhea-stay.1011b1da1525eecf3926.mp3","phone/seki-bike":"./assets/phone/seki-bike.b67c63432b4a64c2dbfe.mp3","phone/seki-here":"./assets/phone/seki-here.0b7869ee9a49dddb17b3.mp3","phone/seki-stay":"./assets/phone/seki-stay.9d8463f034c9c5cf6a93.mp3","phone/shiori-bike":"./assets/phone/shiori-bike.5c84f189ffb37790ad65.mp3","phone/shiori-here":"./assets/phone/shiori-here.7270b0ed89d700ce00ff.mp3","phone/shiori-stay":"./assets/phone/shiori-stay.43bb6e67d93120ab5ca5.mp3","phone/shiori-van":"./assets/phone/shiori-van.7e93d63e0677f8e5ea7f.mp3","phone/sos":"./assets/phone/sos.781c79ac4fca232fd2c1.mp3","phone/sui-bike":"./assets/phone/sui-bike.be5629bf1f80e27156bd.mp3","phone/sui-here":"./assets/phone/sui-here.e68236c9536a08d5174a.mp3","phone/sui-stay":"./assets/phone/sui-stay.c921cdca832a19d3662a.mp3","phone/sui-van":"./assets/phone/sui-van.22325f5686dba4c0ffa0.mp3","phone/sumi-bike":"./assets/phone/sumi-bike.dbb90a0aa6a55a5f43fa.mp3","phone/sumi-here":"./assets/phone/sumi-here.3cb26df2ff82f15fba8c.mp3","phone/sumi-stay":"./assets/phone/sumi-stay.ba74d4515d270a95ccba.mp3","phone/sumire-bike":"./assets/phone/sumire-bike.9fe2823083e3f0080573.mp3","phone/sumire-here":"./assets/phone/sumire-here.49b477dd7efa201895dc.mp3","phone/sumire-stay":"./assets/phone/sumire-stay.029b4fc520fbd0551570.mp3","phone/viridis-bike":"./assets/phone/viridis-bike.b7fe609645ce64d0a9f5.mp3","phone/viridis-here":"./assets/phone/viridis-here.06507937ba20c7d6f829.mp3","phone/viridis-stay":"./assets/phone/viridis-stay.424af48c69c9fcee86a8.mp3","phone/xingsha-bike":"./assets/phone/xingsha-bike.501d6e269f92c8c7deff.mp3","phone/xingsha-here":"./assets/phone/xingsha-here.ebc03b5000deb4ad617c.mp3","phone/xingsha-stay":"./assets/phone/xingsha-stay.cd357cf2d5dd63cfeb38.mp3","phone/yua-bike":"./assets/phone/yua-bike.07119e7ad4019ba5e15e.mp3","phone/yua-here":"./assets/phone/yua-here.83ec9c5cef487967c425.mp3","phone/yua-stay":"./assets/phone/yua-stay.33665695661eac7c184a.mp3","heads/azi.webp":"./assets/heads/azi.89054944584b23077bd5.webp","heads/chu2u.webp":"./assets/heads/chu2u.711e449c2fc8b4aaa50a.webp","heads/harei.webp":"./assets/heads/harei.767dd8bce48056e82a6a.webp","heads/hazel.webp":"./assets/heads/hazel.2310302df6399999a712.webp","heads/izayoi.webp":"./assets/heads/izayoi.1e8b42199a32583aa52e.webp","heads/joi.webp":"./assets/heads/joi.60c6786fd4579840907c.webp","heads/kloa.webp":"./assets/heads/kloa.55a608a1b35e7b7226d5.webp","heads/liko.webp":"./assets/heads/liko.75c3cd718272caf5d1a6.webp","heads/manqu.webp":"./assets/heads/manqu.38177477a2b1c2e889e3.webp","heads/michiya.webp":"./assets/heads/michiya.3abee88bb8157e2602b4.webp","heads/mitsuri.webp":"./assets/heads/mitsuri.3583d884d63ce8426a2d.webp","heads/mizuki.webp":"./assets/heads/mizuki.e2d1b8fcba152ea636de.webp","heads/mofu.webp":"./assets/heads/mofu.c006a9dbea3c2a3a7318.webp","heads/nagisa.webp":"./assets/heads/nagisa.4735b170dadadaff315c.webp","heads/nailv.webp":"./assets/heads/nailv.c77e2441cb3f8d498af3.webp","heads/nana.webp":"./assets/heads/nana.d42532af0a573eb18ead.webp","heads/nightin.webp":"./assets/heads/nightin.245c80d38b95c228f9ff.webp","heads/otter.webp":"./assets/heads/otter.6fe02b2f2837866650ce.webp","heads/rhea.webp":"./assets/heads/rhea.089acec53bd1ebd6aa92.webp","heads/seki.webp":"./assets/heads/seki.597d5299e35be670853f.webp","heads/shiori.webp":"./assets/heads/shiori.f066ea4b89005da9c985.webp","heads/sui-blue.webp":"./assets/heads/sui-blue.c5e2a7b97530ffdd7b45.webp","heads/sui-cat.webp":"./assets/heads/sui-cat.2b81ea1ac134999e9431.webp","heads/sui-jirai.webp":"./assets/heads/sui-jirai.8fd584be6752936183c5.webp","heads/sui-pony.webp":"./assets/heads/sui-pony.2c064747ec7a84f6b165.webp","heads/sui.webp":"./assets/heads/sui.3765b78a9187ca175646.webp","heads/sumi.webp":"./assets/heads/sumi.4b7373d535d515b1a271.webp","heads/sumire.webp":"./assets/heads/sumire.60dc6cd926aa3347e483.webp","heads/viridis.webp":"./assets/heads/viridis.21efcb98d4fa945bef61.webp","heads/xingsha.webp":"./assets/heads/xingsha.7f5f848544f0cbcc30ab.webp","heads/yua.webp":"./assets/heads/yua.a922e892088733343c21.webp","concrete_floor_02_diff_1k.jpg":"./assets/textures/concrete_floor_02_diff_1k.7cad3707e8c6b9b34db0.jpg","concrete_floor_02_nor_gl_1k.jpg":"./assets/textures/concrete_floor_02_nor_gl_1k.a71f9325ba46aeeddd9c.jpg","concrete_floor_02_rough_1k.jpg":"./assets/textures/concrete_floor_02_rough_1k.8c75497dad756655a850.jpg","rough_plaster_03_diff_1k.jpg":"./assets/textures/rough_plaster_03_diff_1k.89da0b0ddc9ff2d4adca.jpg","rough_plaster_03_nor_gl_1k.jpg":"./assets/textures/rough_plaster_03_nor_gl_1k.08fc4ac4cf3e3edb31b0.jpg","rough_plaster_03_rough_1k.jpg":"./assets/textures/rough_plaster_03_rough_1k.b2345ddb3b7c5b9f85ec.jpg","wood_table_001_diff_1k.jpg":"./assets/textures/wood_table_001_diff_1k.71b849fb03b5effb2064.jpg","wood_table_001_nor_gl_1k.jpg":"./assets/textures/wood_table_001_nor_gl_1k.2085592a8642412aad2d.jpg","wood_table_001_rough_1k.jpg":"./assets/textures/wood_table_001_rough_1k.ee8fb0c90ed2e659e65f.jpg","balcony.png":"./assets/textures/balcony.d9034ad1139e10074b6a.jpg","bank.png":"./assets/textures/bank.d8899c9f64412b2279cc.jpg","boutique.png":"./assets/textures/boutique.743a833e6b43963f0200.jpg","branch.png":"./assets/textures/branch.c0becbfffaba57e380c7.webp","flats.png":"./assets/textures/flats.3b21b0f972625aa1e3d5.jpg","home-dusk.png":"./assets/textures/home-dusk.ce102585c42b3b7b33ae.jpg","home-sun.png":"./assets/textures/home-sun.88bf0a4edbaf237fa366.jpg","jiang-jiahe.jpg":"./assets/textures/jiang-jiahe.2fc15e6e1c2a98eb20a0.webp","jiang-panlong.jpg":"./assets/textures/jiang-panlong.ae488b5768e245ceab0a.webp","jiang-wenhui.jpg":"./assets/textures/jiang-wenhui.75142fd8421b6f51a23b.webp","lane.png":"./assets/textures/lane.3bb5e9158b43209f538d.jpg","retail.png":"./assets/textures/retail.97fbd8230560ad023795.jpg","river.png":"./assets/textures/river.772060bc766bbdc5fe89.jpg","shops.png":"./assets/textures/shops.6675bb5b84e8330216b1.jpg","boat.jpg":"./assets/textures/boat.f3a8dbd5b9a34e0f752a.jpg","dream.jpg":"./assets/textures/dream.5a5c4864919b60283d19.jpg","hunt.jpg":"./assets/textures/hunt.f1ef75264e5c17a0fde0.jpg","mall.jpg":"./assets/textures/mall.3cb29f3fd9d52cd88361.jpg","shops.jpg":"./assets/textures/shops.7916c908a33f0639d4f1.jpg","tunnel.jpg":"./assets/textures/tunnel.ac3b29202ee638dee6df.jpg"};</script><script src="./assets/runtime/game.b92dfad1050321f573a4.js"></script></body></html>

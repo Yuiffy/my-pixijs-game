@@ -1,3 +1,4 @@
+import { gateX, gateZ } from './east-plan';
 import * as T from 'three';
 import { random, type Solid } from './world';
 import { basic, paint, sign, std } from './materials';
@@ -44,7 +45,57 @@ export function dongmen(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     const amber = basic('#ffb856');
     const silk = basic('#fa4230');
   const gate = basic('#ffeddc', sign('東 門', '#f5f3da', '#282322', 384, 192));
-  const board = basic('#fff5de', sign('東 門 樓', '#ffce71', '#321c17', 640, 192));
+
+  // The small inscription stone is on the west side of the forecourt.
+  // Leave the middle open for the arch, stairs and timing circles.
+  const slab = std('#82796c');
+  const etching = basic('#fff', paint(768, 288, c => {
+    c.fillStyle = '#645a50'; c.fillRect(0, 0, 768, 288);
+    c.fillStyle = '#d3c5aa'; c.fillRect(9, 9, 750, 270);
+    for (let i = 0; i < 16000; i++) {
+      c.fillStyle = i % 2 ? '#816c5528' : '#faf6de2e'; c.fillRect(randomBrick() * 768, randomBrick() * 288, 2, 3);
+    }
+    c.fillStyle = '#62332b'; c.font = 'bold 118px KaiTi,serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('东 门 城 楼', 384, 118);
+    c.fillRect(74, 195, 620, 3); c.font = 'bold 36px serif';
+    c.fillText('D O N G M E N    G A T E', 384, 234);
+  }));
+  cube(slab, 177.8, 0.13, 66.89, 3.32, 0.26, 1.12);
+  cube(coping, 177.8, 0.382, 66.89, 3.17, 0.235, 1.036);
+  cube(masonry, 177.8, 0.97, 66.89, 2.97, 1.04, 0.73);
+  cube(coping, 177.8, 1.48, 66.89, 3.06, 0.085, 0.789);
+  quad(etching, 177.8, 0.96, 67.27, 2.67, 0.926, 0);
+  cube(slab, 178.055, 0.218, 65.665, 10.29, 0.431, 1.23);
+  const leaves = [std('#50652b'), std('#294535'), std('#556535')];
+  for (let i = 0; i < 41; i++) put(new T.DodecahedronGeometry(0.3 + randomBrick() * 0.126).scale(1, 0.85, 1.28)
+      .rotateY(i).translate(173.2 + i * 0.241, 0.564, 65.5 + randomBrick() * 0.318), leaves[i % 3]);
+  for (const f of [-1, 1]) {
+    cube(oak, 177.8 + f * 1.319, 0.534, 67.414, 0.109, 0.15, 0.126);
+    cube(amber, 177.8 + f * 1.319, 0.625, 67.414, 0.092, 0.033, 0.118);
+  }
+  pool(177.8, 0.031, 67.58, 6, 4, '#ffce8a');
+
+  // Low hedges and stone pots leave room to dodge in front of the vault.
+  for (const [x, z, w, d] of [[198.675, 65.4, 5.19, 0.7], [165.69, 73.06, 0.9, 6.7]]) {
+    const horizontal = w > d;
+    const count = horizontal ? 6 : 8;
+    cube(slab, x, 0.146, z, w, 0.292, d);
+    cube(coping, x, 0.337, z, w + 0.05, 0.098, d + 0.05);
+    for (let i = 0; i < count; i++) {
+      const u = (i + 0.5) / count - 0.5;
+      const tx = x + (horizontal ? w * u : 0);
+      const tz = z + (horizontal ? 0 : d * u);
+      put(new T.CylinderGeometry(0.34, 0.237, 0.322, 12).translate(tx, 0.507, tz), oak);
+      put(new T.CylinderGeometry(0.37, 0.345, 0.068, 12).translate(tx, 0.65, tz), brass);
+      for (let j = 0; j < 9; j++) {
+        const dir = j * 2.41;
+        const b = 0.247 * randomBrick();
+        put(new T.IcosahedronGeometry(0.188 + randomBrick() * 0.104, 0).scale(1, 0.8, 1).rotateY(dir)
+          .translate(tx + b * Math.sin(dir), 0.787 + randomBrick() * 0.18, tz + b * Math.cos(dir)), leaves[j % 3]);
+      }
+    }
+  }
   const pi = Math.PI;
   function blocks(x: number, y: number, z: number, w: number, h: number, d: number) {
     const geo = new T.BoxGeometry(w, h, d).translate(x, y, z);
@@ -59,15 +110,15 @@ export function dongmen(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     put(geo, masonry);
   }
   // The voussoirs have a matching short vault inside the portal.
-  const cx = 113;
-    const cz = 100.5;
+  const cx = gateX;
+    const cz = gateZ;
   const arc = new T.Shape();
   arc.moveTo(-2.4, 3.91);
   arc.lineTo(-2.4, 1.46);
   for (let i = 0; i <= 32; i++) arc.lineTo(-2.4 * Math.cos((i * pi) / 32), 1.46 + 2.4 * Math.sin((i * pi) / 32));
   arc.lineTo(2.4, 3.91);
   arc.closePath();
-  put(new T.ExtrudeGeometry(arc, { depth: 9, bevelEnabled: false }).translate(cx, 0, 96), masonry);
+  put(new T.ExtrudeGeometry(arc, { depth: 9, bevelEnabled: false }).translate(cx, 0, cz - 4.5), masonry);
   for (let i = 0; i < 25; i++) {
     const a = ((i + 0.5) * pi) / 25;
     for (const side of [-1, 1]) put(
@@ -79,20 +130,20 @@ export function dongmen(...[cube, quad, pool, put]: Parameters<typeof mall>) {
   }
   for (const side of [-1, 1]) {
     const front = side === 1 ? 0 : pi;
-    for (const x of [110.46, 115.54]) cube(coping, x, 0.73, cz + 4.5 * side, 0.32, 1.46, 0.24);
-    cube(oak, cx, 4.67, cz + 4.53 * side, 1.75, 0.83, 0.16);
-    quad(gate, cx, 4.67, cz + 4.62 * side, 1.68, 0.76, front);
+    for (const x of [cx - 2.54, cx + 2.54]) cube(coping, x, 0.73, cz + 4.5 * side, 0.32, 1.46, 0.24);
+    cube(oak, cx, 4.46, cz + 4.55 * side, 1.61, 0.756, 0.16);
+    quad(gate, cx, 4.46, cz + 4.64 * side, 1.53, 0.68, front);
     cube(coping, cx, 4.97, cz + 4.45 * side, 19, 0.1, 0.43);
     blocks(cx, 4.73, cz + 4.4 * side, 19, 0.46, 0.24);
-    for (const x of [100, 106, 113, 120, 126]) {
+    for (const x of [cx - 13, cx - 7, cx + 7, cx + 13]) {
       pool(x, 0.03, cz + side * 4.9, 8, 5, '#ff9832');
       cube(amber, x, 0.18, cz + 4.72 * side, 0.61, 0.1, 0.2);
     }
   }
   // Both stairs are traversable from the side, with a narrow foot light along each stringer.
   for (const [x, z, dir] of [
-    [95, 84, 1],
-    [134, 117, -1],
+    [cx - 18, cz - 16.5, 1],
+    [cx + 14.5, cz + 16.5, -1],
   ]) {
     for (const dx of [-2.45, 2.45]) {
       for (let i = 0; i <= 6; i++) cube(coping, x + dx, i * 0.75 + 0.41, z + dir * i * 2, 0.2, 0.85, 0.21);
@@ -193,8 +244,8 @@ export function dongmen(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     const a = side === 1 ? 0 : pi;
     cube(cinnabar, cx, 8.34, cz + side * 3.1, 17, 0.51, 0.45);
     for (let i = -5; i <= 5; i++) quad(lattice, cx + i * 1.18, 11.95, z, 1.04, 2.14, a);
-    quad(board, cx, 12.12, z + side * 0.07, 3.84, 1.13, a);
-    for (const x of [107, 113, 119]) {
+
+    for (const x of [cx - 6, cx, cx + 6]) {
       const dz = cz + side * 3.63;
       cube(brass, x, 7.94, dz, 0.065, 0.72, 0.066);
       put(new T.SphereGeometry(0.48, 16, 12).scale(1, 0.86, 1).translate(x, 7.57, dz), silk);

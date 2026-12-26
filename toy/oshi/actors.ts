@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { wildAura } from './wild-aura';
+import { type Wild, wildlife } from './wildlife';
 import { SkeletonUtils } from 'three/addons';
 import { timing, moves } from './combat';
 import { Actor, Role, names, suiTeam } from './game';
@@ -42,6 +44,7 @@ export class Puppet {
   groove = 0;
   private motion?: ReturnType<typeof strikes>;
   private duel?: ReturnType<typeof agentPose>;
+  private aura?: ReturnType<typeof wildAura>;
   private jump?: ReturnType<typeof jumpPose>;
   harness = new T.Group();
   bag?: T.Group;
@@ -56,6 +59,7 @@ export class Puppet {
     public role: Role,
     boss = false,
     paint = 0,
+    wild:Wild | null = null,
   ) {
     this.source = models.get(role)!;
     this.relaxedArm =
@@ -96,6 +100,15 @@ export class Puppet {
     this.pivot.add(this.harness);
     this.rig.get('Spine2')?.b.attach(this.harness);
     if (role !== 'imp' && role !== 'cookie') this.duel = agentPose(this);
+    if (wild) {
+      const data = wildlife[wild];
+      const scale = data.height / this.size;
+      this.aura = wildAura(this.root, wild, this.size);
+      this.root.scale.setScalar(scale);
+      this.shadow.scale.setScalar(scale);
+      const tint = wild === 'sui' ? 0xb180bb : wild === 'manqu' ? 0xdba27d : wild === 'xingsha' ? 0xd3b2fc : 0x86cdf0;
+      for (const m of this.mats) m.color.multiply(new T.Color(tint));
+    }
     if (role === 'cookie') {
       this.jump = jumpPose();
       this.motion = strikes();
@@ -152,6 +165,7 @@ export class Puppet {
     shadow.visible = a.act !== 'out';
     root.visible = shadow.visible;
     if (!root.visible) return;
+    this.aura?.(a, time);
     const duel = a.id > 0 && !this.indoor ? this.duel : undefined;
     const phase = clamp(a.elapsed / (a.duration || 1), 0, 1);
     const run = a.act === 'down' ? 0 : Math.min(1, a.pace / 5);
@@ -187,7 +201,7 @@ export class Puppet {
       const rate = dt * (roll ? 19 : attack ? 16 : 10);
       this.yaw += clamp(turn * (1 - Math.exp(-dt * (attack || roll ? 30 : 17))), -rate, rate);
     } else this.yaw += turn * Math.min(1, dt * (attack || roll ? 35 : 17));
-    root.rotation.y = pi - this.yaw;
+    root.rotation.set(0, pi - this.yaw, 0);
     if (this.star) {
       this.star.rotation.z = Math.sin(time * 3) * 0.18 + stride * 0.47;
       this.star.rotation.y = Math.sin(time * 2.7) * 0.44;
@@ -209,6 +223,7 @@ export class Puppet {
     );
     pivot.rotation.set(roll ? phase * 2 * pi : hurt ? -0.21 : run * 0.11, art && a.weapon === 2 ? phase * 6 * pi : 0, 0);
     if (role === 'imp' || mascot(role)) {
+      if (role === 'otter') pivot.scale.setScalar(1);
       const leap = heavy && attack ? Math.sin(Math.PI * clamp(t, 0, 1)) * 0.6 : 0;
       if (role === 'manqu') {
         // The tail stays close to the street while the head bobs on each stride.
@@ -301,7 +316,7 @@ export class Puppet {
     }
     if (a.riding) {
       this.yaw = a.yaw;
-      root.rotation.y = pi - this.yaw;
+      root.rotation.set(0, pi - this.yaw, 0);
       root.position.y = a.y + 0.036 + Math.sin(time * 17) * 0.005;
       pivot.rotation.set(0.01, 0, 0);
       for (const side of [-1, 1]) {
@@ -374,7 +389,7 @@ export class Puppet {
                 : 0x460f08
               : a.id === 0 && a.act === 'heavy' && a.hold > 0.56
                 ? 0x503908
-                : 0x08080a,
+                : a.wild ? wildlife[a.wild].shade : 0x08080a,
       );
     }
   }

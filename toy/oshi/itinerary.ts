@@ -10,6 +10,7 @@ export type Itinerary = {
   owned: Role[];
   expanded?: boolean;
   legacy27?: boolean;
+  east?: boolean;
 };
 export type Visit = {
   code: string;
@@ -29,8 +30,11 @@ export function draw<T>(items: T[], rng: () => number) {
   }
   return b;
 }
-export function streetStarts(first: boolean, rng: () => number) {
-  return draw(first ? spawns : [...spawns, ...outposts], rng);
+// Two new player pads change the length of the shuffle. Retain the previous
+// pool for every pre-extension replay, including its rival draw.
+const eastFlag = 2 ** 40;
+export function streetStarts(first: boolean, rng: () => number, east = true) {
+  return draw(first ? spawns : [...spawns, ...(east ? outposts : outposts.slice(0, 10))], rng);
 }
 const base = (n: number, digits: number) => n.toString(36).toUpperCase().padStart(digits, '0');
 function check(text: string) {
@@ -45,7 +49,7 @@ export function encode(it: Itinerary) {
     const residents = it.owned.reduce((n, r) => n + 2 ** roster.indexOf(r), 0);
     const options = Number(it.first) + 2 * Number(it.remote) + 4 * (it.mark ? roster.indexOf(it.mark) + 1 : 0);
     const a = base(it.seed, 7);
-    const b = base(128 * residents + options, it.legacy27 ? 7 : 8);
+    const b = base(128 * residents + options + (it.east && !it.legacy27 ? eastFlag : 0), it.legacy27 ? 7 : 8);
     return `WX-${a}-${b}${check(a + b)}`;
   }
   const residents = it.owned.reduce((n, r) => n * 8 + roster.indexOf(r) + 1, 0);
@@ -61,7 +65,9 @@ export function decode(raw: string): Itinerary | null {
     const limit = legacy27 ? 27 : roster.length;
     if (check(text.slice(2, -1)) !== text.slice(-1)) return null;
     const seed = parseInt(text.slice(2, 9), 36);
-    const value = parseInt(text.slice(9, -1), 36);
+    const payload = parseInt(text.slice(9, -1), 36);
+    const east = payload >= eastFlag;
+    const value = east ? payload - eastFlag : payload;
     const mask = Math.floor(value / 128);
     const index = Math.floor((value % 128) / 4);
     if (seed >= 4294967296 || mask >= 2 ** limit || index > limit) return null;
@@ -73,6 +79,7 @@ export function decode(raw: string): Itinerary | null {
       owned: roster.filter((r, i) => Math.floor(mask / 2 ** i) % 2 === 1),
       expanded: true,
       legacy27,
+      ...(east ? { east } : {}),
     };
   }
   if (!/^WX[A-Z0-9]{14}$/.test(text) || check(text.slice(2, -1)) !== text.slice(-1)) return null;
@@ -123,7 +130,7 @@ export function bulletin(now = Date.now()) {
   const rng = random(Math.imul(day, 0x357af12d));
   const seed = Math.floor(rng() * 4294967296);
   const mark = roster[day % roster.length];
-  const it = { seed, mark, first: false, remote: true, owned: [], expanded: true };
+  const it = { seed, mark, first: false, remote: true, owned: [], expanded: true, east: true };
   return { day, date, it, code: encode(it) };
 }
 
@@ -159,7 +166,7 @@ function displayTime(seconds: number) {
 export function dayInfo(s: Save, day: number) {
   return s.dayWon === day ? `最快 ${displayTime(s.dayBest / 10)}` : '今日首次带回额外奖励 2 合金';
 }
-export const depart = (it: Itinerary) => zone(streetStarts(it.first, random(it.seed))[0]);
+export const depart = (it: Itinerary) => zone(streetStarts(it.first, random(it.seed), !!it.east)[0]);
 const label = (it: Itinerary) => `${it.mark ? `追猎 ${names[it.mark]}` : '自由行动'} · ${depart(it)} 出生`;
 export function readTicket(raw: string) {
   const it = decode(raw);

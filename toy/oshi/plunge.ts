@@ -1,9 +1,10 @@
+import { altitude } from './relief';
 import type { Game } from './game';
 import type { Actor } from './entity';
 import { clamp, delta, angle } from './world';
 
 export const plungeCost = 30;
-export const plungeDrop = (p: Actor) => clamp(p.jumpHigh - p.y, 0, 6);
+export const plungeDrop = (p: Actor) => clamp(p.jumpHigh - altitude(p), 0, 6);
 export const plungeReach = (p: Actor) => 2.32 + 0.12 * plungeDrop(p);
 
 export function startPlunge(g: Game) {

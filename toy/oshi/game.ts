@@ -1,3 +1,4 @@
+import { wildlife, populate, dealWildReward, wildStrike, awaken } from './wildlife';
 import { traffic } from './traffic';
 import { createOuting, outingTick, outingPrompt } from './outing';
 import { canCall, dispatchState, dispatchTick } from './dispatch';
@@ -10,6 +11,7 @@ import { gravity, jumpButton, leap } from './jump';
 import { Recovery, carry, dropBeside, downed, putDown, selectDown } from './capture';
 import { bulletin, draw, encode, Itinerary, logVisit, streetStarts, Visit } from './itinerary';
 import { quickExit } from './nav';
+import { isBasement } from './river-ground';
 import { dock, grab, jumpOff, zipState, zipStep } from './zip';
 import { fallen, insideRing, lesson, Practice, spar } from './practice';
 import { counterState, opening, startCounter, counterStep } from './counter';
@@ -23,7 +25,8 @@ import { minions, patrol, Impact, barrage, groundAttacks } from './patrol';
 import { manifest, incoming, courier, ready, claim, dropped } from './courier';
 import { album, absorbed, has, multiplier, points, tickAlbum } from './stamps';
 import { arts, Art } from './arts';
-import { outerDoors } from './district';
+import { outerDoors, districtDoors, bridgeWalkExit, padDistance, doorSeedPoint } from './district';
+import { eastCache } from './east-plan';
 import { sailing, ferryState, dockPrompt, call } from './voyage';
 import { defaults, place, production } from './industry';
 import {
@@ -66,9 +69,12 @@ export const specs = [
 export const fresh = () => ({
   ...defaults(),
   dates: [] as Role[],
+  homeDates: {} as Partial<Record<Role, number>>,
+  lastEvening: null as { role:Role; chapter:number } | null,
   mopeds: 0,
   van: false,
   foundPassage: false,
+  loftVisited: false,
   clears: 0,
   soloClears: 0,
   pastimes: {} as Partial<Record<Role, import('./loft').Activity>>,
@@ -121,7 +127,7 @@ export type Mode =
   | 'archive'
   | 'book'
   | 'hunt';
-export const title = (a: Actor) => a.chief || (a.machine
+export const title = (a: Actor) => (a.wild ? wildlife[a.wild].name : a.chief || (a.machine
     ? '扫地机器人'
     : a.boss
       ? '夜巡魔王'
@@ -129,10 +135,10 @@ export const title = (a: Actor) => a.chief || (a.machine
         ? '夜运追兵'
         : a.role === 'imp'
           ? minions[a.breed]
-          : names[a.role]);
+          : names[a.role]));
 export const itemNames = ['矿石', '急救包', '武器箱', '稀有矿芯'];
 export type Loot = Point & { kind: number; value: number; taken: boolean; gun: number };
-export type Event = { p: Point; type: string; text: string; color: string; yaw?: number; weapon?: number };
+export type Event = { p: Point; type: string; text: string; color: string; yaw?: number; weapon?: number; radius?:number };
 export class Game {
   mode: Mode = 'title';
   seed = 1;
@@ -249,7 +255,8 @@ export class Game {
       ? !!prior.expanded
       : !first || (mark !== null && !original.includes(mark)) || owned.some((id) => !original.includes(id));
     this.legacy27 = !!prior?.legacy27;
-    this.ticket = encode({ legacy27: this.legacy27, seed, mark, first, owned, remote: remotePlan, expanded: this.expanded });
+    const east = prior ? !!prior.east : this.expanded;
+    this.ticket = encode({ east, legacy27: this.legacy27, seed, mark, first, owned, remote: remotePlan, expanded: this.expanded });
     const day = bulletin();
     this.daily = day.code === this.ticket ? day.day : 0;
     this.weather = first ? 0 : seed % 3;
@@ -257,7 +264,7 @@ export class Game {
     this.rng = random(seed);
     this.pitch = 0.18;
     const shuffle = <T>(a: T[]) => draw(a, this.rng);
-    const spawn = streetStarts(first, this.rng);
+    const spawn = streetStarts(first, this.rng, east);
     const p = actor('cookie', spawn[0], 0);
     this.player = p;
     p.max += this.save.level * 9 + (this.save.dreams ? 12 : 0);
@@ -280,7 +287,9 @@ export class Game {
     for (const [x, z, degrees, pitch] of [
       [33, -54, -90, 0.12],
       [43, 130, -135, 0.12],
-      [115, 119, -12, -0.116],
+      [115, 119, 59, -0.078],
+      [199, 72, -35, -0.144],
+      [178, -24, 90, -0.044],
       [27, 42, -67, 0.039],
       [88, 46, 104, -0.12],
       [-60, 28, 90, -0.086],
@@ -350,12 +359,11 @@ export class Game {
     }
     // Independent shuffle leaves the inner district seed stable.
     const edge = random(mixSeeds(seed, 0x7bd4036));
-    const pool = outerCaches.slice();
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(edge() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    for (let i = 0; i < 45; i++) {
+    // Keep the original 45 stashes in place, including their contents.
+    const pool = draw(outerCaches.slice(0, -eastCache.length), edge).slice(0, 45);
+    const eastSeed = random(mixSeeds(seed, 0xeca573));
+    pool.push(...draw(outerCaches.slice(-eastCache.length), eastSeed).slice(0, 11));
+    for (let i = 0; i < pool.length; i++) {
       const v = pool[i];
       this.loot.push({
         ...v,
@@ -364,12 +372,15 @@ export class Game {
         taken: false,
         gun: 1 + Math.floor(edge() * 5),
       });
-      if (i % 3 === 0 && range(v, p) > 10) this.actors.push(patrol(actor('imp', v, this.actors.length), seed));
+      if (i < 45 && i % 3 === 0 && range(v, p) > 10) this.actors.push(patrol(actor('imp', v, this.actors.length), seed));
     }
+    populate(this);
     for (const d of outerDoors
-      .slice()
-      .sort((a, b) => range(p, b) - range(p, a))
+      .slice(0, east || first ? outerDoors.length : 4)
+      .sort((a, b) => range(p, doorSeedPoint(b)) - range(p, doorSeedPoint(a)))
       .slice(0, 3)) this.doors.push(d);
+    this.doors.push(...districtDoors);
+    if (!this.doors.includes(bridgeWalkExit)) this.doors.push(bridgeWalkExit);
     const rival = this.actors[2];
     const local = this.loot.filter((l) => l.y === 0 && range(l, p) < 12).sort((a, b) => range(a, p) - range(b, p));
     if (mark) this.hunt = accept(this, rival);
@@ -399,6 +410,7 @@ export class Game {
       text,
       color,
       yaw: (p as Actor).yaw,
+      radius: (p as Impact).radius,
       weapon: (p as Actor).weapon,
     });
   }
@@ -475,6 +487,17 @@ export class Game {
     p.charge = Math.min(100, old + n);
     if (p.charge === 100 && old < 100) this.fx(p, 'ready', 'C · 战技就绪', arts[p.weapon].color);
   }
+  // Until the first crossing, N and the HUD must agree on a reachable
+  // exit without disclosing the route through Wuyi Lu.
+  get beforeCrossing() {
+    return !this.save.foundPassage && this.player.z > -124 && !isBasement(this.player);
+  }
+  unknownCrossing(q:Point) {
+    return this.beforeCrossing && q.z < -124;
+  }
+  get knownDoors() {
+    return this.beforeCrossing ? this.doors.filter(d => !this.unknownCrossing(d)) : this.doors;
+  }
   navigateExit() {
     if (this.dream || this.practice) return;
     if (this.roaming) {
@@ -485,7 +508,7 @@ export class Game {
     }
     const t = this.focus;
     const current = t && this.doors.some((d) => range(d, t) < 0.1);
-    const next = current ? null : quickExit(this.player, this.doors);
+    const next = current ? null : quickExit(this.player, this.knownDoors);
     this.focus = next;
     this.say(next ? `步行撤离 · ${next.name}` : '已取消导航', 1.55);
   }
@@ -722,7 +745,7 @@ export class Game {
     const loot = this.loot
       .filter((l) => !l.taken && range(l, p) < 2.75 && visible(p, l))
       .sort((a, b) => range(a, p) - range(b, p))[0];
-    const door = this.doors.find((d) => range(d, p) < 3.6);
+    const door = this.doors.find((d) => padDistance(p, d) < 3.6);
     const shop = stores.find((s, i) => range(p, s) < 2.36 && !this.visited.includes(i) && visible(p, s));
     const power = !this.powered && range(p, circuits[this.power]) < 2.45 && visible(p, circuits[this.power]);
     const safe = !this.open && range(p, vault) < 2.7 && visible(p, vault);
@@ -795,7 +818,7 @@ export class Game {
       if (['light', 'heavy', 'parry', 'block', 'art', 'plunge'].includes(p.act)) this.act(p, 'idle', 0);
     }
     this.chosenId = -1;
-    if (!this.focus || 'pursuit' in this.focus || range(this.focus, p) < 3) this.focus = quickExit(p, this.doors);
+    if (!this.focus || 'pursuit' in this.focus || range(this.focus, p) < 3) this.focus = quickExit(p, this.knownDoors);
     noise(this, p, installed(this.save, 4) ? 9 : 26, 0);
     this.say(
       `${previous ? '换俘' : '已俘获'} ${title(down)} · ${this.handsFull ? '公主抱 · Y 放下再战' : '背负中 · 可自由战斗'}`,
@@ -848,7 +871,7 @@ export class Game {
       this.say(shop.bonus);
     } else if (loot) this.take(p, loot);
   }
-  hit(a: Actor, b: Actor, heavy: boolean, art?: Art, burst = false, ally = false) {
+  hit(a: Actor, b: Actor, heavy: boolean, art?: Art, burst:boolean | number = false, ally = false) {
     if (!live(b) || b.zipping) return;
     const p = this.player;
     if ((a === p || a.ally) && (b === p || b.ally)) return;
@@ -947,7 +970,7 @@ export class Game {
               multiplier(this, b, !!art),
           )
         : burst
-          ? 22
+          ? typeof burst === 'number' ? burst : 22
           : Math.round(moves[a.tech].damage * (1 + a.elite * 0.105));
     let dmg = b === p ? absorbed(this, raw) : raw;
     if (a.wave) dmg = Math.round(dmg * (a.boss ? 1.16 : 1.1));
@@ -983,7 +1006,7 @@ export class Game {
             (has(this, 3) ? 2 : 1)
         : 18;
     if (art === arts[p.weapon] && p.weapon === 5) p.hp = Math.min(p.max, p.hp + 8);
-    if (art === arts[p.weapon] && p.weapon === 4 && !b.boss) {
+    if (art === arts[p.weapon] && p.weapon === 4 && !b.boss && b.wild !== 'xingsha') {
       const dir = angle(p, b);
       for (let i = 0; i < 8; i++) move(b, Math.sin(dir) * 0.22, -Math.cos(dir) * 0.22);
     }
@@ -1028,14 +1051,15 @@ export class Game {
       }
       if (finaleKO(this, b)) return;
       if (a === p && !b.spent) {
-        points(this, b.boss ? 84 : b.role === 'imp' ? 16 : 33);
+        points(this, b.wild ? (b.wild === 'xingsha' ? 105 : 32) : b.boss ? 84 : b.role === 'imp' ? 16 : 33);
+        if (b.wild) dealWildReward(this, b);
         if (has(this, 4)) {
           p.hp = Math.min(p.max, p.hp + 18);
           p.stamina = Math.min(100, p.stamina + 16);
           this.fx(p, 'pick', '+18', '#96ffbe');
         }
       }
-      const amount = b.bag + (b.spent ? 0 : b.boss ? 100 : b.role === 'imp' ? 6 : 20);
+      const amount = b.bag + (b.spent ? 0 : b.wild ? wildlife[b.wild].ore : b.boss ? 100 : b.role === 'imp' ? 6 : 20);
       a.bag += amount;
       b.bag = 0;
       if (a === p) {
@@ -1074,7 +1098,7 @@ export class Game {
       this.fx(b, 'break', '破势');
     } else if (
       !punish &&
-      !b.boss &&
+      !b.boss && b.wild !== 'xingsha' &&
       (b === p || b.role === 'imp' || heavy) &&
       b.act !== 'heavy' &&
       b.act !== 'art'
@@ -1098,12 +1122,13 @@ export class Game {
     if (dive) this.fx(p, 'plunge', '', '#67ffe3');
     else this.fx(a, art ? 'art' : heavy ? 'heavy' : 'slash', '', art?.color);
     noise(this, a, art ? 29 : heavy ? 19 : 11, a.id);
+    if (a.wild && wildStrike(this, a)) return;
     for (const b of this.actors) {
       if (
         !live(b) ||
         b === a ||
         (a.role === 'imp' && b.role === 'imp') ||
-        range(a, b) > reach + (b.machine ? 1.27 : 0) ||
+        range(a, b) > reach + (b.machine ? 1.27 : b.wild === 'xingsha' ? 0.58 : 0) ||
         Math.abs(b.y - a.y) > (dive ? 1.05 : 1.95)
       ) continue;
       if (Math.abs(delta(a.yaw, angle(a, b))) > arc || !visible(a, b)) continue;
@@ -1135,7 +1160,8 @@ export class Game {
 
   travel(a: Actor, yaw: number, speed: number, dt: number) {
     if (a.slow > 0) speed *= 0.63;
-    move(a, Math.sin(yaw) * speed * dt, -Math.cos(yaw) * speed * dt);
+    if (a.wild === 'xingsha' && a.z < 66.5 && Math.cos(yaw) > 0) return;
+    move(a, Math.sin(yaw) * speed * dt, -Math.cos(yaw) * speed * dt, a.wild === 'xingsha' ? 0.88 : 0.37);
     a.walk += speed * dt * 2.22;
     a.pace = speed;
   }
@@ -1183,6 +1209,7 @@ export class Game {
     for (const a of this.actors) {
       a.pace = 0;
       if (a.act === 'out') continue;
+      if (a.wild) awaken(this, a);
       if (a.boss && a.phase === 1 && a.hp <= a.max * 0.5) {
         a.phase = 2;
         a.sequence = 0;
@@ -1205,6 +1232,18 @@ export class Game {
           a.act = 'idle';
           a.immune = 0.8;
           a.posture = 0;
+          // A rival can get up several times in a raid. Don't leave her
+          // locked into the same losing fight at a den until one side dies.
+          const predator = this.actors[a.downBy];
+          if (predator?.wild && live(predator) && this.doors.length && range(a, predator) < 24) {
+            a.escaping = 5.6;
+            a.alert = 0;
+            a.heard = 0;
+            a.target = -1;
+            a.goal = null;
+            a.repath = 0;
+            a.brain = 0;
+          }
         }
         continue;
       }
@@ -1303,7 +1342,7 @@ export class Game {
         const b = this.actors[j];
         if (!live(b) || b.act === 'roll' || Math.abs(a.y - b.y) > 1.5) continue;
         const r = dist(a, b);
-        const push = ((b.machine || a.machine ? 2.96 : b.boss || a.boss ? 1.45 : 1.03) - r) * 0.5;
+        const push = ((b.machine || a.machine ? 2.96 : b.wild === 'xingsha' || a.wild === 'xingsha' ? 1.59 : b.boss || a.boss ? 1.45 : 1.03) - r) * 0.5;
         if (push <= 0) continue;
         const dx = ((a.x - b.x) / (r || 1)) * push;
         const dz = ((a.z - b.z) / (r || 1)) * push;
@@ -1328,7 +1367,8 @@ export class Game {
       }
     }
     if (this.practice) {
-      this.actors.forEach(insideRing);
+      if (this.practice.site) groundAttacks(this, dt);
+      else this.actors.forEach(insideRing);
       return;
     }
     groundAttacks(this, dt);
@@ -1350,7 +1390,7 @@ export class Game {
     this.alarm -= dt;
     if (this.extractAt >= 0) {
       this.extract -= dt;
-      if (range(p, this.doors[this.extractAt]) > 3.8) {
+      if (padDistance(p, this.doors[this.extractAt]) > 3.8) {
         this.extractAt = -1;
         this.say('离开绿圈 · 撤离中断');
       } else if (this.extract <= 0) this.finish(true, '成功撤离');

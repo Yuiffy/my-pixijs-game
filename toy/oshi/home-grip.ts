@@ -65,3 +65,47 @@ export function grip(
   palm.getWorldPosition(hand);
   aim(lower, elbow, hand, goal);
 }
+
+type Digit = { b: T.Object3D; rest: T.Quaternion };
+const carrying = new WeakMap<Puppet, Digit[]>();
+const fingers = ['Index', 'Middle', 'Ring', 'Pinky'];
+export function wrap(b: Puppet, sideName: 'Left' | 'Right', gain: number) {
+  const side = sideName === 'Left' ? -1 : 1;
+  const id = `${sideName}Hand`;
+  if (!b.rig.has(`${id}Index1`)) return;
+  if (!carrying.has(b)) {
+    const joints: Digit[] = [];
+    for (const [key, q] of b.rig) if (/Hand(Thumb|Index|Middle|Ring|Pinky)[123]$/.test(key)) joints.push(q);
+    carrying.set(b, joints);
+  }
+  // Grip with curled fingers instead of pressing a flat palm through a cord.
+  for (const finger of fingers) {
+    const k = id + finger;
+    const g = gain * side * (finger === 'Index' ? 0.89 : 1);
+    b.turn(`${k}1`, 0, 0, g * 0.56);
+    b.turn(`${k}2`, 0, 0, g * 0.966);
+    b.turn(`${k}3`, 0, 0, g * 0.683);
+  }
+  b.turn(`${id}Thumb1`, 0.211 * gain, -0.264 * gain * side, 0.154 * gain * side);
+}
+const secondary = [
+  'Neck',
+  'Hips',
+  'Spine1',
+  'LeftShoulder',
+  'RightShoulder',
+  'LeftFoot',
+  'RightFoot',
+  'LeftHand',
+  'RightHand',
+];
+// Called after recording the last pose. Puppet.update authors the main
+// joints but some clips additionally turn hips, neck, ankles and fingers.
+export function releasePose(b: Puppet) {
+  for (const key of secondary) {
+    const bone = b.rig.get(key);
+    if (bone) bone.b.quaternion.copy(bone.rest);
+  }
+  const list = carrying.get(b);
+  if (list) for (const j of list) if (!j.b.quaternion.equals(j.rest)) j.b.quaternion.copy(j.rest);
+}

@@ -56,8 +56,8 @@ for (const [i, walk] of walks.entries())
     }
     check.equal(g.stroll, null, walk.name);
     check.equal(stops, walk.stops.length);
-    check.equal(zone(p), i ? '曙光中路 · D口' : '金鱼巷');
-    check.equal(p.y, 0);
+    check.equal(zone(p), ['金鱼巷','曙光中路 · D口','柳州博物馆','滨江东路 · 亲水步道','客运码头','解放南路北口'][i]);
+    check.equal(p.y, i===3||i===4?-6:0);
   }
 roam(g);
 Object.assign(g.player, point(zips[0].x, zips[0].z, zips[0].y));

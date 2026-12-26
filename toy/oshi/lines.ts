@@ -1,3 +1,4 @@
+import { altitude } from './relief';
 import * as T from 'three';
 import type { Game } from './game';
 import { point, Point, range, visible } from './world';
@@ -21,7 +22,7 @@ export class Lines {
       const nodes = [];
       for (let j = 0; j <= 28; j++) {
         const q = track(i, j / 28);
-        nodes.push(new T.Vector3(q.x, q.y + 1.91, q.z));
+        nodes.push(new T.Vector3(q.x, altitude(q) + 1.91, q.z));
       }
       const path = new T.CatmullRomCurve3(nodes);
       add(new T.TubeGeometry(path, 44, wire, 6, false), iron, 0, 0, 0);
@@ -33,7 +34,7 @@ export class Lines {
         const q = j ? s.end : s;
         const h = j ? 2.28 : 3.95;
         const stand = new T.Group();
-        stand.position.set(q.x, q.y, q.z);
+        stand.position.set(q.x, altitude(q), q.z);
         stand.rotation.y = pi - s.heading;
         this.spans.add(stand);
         const posts = kit();
@@ -94,7 +95,7 @@ export class Lines {
       // Keep the cable visible at the trolley while riding a zip line.
       const dx = p.x - camera.x;
       const dz = p.z - camera.z;
-      const boom = Math.hypot(dx, dz, p.y + 1.4 - camera.y);
+      const boom = Math.hypot(dx, dz, altitude(p) + 1.4 - camera.y);
       this.cableFade.value = p.zipping ? 3.9 : Math.max(4, boom + 1.45);
       for (let i = 0; i < 2 * zips.length; i++) {
         const stand = this.spans.children[i];

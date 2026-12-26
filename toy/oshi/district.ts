@@ -1,3 +1,8 @@
+import type { Point } from './world';
+import { altitude, bankSkew } from './relief';
+import { signCorners } from './avenues';
+import { northern, northernStairs, northEdge, cityLimit } from './north-plan';
+import { eastern, eastCache, easternStairs, eastLand } from './east-plan';
 import { shore, waterline } from './river-ground';
 import { marketPlan, marketStairs } from './market-plan';
 import { links, Footprint } from './elevated';
@@ -16,16 +21,20 @@ const tree = (x: number, z: number) => prop(x, z, 'tree', 2.2, 2.2, 0.68);
 const ramp = (x: number, z: number, dx: number, dz: number, width = 4, y = 0) => links.push({ x, z, dx, dz, width, y });
 // Outer edge, with no gap through the backdrop.
 block(-155, -124, -150, 154, 36);
-block(150, -124, 155, 154, 29);
-block(-150, -125, -54, -120, 38);
+block(150, -124, 155, -85, 29);
+// Open the west part of Wuyi Road to the actual Longcheng junction.
+// The shop fronts stop short of the stairs. The through lanes stay one-way.
+block(-150, -125, -133, -117, 24);
+block(-136, -157, -132, -136, 23);
 block(54, -125, 150, -120, 38);
 // Open the axial view from Jiefang towards the fountain. The road
 // continues into underpasses, so vehicles never spawn in the open.
-for (const x of [-58, 58]) {
+for (const x of [-136, 58]) {
   block(x - 4, -137, x + 4, -124, 10, 'fixture', 5);
-  block(x - 4, -213, x + 4, -137, 5, 'fixture');
 }
-block(-54, -220, 54, -213, 5, 'fixture');
+block(-79.59, -123.76, -79.41, -123.58, 4.52, 'fixture');
+district.push(...northern);
+links.push(...northernStairs);
 block(-15, -213, 15, -205, 1.12, 'fixture');
 block(-3, -212, 3, -206, 14, 'fixture');
 block(9.25, -147.7, 10.75, -146.3, 2.7, 'callbox');
@@ -34,8 +43,12 @@ export const pearlGardens: number[][] = [];
 for (const k of [-1, 1]) {
   block(8.1 * k - 0.17, -139.74, 8.1 * k + 0.17, -139.4, 5.58, 'fixture');
   block(5.6 * k - 0.09, -123.76, 5.6 * k + 0.09, -123.58, 4.52, 'fixture');
-  for (const x of [15, 31, 47]) block(x * k - 0.07, -136.99, x * k + 0.07, -136.85, 6.84, 'fixture');
-  for (const z of [-161, -174, -187, -200]) pearlGardens.push([46 * k, z, 5.8, 9.2]);
+  for (const x of k < 0 ? [15, 31, 47, 60, 81, 105, 126] : [15, 31, 47]) block(x * k - 0.07, -136.99, x * k + 0.07, -136.85, 6.84, 'fixture');
+  for (const z of [-161, -174, -187, -200]) {
+    if (k === 1 && z === -161) pearlGardens.push([40, -161, 5, 7]);
+    else if (k === 1 && z === -174) pearlGardens.push([46, -176, 5.8, 6.3]);
+    else pearlGardens.push([46 * k, z, 5.8, 9.2]);
+  }
   for (const x of [22, 34, 46]) pearlGardens.push([x * k, -209, 9.4, 5]);
   pearlGardens.push([38 * k, -143.5, 11, 4.2]);
 }
@@ -44,9 +57,17 @@ for (const [x, z, w, d] of pearlGardens) {
   block(x - 0.27, z - 0.27, x + 0.27, z + 0.27, 4.36, 'fixture');
 }
 // Northern pedestrian plaza and bus terminus. Split approaches to the boss.
-block(-150, -120, -100, -81, 35);
-block(-95, -120, -56, -99, 24);
-block(-43, -120, -11, -102, 38);
+// Three blocks west of the bus stop. The outer bends of the stairs
+// sit in the cut-back corners instead of running through shop fronts.
+block(-150, -117, -140, -81, 28);
+block(-140, -100, -106, -81, 26);
+block(-114, -106, -105, -102, 16);
+block(-113, -120, -102, -113, 21);
+block(-94, -112, -90, -104, 12);
+block(-76, -112, -72, -104, 17);
+block(-64, -105, -55, -101, 14);
+block(-64, -120, -53, -113, 23);
+block(-44, -120, -17, -102, 38);
 // Jinyu Lane is one block north of Gongyuan Road, separate from Wuxing.
 block(10, -120, 51, -115, 14);
 block(10, -107, 30, -101, 12);
@@ -55,19 +76,25 @@ block(22, -94, 30, -90, 9);
 block(39, -94, 43, -90, 9);
 block(59, -120, 91, -94, 24);
 block(100, -120, 150, -86, 32);
-block(-100, -95, -57, -90, 8);
+block(-97, -94, -91, -91, 8);
+block(-82, -94, -76, -91, 9);
+block(-67, -96, -57, -90, 8);
 block(-42, -95, -23, -90, 11);
 
 for (const x of [-50, -14, 14, 49]) tree(x, -91);
 for (const x of [-6, 6]) prop(x, -103, 'bus', 3, 10.5, 3.5);
-prop(0, -112, 'island', 5, 3, 1.4);
+prop(4.2, -115, 'island', 4, 2, 1.4);
 // West market. Access from the roofs via the west stair.
 block(-150, -72, -126, -35, 18);
-block(-119, -78, -93, -57, 14);
-block(-119, -51, -94, -28, 11);
+block(-119, -78, -107, -57, 14);
+block(-107, -67, -93, -57, 14);
+block(-97, -83, -92, -75, 12);
+block(-119, -51, -106, -28, 11);
+block(-106, -51, -94, -40, 11);
+block(-98, -39, -94, -30, 11);
 block(-150, -27, -134, -9, 21);
 block(-127, -21, -107, -9, 18);
-block(-99, -20, -91, -10, 13);
+block(-100, -22, -91, -17, 13);
 block(-150, 11, -131, 38, 13);
 block(-125, 10, -104, 23, 16);
 block(-97, 10, -91, 39, 17);
@@ -82,18 +109,19 @@ for (let z = 55; z < 76; z += 5) {
   prop(-121, z);
   prop(-109, z);
 }
-for (const x of [-126, -88]) tree(x, 44);
+for (const x of [-126, -91.7]) tree(x, 44);
 for (const x of [-146, -130, -109, -95]) prop(x, -4);
-for (const z of [-66, -38, -16, 20]) tree(-87, z);
+for (const z of [-66, -38, -16, 20]) tree(z === 20 ? -89.65 : -91.5, z);
 // East: service lanes and rooftop hotel gardens.
 block(92, -78, 124, -58, 25);
 block(131, -80, 150, -43, 21);
 block(94, -50, 108, -30, 37);
-block(116, -51, 124, -12, 29);
-block(131, -34, 150, -10, 19);
-block(94, -22, 109, -11, 19);
+block(116, -51, 124, -27, 29);
+block(116, -15, 124, -8, 10);
+block(131, -34, 150, -27, 19);
+block(131, -14, 150, -9, 10);
+block(94, -15, 109, -9, 19);
 block(94, 10, 113, 25, 21);
-block(122, 10, 150, 32, 24);
 block(93, 39, 116, 62, 4.5, 'podium');
 // The hotel terrace overlooks the southern arch. Two stairs climb
 // to the ninth-metre terrace, with a covered return path beneath it.
@@ -138,38 +166,28 @@ for (const z of [-54, -26, 3, 34, 63]) tree(88, z);
 prop(125, -3, 'bus', 10.5, 3, 3.5);
 prop(104, 6);
 prop(137, 6);
-prop(118, 17);
+prop(114.3, 17);
 // Shuguang Road, short blocks between the pedestrian zone and the riverfront.
 block(-84, 91, -51, 112, 27);
 block(-43, 85, -17, 110, 16);
 block(-9, 94, 8, 111, 14);
-block(19, 84, 43, 106, 23);
-block(53, 86, 78, 112, 19);
-// Dongmen faces the river. There are two approaches over the wall,
-// and two side lanes in addition to the arched passage below it.
-block(87, 96, 110.6, 105, 4.5, 'rampart');
-block(115.4, 96, 141, 105, 4.5, 'rampart');
-block(110.6, 96, 115.4, 105, 0.62, 'rampart', 3.88);
-for (const x of [105, 109, 117, 121]) for (const z of [97.4, 103.6]) prop(x, z, 'lacquer', 0.48, 0.48, 4.38, 4.5);
-block(104, 96, 122, 105, 5.2, 'pavilion', 8.88);
-for (const [a, b, z] of [
-  [87, 92, 96],
-  [98, 103, 96],
-  [123, 141, 96],
-  [87, 103, 104.55],
-  [123, 131, 104.55],
-  [137, 141, 104.55],
-]) {
-  block(a, z, b, z + 0.45, 0.95, 'merlon', 4.5);
-}
-ramp(95, 84, 0, 1, 5);
-ramp(134, 117, 0, -1, 5);
-for (const x of [-79, -48, -24, 26, 50, 76, 104, 132]) tree(x, 119);
-for (const x of [-73, -41, 8, 34, 83, 123]) prop(x, 115, 'car', 4.8, 2.1, 1.51);
-for (const x of [-60, -21, 15, 60, 118]) prop(x, 81);
-prop(14, 97);
+block(19, 91, 43, 106, 23);
+block(54, 91, 78, 112, 19);
+for (const [x, z] of signCorners) prop(x, z, 'fixture', 0.235, 0.235, 3.99);
+district.push(...eastern);
+links.push(...easternStairs);
+for (const x of [-79, -48, -24, 26, 50, 76, 104, 132]) tree(x, x > 45 ? 121 : 119);
+for (const x of [-73, -41, 8, 34, 83, 123]) prop(x, x > 45 ? 113.3 : 115, 'car', 4.8, 2.1, 1.51);
+for (const [x, z] of [[-60, 81], [-21, 77.3], [14, 77.7], [61, 81], [114.3, 79.7]]) prop(x, z);
+prop(16.92, 98.4);
 prop(-14, 103);
-prop(3, 89, 'bus', 10.5, 3, 3.5);
+prop(-1.62, 89, 'bus', 10.5, 3, 3.5);
+// The stop faces the crossing. Cover the bench, rear panel and uprights.
+// The playable escape circle at (0, 79) stays clear in both directions.
+block(-9.8, 76.76, -3.2, 77.01, 2.84, 'fixture');
+block(-8.35, 77, -4.65, 77.59, 0.81, 'fixture');
+block(-10.08, 76.4, -2.92, 78.62, 0.27, 'fixture', 2.74);
+block(-10.87, 78.25, -10.61, 78.51, 3.44, 'fixture');
 // North abutment. Two independent routes to the bridge and an open underpass.
 ramp(-88, 108, 0, 1, 8);
 block(-90.52, 76.5, -85.48, 86.65, 0.32, 'fixture', 3.98);
@@ -278,8 +296,9 @@ export const booths = [
 export const offset = (x: number) => x + (x < 0 ? -1.57 : 1.57);
 for (const [x, z, y] of booths) prop(offset(x), z, 'fixture', 1.26, 0.73, 1.83, y);
 export const onLand = (x: number, z: number) => {
-  if (x <= -150 || x >= 150 || z <= -213 || z > 175.85) return false;
-  if (z <= -120) return Math.abs(x) < 54;
+  if (x >= 150) return eastLand(x, z);
+  if (x <= -150 || z <= northEdge || z > 175.85) return false;
+  if (z <= -120) return x > -cityLimit(z) && x < (z < -157 ? cityLimit(z) : 54);
   if (z < 153) return true;
   const a = Math.abs(x);
   return z >= 165 ? a < 24 : a > 12 && a < 20;
@@ -293,7 +312,8 @@ export const outerZones = [
   ['东街口', 120, 0],
   ['观景酒店', 104, 53],
   ['南口街区', -14, 87],
-  ['东门街区', 91, 90],
+  ['江边骑楼', 109, 98],
+  ['东门街区', 185, 48],
   ['桥西绿地', -106, 128],
   ['观江平台', 0, 119],
   ['桥西步道', -104, 141],
@@ -304,11 +324,11 @@ export const outerZones = [
 ] as const;
 export const outerBoxes = [
   [-51, -96],
-  [-9, -111],
+  [-20, -99],
   [19, -111],
   [54, -87],
   [47, -109],
-  [-92, -75],
+  [-90, -77],
   [-90, -33],
   [-107, -25],
   [-102, 3],
@@ -322,7 +342,7 @@ export const outerBoxes = [
   [89, -69],
   [125, -55],
   [112, -36],
-  [128, -15],
+  [128, -18],
   [135, 2],
   [119, 21],
   [97, 36],
@@ -365,6 +385,7 @@ export const outerBoxes = [
   [17, 156],
   [-20, 171],
   [6, 169],
+  ...eastCache,
 ];
 export const outerSpawn = [
   [-3, -88],
@@ -377,10 +398,50 @@ export const outerSpawn = [
   [43, 130],
   [-97, 149],
   [115, 119],
+  [199, 72],
+  [178, -24],
 ];
+export const bridgeWalkExit = { x: 239, z: 86, y: waterline, name: '桥下步道' };
 export const outerDoors = [
   { x: -145, z: 2, y: 0, name: '西市公交' },
   { x: 144, z: -3, y: 0, name: '东侧车站' },
-  { x: 139, z: 149, y: waterline, name: '步道东口' },
-  { x: -140, z: 132, y: shore(132), name: '步道西口' },
+  { x: 138, z: 150.27, y: waterline, name: '步道东口' },
+  { x: -138, z: 131.5, y: shore(131.5), name: '步道西口' },
+  bridgeWalkExit,
+];
+
+// Existing route codes rank the quay exits from their original survey
+// points, before centering the rings on the flat part of the promenade.
+export function doorSeedPoint(d:Point) {
+  if (d === outerDoors[2]) return { x: 139, z: 149, y: d.y };
+  if (d === outerDoors[3]) return { x: -140, z: 132, y: d.y };
+  return d;
+}
+// The lower terraces are only 5 m wide. Fit the ring to the walkway, and
+// use that same local coordinate frame for E, cancellation and AI exits.
+const streetPad = { yaw: 0, scale: 1 };
+const bankPad = { yaw: 0, scale: 0.52 };
+const bendPad = { yaw: Math.atan(bankSkew), scale: 0.44 };
+export function exitPad(d:Point) {
+  return d.y >= 0 ? streetPad : d.x > 150 ? bendPad : bankPad;
+}
+export function padDistance(q:Point, d:Point) {
+  const { yaw, scale } = exitPad(d);
+  const dx = q.x - d.x;
+  const dz = q.z - d.z;
+  const height = altitude(q) - altitude(d);
+  if (!yaw) return Math.hypot(dx, dz / scale, height);
+  const along = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+  const side = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / scale;
+  return Math.hypot(along, side, height);
+}
+
+// Always open. Keep them outside the old random draw so saved route codes
+// retain their original objectives, loot, opponents and six earlier exits.
+export const districtDoors = [
+  { x: 0, z: -254, y: 0, name: '步步高中庭' },
+  { x: -63, z: -190, y: 0, name: '艺术中心前庭' },
+  { x: 64, z: -190, y: 0, name: '博物馆前庭' },
+  { x: 188, z: 43, y: 0, name: '东门城楼北侧' },
+  { x: 228, z: -45, y: 0, name: '文惠路街口' },
 ];

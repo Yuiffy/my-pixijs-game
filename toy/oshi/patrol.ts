@@ -1,3 +1,4 @@
+import type { Field } from './wildlife';
 import type { Actor, Game } from './game';
 import { point, Point, range, clear, floor, visible, mixSeeds } from './world';
 
@@ -10,7 +11,7 @@ export function patrol(a: Actor, seed: number) {
   a.hp = a.max;
   return a;
 }
-export type Impact = Point & { delay: number; remaining: number; radius: number; owner: number };
+export type Impact = Point & { delay: number; remaining: number; radius: number; owner: number;field?:Field };
 export function barrage(g: Game, a: Actor) {
   const target = g.actors[a.target];
   if (!target || range(a, target) > 25) return;
@@ -33,15 +34,30 @@ export function barrage(g: Game, a: Actor) {
 export function groundAttacks(g: Game, dt: number) {
   for (let i = g.bursts.length - 1; i >= 0; i--) {
     const w = g.bursts[i];
+    if (w.field && g.actors[w.owner]?.act === 'out') {
+      g.bursts.splice(i, 1);
+      continue;
+    }
     w.remaining -= dt;
     if (w.remaining > 0) continue;
     g.bursts.splice(i, 1);
     const a = g.actors[w.owner];
-    if (a.act === 'out') continue;
-    g.fx(w, 'burst', '', '#ff593e');
+    if (!a || a.act === 'out') continue;
+    const { field } = w;
+    if (field && a.wild) {
+      const tint = field.style === 'clock' ? '#ffc579' : field.style === 'tide' ? '#87eaff' : '#ff81da';
+      g.fx(w, field.style, '', tint);
+      if (field.style === 'clock' && range(g.player, w) < 14) g.shake = 0.19;
+    } else g.fx(w, 'burst', '', '#ff593e');
     for (const b of g.actors) {
-      if (b.act === 'out' || b.act === 'down' || b.role === 'imp' || range(w, b) > w.radius || !visible(w, b)) continue;
-      g.hit(a, b, true, undefined, true);
+      if (b.act === 'out' || b.act === 'down' || b.role === 'imp') continue;
+      const distance = field ? Math.hypot(w.x - b.x, w.z - b.z) : range(w, b);
+      if (distance > w.radius || (field && distance < field.inner) || !visible(w, b)) continue;
+      if (field) {
+        const h = floor(b.x, b.z, b.y);
+        if (Math.abs(w.y - h) > 1.87 || b.y - h > (field.low ? 0.58 : 1.78)) continue;
+      }
+      g.hit(a, b, true, undefined, field?.damage ?? true);
     }
   }
 }

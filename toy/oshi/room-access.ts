@@ -1,14 +1,14 @@
 import type { Point } from './world';
 
-type Spot = Point & { label: string };
+type Spot = Point & { label: string; act?: string };
 type Rect = [number, number, number, number];
 
 // A player can pass through any gap wider than their collision diameter.
 // Split the floor at the expanded edges instead of rounding narrow gaps to a grid.
-function reach(room: number, spots: Spot[], walls: number[][], decor: number[][]) {
-  const left = (room >= 1 ? -14.34 : -5.34) + 0.31;
-  const right = (room >= 2 ? 14.34 : 5.34) - 0.31;
-  const end = 5.28 - 0.31;
+function reach(room: number, spots: Spot[], walls: number[][], decor: number[][], loft = false) {
+  const left = loft ? 20.43 : (room >= 1 ? -14.34 : -5.34) + 0.31;
+  const right = loft ? 30.55 : (room >= 2 ? 14.34 : 5.34) - 0.31;
+  const end = loft ? 6.57 : 5.28 - 0.31;
   const blocked: Rect[] = [];
   const add = ([x, z, w, d]: number[], pad: number) => {
     const l = Math.max(left, x - w - pad);
@@ -18,6 +18,7 @@ function reach(room: number, spots: Spot[], walls: number[][], decor: number[][]
     if (l < r && a < b) blocked.push([l, r, a, b]);
   };
   // Same floor-level clearance as House.tick, including the expansion doorways.
+  if (loft) add([26, -6.27, 1.25, 0.65], 0.31);
   for (const w of walls) add(w, 0.31);
   for (const w of decor) add(w, 0.3);
   for (const x of [-5.5, 5.5]) for (const z of [-3.14, 3.14]) add([x, z, 0.11, 2], 0.31);
@@ -39,7 +40,7 @@ function reach(room: number, spots: Spot[], walls: number[][], decor: number[][]
       todo.push(i);
     }
   };
-  visit(xs.findIndex((x) => x > 0) - 1 + width * (zs.findIndex((z) => z > 2.28) - 1));
+  visit(xs.findIndex((x) => x > (loft ? 25 : 0)) - 1 + width * (zs.findIndex((z) => z > (loft ? 0 : 2.28)) - 1));
   const found = new Set<Spot>();
   while (todo.length && found.size < spots.length) {
     const i = todo.pop()!;
@@ -50,7 +51,8 @@ function reach(room: number, spots: Spot[], walls: number[][], decor: number[][]
       if (found.has(s)) continue;
       const dx = Math.max(xs[x] - s.x, 0, s.x - xs[x + 1]);
       const dz = Math.max(zs[z] - s.z, 0, s.z - zs[z + 1]);
-      if (dx * dx + dz * dz < 2.1 ** 2) found.add(s);
+      // A visitor must be able to reach the chair's exact approach point.
+      if (dx * dx + dz * dz < (s.act ? 0.026 : 2.1) ** 2) found.add(s);
     }
     if (x > 0) visit(i - 1);
     if (x + 1 < width) visit(i + 1);
@@ -68,19 +70,30 @@ export function roomAccess(walls: number[][]) {
   let last = '';
   let error = '';
   let open: Spot[] = [];
-  return (room: number, spots: Spot[], layout: number[][], footprint: number[]) => {
-    const key = `${room}/${spots.length}`;
+  return (
+    room: number,
+    spots: Spot[],
+    layout: number[][],
+    footprint: number[],
+    seats: Spot[] = [],
+    added: Spot[] = [],
+  ) => {
+    const loft = footprint[0] > 17;
+    const key = [room, spots.length, loft, seats.length].join('/');
     if (previous !== layout || roomKey !== key) {
       previous = layout;
       roomKey = key;
-      open = Array.from(reach(room, spots, walls, layout));
+      const all = seats.filter((q) => (loft ? q.x > 20 && q.x < 31 : q.x < 17));
+      if (!loft) all.push(...spots);
+      open = Array.from(reach(room, all, walls, layout, loft));
       last = '';
     }
-    const cell = footprint.join('/');
+    const cell = footprint.join('/') + added.map((q) => `${q.x}_${q.z}`).join('/');
     if (last !== cell) {
       last = cell;
-      const after = reach(room, open, walls, [...layout, footprint]);
-      const lost = open.find((s) => !after.has(s));
+      const destinations = [...open, ...added];
+      const after = reach(room, destinations, walls, [...layout, footprint], loft);
+      const lost = destinations.find((s) => !after.has(s));
       error = lost ? `会堵住通道 · ${lost.label}` : '';
     }
     return error;

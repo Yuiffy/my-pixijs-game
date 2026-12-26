@@ -1,3 +1,4 @@
+import { datum } from './relief';
 import * as T from 'three';
 import { timing } from './combat';
 import { arts } from './arts';
@@ -221,7 +222,7 @@ export function strikes() {
     roof = Infinity;
     if (dive && a.jumping && Number.isFinite(head)) {
       // v²/(2g) estimates the remaining rise for the visual pose only.
-      const crest = Math.min(head, Math.max(a.jumpHigh, a.y + Math.max(0, a.vy) ** 2 / (2 * 21)));
+      const crest = Math.min(head, Math.max(a.jumpHigh - datum(a.x, a.z), a.y + Math.max(0, a.vy) ** 2 / (2 * 21)));
       roof = head + 1.65 - crest;
     }
     duck = 1 - ease(roof, 1.72, 3.34);

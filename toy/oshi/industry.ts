@@ -68,6 +68,12 @@ export const defaults = () => ({
   vaults: 0,
   totalCaptures: 0,
   style: 0,
+  homeSky: 0,
+  homeFinish: 0,
+  homeFloor: 0,
+  homeWall: 0,
+  homeShades: 0,
+  homeLight: 0,
 });
 export function available(s: Save, j: Job) {
   return s.room >= roomNeeded[jobs.indexOf(j)];

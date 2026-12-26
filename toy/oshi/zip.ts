@@ -5,15 +5,15 @@ import { noise } from './intent';
 
 function lane(name: string, x: number, z: number, y: number, u: number, v: number) {
   const start = point(x, z, y);
-  const end = point(u, v, shore(v));
+  const end = point(u, v, shore(v, u));
   return { ...start, name, end, heading: angle(start, end), duration: dist(start, end) / 17.4 };
 }
 export const zips = [
   lane('北广场', -46, -50, 9, -44.85, -104),
   lane('夜市', -55, -28, 9, -58, 42),
-  lane('解放南路', -10.25, 1.68, 4.5, 1.3, 44.5),
+  lane('解放南路', -10.25, 1.68, 4.5, 6.7, 44.5),
   lane('东街口', 39, -13, 4.5, 72, 6),
-  lane('东门城楼', 115.5, 60.5, 4.5, 112.32, 107.35),
+  lane('江边骑楼', 115.5, 60.5, 4.5, 112.32, 107.35),
   lane('滨江步道', -6, 142, 4.5, -55, 145),
   lane('浮码头', 15, 142, 4.5, 17, 168),
   lane('西栈桥', -85.65, 146.8, 4.5, -26, 142),

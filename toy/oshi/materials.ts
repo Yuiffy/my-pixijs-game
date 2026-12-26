@@ -4,12 +4,35 @@ import * as T from 'three';
 declare const assets: Record<string, string>;
 const pi = Math.PI;
 export const loader = new T.TextureLoader();
-// The apartment and bedroom are built lazily. Decode their repeating materials during the title load.
-const warm = new Map<string, T.Texture>();
-for (const f of Object.keys(assets)) if (!external(f) && (f.endsWith('_1k.jpg') || f === 'river.png')) warm.set(f, loader.load(assets[f]));
+// Three can reuse one uploaded image for several materials with different UV
+// transforms. Give every caller its own sampler, even when the image is still
+// in flight. An unfinished texture must stay at version zero until it loads.
+const images = new Map<string, { base: T.Texture; waiting: T.Texture[] }>();
+function source(file: string) {
+  const existing = images.get(file);
+  if (existing) return existing;
+  const waiting: T.Texture[] = [];
+  const base = loader.load(
+    assets[file],
+    () => {
+      for (const t of waiting) t.needsUpdate = true;
+      waiting.length = 0;
+    },
+    undefined,
+    () => images.delete(file),
+  );
+  const entry = { base, waiting };
+  images.set(file, entry);
+  return entry;
+}
+// Keep the offline warm-up. Web clients only request textures in use.
+for (const f of Object.keys(assets)) if (!external(f) && (f.endsWith('_1k.jpg') || f === 'river.png')) source(f);
 export function texture(file: string, color = true) {
-  const base = warm.get(file);
-  const t = base?.image ? base.clone() : loader.load(assets[file]);
+  const { base, waiting } = source(file);
+  const t = new T.Texture();
+  t.source = base.source;
+  if (base.image) t.needsUpdate = true;
+  else waiting.push(t);
   if (color) t.colorSpace = T.SRGBColorSpace;
   t.wrapT = T.RepeatWrapping;
   t.wrapS = t.wrapT;

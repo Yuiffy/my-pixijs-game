@@ -5,7 +5,7 @@ import type { mall } from './mall';
 
 // Fictional hotel. Bronze fins and warm room lights are visible along the
 // east approach; a second pair of stairs link the two outdoor terraces.
-export function hotel(...[cube, quad, pool, put]: Parameters<typeof mall>) {
+export function hotel(...[cube, quad, pool, put, lane, retail]: [...Parameters<typeof mall>, T.Material, T.Material]) {
   const bronze = std('#936741');
     const oak = std('#814934');
     const stone = std('#303642');
@@ -104,7 +104,21 @@ export function hotel(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     const n = Math.round(w / 4.4);
     for (let i = 0; i < n; i++) {
       const u = ((i + 0.5) * w) / n - w / 2;
-      quad(lobby, X(u, 0.06), 1.86, Z(u, 0.06), w / n - 0.06, 3.62, rot, 0.482, 0.368, 0.009, 0.513);
+      // Independent businesses under the east annex face the hotel
+      // entrance across Luochi Road. Break up the repeating lobby windows.
+      const units = x === 116 ? [3, 5, 6, 7, 1] : x === 123 ? [8, 4, 2, -1, -1, 0, 12, 11, 9] : null;
+      const key = units?.[i] ?? -1;
+      if (key >= 0) {
+        const id = key % 9;
+        const m = key < 9 ? lane : retail;
+        const rows = key < 9 ? 3 : 2;
+        quad(m, X(u, 0.06), 1.97, Z(u, 0.06), w / n - 0.07, 3.731, rot, 0.326, 1 / rows - 0.01, (id % 3) / 3 + 0.003, 1 - (Math.floor(id / 3) + 1) / rows + 0.005);
+        if (i % 2 === 0) {
+          cube(i % 4 ? oak : steel, X(u, 0.31), 2.977, Z(u, 0.31), w / n - 0.16, 0.128, 0.585, rot);
+          cube(i % 4 ? pearl : jade, X(u, 0.52), 2.867, Z(u, 0.52), w / n - 0.29, 0.048, 0.079, rot);
+          pool(X(u, 0.96), 0.025, Z(u, 0.96), 5.37, 5.37, i % 4 ? '#ffc388' : '#96e6df');
+        }
+      } else quad(lobby, X(u, 0.06), 1.86, Z(u, 0.06), w / n - 0.06, 3.62, rot, 0.482, 0.368, 0.009, 0.513);
     }
     for (let i = 0; i <= n; i++) {
       const u = (i * w) / n - w / 2;
@@ -137,6 +151,24 @@ export function hotel(...[cube, quad, pool, put]: Parameters<typeof mall>) {
   front(136.5, 77, 26.96, 0);
   cube(stone, 136.5, 18, 58.5, 27, 36, 37);
   quad(glass, 122.969, 20, 58.5, 37, 31, -pi / 2, 1.25, 1);
+  // The former map boundary now looks onto the old town.
+  quad(glass, 150.031, 20, 58.5, 37, 31, pi / 2, 1.25, 1);
+  for (let i = 0; i <= 10; i++) {
+    const z = 40 + i * 3.7;
+    cube(bronze, 150.085, 19.92, z, 0.173, 31.26, 0.117);
+    if (i % 2 === 0) cube(jade, 150.18, 19.92, z, 0.043, 31, 0.046);
+  }
+  cube(steel, 150.21, 27.75, 58.5, 0.19, 4.17, 18.67);
+  quad(logo, 150.32, 27.75, 58.5, 18.62, 4.06, pi / 2);
+  // Narrow back-of-house passage. Shallow relief keeps both ways through
+  // the western corner open at street level.
+  for (let i = 0; i < 9; i++) {
+    const z = 42.04 + 4.113 * i;
+    quad(lobby, 150.038, 1.932, z, 4.05, 3.77, pi / 2, 0.482, 0.368, 0.009, 0.513);
+    cube(oak, 150.11, 2, z - 2, 0.168, 4, 0.164);
+    cube(steel, 150.14, 0.32, z, 0.113, 0.64, 4.07);
+  }
+  cube(sun, 150.169, 3.94, 58.5, 0.037, 0.052, 36.92);
   for (const f of [-1, 1]) quad(glass, 136.5, 20, 58.5 + 18.53 * f, 27, 31, f < 0 ? pi : 0, 0.875, 1);
   for (let i = 0; i <= 10; i++) {
     const z = 40 + i * 3.7;

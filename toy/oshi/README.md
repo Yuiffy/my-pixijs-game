@@ -2,6 +2,27 @@
 
 第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
 
+## 第 45 版 · 龙城地下街和文惠桥南岸
+
+- 入口与梯段统一由 underground-plan.ts 定义。地面开孔、地板、碰撞、相机、导视和地图共用同一份轮廓。商业区与后勤区使用不同的吊顶和路面，位置依据见[五星街地图参考](./五星街地图参考.md)。
+- [文惠桥南岸摄影](./文惠桥远景参考.md)按实测岸线关系分层投影。素材来自涔水影人，CC BY 3.0，保留主菜单「地图与摄影」和 package.ps1 的相关署名。宿舍窗景由 home-panorama.ts 统一投影。
+- 旧路线码保留原六个随机点的抽取顺序。每局还提供五个新区撤离点，桥下步道未抽中时也会开放。靠江三处的撤离圈随路面转向，判定使用相同的椭圆。
+- 过场在首次加载或缺少场景资源时显示。模型编译与绘制准备并行，场景可交互后就能操作。回到已缓存场景不会强制停留。
+
+从仓库根目录运行以下回归。浏览器测试默认用当前 dev.html，带 --portable 的两项在 package.ps1 之后运行。
+
+    node toy/oshi/subway45.cjs
+    node toy/oshi/evac45.cjs
+    node toy/oshi/evac-trail45.cjs
+    node toy/oshi/street45.cjs
+    node toy/oshi/crossing40.cjs
+    node toy/oshi/atlas.cjs
+    node toy/oshi/jiang45.cjs
+    node toy/oshi/windows45.cjs
+    node toy/oshi/passage45.cjs
+    node toy/oshi/visit45.cjs --portable
+    node toy/oshi/guide-walk.cjs --portable
+
 ## 网页与离线打包
 
 从仓库根目录执行 `node toy/oshi/pack.cjs --web --release`。网页入口是 `public/games/oshi/play.html`，和同级 assets 目录一起发布。入口每次重新验证，脚本、GLB、贴图和 MP3 使用内容哈希与一年缓存。只用静态文件服务时也应照 next.config.mjs 设置响应头。离线单文件另存到 `output/oshi/play.html`，不覆盖网站入口。未提供本地 Tripo 原件时，构建器校验并复用上次网页发布的对应模型。
@@ -39,15 +60,15 @@ node toy/oshi/regression.cjs
 
 - crew.ts 定义新增干员的名称、专长、战斗距离、武器与行为，reinforcements.ts 实现支援。entity.ts 的 roster 保持原先七人的顺序。存档与路线码都引用该顺序，新增角色时请向后追加。
 - 首次随机出击沿用教学阵容。从下一局起，lineup.ts 按未带回的干员优先分配初始名单与后续增援。旧版路线码按原来的七人规则复现，扩展版改为按位记录住客。
-- models.ts 进入主菜单前只解码原有的九个模型。出击、陪练、图鉴预览、回房各自只加载所需的干员。图鉴头像来自游戏模型，不会触发整套模型预加载。
+- models.ts 在网页模式下进主菜单只解码主角，离线版预载主角、小恶魔和最初的七位住客。出击、陪练、图鉴预览、回房各自只加载所需的干员。图鉴头像来自游戏模型，不会触发整套模型预加载。
 - 可用 `node toy/oshi/crew.cjs` 复核 31 人点名、冷启动陪练、图鉴、支援、换岗和六组屏幕尺寸。支援实战回放可用 `node toy/oshi/reinforcements.cjs --ui`。
 
 ### 地图与实地参考
 
 [五星街地图参考](./五星街地图参考.md) 记录街区位置的来源、改编和标注规则。默认 M 地图用 atlas.ts 绘制地标简图，tactics.ts 处理分层、定位和导航，roam.ts 独立配置逛街的镜头起点。脚下位置与拍摄点各有用途，改地标要同步核对 world.ts 的区域名和三维招牌。
 
-- `node toy/oshi/atlas.cjs` 验证五种屏幕尺寸下的玩家箭头、北侧路名顺序、缩放拖动、不同楼层的目标、江岸台地与地下街。另在 59 个位置上各试四档缩放，检查「你在这里」是否压住地标图标。
-- `node toy/oshi/roam.cjs` 逐一检查自由逛街地标、载具、隐藏界面、退出和出击，校验存档及物资不变。纯模拟用 30、60、144 Hz 各走完北线和江线。
+- `node toy/oshi/atlas.cjs` 验证五种屏幕尺寸下的玩家箭头、北侧路名顺序、缩放拖动、不同楼层的目标、江岸台地与地下街。另在 100 个位置上各试五档缩放，检查「你在这里」是否压住地标图标。
+- `node toy/oshi/roam.cjs` 逐一检查自由逛街地标、载具、隐藏界面、退出和出击，校验存档及物资不变。纯模拟用 30、60、144 Hz 各走完六条导览。
 - `node toy/oshi/population.cjs 256 240 streets` 回放 256 局，每局观察最初 5 名干员 240 秒，记录停滞和碰撞。等待空投落地的干员单独统计。
 - `node toy/oshi/terrain.cjs --stress` 检查通路和不同高度的地面。先完成 pack.cjs，再串行运行这些脚本。
 
@@ -84,6 +105,28 @@ node toy/oshi/regression.cjs
 出击携带与二楼项目共用 home-tech.ts 定义的解锁顺序与存档校验。运行 node toy/oshi/home-tech.cjs --logic 检查科技树和旧档，打包后运行 node toy/oshi/home-tech.cjs 测试离线购买及进出二楼。capture.cjs、pose.cjs、life.cjs 分别检查携带结算、实机姿势与住客互动。
 
 本地 Tripo 库 MCP-library-20261202-1212 中，36 个 GLB 包含既有角色、旧版和同一造型的无骨/绑定版本。62 为已收录的猫帽岁。二楼收藏柜使用 63、64 两顶帽子和 21、40、42、44、60 五个旧版造型（十六萤、礼墨、花礼、瑞娅、栞栞）。共用招募身份，不重复抽取。离线包使用 models/exhibits 下的压缩模型，可用 node toy/oshi/exhibits.cjs <tripo3d根目录> 从备份和两张原始帽子贴图重制。
+
+### 柳江边的家
+
+- [五星街游玩指南](五星街游玩指南.txt) 包含家装、约会与拍照的按键和档案规则。江景分层及远岸素材见 [江景素材](江景素材.md)。
+- home-stories.ts 里 chapters 的顺序对应每位住客宅家回忆的位序，扩展时向后追加。home-together.ts 负责预约、走位与活动间的衔接。home-offers.ts 按个人喜好、刚完成的活动、已解锁的设施和当前天色选择提议。广场助战只读原有 dates。
+- 布置时的通行检查在 room-access.ts。俯视布置和搭配按区试摆，保存时才写入 layout 和余额。home-traffic.ts 提供住客会车和绕行逻辑，暂停菜单没有布局或岗位更改时保留原路线。
+- 回归时先构建开发版，串行运行下列脚本。每行从仓库根目录执行，依赖上面的本地构建环境。
+
+```powershell
+node toy/oshi/renovate44.cjs
+node toy/oshi/planner44.cjs
+node toy/oshi/suites44.cjs
+node toy/oshi/interior44.cjs
+node toy/oshi/evening44.cjs sui-cat --all --fast
+node toy/oshi/continue44.cjs shiori --crowd
+node toy/oshi/continue44.cjs otter --small
+node toy/oshi/approach44.cjs
+node toy/oshi/traffic44.cjs 90 --menu
+node toy/oshi/social44.cjs --suite
+node toy/oshi/studio44.cjs
+node toy/oshi/viewport44.cjs
+```
 
 ### 住客日常与试住
 
