@@ -16,6 +16,7 @@ const {
   practice,
   find,
   stock,
+  gardenCaches,
   cutters,
   parasol,
   anchor,
@@ -54,8 +55,20 @@ for (let seed = 0; seed < rounds; seed++) {
   const g = new Game(s);
   g.start(seed);
   const drops = g.loot.filter((l) => l.kind === 2);
-  assert.equal(new Set(drops.map((l) => l.gun)).size, 9);
-  assert.equal(drops.filter((d) => d.find.traits.length === 2).length, Math.ceil(drops.length / 4));
+  // The two v50 expansions have isolated draws so old route codes keep
+  // their original street loot. Check the jackpot in every bag, including
+  // the short garden and lane draws, not just a whole-map average.
+  const garden = drops.filter((d) => gardenCaches.some(([x, z]) => x === d.x && z === d.z));
+  const lane = drops.filter((d) => (d.x === -20.26 && d.z === 101.6) || (d.x === -31.31 && d.z === 101.46));
+  const street = drops.filter((d) => !garden.includes(d) && !lane.includes(d));
+  assert.equal(garden.length, 3);
+  assert.equal(lane.length, 1);
+  assert.equal(new Set(street.map((l) => l.gun)).size, 9);
+  for (const bag of [street, garden, lane]) {
+    for (let i = 0; i < bag.length; i += 4) {
+      assert.equal(bag.slice(i, i + 4).filter((d) => d.find.traits.length === 2).length, 1);
+    }
+  }
   for (const d of drops) {
     const { traits } = d.find;
     assert.equal(new Set(traits).size, traits.length);

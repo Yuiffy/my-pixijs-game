@@ -291,8 +291,11 @@ export class Together {
     };
     h.places.set(role, plan.seats[1]);
     for (const v of h.staff.values()) {
-      if (v === w || v.toss || h.spar?.has(v.actor) || h.finish?.has(v.actor)) continue;
-      if ((v.visit && this.reserved(v.visit)) || (!v.route.length && this.reserved(v.actor) && v.job === '休息')) {
+      if (v === w || h.spar?.has(v.actor) || h.finish?.has(v.actor)) continue;
+      // A throw keeps its full arc. Release a conflicting seat or landing
+      // pause so the resident can walk away on touchdown, even after a menu.
+      const target = v.visit || v.toss?.end;
+      if ((target && this.reserved(target)) || (!v.toss && !v.route.length && this.reserved(v.actor) && v.job === '休息')) {
         h.dismiss(v);
       }
     }

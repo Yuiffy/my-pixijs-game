@@ -95,7 +95,7 @@ export function landingPoint(g: Game) {
   const p = { ...a };
   const dir = g.input();
   const quick = has(g, 11);
-  const sprint = dir !== null && g.keys.has('ShiftLeft');
+  const sprint = dir !== null && g.shiftHeld;
   const dx = dir === null ? 0 : Math.sin(dir);
   const dz = dir === null ? 0 : -Math.cos(dir);
   const dt = 1 / 60;

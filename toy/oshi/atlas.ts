@@ -7,7 +7,7 @@ import { archWalk, starWalk, eastLane, jiefang, avenues, sidestreets, centralPat
 import { northStops, northRoads, sideGalleries, northWidth, northEdge } from './north-plan';
 import { gateX, gateZ, wenhui } from './east-plan';
 import { foodGate } from './promenade-plan';
-import { point, solids, ramps, stores, walkable, type Point } from './world';
+import { point, solids, ramps, stores, walkable, zone, type Point } from './world';
 import { entries, landings, mines, shafts } from './tunnel';
 import { isBasement } from './river-ground';
 import type { Game } from './game';
@@ -49,10 +49,19 @@ export const sights = [
   fqGate,
   { ...point(-73.03, 11.79), name: '风情港商场', icon: '电' },
   { ...point(-31.5, -6.78), name: '工贸大厦', icon: '贸' },
-  { ...point(9.09, -11.295), name: '东都百货', icon: '东' },
+  { ...point(12.25, -10.45), name: '东都百货', icon: '东' },
 ];
 export const levels = ['街面', '二层', '天台', 'B1'];
 export const floorNumber = (q: Point) => (isBasement(q) ? 3 : Math.min(2, Math.max(0, Math.round(q.y / 4.5))));
+// Bridges use the second map layer but their approaches lead to a deck,
+// not into the second floor of an adjacent building.
+export function bridgeName(p: Point) {
+  if (p.y <= 0.1) return '';
+  const area = zone(p);
+  return area === '柳江大桥' || area === '文惠桥北端' ? area : '';
+}
+export const layerName = (p: Point) => (bridgeName(p) ? '桥面' : levels[floorNumber(p)]);
+
 export const highSites = [
   pressLoft,
   { ...point(-57.6, 35.67, 4.5), name: '风情港天街', icon: '廊' },
@@ -148,7 +157,7 @@ export function streetPlan() {
 type Rect = { x: number; z: number; w: number; h: number };
 // Projected paths can pass through a building on the wrong floor. Break the
 // stroke into runs and keep the next stair legible while zooming.
-function heightPath(g: Game, route: Point[], layer: number) {
+export function heightPath(g: Game, route: Point[], layer: number, limit = Infinity) {
   const target = g.focus;
   const changes: { at: Point; to: number }[] = [];
   if (!target || !route.length) return { changes, line: '' };
@@ -156,7 +165,8 @@ function heightPath(g: Game, route: Point[], layer: number) {
   let prev: Point = g.player;
   let tier = floorNumber(prev);
   let last = -1;
-  for (let i = 0; i <= route.length; i++) {
+  const end = Math.min(route.length, limit);
+  for (let i = 0; i <= end; i++) {
     const q = route[i] || target;
     const floor = floorNumber(q);
     if (floor !== tier) {
@@ -236,11 +246,11 @@ export function overview(
     const [tx, tz] = chooseAnchor();
     occupied.push({ x: tx - 22, z: tz - 7, w: 44, h: 14 });
     const here = floorNumber(player);
-    const caption = !same ? '回到自己' : here === layer ? '你在这里' : `你在${levels[here]}`;
+    const caption = !same ? '回到自己' : here === layer ? '你在这里' : `你在${layerName(player)}`;
     return `<g data-locate="1" style="cursor:pointer"><path d="M${ax} ${az}l${Math.sign(tx - ax) * 13} ${tz - az}H${tx}" stroke="#fff" stroke-width="1.1" fill="none"/>
  <rect x="${tx - 21}" y="${tz - 6.5}" width="42" height="13" rx="3" fill="#fff" stroke="#182a42" stroke-width="1"/>
  <text x="${tx}" y="${tz + 2.4}" font-size="7.2" font-weight="900" text-anchor="middle" fill="#131c2f">${caption}</text>
- <g transform="${tag(ax, az)}"><circle r="10" fill="#338bff44" stroke="#c0e8ff" stroke-width=".65" class="locatePulse"/>
+ <g transform="${tag(ax, az)}"><circle r="10" fill="#338bff44" stroke="#c0e8ff" stroke-width=".65" class="locatePulse" pointer-events="none"/>
  <circle r="6.8" fill="#1473ec" stroke="white" stroke-width="1.5"/>
  <path d="M0 -5.1L3.8 3.7L0 2L-3.8 3.7Z" fill="white" transform="rotate(${((same ? g.yaw : Math.atan2(px - ax, az - pz)) * 180) / Math.PI})"/></g></g>`;
   }
@@ -249,12 +259,14 @@ export function overview(
   function pin(p: Point, name: string, glyph: string, color: string, solid = false, index = -1, switchTo = -1) {
     const x = rx(p.x);
     const z = rz(index === 0 ? 0 : p.z);
-    if (!on(x, z) || icons.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 9.9 * u)) return;
-    icons.push(p);
+    if (!on(x, z) || icons.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < (glyph ? 9.9 * u : 0.1))) return;
     const id = index === -2 ? 'data-cluster="1"' : index >= 0 ? `data-sight="${index}"` : `data-where="${p.x},${p.z},${p.y}"`;
     const attrs = `${switchTo >= 0 ? `data-layer="${switchTo}"` : id} style="cursor:pointer"`;
-    marks += `<g transform="${tag(x, z)}" ${attrs}><title>${name || ('name' in p ? p.name : '')}</title><circle r="4.8" fill="${solid ? color : bg}" stroke="${color}" stroke-width=".85"/><text text-anchor="middle" fill="${solid ? bg : color}" font-weight="900" font-size="6.3" y="2.28">${glyph}</text></g>`;
-    occupied.push({ x: x - 4.7, z: z - 4.7, w: 9.4, h: 9.4 });
+    if (glyph) {
+      icons.push(p);
+      marks += `<g transform="${tag(x, z)}" ${attrs}><title>${name || ('name' in p ? p.name : '')}</title><circle r="4.8" fill="${solid ? color : bg}" stroke="${color}" stroke-width=".85"/><text text-anchor="middle" fill="${solid ? bg : color}" font-weight="900" font-size="6.3" y="2.28">${glyph}</text></g>`;
+      occupied.push({ x: x - 4.7, z: z - 4.7, w: 9.4, h: 9.4 });
+    }
     if (!name) return;
     captions.push(() => {
       const width = Array.from(name).reduce((w, c) => w + (c.charCodeAt(0) < 128 ? 3.95 : 6.65), 5);
@@ -315,9 +327,9 @@ export function overview(
     const title = 'name' in f ? String(f.name) : '目的地';
     pin(
       f,
-      floorNumber(f) === layer || title.includes(levels[floorNumber(f)])
+      floorNumber(f) === layer || title.includes(layerName(f))
         ? title
-        : `${title} · ${levels[floorNumber(f)]}`,
+        : `${title} · ${layerName(f)}`,
       '◆',
       honey,
       true,
@@ -326,7 +338,8 @@ export function overview(
   for (const { at, to } of changes) {
     if (to === layer) continue;
     const down = to === 3 || (layer !== 3 && to < layer);
-    pin(at, `去${levels[to]}`, down ? '↓' : '↑', '#bce3ff', true, -1, to);
+    const label = bridgeName(at) ? (down ? '下桥' : '上桥') : `去${levels[to]}`;
+    pin(at, label, down ? '↓' : '↑', '#bce3ff', true, -1, to);
   }
   // Use the same collision-aware label placer as landmarks and stairs.
   // Full-city overview stays quiet. The detail view keeps all five pins
@@ -398,9 +411,11 @@ export function overview(
         // this icon so it cannot obscure the basement entrance.
         if (q.name === '龙城路桥头') return;
         if (zoom > 180 && ['东都百货', '青云路', '螺之神韵'].includes(q.name)) return;
-        if (zoom <= 132 && ['青云路', '东都百货'].includes(q.name)) return;
+        // At counter scale keep the location name clickable, but leave
+        // the icon space to the nearby stalls.
+        const labelOnly = zoom <= 132 && ['青云路', '东都百货'].includes(q.name);
         if (layer === 0 && ['五星环廊', '酒店天台', '星光影城', '清风桥', '罗池', '柳湖廊桥'].includes(q.name) && zoom > 190) return;
-        pin(q, q.name, q.icon, i === 0 || q.name === '五星街' ? honey : '#f3e6cc', false, i);
+        pin(q, q.name, labelOnly ? '' : q.icon, i === 0 || q.name === '五星街' ? honey : '#f3e6cc', false, i);
       });
       // Only mark snack counters at neighbourhood scale, never on the
       // full overview or on the five-upgrade shop layer.

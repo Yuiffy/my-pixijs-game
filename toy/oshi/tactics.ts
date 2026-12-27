@@ -3,15 +3,16 @@ import { gilded } from './finds';
 import { altitude } from './relief';
 import { walks } from './roam';
 import { isBasement, shore } from './river-ground';
-import { mapBounds, basementBounds, levels, floorNumber, highSites, highlights, overview, sights, streetPlan } from './atlas';
+import { exitPad } from './district';
+import { mapBounds, basementBounds, levels, floorNumber, highSites, highlights, heightPath, bridgeName, layerName, overview, sights, streetPlan } from './atlas';
 import { lifts } from './excavation';
-import { underground, halls, shafts, entries, landings, mines } from './tunnel';
+import { depth, underground, halls, shafts, entries, landings, mines } from './tunnel';
 import { zoneTint } from './underground-plan';
 import { Game } from './game';
 import { piers, slips, ferry } from './voyage';
 import { links } from './elevated';
 import { angle, delta, point, range, Point, solids, stores, visible, zone, clamp } from './world';
-import { route, streetDistances, streetPin, steer, walkingDistance, walkingExit } from './nav';
+import { route, streetDistances, streetPin, steer, TrailPlan, walkingDistance, walkingExit } from './nav';
 import { posts, installed } from './network';
 import { routesFrom, zips } from './zip';
 import { stops as bikeStops } from './mobility';
@@ -89,6 +90,29 @@ const footprint = (layer: number, mini = false) => {
     }
   return html + (layer === 0 ? mouths() : '');
 };
+
+// Locate the beginning of the climb, not the point halfway up where the
+// minimap changes floor. Use the actual flight from the route; the nearest
+// staircase as the crow flies can be on the other side of a block.
+export function nextLevel(start: Point, path: Point[]) {
+  const from = floorNumber(start);
+  const crossing = path.findIndex((q) => floorNumber(q) !== from);
+  if (crossing < 0) return null;
+  const at = path[crossing];
+  const to = floorNumber(at);
+  const down = to === 3 || (from !== 3 && to < from);
+  const usesBasement = from === 3 || to === 3;
+  const shaft = usesBasement && shafts.find((s) => Math.hypot(at.x - s.x, at.z - s.z) < 3.5);
+  const bridge = bridgeName(at);
+  const onLevel = from === 3 ? depth : from * 4.5;
+  let i = crossing;
+  while (i && Math.abs(path[i].y - onLevel) > 0.08) i--;
+  const foot = path[i];
+  const metres = Math.abs(foot.y - onLevel) > 0.08 ? 0 : walkingDistance(start, path.slice(0, i), foot);
+  const name = shaft ? shaft.mapName : bridge || '楼梯';
+  const next = bridge ? (down ? '下桥' : '上桥') : levels[to];
+  return { from, to, foot, down, name, next, metres };
+}
 export class Tactical {
   layer = 0;
   detailed = false;
@@ -119,6 +143,8 @@ export class Tactical {
     return [this.cx - this.zoom / 2, this.cz - this.zoom / 2, this.zoom, this.zoom].join(' ');
   }
   distances = new Map<string, number>();
+  private distanceOrigin = '';
+  private mapPlayer?: Point;
   lastSearch?: Point;
   lastDoors?: Game['doors'];
   exitHint = '';
@@ -163,7 +189,6 @@ export class Tactical {
     this.tasting = false;
     this.layer = floorNumber(this.g.player);
     this.fit();
-    this.distances.clear();
     this.findExit();
   }
   scale(svg: SVGSVGElement, x: number, y: number, dir: number) {
@@ -185,10 +210,12 @@ export class Tactical {
   }
   staticMap = [footprint(0), footprint(1), footprint(2), footprint(3)];
   miniMap = [footprint(0, true), footprint(1, true), footprint(2, true), footprint(3, true)];
+  readonly trail = new TrailPlan();
   route: Point[] = [];
   stepAt = -1;
   last: Point | null = null;
   lastFloor = -1;
+  private lastInk = '';
   hint = '';
   constructor(public g: Game) {}
   get destinations() {
@@ -255,14 +282,17 @@ export class Tactical {
     const { g } = this;
     const p = g.player;
     const r = mini ? 0.54 : 1;
-    const lower = (mini ? floorNumber(p) : this.layer) === 3;
+    // The radar spans 26 m either side. Retain enough overscan even
+    // for the largest reticle, and keep full-size map pins unfiltered.
+    const outside = (q: Point) => mini && (Math.abs(p.x - q.x) > 34 || Math.abs(p.z - q.z) > 34);
+    const layer = mini ? floorNumber(p) : this.layer;
+    const lower = layer === 3;
     let s = '';
     for (const [index, o] of g.loot.entries()) {
       if (
         (mini && (Math.abs(o.x - p.x) > 27 || Math.abs(o.z - p.z) > 27)) ||
         o.taken || (o.returned && !o.find) ||
-        lower !== isBasement(o) ||
-        (!mini && Math.abs((this.layer === 0 ? shore(o.z, o.x) : floorHeight(this.layer)) - o.y) > 2.4)
+        floorNumber(o) !== layer
       ) continue;
       if (o.kind === 2) {
         // Shape as well as color distinguishes a double effect from ordinary ore.
@@ -279,37 +309,42 @@ export class Tactical {
       if (
         !a.id ||
         a.act === 'out' ||
+        outside(a) ||
         isBasement(a) !== lower ||
         (!a.boss && !a.ally && !a.wave && g.scan <= g.time && (range(p, a) > 19 || !visible(p, a)))
       ) continue;
       s += marker(a, a.ally ? '#52ffd5' : a.act === 'down' ? '#fff3b0' : '#ff6058', a.boss ? r * 2.8 : r * 1.4);
     }
-    if (g.save.deep) s += marker(lifts[lower ? 0 : 1], '#73ffcf', 2);
+    const lift = lifts[lower ? 0 : 1];
+    if (g.save.deep && floorNumber(lift) === layer && !outside(lift)) s += marker(lift, '#73ffcf', 2);
     if (mini) stores.forEach((shop, i) => {
-      if (g.visited.includes(i) || floorNumber(shop) !== floorNumber(p) || range(shop, p) > 38) return;
+      if (outside(shop) || g.visited.includes(i) || floorNumber(shop) !== layer || range(shop, p) > 38) return;
       s += `<g transform="${pos(shop)}"><circle r="1.96" fill="#0c2333" stroke="${shop.color}" stroke-width=".37"/><path d="M-1.18 0H1.18M0 -1.18V1.18" stroke="${shop.color}" stroke-width=".68"/></g>`;
     });
     if (lower) {
-      for (const q of mines) s += marker(q, '#ffbd4d', 2);
+      for (const [i, q] of mines.entries()) if (!g.dig.used[i] && !outside(q)) s += marker(q, '#ffbd4d', 2);
       return s;
     }
-    for (const d of g.doors) s += `<g transform="${pos(
-        d,
-      )}"><circle r="3.65" fill="#65ffd431" stroke="#62f5c6" stroke-width=".55"/><path d="M-1.9 0L0 -1.8 1.9 0M0 -1.8V2" fill="none" stroke="#7affd4" stroke-width=".8"/></g>`;
+    for (const d of g.doors) {
+      if (outside(d)) continue;
+      // The map's positive Z points down. Rotate only the pad, not the arrow.
+      const { yaw, scale } = exitPad(d);
+      s += `<g transform="${pos(d)}"><ellipse rx="3.6" ry="${3.6 * scale}" transform="rotate(${(-yaw * 180) / Math.PI})" fill="#65ffd431" stroke="#62f5c6" stroke-width=".55"/><path d="M-1.9 0L0 -1.8 1.9 0M0 -1.8V2" fill="none" stroke="#7affd4" stroke-width=".8"/></g>`;
+    }
     for (const q of g.boat.called ? [ferry] : g.boat.ticket ? piers : [...piers, ...slips]) {
-      s += marker(q, '#7dcaff', mini ? 1.1 : 2.76);
+      if (!outside(q)) s += marker(q, '#7dcaff', mini ? 1.1 : 2.76);
     }
     if (installed(g.save, 0)) posts.forEach((q, i) => {
-        if (!g.post.used.includes(i)) s += `<g transform="${pos(
+        if (!g.post.used.includes(i) && !outside(q)) s += `<g transform="${pos(
             q,
           )}"><rect x="-2.1" y="-2.1" width="4.2" height="4.2" fill="#3ddbff"/><path d="M-1 -1L0 1L1 -1" stroke="#213953" stroke-width=".57" fill="none"/></g>`;
       });
     const b = beacon(g);
-    if (b) s += `<g transform="${pos(
+    if (b && !outside(b)) s += `<g transform="${pos(
         b,
       )}"><circle r="4.1" fill="#ff532933" stroke="#f96348" stroke-width=".75"/><rect x="-1.8" y="-1.8" width="3.6" height="3.6" fill="#ff9066"/></g>`;
     for (const v of g.mob.rides) {
-      if (v.id === g.mob.index || v.power <= 0) continue;
+      if (v.id === g.mob.index || v.power <= 0 || outside(v)) continue;
       s += `<path transform="${pos(v)} scale(${
         r
       })" d="M0 -2.7L-2.1 .1H-.22L-.65 2.6 2.1 -.48H.38L.95 -2.7Z" fill="#76efff" stroke="#186078" stroke-width=".47"/>`;
@@ -326,44 +361,45 @@ export class Tactical {
       }
     }
     const target = pursuing(g);
-    if (target) s += `<g transform="${pos(
+    if (target && !outside(target)) s += `<g transform="${pos(
         target,
       )}"><circle r="5.1" fill="#ff326429" stroke="#ff5885" stroke-width=".91"/><path d="M-6 0h4 M2 0h4 M0 -6v4 M0 2v4" stroke="#ffc1d0" stroke-width="1.12"/></g>`;
     const o = g.objective;
-    if (o) s += `<path transform="${pos(
+    if (o && !outside(o)) s += `<path transform="${pos(
         o,
       )}" d="M0 -3.3L3.3 0L0 3.3L-3.3 0Z" fill="#ffce50" stroke="#41280e" stroke-width=".6"/>`;
     return s;
   }
-  cacheKey = '';
   plan() {
-    const p = this.g.player;
-    const t = this.g.focus;
-    if (t && this.unknown(t)) {
-      this.cacheKey = '';
-      this.route = [];
-      return this.route;
-    }
-    const k = t ? [p.x, p.y, p.z, t.x, t.y, t.z].map((n) => Math.round(1.5 * n)).join('/') : '';
-    if (k !== this.cacheKey) {
-      this.cacheKey = k;
-      this.route = t ? route(p, t) : [];
-    }
+    const { player, focus } = this.g;
+    if (focus && !this.unknown(focus)) this.route = route(player, focus, this.trail);
+    else if (this.route.length) this.route = [];
     return this.route;
   }
-  path() {
+  path(points = this.plan()) {
     const p = this.g.player;
     const t = this.g.focus;
     if (!t) return '';
-    const points = this.plan();
     if (!points.length && range(p, t) > 1.6) return `<circle cx="${t.x}" cy="${t.z}" r="3.6" stroke="#ff6969" stroke-width=".86" fill="none"/>`;
-    return `<polyline points="${[p, ...points, t]
-      .map((q) => `${q.x},${q.z}`)
-      .join(
-        ' ',
-      )}" fill="none" stroke="#ffdb68" stroke-width="1.65" stroke-linejoin="round" stroke-dasharray="3 1"/><circle cx="${t.x}" cy="${
-      t.z
-    }" r="3.6" stroke="#fff" stroke-width=".65" fill="none"/>`;
+    const layer = floorNumber(p);
+    // Show just the next stretch. The full line for a distant destination
+    // can loop back underneath us through another floor.
+    const { line, changes } = heightPath(this.g, points, layer, 38);
+    const change = changes[0];
+    let arrow = '';
+    if (change && range(change.at, p) > 4.2) {
+      const down = change.to === 3 || (layer !== 3 && change.to < layer);
+      arrow = `<g data-turn="${change.to}" transform="${pos(change.at)}"><circle r="2.48" fill="#102c45" stroke="#abe5ff" stroke-width=".43"/><path d="M0 1.5V-1.35M-1.2-.15L0-1.4 1.2-.15" transform="rotate(${down ? 180 : 0})" stroke="#c1edff" fill="none" stroke-width=".64" stroke-linecap="round"/></g>`;
+    }
+    const end = floorNumber(t) === layer && range(p, t) < 31
+      ? `<circle cx="${t.x}" cy="${t.z}" r="3.6" stroke="#fff" stroke-width=".65" fill="none"/>` : '';
+    return line + arrow + end;
+  }
+  nextStep() {
+    const step = nextLevel(this.g.player, this.plan());
+    if (!step) return '';
+    const distance = step.metres < 1.5 ? '这里' : `${Math.round(step.metres)} m`;
+    return `<button data-step="1" title="在地图上查看换层位置"><b>${step.down ? '↓' : '↑'}</b> ${distance} · ${step.name} → ${step.next}</button>`;
   }
   pins() {
     return overview(this.g, this.layer, this.cx, this.cz, this.zoom, this.detailed, this.nearest, this.plan(), this.browsing, this.tasting);
@@ -392,6 +428,14 @@ export class Tactical {
     const goal = g.focus;
     const length = goal ? walkingDistance(p, this.plan(), goal) : 0;
     const current = goal ? ('name' in goal ? String(goal.name) : '自定标记') : '';
+    // Each distance depends on the exact start, destination and static
+    // graph. Reopening M without moving needn't search the entire city.
+    const origin = locationKey(p);
+    if (p !== this.mapPlayer || origin !== this.distanceOrigin || this.distances.size > 512) {
+      this.distances.clear();
+      this.mapPlayer = p;
+      this.distanceOrigin = origin;
+    }
     const list = this.destinations.map((d, i) => ({ d, i, selected: !!goal && range(goal, d) < 0.1 }));
     const missing = list.filter(({ d }) => !this.distances.has(locationKey(d)) && !this.unknown(d));
     if (missing.length > 4) {
@@ -452,9 +496,9 @@ export class Tactical {
       <div class="mapTools"><button data-locate="1">◎ 定位自己</button><button data-reset="1">全图</button><button data-detail="1" class="${this.detailed ? 'selected' : ''}">${this.detailed ? '简图' : g.roaming ? '详图' : '物资详图'}</button><button data-explore="1" class="${this.browsing ? 'selected' : ''}" aria-pressed="${this.browsing}">探店${g.roaming ? '' : ` ${g.visited.length}/${stores.length}`}</button><button data-bites="1" class="${this.tasting ? 'selected' : ''}" aria-pressed="${this.tasting}">尝鲜${g.roaming ? '' : ` ${g.tasted.length}/${tastings.length}`}</button></div>
       <div class="rose">▲ 北</div>${map}
       <div class="mapKey"><b>● 自己</b>${this.tasting ? `<b style="color:#ffbe8a">食 小吃</b>${g.roaming ? '' : '<b>✓ 已尝</b>'}` : this.browsing ? `<b>↑↓ 楼梯</b>${g.roaming ? '' : '<b>✓ 已领</b>'}` : layer === 3 ? '<b>↑ 上楼</b><b style="color:#ffce70">南区</b><b style="color:#89bdff">西区</b><b style="color:#71dfcf">东区</b><b>矿 矿点</b>' : layer && !this.detailed ? '<b>↗ 楼梯</b><b>■ 可行走</b>' : g.roaming ? '<b>◎ 地标</b><b>↓ 地下街</b>' : '<b>↑ 撤离</b><b>↓ 地下街</b>'}<b>◆ 目标</b>${goal && this.plan().some((q) => floorNumber(q) !== layer) ? '<b style="color:#a8c9f2">┄ 其他层</b>' : ''}</div>
-     </div><aside><div class="mapHeight"><small>柳州\u3000/\u3000五星街</small><span>${elevation}</span></div><h3>${zone(p)} <small>· ${levels[floorNumber(p)] || '街面'}</small></h3>
+     </div><aside><div class="mapHeight"><small>柳州\u3000/\u3000五星街</small><span>${elevation}</span></div><h3>${zone(p)} <small>· ${layerName(p)}</small></h3>
       <nav>${levels.map((t, i) => `<button data-layer="${i}" class="${i === layer ? 'selected' : ''}">${t}</button>`).join('')}</nav>
-      <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : this.unknown(goal) ? '未探明过街路线' : '步行不可达'}` : this.tasting ? (layer > 1 ? '点店名查看街面或二楼的小吃' : '选一家尝鲜 · 同层按距离排序') : this.browsing ? (layer === 2 ? '天台没有商店，点店名切换楼层' : '点店名导航 · 本层优先') : '点选导航 · 下方为步行距离')}</div>
+      <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : this.unknown(goal) ? '未探明过街路线' : '步行不可达'}` : this.tasting ? (layer > 1 ? '点店名查看街面或二楼的小吃' : '选一家尝鲜 · 同层按距离排序') : this.browsing ? (layer === 2 ? '天台没有商店，点店名切换楼层' : '点店名导航 · 本层优先') : '点选导航 · 下方为步行距离')}${goal && !this.warning && Number.isFinite(length) ? this.nextStep() : ''}</div>
       <div class="pins">${g.roaming ? `<div class="strolls">${walksUI}</div>` : ''}${dest}</div>
       ${this.detailed && !g.roaming ? '<p class="caseLegend"><b style="color:#83daff">Ⅰ 单效</b>　<b style="color:#ffe26b">Ⅱ 双效</b>　点武器箱导航</p>' : ''}
       <p>${this.tasting ? (g.roaming ? '靠近柜台按 E，逛街可再尝' : '每局各尝一次 · 不消耗随身补给') : this.browsing ? (g.roaming ? '逛街可看店景，出击时可领加成' : '每局每店限一次，效果可叠加') : g.roaming ? '点地标导航，点直达换起点' : '滚轮缩放，拖动平移　·　N 找出口'}</p>
@@ -533,6 +577,14 @@ export class Tactical {
       this.detailed = !this.detailed;
       return true;
     }
+    if (data?.step) {
+      const step = nextLevel(this.g.player, this.plan());
+      if (step) {
+        this.layer = step.from;
+        this.centerAt(step.foot.x, step.foot.z, 86);
+      }
+      return true;
+    }
     if (data?.locate) {
       this.layer = floorNumber(this.g.player);
       this.centerAt(this.g.player.x, this.g.player.z, 123);
@@ -604,6 +656,7 @@ export class Tactical {
     if (changedFloor || !document.getElementById('dynamic')) {
       el.innerHTML = `<svg><g>${this.miniMap[tier]}</g><g id="dynamic"></g></svg><b>北</b>`;
       this.lastFloor = tier;
+      this.lastInk = '';
     }
     if (g.focus && 'caseIndex' in g.focus) {
       const item = g.loot[Number(g.focus.caseIndex)];
@@ -636,13 +689,16 @@ export class Tactical {
       (this.last || !this.lastSearch || this.lastDoors !== g.doors || range(this.lastSearch, p) > 2.5 || changedFloor)
     ) this.findExit();
     const svg = el.firstElementChild!;
-    svg.setAttribute('viewBox', [p.x - 26, p.z - 26, 52, 52].join(' '));
-    if (!g.focus) this.plan();
-    const line = g.focus ? this.path() : '';
-    document.getElementById('dynamic')!.innerHTML = line + this.objects(true) + this.arrow();
+    const frame = [p.x - 26, p.z - 26, 52, 52].join(' ');
+    if (svg.getAttribute('viewBox') !== frame) svg.setAttribute('viewBox', frame);
+    const path = this.plan();
+    const ink = this.path(path) + this.objects(true) + this.arrow();
+    if (this.lastInk !== ink) {
+      document.getElementById('dynamic')!.innerHTML = ink;
+      this.lastInk = ink;
+    }
     this.last = g.focus;
     if (g.focus) {
-      const path = this.plan();
       const t = g.focus;
       const n = walkingDistance(p, path, t);
       const next = steer(p, t, path.slice(0, 4));
@@ -654,9 +710,10 @@ export class Tactical {
       // an underpass transition must always read as a change of floor.
       const ground = (q: Point) => !isBasement(q) && Math.abs(q.y - shore(q.z, q.x)) < 0.31;
       const slope = (ground(p) && ground(level)) || Math.abs(dy) < 0.31;
+      const bridge = !slope && (bridgeName(p) || bridgeName(level));
       const direction = slope
         ? dh > 0.49 ? '上坡 · ' : dh < -0.49 ? '下坡 · ' : ''
-        : dy > 0.79 ? '上楼 · ' : dy < -0.79 ? '下楼 · ' : '';
+        : dy > 0.79 ? (bridge ? '上桥 · ' : '上楼 · ') : dy < -0.79 ? (bridge ? '下桥 · ' : '下楼 · ') : '';
       const desc = 'pursuit' in t && g.hunt ? names[g.hunt.role] : 'name' in t ? String(t.name) : '标记';
       const exit = g.markedDoor;
       this.hint = Number.isFinite(n)

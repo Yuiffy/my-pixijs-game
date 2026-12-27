@@ -3,35 +3,45 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const build = require('../../tmp/oshi/node_modules/esbuild');
-const outfile = path.resolve(__dirname, '../../tmp/oshi/cam2/turn-sim.cjs');
+
 build.buildSync({
   stdin: {
     contents: ['game', 'camera', 'world', 'counter', 'dream', 'mini-plan', 'lock-turn']
-      .map(name => "export * from './" + name + "'").join('\n'),
+      .map(name => `export * from './${name}'`).join('\n'),
     resolveDir: __dirname,
   },
-  bundle: true, platform: 'node', format: 'cjs', outfile,
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  outfile: path.resolve(__dirname, '../../tmp/oshi/night51/keys/turn-sim.cjs'),
 });
 const {
-  Game, fresh, FollowCamera, point, angle, delta, trace, eye, actor, random, clear, framing,
+  Game, fresh, FollowCamera, point, angle, delta, trace, eye, actor, random, clear, floor, visible, move, framing,
   dreamStart, little, tiny, codes, lockTurnRate, weapons,
-} = require(outfile);
+} = require('../../tmp/oshi/night51/keys/turn-sim.cjs');
+
 const stress = process.argv.includes('--stress');
 const rates = [24, 30, 60, 90, 120, 144];
 const pi = Math.PI;
 const eps = 1e-6;
-const stats = { releases: 0, moves: 0, strikes: 0, jumps: 0, frames: 0, maxRetraction: 0, maxImpact: 0 };
+const stats = { releases: 0, moves: 0, occlusions: 0, strikes: 0, jumps: 0, frames: 0, maxRetraction: 0, maxImpact: 0 };
 
 function tick(g, dt) {
   const n = Math.ceil(60 * dt);
   for (let i = 0; i < n; i++) g.tick(dt / n);
 }
-function encounter(theta, dist, yaw = 0) {
+// The old 7 m diagonal from (0, -43) fell through the lip of the underpass.
+// Keep the full set of angles and distances on the open ground north of it.
+function grounded(p) {
+  return clear(p) && Math.abs(floor(p.x, p.z, p.y) - p.y) < eps;
+}
+function encounter(theta, dist, yaw = 0, origin = point(-1, -60)) {
   const g = new Game({ ...fresh(), runs: 3 });
-  const p = actor('cookie', point(0, -43), 0);
+  const p = actor('cookie', origin, 0);
   const king = actor('imp', point(0, -56), 1);
   king.act = 'out';
-  const f = actor('nana', point(Math.sin(theta) * dist, -43 - Math.cos(theta) * dist), 2);
+  const f = actor('nana', point(p.x + Math.sin(theta) * dist, p.z - Math.cos(theta) * dist), 2);
+  assert(grounded(p) && grounded(f) && visible(p, f), `bad sightline for ${theta} at ${dist} m`);
   f.yaw = angle(f, p);
   f.brain = 999;
   g.mode = 'raid';
@@ -39,15 +49,16 @@ function encounter(theta, dist, yaw = 0) {
   g.actors = [p, king, f];
   g.rng = random(12);
   g.parcel.at = Infinity;
-  g.yaw = p.yaw = yaw;
+  g.yaw = yaw;
+  p.yaw = yaw;
   g.pitch = 0.18;
   return { g, p, f, rig: new FollowCamera() };
 }
 function follow(g, rig, prev, dt, label) {
   tick(g, dt);
   const c = rig.frame(g, dt, null);
-  if (g.lock >= 0) assert(Math.abs(delta(prev.yaw, c.yaw)) <= lockTurnRate * dt + eps, 'turn speed ' + label);
-  assert(Math.abs(delta(g.yaw, c.yaw)) < eps, 'movement and camera disagree ' + label);
+  if (g.lock >= 0) assert(Math.abs(delta(prev.yaw, c.yaw)) <= lockTurnRate * dt + eps, `turn speed ${label}`);
+  assert(Math.abs(delta(g.yaw, c.yaw)) < eps, `movement and camera disagree ${label}`);
   return c;
 }
 
@@ -55,10 +66,11 @@ function follow(g, rig, prev, dt, label) {
 // on the very first frame, even across the -pi/pi boundary or after a pickup.
 function release(fps, time, action, theta, yaw = 0) {
   const dt = 1 / fps;
-  const { g, f, rig } = encounter(theta, 5, yaw);
+  const { g, p, f, rig } = encounter(theta, 5, yaw);
   const label = [fps, time, action, theta, yaw].join('/');
   for (const x of [-0.8, 0.86]) {
-    const a = actor(x < 0 ? 'mofu' : 'sui', point(x, -44.3), g.actors.length);
+    const a = actor(x < 0 ? 'mofu' : 'sui', point(p.x + x, p.z - 1.3), g.actors.length);
+    assert(grounded(a) && visible(p, a), `bad pickup position ${label}`);
     Object.assign(a, { act: 'down', hp: 0, down: 12, downBy: 1 });
     g.actors.push(a);
   }
@@ -70,8 +82,8 @@ function release(fps, time, action, theta, yaw = 0) {
     assert.equal(g.lock, f.id, label);
   }
   const turn = delta(yaw, c.yaw);
-  assert(Math.abs(turn) > eps, 'no acquisition ' + label);
-  if (time >= 0.5) assert(Math.abs(delta(c.yaw, theta)) < 0.055, 'late acquisition ' + label);
+  assert(Math.abs(turn) > eps, `no acquisition ${label}`);
+  if (time >= 0.5) assert(Math.abs(delta(c.yaw, theta)) < 0.055, `late acquisition ${label}`);
   if (action === 'grab') {
     g.key('KeyE');
     assert(g.captive === 'sui' || g.captive === 'mofu', label);
@@ -85,30 +97,58 @@ function release(fps, time, action, theta, yaw = 0) {
     g.yaw += manual;
     const next = follow(g, rig, c, dt, label);
     assert.equal(g.lock, -1, label);
-    assert(Math.abs(delta(c.yaw, next.yaw) - manual) < eps, 'residual turn ' + label);
+    assert(Math.abs(delta(c.yaw, next.yaw) - manual) < eps, `residual turn ${label}`);
     c = next;
   }
   stats.releases++;
 }
 
-const movement = { W: 0, S: pi, A: -pi / 2, D: pi / 2, WA: -pi / 4, WD: pi / 4, DS: 3 * pi / 4, AS: -3 * pi / 4 };
+const movement = { W: 0, S: pi, A: -pi / 2, D: pi / 2, WA: -pi / 4, WD: pi / 4, DS: (3 * pi) / 4, AS: (-3 * pi) / 4 };
 function travel(fps, theta, keys) {
   const dt = 1 / fps;
   const { g, p, f, rig } = encounter(theta, 7);
   const label = [fps, theta, keys].join('/');
   let c = rig.frame(g, dt, null);
   g.key('KeyQ');
-  for (const k of keys) g.keys.add('Key' + k);
+  for (const k of keys) g.keys.add(`Key${k}`);
   // Below 60 Hz a render frame sums several slightly different travel vectors.
   const n = Math.ceil(60 * dt);
-  const tolerance = lockTurnRate * dt * (n - 1) / (2 * n) + eps;
+  const tolerance = (lockTurnRate * dt * (n - 1)) / (2 * n) + eps;
   for (let i = 0; i < 0.48 * fps; i++) {
     const start = point(p.x, p.z, p.y);
     c = follow(g, rig, c, dt, label);
+    assert(grounded(p) && grounded(f) && visible(p, f), `blocked walk ${label}`);
     assert.equal(g.lock, f.id, label);
-    assert(Math.abs(delta(angle(start, p), c.yaw + movement[keys])) <= tolerance, 'movement ' + label);
+    assert(Math.abs(delta(angle(start, p), c.yaw + movement[keys])) <= tolerance, `movement ${label}`);
   }
   stats.moves++;
+}
+
+// The target walks behind the street stall at (-4, -51). Both actors stay
+// on level pavement and in lock range throughout the crossing.
+function occlusion(fps) {
+  const dt = 1 / fps;
+  const { g, p, f, rig } = encounter(0, 6, 0, point(0, -48));
+  const label = `stall at ${fps} Hz`;
+  let c = rig.frame(g, dt, null);
+  g.key('KeyQ');
+  assert.equal(g.lock, f.id, label);
+  for (let i = 0; i < fps; i++) {
+    move(f, -5 * dt, 0);
+    const seen = visible(p, f);
+    c = follow(g, rig, c, dt, label);
+    assert(grounded(f) && Math.abs(f.x + 5 * dt * (i + 1)) < eps, label);
+    assert.equal(g.lock, seen ? f.id : -1, label);
+  }
+  assert(!visible(p, f), label);
+  g.key('KeyQ');
+  assert.equal(g.lock, -1, label);
+  for (let i = 0; i < fps; i++) move(f, 5 * dt, 0);
+  follow(g, rig, c, dt, label);
+  assert(visible(p, f) && g.lock === -1, label);
+  g.key('KeyQ');
+  assert.equal(g.lock, f.id, label);
+  stats.occlusions++;
 }
 
 function strike(fps, theta, key, weapon) {
@@ -129,13 +169,13 @@ function strike(fps, theta, key, weapon) {
     tick(g, dt);
     g.key('heavy');
   } else g.key(key);
-  assert(Math.abs(delta(p.yaw, angle(p, f))) < eps, 'attack facing ' + label);
+  assert(Math.abs(delta(p.yaw, angle(p, f))) < eps, `attack facing ${label}`);
   for (let i = 0; i < fps * 1.7; i++) {
     tick(g, dt);
     const c = rig.frame(g, dt, framing(g));
-    if (p.act === 'idle') assert(Math.abs(delta(c.yaw, g.yaw)) < eps, 'after attack ' + label);
+    if (p.act === 'idle') assert(Math.abs(delta(c.yaw, g.yaw)) < eps, `after attack ${label}`);
   }
-  assert(f.hp < f.max, 'missed ' + label);
+  assert(f.hp < f.max, `missed ${label}`);
   if (key === 'counter') assert(g.save.parries && g.save.ripostes, label);
   stats.strikes++;
 }
@@ -154,8 +194,8 @@ const jumps = {
 };
 if (stress) Object.assign(jumps, {
   grass: [little(0, 39), 0],
-  book: [little(-13, 30), -pi / 2],
-  climb: [little(-27, 26, 4.5), 0],
+  book: [little(-13, 30, 0.15), -pi / 2],
+  climb: [little(-27, 26, 4.65), 0],
   pillow: [little(-41, 1, 9), angle(little(-41, 1), little(-25, -5))],
   wireEast: [little(-25, -5, 9), pi / 2],
   wireNorth: [little(-8, -8, 13.5), 0],
@@ -188,9 +228,10 @@ function jump(name, fps, pitch, kind) {
   g.rng = random(17);
   const p = g.player;
   Object.assign(p, start);
-  g.yaw = p.yaw = yaw;
+  g.yaw = yaw;
+  p.yaw = yaw;
   g.pitch = pitch;
-  assert(clear(p), 'bad start ' + label);
+  assert(grounded(p), `bad start ${label}`);
   const rig = new FollowCamera();
   let lastY = rig.frame(g, dt, null).position.y;
   let lastDy = 0;
@@ -198,7 +239,7 @@ function jump(name, fps, pitch, kind) {
   if (kind !== 'still') g.keys.add('KeyW');
   if (kind === 'sprint' || kind === 'plunge') g.keys.add('ShiftLeft');
   g.key('Space');
-  assert(p.jumping, 'failed to jump ' + label);
+  assert(p.jumping, `failed to jump ${label}`);
   let rest = 0;
   for (let i = 0; i < fps * 4; i++) {
     if (kind === 'plunge' && i === Math.round(0.24 * fps)) g.key('heavy');
@@ -206,13 +247,13 @@ function jump(name, fps, pitch, kind) {
     const { x, y, z, vy, jumping, jumpHigh, landTime } = p;
     const { position } = rig.frame(g, dt, null);
     assert(p.x === x && p.y === y && p.z === z && p.vy === vy && p.jumping === jumping
-      && p.jumpHigh === jumpHigh && p.landTime === landTime, 'prediction moved player ' + label);
-    assert(trace(eye(p, 1.56), position, 0.041) >= 0.999, 'camera obstruction ' + label);
+      && p.jumpHigh === jumpHigh && p.landTime === landTime, `prediction moved player ${label}`);
+    assert(trace(eye(p, 1.56), position, 0.041) >= 0.999, `camera obstruction ${label}`);
     const dy = position.y - lastY;
     const impact = landTime > 0 ? Math.abs(dy - lastDy) : 0;
     const retract = lastArm - rig.arm;
-    assert(retract <= Math.max(0.5, Math.min(1.12, 48 * dt)), 'retraction ' + retract + ' ' + label);
-    assert(impact <= 0.82, 'landing jolt ' + impact + ' ' + label);
+    assert(retract <= Math.max(0.5, Math.min(1.12, 48 * dt)), `retraction ${retract} ${label}`);
+    assert(impact <= 0.82, `landing jolt ${impact} ${label}`);
     stats.maxRetraction = Math.max(stats.maxRetraction, retract);
     stats.maxImpact = Math.max(stats.maxImpact, impact);
     stats.frames++;
@@ -221,11 +262,12 @@ function jump(name, fps, pitch, kind) {
     lastArm = rig.arm;
     if (!p.jumping && rest++ > 0.27 * fps) break;
   }
-  assert(rest > 0, 'did not land ' + label);
+  assert(rest > 0, `did not land ${label}`);
   stats.jumps++;
 }
 
 for (const fps of rates) {
+  occlusion(fps);
   for (const time of [0.016, 0.05, 0.083, 0.12, 0.2, 0.3, 0.5]) {
     for (const action of ['Q', 'grab', 'down', 'reverse']) {
       for (const theta of [pi, pi * 0.75, pi / 2]) release(fps, time, action, theta);

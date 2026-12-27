@@ -60,12 +60,12 @@ verify(
             const turn = arrow?.style.transform.match(/rotate\(([-.0-9]+)deg\)/);
             if (!turn) return;
             const text = arrow.parentElement.textContent;
-            const grade = text.match(/(上楼|下楼|上坡|下坡) · /);
+            const grade = text.match(/(上楼|下楼|上坡|下坡|上桥|下桥) · /);
             if (grade) headings.push(grade[1]);
             names.push(
               text
                 .replace(/^↑\s*/, '')
-                .replace(/^(?:上楼|下楼|上坡|下坡) · /, '')
+                .replace(/^(?:上楼|下楼|上坡|下坡|上桥|下桥) · /, '')
                 .replace(/\s+\d+ m$/, ''),
             );
             window.turnOshi((Number(turn[1]) * Math.PI) / (180 * 0.0026 * speed));
@@ -98,6 +98,10 @@ verify(
       assert.equal(end.focus, null);
       assert.equal(end.player.y, [3, 4, 6, 10].includes(i) ? -6 : i === 9 ? 4.5 : i === 11 ? 9 : 0);
       assert.deepEqual(seen, stops);
+      if (i === 1) {
+        assert(directions.has('上桥'), 'missing bridge approach');
+        assert(directions.has('下桥'), 'missing bridge return to street');
+      }
       if (i === 4) {
         assert.deepEqual([...directions], ['下坡']);
         assert.equal(end.player.altitude, -11.64);

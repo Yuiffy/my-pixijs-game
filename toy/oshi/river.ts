@@ -184,7 +184,7 @@ export class River {
     this.ocean.uniforms.ship.value = x;
     this.ocean.uniforms.haze.value = g.weather === 2 ? 1 : g.weather === 1 ? 0.45 : 0;
     this.ocean.uniforms.storm.value = g.weather === 1 ? 1.42 : 0.89;
-    if (g.player.z > 125) mark(
+    if (g.player.z > 125 && !f.boarding && g.extractAt < 0) mark(
         ferry,
         2.94,
         f.called ? (f.arrival > 0 ? `靠岸\u3000${Math.ceil(f.arrival)}s` : '水上巴士 · E 登船') : '客运码头',

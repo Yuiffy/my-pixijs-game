@@ -48,6 +48,7 @@ import { Receiver } from './telephone';
 import { StreetAudio } from './audio';
 import { agendas } from './intent';
 import { Tactical } from './tactics';
+import { onDeck } from './voyage';
 import { original, Role, roster, suiTeam } from './entity';
 import { external } from './resources';
 import { appearance, wildlife } from './wildlife';
@@ -236,6 +237,7 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
     clearTimeout(timer);
     blocker.hidden = true;
     waiting = null;
+    if (destination === 'raid') g.deploy();
     advance(destination === 'house' ? 0.01 : needs.length ? 0.001 : 0);
     if (crossing && stamp === requestNo) {
       visited.add(crossing);
@@ -248,8 +250,14 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
     if (requestNo !== stamp) return;
     waiting = null;
     passage.close();
-    menu('title');
-    blocker.textContent = `载入失败，请重试 · ${String(error)}`;
+    // A failed reinforcement must not throw away the ongoing raid. The
+    // pause menu can retry the same request, without packing a second time.
+    const start = g.mode === 'raid' && g.deploying;
+    const resume = g.mode === 'raid' && !start && !g.dream && !g.roaming && !g.practice;
+    if (start) g.reset();
+    menu(resume ? 'pause' : 'title');
+    const hint = resume ? '已暂停 · 继续行动可重试' : start ? '未消耗补给，请重试' : '请重试';
+    blocker.textContent = `载入失败，${hint} · ${String(error)}`;
     blocker.hidden = false;
   });
 }
@@ -303,6 +311,7 @@ function menu(mode: Mode) {
   g.outing.pressed = -1;
   g.hoops.since = -1;
   g.keys.clear();
+  if (mode !== 'raid') g.clearCombatInput();
   look.resetAlt();
   overlay.hidden = playing();
   hud.classList.toggle('roaming', g.roaming);
@@ -342,6 +351,7 @@ function menu(mode: Mode) {
       if (helper) active.push(helper);
     }
     prepare(active, 'raid');
+    if (!waiting) g.deploy();
     const race = !!g.dream?.music.race;
     hud.classList.toggle('race', race);
     $('guide').textContent = race
@@ -713,7 +723,13 @@ overlay.onclick = (e) => {
   if ((g.mode === 'result' || g.mode === 'archive') && (b.dataset.replay || b.id === 'customStart')) {
     const spec = decode(b.dataset.replay || ($('routeInput') as HTMLInputElement).value);
     if (spec) {
+      // The ticket determines the raid. Only a direct retry keeps the guided walk.
+      const tour = g.mode === 'result' && b.id === 'again' && b.dataset.replay === g.ticket ? g.tour : -1;
       g.revisit(spec);
+      if (tour >= 0) {
+        g.tour = tour;
+        followTour(g);
+      }
       menu('raid');
     }
     return;
@@ -987,6 +1003,21 @@ function show(id: string, html: string) {
   $(id).innerHTML = html;
   displayed.set(id, html);
 }
+function showText(id: string, value: string) {
+  if (displayed.get(id) === value) return;
+  $(id).textContent = value;
+  displayed.set(id, value);
+}
+function hide(id: string, flag: boolean) {
+  const el = $(id);
+  if (el.hidden !== flag) el.hidden = flag;
+}
+function meter(id: 'health' | 'energy', value: number) {
+  const width = `${value}%`;
+  if (displayed.get(id) === width) return;
+  ($(id).firstElementChild as HTMLElement).style.width = width;
+  displayed.set(id, width);
+}
 let lastMap = -1;
 function hudUpdate() {
   const p = g.player;
@@ -998,12 +1029,16 @@ function hudUpdate() {
       .map((e) => `<div>${e.text}</div>`)
       .join(''),
   );
-  $('area').textContent = zone(p);
+  // Select each final line once. A tour, a scan and a hold can all
+  // contribute to the same line, but need not rebuild it every frame.
+  let area = zone(p);
+  let mission = '';
+  let center = '';
   if (g.roaming) show('time', g.outing.role ? '约会中' : '自由逛街');
-  else if (!g.dream) show('time', `<small>${['微雨', '暴雨', '江雾'][g.weather]}</small> ${clock(g.remaining)}`);
+  else if (!g.dream && !g.practice) show('time', `<small>${['微雨', '暴雨', '江雾'][g.weather]}</small> ${clock(g.remaining)}`);
   const art = arts[p.weapon];
   const helper = g.dream || g.practice ? null : availableRole(g);
-  if (!g.dream) show(
+  if (!g.dream && !g.practice) show(
       'backup',
       helper
         ? `<kbd>G</kbd>\u3000${names[helper]}\u3000${
@@ -1017,7 +1052,7 @@ function hudUpdate() {
           }`
         : '',
     );
-  show(
+  if (!g.practice) show(
     'gear',
     `<div style="color:${art.color}"><kbd>C</kbd> ${art.name}\u3000${
       p.charge === 100 ? '就绪' : `${Math.floor(p.charge)}%`
@@ -1026,7 +1061,7 @@ function hudUpdate() {
     }\u3000${g.captive ? `俘获 ${g.passengers.map((r) => names[r]).join('、')} · Y 放下${g.handsFull ? ' · 双手占用' : ''}` : ''}`,
   );
   const b = g.album;
-  show(
+  if (!g.practice) show(
     'stampHint',
     `<kbd>V</kbd> ${
       pending(b)
@@ -1036,10 +1071,10 @@ function hudUpdate() {
           : `集章 ${b.score} / ${goals[b.stamps.length]}`
     }${b.streak && has(g, 2) ? `\u3000连击 +${b.streak * 9}%` : ''}`,
   );
-  $('vital').textContent = `${looks[save.guise]}\u3000${p.hp} / ${p.max}${b.shield ? `\u3000护盾 ${b.shield}` : ''}`;
+  showText('vital', `${looks[save.guise]}\u3000${p.hp} / ${p.max}${b.shield ? `\u3000护盾 ${b.shield}` : ''}`);
   const boss = g.actors.find(a => a.wild === 'xingsha' && a.alert > 0 && a.hp > 0 && range(p, a) < 25) ?? g.actors[1];
   const threat = boss && (boss.boss || boss.wild === 'xingsha') && boss.hp > 0 && range(p, boss) < 25 && boss.alert > 0;
-  $('boss').hidden = !threat;
+  hide('boss', !threat);
   if (threat) show(
       'boss',
       `${title(boss)}\u3000${
@@ -1066,42 +1101,46 @@ function hudUpdate() {
         : p.slow > 0
           ? `黏住 ${p.slow.toFixed(1)} s`
           : '');
-  $('health').firstElementChild!.setAttribute('style', `width:${(p.hp / p.max) * 100}%`);
-  $('energy').firstElementChild!.setAttribute('style', `width:${p.stamina}%`);
+  meter('health', (p.hp / p.max) * 100);
+  meter('energy', p.stamina);
   const t = g.prompt(true);
   const pickups = nearbyChoice(g);
   show('downChoice', pickups);
-  $('prompt').hidden = !t || (!!pickups && t.startsWith('俘获 '));
+  hide('prompt', !t || (!!pickups && t.startsWith('俘获 ')));
   show(
     'prompt',
     (g.extractAt < 0 &&
     g.unlock <= 0 &&
     !g.boat.boarding &&
+    !(g.boat.called && g.boat.arrival > 0 && t.startsWith('水上巴士靠岸')) &&
     g.post.remaining <= 0 &&
     g.dig.ride <= 0 &&
     !t.startsWith('守住钻机')
       ? '<kbd>E</kbd>\u3000'
       : '') + t,
   );
-  $('notice').hidden = g.msgLife <= 0 || !!t;
-  $('notice').textContent = g.msg;
-  $('district').textContent = g.dream ? 'SUI\u3000/\u3000岁己的房间' : 'LIUZHOU\u3000/\u3000五星街';
+  hide('notice', g.msgLife <= 0 || !!t);
+  showText('notice', g.msg);
+  let district = g.dream ? 'SUI\u3000/\u3000岁己的房间' : 'LIUZHOU\u3000/\u3000五星街';
   show('ambush', behind(g));
   if (g.practice) {
     const c = g.practice;
-    $('district').textContent = c.fan ? '五星街 / 应援怪演练' : c.site ? `${c.site.place} / 异兽演练` : '五星街 / 免费陪练';
-    $('area').textContent = c.fan ? `${fans[c.fan].name} · ${exercises[c.style]}` : c.site && c.style === 0 ? wildlife[c.site.role].name : `${names[c.role]} · ${exercises[c.style]}`;
-    $('mission').textContent = `弹反 ${c.parries} 追击 ${c.ripostes} 总伤害 ${c.damage}`;
-    show('center', coach(g));
+    district = c.fan ? '五星街 / 应援怪演练' : c.site ? `${c.site.place} / 异兽演练` : '五星街 / 免费陪练';
+    area = c.fan ? `${fans[c.fan].name} · ${exercises[c.style]}` : c.site && c.style === 0 ? wildlife[c.site.role].name : `${names[c.role]} · ${exercises[c.style]}`;
+    mission = `弹反 ${c.parries} 追击 ${c.ripostes} 总伤害 ${c.damage}`;
+    center = coach(g);
     show('stampHint', 'T 重置本轮');
     show('time', `${c.wins} 胜 ${c.losses} 负`);
     show('gear', `<b>${weapons[p.weapon]}</b>\u3000C ${art.name} ${Math.floor(p.charge)}%<br>G 切换模式`);
     show('backup', '1–9 可试用全部武器');
   } else if (g.dream?.music.race) {
     const r = g.dream.music;
-    $('area').textContent = '八音盒竞速';
-    $('mission').textContent = raceFeedback(g);
+    area = '八音盒竞速';
+    mission = raceFeedback(g);
     show('center', scoreStrip(r));
+    showText('area', area);
+    showText('district', district);
+    showText('mission', mission);
     show(
       'time',
       `<small>计时</small> ${noteTime(liveTime(g))} s${r.previous.length ? `<br><small>个人最佳 ${noteTime(r.previous[7])} s</small>` : ''}`,
@@ -1111,8 +1150,8 @@ function hudUpdate() {
     return;
   } else if (g.dream) {
     const d = g.dream;
-    show('center', compass(g));
-    $('mission').textContent = `${leapKeys(g)}\u3000[M] 路线`;
+    center = compass(g);
+    mission = `${leapKeys(g)}\u3000[M] 路线`;
     show('time', `<small>${d.rehearsal ? '键盘练习' : d.trial ? '梦境试玩' : '梦境'}</small> ${clock(g.remaining)}`);
     show('backup', !d.rehearsal && p.y > 17.6 && p.x < 534 ? `风力 ${Math.round(d.gust * 100)}%\u3000长按 F 站稳` : '');
     if (g.time - lastMap > 0.09 || g.time < lastMap || document.getElementById('dynamic')) {
@@ -1127,23 +1166,26 @@ function hudUpdate() {
     const leaving = !g.roaming && g.markedDoor;
     const exit = g.doors[g.extractAt] || g.doorHere;
     const atExit = exit && (!g.focus || leaving === exit || g.extractAt >= 0);
-    if (!g.outing.role) show(
-      'center',
-      atExit
-        ? `<em style="color:#7cf4d9">${exit.name} · ${g.extractAt >= 0 ? '撤离中' : '撤离点'}</em>`
-        : tactical.hint || tactical.exitHint,
-    );
-    $('mission').textContent = g.open
+    const atBoat = g.boat.boarding || (g.boat.called && !g.focus && onDeck(g));
+    if (!g.outing.role) {
+      center = tactical.hint || tactical.exitHint;
+      if (atExit) center = `<em style="color:#7cf4d9">${exit.name} · ${g.extractAt >= 0 ? '撤离中' : '撤离点'}</em>`;
+      else if (atBoat) {
+        const action = g.boat.boarding ? '登船中' : g.boat.arrival > 0 ? '即将靠岸' : '已靠岸';
+        center = `<em style="color:#7cf4d9">水上巴士 · ${action}</em>`;
+      } else if (g.unlock > 0) center = '<em>天台金库 · 开启中</em>';
+    }
+    mission = g.open
       ? '金库已开 · 携带战利品撤离'
       : g.objective
         ? `可选 · ${g.powered ? '开柜' : '通电'}\u3000${g.objective.name}\u3000[M]`
         : 'N 导航撤离';
-    if (g.boat.called) $('mission').textContent =
+    if (g.boat.called) mission =
         g.boat.arrival > 0 ? `水上巴士\u3000${Math.ceil(g.boat.arrival)}s 后靠岸` : '客船已靠岸\u3000[M]';
     if (isBasement(p)) {
       const j = g.dig.site;
       const n = g.dig.cycles[j];
-      $('mission').textContent =
+      mission =
         j < 0
           ? '地下街\u3000·\u3000M 查看出口和钻机'
           : `${mines[j].name}\u3000${
@@ -1154,25 +1196,32 @@ function hudUpdate() {
                   : `${n + 1}/3\u3000${(7 - g.dig.seconds).toFixed(1)} s`
             }`;
     }
-    if (hint) $('mission').textContent = hint;
-    if (atExit) $('mission').textContent = `${g.extractAt >= 0 ? '留在绿圈内' : '已到绿圈'} · 随身 ${p.bag} 矿石`;
-    else if (leaving) $('mission').textContent = '到绿圈按 E 撤离\u3000[N] 取消导航';
+    if (hint) mission = hint;
+    if (g.boat.boarding) mission = `留在甲板绿圈内 · 随身 ${p.bag} 矿石`;
+    else if (atBoat) mission = g.boat.arrival > 0 ? '等船靠岸 · 警惕追兵' : '在甲板绿圈按 E 登船';
+    else if (g.unlock > 0) mission = '留在警戒圈内 · 退到 6 米外会中断';
+    else if (atExit) mission = `${g.extractAt >= 0 ? '留在绿圈内' : '已到绿圈'} · 随身 ${p.bag} 矿石`;
+    else if (leaving) mission = '到绿圈按 E 撤离\u3000[N] 取消导航';
     if (g.roaming && !g.outing.role) {
-      $('mission').textContent = strollLabel(g) || 'M 选择地标\u3000·\u3000P 隐藏界面';
-      show('center', tactical.hint || '自由探索\u3000·\u3000不计时，不结算');
+      mission = strollLabel(g) || 'M 选择地标\u3000·\u3000P 隐藏界面';
+      center = tactical.hint || '自由探索\u3000·\u3000不计时，不结算';
     }
-    if (g.scan > g.time) $('mission').textContent += `\u3000侦察 ${Math.ceil(g.scan - g.time)}s`;
+    if (g.scan > g.time) mission += `\u3000侦察 ${Math.ceil(g.scan - g.time)}s`;
   }
   if (g.outing.role) {
-    $('mission').textContent = `和${names[g.outing.role]}的约会 · ${g.outing.bond === 'ride' ? '随行' : g.outing.slow ? '慢走' : '普通'}`;
-    show('center', save.dates.includes(g.outing.role) ? '♥\u3000已留下共同回忆' : '一起体验一个项目，留下共同回忆');
+    mission = `和${names[g.outing.role]}的约会 · ${g.outing.bond === 'ride' ? '随行' : g.outing.slow ? '慢走' : '普通'}`;
+    center = save.dates.includes(g.outing.role) ? '♥\u3000已留下共同回忆' : '一起体验一个项目，留下共同回忆';
   } else if (g.finale.active && p.z < -137 && p.y >= -0.2 && g.extractAt < 0 && !g.doorHere) {
     const f = g.finale;
     const wave = `<b class="wave">第 ${f.wave} / 3 轮\u3000${f.name}\u3000${f.wait > 0 ? `${Math.ceil(f.wait)} 秒后开战` : `余 ${f.left} 敌`}\u3000<span>援军 ${f.joined.length} 人</span></b>`;
     const leaving = Math.abs(p.x) > 53 || p.z < -215 || g.markedDoor;
-    show('center', leaving ? tactical.hint || tactical.exitHint || 'N 导航撤离' : wave);
-    $('mission').textContent = leaving ? `广场战 · 第 ${f.wave}/3 轮 · 余 ${f.left} 敌` : '人民广场 · 守到天亮';
+    center = leaving ? tactical.hint || tactical.exitHint || 'N 导航撤离' : wave;
+    mission = leaving ? `广场战 · 第 ${f.wave}/3 轮 · 余 ${f.left} 敌` : '人民广场 · 守到天亮';
   }
+  showText('area', area);
+  showText('district', district);
+  showText('mission', mission);
+  show('center', center);
   let jumpHint = '';
   if (p.jumping && p.act === 'idle') jumpHint = p.stamina >= plungeCost ? `右键 · 下落重击  -${plungeCost} 体力` : '体力不足 · 无法下砸';
   if (p.jumping && p.act === 'plunge') jumpHint = '下落重击';
@@ -1194,7 +1243,13 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) house?.games.tv.suspend();
 });
 window.addEventListener('keydown', (e) => {
-  if (!ready) return;
+  if (!ready || e.defaultPrevented || e.isComposing) return;
+  const k = e.code;
+  // Holding Enter must not click through a newly opened dialog or confirm retirement.
+  if (e.repeat && (k === 'Enter' || k === 'NumpadEnter')) {
+    e.preventDefault();
+    return;
+  }
   if (living) {
     if (e.code.startsWith('Arrow')) e.preventDefault();
     if (!e.repeat) living.key(e.code);
@@ -1219,7 +1274,6 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'F1') e.preventDefault();
     return;
   }
-  const k = e.code;
   if (press) {
     if (e.repeat) return;
     if (k === 'Escape') menu('raid');
@@ -1250,7 +1304,7 @@ window.addEventListener('keydown', (e) => {
   if (invited) {
     if (e.repeat) return;
     if (k === 'Escape' || k === 'KeyB')backFromInvite();
-    else if (k === 'Enter' && !e.isComposing && !(e.target instanceof HTMLButtonElement) && document.getElementById('takeWalk')) {
+    else if (k === 'Enter' && !(e.target instanceof HTMLButtonElement) && document.getElementById('takeWalk')) {
       e.preventDefault();
       document.querySelector<HTMLButtonElement>('[data-evening].wasInvited')?.click();
     } else if (/^Digit[0-9]$/.test(k))document.querySelectorAll<HTMLButtonElement>('[data-evening]')[(Number(k.slice(5)) || 10) - 1]?.click();
@@ -1295,15 +1349,17 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (g.mode === 'archive' && k !== 'Escape') {
-    if (k === 'Enter' && !e.repeat && !e.isComposing && (e.target as HTMLElement)?.id === 'routeInput') $('customStart').click();
+    if (k === 'Enter' && (e.target as HTMLElement)?.id === 'routeInput') $('customStart').click();
     return;
   }
-  if (k === 'Tab' || k === 'Space') e.preventDefault();
+  if (k === 'Tab' && (playing() || g.mode === 'base' || g.mode === 'bag')) e.preventDefault();
+  if (k === 'Space' && playing()) e.preventDefault();
   if (e.repeat) return;
+  // Native controls own Enter. Only use the scene shortcut when no control has focus.
+  if (k === 'Enter' && !playing() && e.target instanceof HTMLElement && e.target.matches('button, input, select, textarea, a[href]')) return;
   if (k === 'Enter' && g.mode === 'title') {
+    e.preventDefault();
     if (document.body.hasAttribute('data-showroom')) {
-      if (e.target instanceof HTMLButtonElement) return;
-      e.preventDefault();
       menu('house');
       return;
     }
@@ -1316,12 +1372,7 @@ window.addEventListener('keydown', (e) => {
     menu('base');
     return;
   }
-  if (
-    g.mode === 'base' &&
-    k === 'Enter' &&
-    !(e.target instanceof HTMLButtonElement) &&
-    !(e.target instanceof HTMLSelectElement)
-  ) {
+  if (g.mode === 'base' && k === 'Enter') {
     e.preventDefault();
     menu('house');
     return;
@@ -1332,10 +1383,14 @@ window.addEventListener('keydown', (e) => {
   }
   if (g.mode === 'hunt' && dossier) {
     if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      e.preventDefault();
       dossier.select(dossier.cursor + (k === 'ArrowRight' ? 1 : -1));
       menu('hunt');
     }
-    if (k === 'Enter' && !dossier.group) $('accept').click();
+    if (k === 'Enter' && !dossier.group) {
+      e.preventDefault();
+      $('accept').click();
+    }
     if (k === 'Escape') menu(fromCollection ? 'archive' : 'title');
     return;
   }
@@ -1628,14 +1683,14 @@ function advance(dt: number) {
     const evening = house.together.active;
     $('homeHud').classList.toggle('together', !!evening || house.lounge.hasScreen);
     const caption = house.lounge.caption() || house.together.caption();
-    $('homeCaption').hidden = !caption;
+    hide('homeCaption', !caption);
     show('homeCaption', caption);
     const life = house.lifeTip();
     const help =
       house.decor.pick >= 0
         ? house.decor.tip(house.player)
         : life || (current ? `<kbd>E</kbd> ${current.label}` : house.decor.tip(house.player));
-    $('homeHint').hidden = house.chores.active || house.decor.pick >= 0 || !!evening || house.player.riding || !!house.using || !!house.spar?.manual;
+    hide('homeHint', house.chores.active || house.decor.pick >= 0 || !!evening || house.player.riding || !!house.using || !!house.spar?.manual);
     const spare = house.resident && !life.includes('<kbd>T</kbd>') ? house.option() : undefined;
     const hint = house.companion
       ? (house.holding ? (house.throwPower > 0 ? '绿圈落地后使用设施 · 金圈自由落地' : '长按左键抛远 · 对准家具可直接安置') : house.slow ? 'CapsLock 恢复步速 · 走近家具松手即可安置' : 'CapsLock 慢走 · 走近家具松手即可安置')
@@ -1648,7 +1703,7 @@ function advance(dt: number) {
           : `WASD ${house.slow ? "慢走" : "走动"}\u3000CapsLock ${house.slow ? "恢复步速" : "慢走"}\u3000${leapKeys(g)}\u3000B 管理`;
     show('homeHint', hint);
     $('homeTip').style.bottom = house.using || evening ? '3%' : '16%';
-    $('homeTip').hidden = evening ? !life : !help && house.ttl <= 0;
+    hide('homeTip', evening ? !life : !help && house.ttl <= 0);
     show('homeTip', evening ? life : !house.player.riding && !house.testRide && house.ttl > 0 && !house.companion && !house.finish?.hint() ? house.msg : help);
     return;
   }

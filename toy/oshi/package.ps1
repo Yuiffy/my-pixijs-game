@@ -6,7 +6,7 @@ $three = Get-Content -Raw -LiteralPath 'node_modules/three/LICENSE' -Encoding ut
 $mesh = $three.Replace('Copyright © 2010-2025 three.js authors', 'Copyright (C) 2016-2024, by Arseny Kapoulkine (arseny.kapoulkine@gmail.com)')
 if ($mesh -eq $three) {throw 'Review bundled MeshoptDecoder copyright before packaging'}
 $credits = @"
-猛攻我推 · 五星街 ／ 第 50 版
+猛攻我推 · 五星街 ／ 第 51 版
 柳侯公园、青云早市、风情港、东都和工贸、旧印刷厂、套圈摊、水上喷泉和三张街景版画由本作制作。第 50 版的餐饮和商场橱窗图集由内置 ImageGen 生成。街道走向和地标参考柳州市区，建筑内外、店位、桥廊、坡度、活动与历史年代有游戏化调整。
 客厅四部动画短片、两款同屏小游戏、放映厅节目卡、清洁用具和客厅互动由本作制作。本地影片由玩家自行选取，未随包附送。
 餐食与店面图集由内置 ImageGen 生成。手持食物、微波炉、四人餐桌、招牌与用餐姿势由本作制作。商店楼层和街区经过游戏化改编。

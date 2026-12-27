@@ -160,9 +160,19 @@ function wet(scene: T.Scene) {
     const gz = onDeck || overPark ? 0 : (datum(x, z + 2) - datum(x, z - 2)) / 4;
     normal.set(-gx, 1, -gz).normalize();
     tangent.makeRotationFromQuaternion(turn.setFromUnitVectors(axis, normal)).setPosition(x, base, z);
-    mesh.matrixWorld.copy(tangent);
-    mirror(...args);
-    mesh.matrixWorld.copy(original);
+    // The main pass has already updated the street. Reuse its world matrices
+    // during Reflector's synchronous render with the virtual camera.
+    const autoUpdate = scene.matrixWorldAutoUpdate;
+    const { visible } = mesh;
+    try {
+      mesh.matrixWorld.copy(tangent);
+      scene.matrixWorldAutoUpdate = false;
+      mirror(...args);
+    } finally {
+      scene.matrixWorldAutoUpdate = autoUpdate;
+      mesh.matrixWorld.copy(original);
+      mesh.visible = visible;
+    }
     u.textureMatrix.value.multiply(tangent.invert().multiply(original));
   };
   mesh.position.z = 15;

@@ -140,13 +140,21 @@ export class Seats {
     if (h.time - start < 0.58) return;
     this.cancel();
     h.dismiss(w);
-    // Walk out through the aisle, including when construction changed the room.
-    for (const d of [1, -1]) {
-      const exit = point(q.x + Math.cos(q.yaw) * 0.92 * d, q.z + Math.sin(q.yaw) * 0.92 * d);
-      if (!h.free(exit.x, exit.z) || range(exit, h.player) < 0.61) continue;
-      w.route = h.route(w.actor, exit);
-      w.rest = 0.8;
-      break;
+    // Residents reserve seats before they start walking. Only someone
+    // within a step of the seat needs to move out of the aisle.
+    const step = 0.92;
+    if (range(w.actor, q) < step) {
+      const occupied = [h.player, ...h.places.values()];
+      for (const other of h.staff.values()) if (other !== w) occupied.push(other.actor);
+      for (const d of [step, -step]) {
+        const exit = point(q.x + Math.cos(q.yaw) * d, q.z + Math.sin(q.yaw) * d);
+        if (!h.free(exit.x, exit.z) || occupied.some(p => range(exit, p) < 0.61)) continue;
+        const route = h.route(w.actor, exit);
+        if (!route.length || range(route[route.length - 1], exit) > 0.075) continue;
+        w.route = route;
+        w.rest = 0.8;
+        break;
+      }
     }
     h.useSpot(q);
     h.say(`${names[w.actor.role]} 让出了位置`);

@@ -32,8 +32,17 @@ const mint = basic('#8bfdde');
 const light = basic('#fff2cc');
 const hot = basic('#ff5e3e');
 const clothes = [rust, sea, brass, pearl, blue];
-function node(parent: T.Object3D, x: number, y: number, z: number) {
-  const g = new T.Group();
+// Three's scene-wide matrix pass also descends into invisible groups.
+// Only skip whole sections already hidden by the room or mirror checks.
+// A parent may move while hidden, so refresh every child on the first
+// visible frame. Explicit updateWorldMatrix calls still work for bounds.
+class LoftSection extends T.Group {
+  override updateMatrixWorld(force?: boolean) {
+    if (this.visible) super.updateMatrixWorld(force);
+    else this.matrixWorldNeedsUpdate = true;
+  }
+}
+function node(parent: T.Object3D, x: number, y: number, z: number, g = new T.Group()) {
   parent.add(g);
   g.position.set(x, y, z);
   return g;
@@ -650,8 +659,8 @@ function build(parent:T.Group, games:RecHall, m:HomeMaterials, scene:T.Scene) {
   batch(shell);
   shell.traverse(o => { if (o instanceof T.Mesh)o.receiveShadow = true; });
   // The landing wall and shell stay visible through the stairwell.
-  const furniture = node(parent, 0, 0, 0);
-  const casing = node(furniture, 0, 0, 0);
+  const furniture = node(parent, 0, 0, 0, new LoftSection());
+  const casing = node(furniture, 0, 0, 0, new LoftSection());
   const spin = displayCase(casing);
   fittedPiece(scene, casing);
   const locked = node(parent, 34.18, 0, -4.4);
@@ -692,7 +701,7 @@ function build(parent:T.Group, games:RecHall, m:HomeMaterials, scene:T.Scene) {
       }
       if (!open) continue;
       // Fixed wall joinery must not turn with the TV face or other equipment.
-      const assembly = node(furniture, 0, 0, 0);
+      const assembly = node(furniture, 0, 0, 0, new LoftSection());
       const g = node(assembly, x, 0, z);
       items.set(id, assembly);
       const shadow = blob(g, '#100701', w * 1.73, d * 1.76, 0.63);
@@ -714,7 +723,7 @@ function build(parent:T.Group, games:RecHall, m:HomeMaterials, scene:T.Scene) {
   };
 }
 export function upperFloor(scene:T.Scene, games:RecHall, m:HomeMaterials) {
-  const upper = node(scene, 0, rise, 0);
+  const upper = node(scene, 0, rise, 0, new LoftSection());
   upper.visible = false;
   let render: ReturnType<typeof build> | undefined;
   return (save: Save, t: number, occupied: ReadonlySet<string> | undefined, px: number) => {

@@ -9,7 +9,8 @@ process.env.FIXED = '47';
 verify(async ({ page, step, state, snap, assert }) => {
   const press = (k) => page.keyboard.press(k);
   const click = (s) => page.click(s, { timeout: 5500 });
-  assert((await page.locator('.cityPrint').innerText()).includes('47'));
+  const version = (await page.locator('.cityPrint').innerText()).match(/抢先试玩\s*\/\s*(\d+)/);
+  assert(version && Number(version[1]) >= 47);
   await click('#hunt');
   const show = async (i, tag, weapon) => {
     await click(`.faces [data-face="${i}"]`);
@@ -76,7 +77,13 @@ verify(async ({ page, step, state, snap, assert }) => {
   const arrived = await state();
   assert(!arrived.focus);
   assert(arrived.prompt.includes('脆鲨锚'), arrived.prompt);
+  assert.match(arrived.prompt, /未收藏的双美工刀.*先按 2/);
+  await snap('n51Protect');
   await press('2');
+  await step(66);
+  assert.doesNotMatch((await state()).prompt, /未收藏的双美工刀/);
+  assert.match(await page.locator('.findSwap').innerText(), /替换 \[2\] 消防斧/);
+  await snap('n51Swap');
   await press('e');
   await step(140);
   const both = await state();

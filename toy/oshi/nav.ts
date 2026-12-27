@@ -22,12 +22,17 @@ import {
 // Each cell can have multiple nodes, one for each floor.
 const size = half * 2 + 1;
 const nodes: Point[] = [];
-const adj: number[][] = [];
-const cells: number[][] = [];
-const idx = (x: number, z: number) => (tiny(x) ? x - origin + half + (z + half + size) * size : x + half + (z + half) * size);
+// Levels in one cell have contiguous node ids. Keep them in floor insertion
+// order: equal-cost paths affect seeded encounters.
+const dreamHalf = 58;
+const cells = new Int32Array(size * (size + half + dreamHalf));
+const levels = new Uint8Array(cells.length);
+const idx = (x: number, z: number) => (tiny(x)
+  ? x - origin + half + (z + half + size) * size
+  : x + half + (z + half) * size);
 for (const [cx, h] of [
   [0, half],
-  [origin, 58],
+  [origin, dreamHalf],
 ]) for (let z = 1 - h; z < Math.min(h, 177); z++) {
     const width = cx ? h : z < -120 ? cityLimit(z) + 1 : z < -85 ? 151 : 245;
     const end = !cx && z > gardenNorth && z < gardenSouth ? gardenEast : cx + width;
@@ -35,15 +40,14 @@ for (const [cx, h] of [
       // Polygon shores have no wall boxes. Keep navigation nodes a stride
       // inside the dry bank so steering can round a point on either axis.
       if (inGarden(x, z) && !dryBank(x, z, 0.61)) continue;
-      const cell: number[] = [];
-      cells[idx(x, z)] = cell;
+      const cell = idx(x, z);
+      cells[cell] = nodes.length;
       const add = (y: number) => {
         const p = point(x, z, y);
-        if (clear(p, 0.43) && !cell.some((n) => Math.abs(nodes[n].y - y) < 0.3)) {
-          cell.push(nodes.length);
-          nodes.push(p);
-          adj.push([]);
-        }
+        if (!clear(p, 0.43)) return;
+        for (let id = cells[cell]; id < nodes.length; id++) if (Math.abs(nodes[id].y - y) < 0.3) return;
+        nodes.push(p);
+        levels[cell]++;
       };
       const ramp = slope(x, z);
       // Surface traffic sweeps the road. Both AI and walking routes must
@@ -56,6 +60,18 @@ for (const [cx, h] of [
       }
     }
   }
+// Reserve an edge slot for every adjacent level, including stairs and
+// stacked roofs. No per-node array or fixed limit of eight outgoing edges.
+const offsets = new Int32Array(nodes.length + 1);
+const degree = new Uint16Array(nodes.length);
+const steps = [-size - 1, -size, -size + 1, -1, 1, size - 1, size, size + 1];
+nodes.forEach((p, i) => {
+  const k = idx(p.x, p.z);
+  let end = offsets[i];
+  for (const step of steps) end += levels[k + step];
+  offsets[i + 1] = end;
+});
+const links = new Int32Array(offsets[nodes.length]);
 const link = (i: number, j: number) => {
   if (Math.abs(nodes[i].y - nodes[j].y) > 0.52) return;
   const a = nodes[i];
@@ -68,18 +84,32 @@ const link = (i: number, j: number) => {
     const m = floor(mid.x, mid.z, lower.y);
     if (upper.y - m > 0.31) return;
   }
-  adj[i].push(j);
-  adj[j].push(i);
+  links[offsets[i] + degree[i]++] = j;
+  links[offsets[j] + degree[j]++] = i;
 };
 nodes.forEach((p, i) => {
   const k = idx(p.x, p.z);
-  for (const d of [1, size]) for (const j of cells[k + d] || []) link(i, j);
+  for (const c of [k + 1, k + size]) {
+    for (let j = cells[c]; j < cells[c] + levels[c]; j++) link(i, j);
+  }
 });
+// The first pass inserts the axial steps. Every edge added after it is diagonal.
+const axial = degree.slice();
 nodes.forEach((p, i) => {
   const k = idx(p.x, p.z);
-  for (const d of [1, -1]) for (const j of cells[k + d + size] || []) {
-      if (adj[i].filter((n) => adj[j].includes(n)).length >= 2) link(i, j);
+  // Only connect corners when both orthogonal alternatives are open.
+  for (const c of [k + 1 + size, k - 1 + size]) {
+    for (let j = cells[c]; j < cells[c] + levels[c]; j++) {
+      let common = 0;
+      for (let a = offsets[i]; a < offsets[i] + degree[i] && common < 2; a++) {
+        for (let b = offsets[j]; b < offsets[j] + degree[j]; b++) if (links[a] === links[b]) {
+          common++;
+          break;
+        }
+      }
+      if (common >= 2) link(i, j);
     }
+  }
 });
 function dryBank(x: number, z: number, margin: number) {
   return gardenLand(x, z) && (x - margin < gardenWest || gardenLand(x - margin, z)) && gardenLand(x + margin, z) &&
@@ -91,7 +121,7 @@ function closest(p: Point, perched = false) {
   let best = Infinity;
   let j = -1;
   const check = (k: number) => {
-    for (const n of cells[k] || []) {
+    for (let n = cells[k]; n < cells[k] + levels[k]; n++) {
       const q = nodes[n];
       if (perched && (q.y > p.y + 0.31 || !clear(point(q.x, q.z, p.y), 0.43))) continue;
       const d = range(p, q) + Math.abs(p.y - q.y) * 0.8;
@@ -115,9 +145,10 @@ export function streetPin(player: Point, p: Point, layer: number) {
   const k = idx(Math.round(p.x), Math.round(p.z));
   for (let z = -radius; z <= radius; z++) for (let x = -radius; x <= radius; x++) {
       if (x * x + z * z > radius * radius) continue;
-      for (const id of cells[k + x + z * size] || []) {
+      const cell = k + x + z * size;
+      for (let id = cells[cell]; id < cells[cell] + levels[cell]; id++) {
         const q = nodes[id];
-        if (!adj[id].length || tiny(q.x) || Math.abs(q.x - p.x) > radius || isBasement(q) !== (layer === 3)) continue;
+        if (!degree[id] || tiny(q.x) || Math.abs(q.x - p.x) > radius || isBasement(q) !== (layer === 3)) continue;
         const grade = layer === 0 ? shore(q.z, q.x) : layer === 3 ? depth : 4.5 * layer;
         if (Math.abs(q.y - grade) > 0.45) continue;
         candidatesOnLevel.push({ q, cost: dist(q, p) + Math.abs(q.y - grade) });
@@ -132,9 +163,24 @@ export function streetPin(player: Point, p: Point, layer: number) {
 // A* with a reused binary heap. No frame-time allocation for the closed set.
 const cost = new Float64Array(nodes.length);
 const from = new Int32Array(nodes.length);
-const ids = new Int32Array(nodes.length * 4);
-const weight = new Float64Array(ids.length);
-const closed = new Uint32Array(nodes.length);
+// The heap holds the frontier, not the whole grid. It can grow for
+// long diagonal searches and keeps the high-water capacity for later runs.
+let ids = new Int32Array(8192);
+let weight = new Float64Array(ids.length);
+function growFrontier() {
+  const nextIds = new Int32Array(ids.length * 2);
+  const nextWeight = new Float64Array(nextIds.length);
+  nextIds.set(ids);
+  nextWeight.set(weight);
+  ids = nextIds;
+  weight = nextWeight;
+}
+// The heuristic only reads integer grid coordinates.
+const column = Int16Array.from(nodes, (p) => p.x);
+const row = Int16Array.from(nodes, (p) => p.z);
+// A positive stamp is discovered. A negative stamp is settled.
+// Small searches never clear every square in the city.
+const state = new Int32Array(nodes.length);
 let run = 0;
 function startCell(a: Point) {
   // Knockback can strand an agent on a planter just below an elevated path.
@@ -151,9 +197,12 @@ function explore(first: number, last: number, below = false) {
   let n = 1;
   ids[1] = first;
   weight[1] = 0;
-  cost.fill(Infinity);
+  if (++run === 0x7fffffff) {
+    state.fill(0);
+    run = 1;
+  }
+  state[first] = run;
   cost[first] = 0;
-  run++;
   while (n) {
     const q = ids[1];
     const value = weight[n];
@@ -169,22 +218,29 @@ function explore(first: number, last: number, below = false) {
     }
     ids[k] = id;
     weight[k] = value;
-    if (closed[q] === run) continue;
-    closed[q] = run;
+    if (state[q] === -run) continue;
+    state[q] = -run;
     if (q === last) break;
-    const current = nodes[q];
-    for (const j of adj[q]) {
-      if (closed[j] === run) continue;
-      const p = nodes[j];
-      if (below && p.y >= -0.42) continue;
-      const next = cost[q] + (p.x !== current.x && p.z !== current.z ? 1.41421 : 1);
-      if (next >= cost[j]) continue;
+    const start = offsets[q];
+    const end = start + degree[q];
+    const diagonal = start + axial[q];
+    for (let i = start; i < end; i++) {
+      const j = links[i];
+      if (state[j] === -run) continue;
+      if (below && nodes[j].y >= -0.42) continue;
+      const next = cost[q] + (i < diagonal ? 1 : 1.41421);
+      if (state[j] === run && next >= cost[j]) continue;
+      state[j] = run;
       from[j] = q;
       cost[j] = next;
-      const dx = t ? Math.abs(t.x - p.x) : 0;
-      const dz = t ? Math.abs(t.z - p.z) : 0;
-      const f = next + Math.max(dx, dz) + 0.41421 * Math.min(dx, dz);
+      let f = next;
+      if (t) {
+        const dx = Math.abs(t.x - column[j]);
+        const dz = Math.abs(t.z - row[j]);
+        f = next + Math.max(dx, dz) + 0.41421 * Math.min(dx, dz);
+      }
       let h = ++n;
+      if (h >= ids.length) growFrontier();
       while (h > 1 && weight[Math.floor(h / 2)] > f) {
         ids[h] = ids[Math.floor(h / 2)];
         weight[h] = weight[Math.floor(h / 2)];
@@ -196,20 +252,47 @@ function explore(first: number, last: number, below = false) {
   }
 }
 function readPath(first: number, last: number, perched: boolean) {
-  if (last < 0 || closed[last] !== run) return [];
+  if (last < 0 || state[last] !== -run) return [];
   const path: Point[] = [];
   for (let i = last; i !== first; i = from[i]) path.push(nodes[i]);
   if (perched) path.push(nodes[first]);
   return path.reverse();
 }
-export function route(a: Point, b: Point) {
+// Only the player's trail supplies a cache. AI splices its path while
+// steering, so it always gets an independent array.
+export class TrailPlan {
+  first = -1;
+  last = -1;
+  perched = false;
+  path: Point[] = [];
+}
+export function route(a: Point, b: Point, plan?: TrailPlan) {
   const { first, perched } = startCell(a);
   const last = closest(b);
+  if (!plan) return connect(first, last, perched);
+  if (plan.first === first && plan.last === last && plan.perched === perched) return plan.path;
+  plan.path = connect(first, last, perched, plan.path);
+  plan.first = first;
+  plan.last = last;
+  plan.perched = perched;
+  return plan.path;
+}
+function connect(first: number, last: number, perched: boolean, previous?: readonly Point[]) {
   if (first < 0 || last < 0) return [];
   if (first === last) return perched ? [nodes[first]] : [];
   // The connected B1 has its own routes. Don't send a walker straight up
   // an exit and back down another for a destination on the same concourse.
-  explore(first, last, isBasement(nodes[first]) && isBasement(nodes[last]));
+  const below = isBasement(nodes[first]) && isBasement(nodes[last]);
+  // A suffix of a shortest path is itself shortest. Keep the trail still
+  // while walking along it. Match actual graph nodes, never just x/z.
+  if (previous?.length && previous[previous.length - 1] === nodes[last] && !perched) {
+    const index = previous.indexOf(nodes[first]);
+    if (index !== -1) {
+      const tail = previous.slice(index + 1);
+      if (!below || tail.every((q) => q.y < -0.42)) return tail;
+    }
+  }
+  explore(first, last, below);
   return readPath(first, last, perched);
 }
 export function streetDistances(a: Point, targets: Point[]) {

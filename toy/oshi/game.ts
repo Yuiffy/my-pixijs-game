@@ -1,10 +1,11 @@
+import { exitRadius, holdPrompt, holdStatus, vaultRadius, vaultSeconds } from './hold';
 import { besidePress } from './lianhua-plan';
 import { startRing, ringState, ringTip, tickRing } from './night-plan';
 import { taste, tastingTip, finishBite } from './tastings';
 import { beyondWuyi, gardenCaches, shrineLanding } from './garden-plan';
 import { dishes, recovery, treat } from './provisions';
 import { anchor, cutters, parasol } from './loadout';
-import { hitCharge, benefits, description, epithet, gilded, gloss, npcLoot, onContact, onDefeat, preview, stock, type Find } from './finds';
+import { hitCharge, benefits, epithet, gilded, gloss, npcLoot, onContact, onDefeat, preview, stock, type Find } from './finds';
 import { asFan, distributeFans, fans, fanStrike } from './fans';
 import { wildlife, populate, dealWildReward, wildStrike, awaken } from './wildlife';
 import { traffic } from './traffic';
@@ -35,7 +36,7 @@ import { album, absorbed, has, multiplier, points, tickAlbum } from './stamps';
 import { arts, Art } from './arts';
 import { outerDoors, districtDoors, bridgeWalkExit, padDistance, doorSeedPoint } from './district';
 import { eastCache } from './east-plan';
-import { sailing, ferryState, dockPrompt, call } from './voyage';
+import { sailing, ferryState, dockPrompt, call, onDeck } from './voyage';
 import { defaults, place, production } from './industry';
 import {
   point,
@@ -157,6 +158,7 @@ export const title = (a: Actor) => (a.fan ? fans[a.fan].name : a.wild ? wildlife
           : names[a.role]));
 export const itemNames = ['矿石', '急救包', '武器箱', '稀有矿芯'];
 export type Loot = Point & { kind: number; value: number; taken: boolean; gun: number; find?: Find; returned?: boolean };
+const oreValue = (l: Loot) => (l.kind === 3 ? 45 : l.value);
 export type Event = { p: Point; type: string; text: string; color: string; yaw?: number; weapon?: number; beat?: number; radius?: number; tape?: NonNullable<Impact['field']>['tape'] };
 export class Game {
   mode: Mode = 'title';
@@ -207,6 +209,13 @@ export class Game {
     return !!this.captive && (this.carryStyle === 'cradle' || this.carryStyle === 'mixed');
   }
   chosenId = -1;
+  // Snapshot the duration: a street stamp picked during a countdown
+  // only affects the next call.
+  holdSeconds = 6;
+  beginHold() {
+    this.holdSeconds = has(this, 10) ? 3 : 6;
+    return this.holdSeconds;
+  }
   extract = 0;
   extractAt = -1;
   won = false;
@@ -231,6 +240,22 @@ export class Game {
   tastingUntil = 0;
   hoops = ringState();
   buff = false;
+  // Building a route can still fail while resident models are being fetched.
+  // Keep the reserved loadout off the save until gameplay really starts.
+  private packing: { blades: number; kits: number; scans: number } | null = null;
+  get deploying() {
+    return this.packing !== null;
+  }
+  deploy() {
+    const load = this.packing;
+    if (!load) return;
+    this.packing = null;
+    this.save.runs++;
+    this.save.blades -= load.blades;
+    this.save.kits -= load.kits;
+    this.save.scans -= load.scans;
+    this.persist();
+  }
   scan = 0;
   autosave = 0;
   power = 0;
@@ -298,15 +323,11 @@ export class Game {
     p.ration = this.save.ration;
     p.med += this.save.rig > 1 ? 1 : 0;
     const s = this.save;
-    this.buff = s.autoPack && s.blades > 0;
-    if (this.buff) s.blades--;
-    if (s.autoPack && s.kits > 0) {
-      p.med++;
-      s.kits--;
-    }
-    this.scan = s.autoPack && s.scans > 0 ? 65 : 0;
-    if (this.scan) s.scans--;
-    if (s.radio) this.scan += 18;
+    const pack = (count: number) => Number(s.autoPack && count > 0);
+    this.packing = { blades: pack(s.blades), kits: pack(s.kits), scans: pack(s.scans) };
+    this.buff = !!this.packing.blades;
+    p.med += this.packing.kits;
+    this.scan = this.packing.scans * 65 + (s.radio ? 18 : 0);
     p.weapon = this.save.gear;
     this.spare = p.weapon === 1 ? 0 : 1;
     p.yaw = angle(p, point(0, 0));
@@ -453,8 +474,6 @@ export class Game {
     this.keys.clear();
     this.events = [];
     this.mode = 'raid';
-    this.save.runs++;
-    this.persist();
     this.say(
       mark ? `追猎 ${names[mark]} · 每 10 秒双方互相定位` : '搜取物资，击倒干员后按 E 俘获 · M 查看撤离点',
       5,
@@ -486,6 +505,8 @@ export class Game {
   }
   finish(won: boolean, reason: string) {
     if (this.mode !== 'raid') return;
+    // An explicit retreat before the first tick is still a real departure.
+    this.deploy();
     this.won = won;
     this.reason = reason;
     this.mode = 'result';
@@ -610,6 +631,7 @@ export class Game {
     }
     if (code === 'KeyN' && !this.dream && !this.practice) return this.navigateExit();
     if (this.handsFull && ['light', 'heavy', 'KeyC', 'KeyF', 'KeyH'].includes(code)) {
+      if (code === 'light' || code === 'heavy') this.keys.delete(code);
       this.say('双手正抱着人 · Y 放下后可作战、骑车或挂索', 1.8);
       return;
     }
@@ -696,9 +718,21 @@ export class Game {
       }
       return;
     }
+    // Movement is read from keys. Changing direction must not replace a queued action.
+    if (!['Jump', 'Space', 'KeyF', 'KeyC', 'KeyR', 'light', 'heavy'].includes(code)) return;
     this.buffer = code;
     this.expiry = 0.22;
     this.consume();
+  }
+  // Drop queued input without cancelling an action already in progress.
+  clearCombatInput() {
+    this.keys.delete('light');
+    this.keys.delete('heavy');
+    this.buffer = '';
+    this.expiry = 0;
+  }
+  get shiftHeld() {
+    return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
   }
   input() {
     if (this.outing.bond === 'ride') return null;
@@ -811,7 +845,7 @@ export class Game {
     }
   }
   openVault() {
-    this.unlock = 8;
+    this.unlock = vaultSeconds;
     this.alertStreet(vault, 57);
     if (this.actors.some((a) => a.guard === 1 && live(a))) return;
     for (const pos of [point(-49, -38, 9), point(-42, -48, 9)]) {
@@ -830,9 +864,18 @@ export class Game {
   nearby() {
     const p = this.player;
     const { down } = downed(this);
-    const loot = this.loot
-      .filter((l) => !l.taken && range(l, p) < 2.75 && visible(p, l))
-      .sort((a, b) => Number(!!a.returned) - Number(!!b.returned) || range(a, p) - range(b, p))[0];
+    // Reject far cases before terrain/line-of-sight queries. Prefer a
+    // fresh case to a returned weapon even if the latter is closer.
+    let loot: Loot | undefined;
+    let nearest = 2.75;
+    for (const l of this.loot) {
+      if (l.taken || Math.abs(l.x - p.x) >= 2.75 || Math.abs(l.z - p.z) >= 2.75) continue;
+      if (loot && !loot.returned && l.returned) continue;
+      const d = range(l, p);
+      if (d >= 2.75 || (!!l.returned === !!loot?.returned && d >= nearest) || !visible(p, l)) continue;
+      loot = l;
+      nearest = d;
+    }
     const door = this.doorHere;
     const shop = stores.find((s, i) => Math.abs(p.y - s.y) < 1.68 && range(p, s) < 2.36 && !this.visited.includes(i) && visible(p, s));
     const power = !this.powered && range(p, circuits[this.power]) < 2.45 && visible(p, circuits[this.power]);
@@ -844,6 +887,12 @@ export class Game {
     const outing = outingPrompt(this);
     if (outing) return outing;
     if (this.roaming) return besidePress(this) ? '印一张柳州版画' : ringTip(this) || tastingTip(this);
+    const hold = holdStatus(this);
+    if (hold) {
+      const capture = this.canCarry && downed(this).down;
+      const counter = !capture && !this.handsFull && !this.player.zipping && opening(this);
+      return holdPrompt(hold, card, counter ? `破势追击 · ${title(counter)}` : '');
+    }
     if (this.player.zipping) return '';
     if (this.player.act === 'riposte' && this.player.elapsed < 0.65) return '';
     if (this.practice) return opening(this) ? '破势追击' : '';
@@ -852,7 +901,6 @@ export class Game {
       const t = dreamPrompt(this);
       if (t) return t;
     }
-    if (this.extractAt >= 0 && this.mode === 'raid') return `守住撤离点 ${Math.max(0, this.extract).toFixed(1)} s`;
     if (down && this.canCarry) return `俘获 ${title(down)}`;
     const riposte = !this.handsFull && opening(this);
     if (riposte) return `破势追击 · ${title(riposte)}`;
@@ -864,17 +912,20 @@ export class Game {
     if (post) return post;
     if (ready(this)) return '领取夜运补给 · 65 矿石 / 2 合金';
     if (power) return '接通百货电源 · 开启天台金库';
-    if (this.unlock > 0) return `守住天台\u3000${this.unlock.toFixed(1)} s`;
-    if (safe) return this.powered ? '开启金库 · 警报 8 秒' : `未通电 · 先到${circuits[this.power].name}`;
+    if (safe) return this.powered ? '开启金库 · 警报 8 秒' : `未通电 · 导航到${circuits[this.power].name}`;
     if (door && this.extractAt < 0) return `呼叫撤离 · ${door.name}`;
     if (shop) return `${shop.name} · ${shop.bonus}`;
-    if (loot?.kind === 2 && this.player.act !== 'idle') return '';
-    if (card && loot?.kind === 2 && loot.returned && !loot.find) return `换回 ${weapons[loot.gun]}`;
-    if (card && loot?.kind === 2) return preview(loot, weapons[loot.gun], this.save.unlock.includes(loot.gun), [epithet(this.held), weapons[this.player.weapon]].filter(Boolean).join(' '));
-    if (loot) return loot.kind === 2
-      ? `换取 ${epithet(loot.find)} ${weapons[loot.gun]} · ${description(loot.find)}`
-      : `拾取 ${loot.kind === 1 ? dishes[this.player.ration].name : itemNames[loot.kind]}`;
+    if (loot) {
+      const bonus = this.lootBonus(loot);
+      if (loot.kind === 2) return this.player.act === 'idle' ? preview(this, loot, weapons, card, bonus) : '';
+      const gain = loot.kind === 1 ? `${dishes[this.player.ration].name} +1`
+        : loot.kind === 3 ? `稀有矿芯 · 矿石 +${oreValue(loot)}` : `${itemNames[loot.kind]} +${oreValue(loot)}`;
+      return `拾取 ${gain}${bonus ? ` · 夜市批发 +${bonus} 矿石` : ''}`;
+    }
     return ringTip(this) || tastingTip(this);
+  }
+  private lootBonus(l: Loot) {
+    return !l.returned && has(this, 13) ? 10 : 0;
   }
   take(a: Actor, l: Loot) {
     const player = a === this.player;
@@ -882,6 +933,7 @@ export class Game {
     // Do not change the art timeline or contact weapon in the middle of a swing.
     if (l.kind === 2 && a.act !== 'idle') return;
     const first = !l.returned;
+    const bonus = player ? this.lootBonus(l) : 0;
     l.taken = true;
     let text = '';
     if (l.kind === 1) {
@@ -898,15 +950,15 @@ export class Game {
       } else a.weapon = l.gun;
       text = [epithet(this.held), weapons[a.weapon]].filter(Boolean).join(' · ');
     } else {
-      const n = l.kind === 3 ? 45 : l.value;
+      const n = oreValue(l);
       a.bag += n;
       text = `矿石 +${n}`;
     }
     if (a === this.player) {
       if (first) points(this, l.kind === 3 ? 28 : 13);
-      if (first && has(this, 13)) {
-        a.bag += 10;
-        text += ' · 额外 +10';
+      if (bonus) {
+        a.bag += bonus;
+        text += ` · 额外 +${bonus}`;
       }
       noise(this, a, 8, a.id);
       this.say(text, 1.2);
@@ -920,11 +972,15 @@ export class Game {
     if (!down.spent) points(this, 24);
     const previous = carry(this, down, swap);
     if (this.handsFull) {
-      this.buffer = '';
+      this.clearCombatInput();
       if (['light', 'heavy', 'parry', 'block', 'art', 'plunge'].includes(p.act)) this.act(p, 'idle', 0);
     }
     this.chosenId = -1;
-    if (!this.focus || 'pursuit' in this.focus || range(this.focus, p) < 3) this.focus = quickExit(p, this.knownDoors);
+    // Rescuing someone during a hold must not point away from the circle.
+    if (!this.focus || 'pursuit' in this.focus || range(this.focus, p) < 3) {
+      const staying = this.extractAt >= 0 || this.unlock > 0 || this.boat.boarding || (this.boat.called && onDeck(this));
+      this.focus = staying ? null : quickExit(p, this.knownDoors);
+    }
     noise(this, p, installed(this.save, 4) ? 9 : 26, 0);
     this.say(
       `${previous ? '换俘' : '已俘获'} ${title(down)} · ${this.handsFull ? '公主抱 · Y 放下再战' : '背负中 · 可自由战斗'}`,
@@ -947,8 +1003,14 @@ export class Game {
       startCounter(this, riposte);
       return;
     }
-    if (down && this.canCarry) this.pickUpAgent(down);
-    else if (call(this) || interactDrill(this) || mail(this) || claim(this)) {
+    if (down && this.canCarry) {
+      this.pickUpAgent(down);
+      return;
+    }
+    // Keep clutch captures and ripostes; E shouldn't take unseen loot
+    // while the prompt is showing a hold timer.
+    if (this.extractAt >= 0 || this.boat.boarding || this.unlock > 0) return;
+    if (call(this) || interactDrill(this) || mail(this) || claim(this)) {
       /* The active landmark consumed this interaction. */
     } else if (power) {
       points(this, 20);
@@ -956,11 +1018,12 @@ export class Game {
       this.fx(p, 'alarm');
       this.say('金库已通电 · 上三楼天台', 4);
       this.focus = vault;
-    } else if (safe && this.powered && this.unlock === 0) this.openVault();
+    } else if (safe && !this.powered) this.focus = circuits[this.power];
+    else if (safe) this.openVault();
     else if (door && this.extractAt < 0) {
       this.alertStreet(p, installed(this.save, 4) ? 15 : 38);
       this.extractAt = this.doors.indexOf(door);
-      this.extract = has(this, 10) ? 3 : 6;
+      this.extract = this.beginHold();
       this.fx(p, 'alarm');
       this.say('撤离信号已发送 · 留在绿圈内');
     } else if (shop) {
@@ -1323,6 +1386,7 @@ export class Game {
   }
   tick(dt: number) {
     if (this.mode !== 'raid') return;
+    if (this.packing) this.deploy();
     const p = this.player;
     this.freeze -= dt;
     if (this.freeze > 0) return;
@@ -1478,7 +1542,7 @@ export class Game {
       else if (a === p && p.act === 'idle') {
         const dir = this.input();
         const quick = has(this, 11);
-        const sprint = this.keys.has('ShiftLeft') && (p.stamina > 1 || quick) && dir !== null;
+        const sprint = this.shiftHeld && (p.stamina > 1 || quick) && dir !== null;
         a.stamina = clamp(a.stamina + dt * (sprint && !quick ? -11 : this.visited.includes(2) ? 53 : 31), 0, 100);
         if (dir !== null) {
           a.yaw = this.lock < 0 ? dir : this.yaw;
@@ -1509,7 +1573,7 @@ export class Game {
     }
     if (this.unlock > 0) {
       this.unlock -= dt;
-      if (range(p, vault) > 6) {
+      if (range(p, vault) > vaultRadius) {
         this.unlock = 0;
         this.say('离开警戒区 · 金库重锁');
       } else if (this.unlock <= 0) {
@@ -1547,8 +1611,9 @@ export class Game {
     this.alarm -= dt;
     if (this.extractAt >= 0) {
       this.extract -= dt;
-      if (padDistance(p, this.doors[this.extractAt]) > 3.8) {
+      if (padDistance(p, this.doors[this.extractAt]) > exitRadius) {
         this.extractAt = -1;
+        this.extract = 0;
         this.say('离开绿圈 · 撤离中断');
       } else if (this.extract <= 0) this.finish(true, '成功撤离');
     }

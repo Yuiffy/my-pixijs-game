@@ -138,7 +138,7 @@ export function ride(g: Game, dt: number) {
   const v = m.rides[m.index];
   const gas = g.keys.has('KeyW');
   const brake = g.keys.has('KeyS');
-  const boost = gas && !brake && g.keys.has('ShiftLeft') && v.power > 0;
+  const boost = gas && !brake && g.shiftHeld && v.power > 0;
   m.boost = boost;
   const goal = brake ? (m.speed > 0.05 ? 0 : -4.2) : gas ? (boost ? 21 : 13.8) * (g.captive ? 0.86 : 1) : 0;
   const accel = brake ? 31 : gas ? (boost ? 22 : 15) : 13;

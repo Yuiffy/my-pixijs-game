@@ -65,6 +65,7 @@ build.buildSync({
       'stroll',
     ]
       .map((m) => `export * from './${m}'`)
+      .concat("export { claim } from './courier';", "export { claim as claimMedal } from './achievements';")
       .join('\n'),
     resolveDir: nodePath.resolve('toy/oshi'),
   },

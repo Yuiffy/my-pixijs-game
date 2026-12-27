@@ -65,10 +65,37 @@ export function stock(loot: Loot[], seed: number) {
     }
   }
 }
-export function preview(l: Loot, name: string, stored: boolean, held: string) {
-  const rank = !l.find ? '换下' : gilded(l.find) ? '双效' : '单效';
-  const label = stored ? '' : signature(l.gun) ? ' · 新角色武器' : ' · 未收藏';
-  return `<span class="findTitle" style="color:${gloss(l.find)}">${rank}\u3000${epithet(l.find)} ${name}${label}</span><span class="findTip">${description(l.find)}</span><span class="findSwap">替换手中 ${held}\u3000·\u3000原武器留在箱内</span>`;
+// What would still be carried after pressing E? Use base weapon ids for
+// permanent ownership, regardless of this particular copy's effects.
+export function preview(g: Game, l: Loot, weapons: string[], card: boolean, bonus: number) {
+  const { weapon } = g.player;
+  const collecting = !g.dream?.trial;
+  const pending = (n: number) => collecting && !g.save.unlock.includes(n);
+  const lost = pending(weapon) && weapon !== l.gun && weapon !== g.spare;
+  const otherLost = pending(g.spare) && g.spare !== l.gun && g.spare !== weapon;
+  const held = [epithet(g.held), weapons[weapon]].filter(Boolean).join(' ');
+  const found = [epithet(l.find), weapons[l.gun]].filter(Boolean).join(' ');
+  const keep = lost
+    ? otherLost
+      ? `会留下未收藏的${weapons[weapon]} · 两格都有新武器`
+      : `会留下未收藏的${weapons[weapon]} · 先按 ${3 - g.slot} 可保留`
+    : '';
+  const payout = bonus ? ` · 矿石 +${bonus}` : '';
+  const newBase = pending(l.gun) && l.gun !== weapon && l.gun !== g.spare;
+  const collection = newBase ? (g.dream ? '通关后解锁' : '带回解锁') : '';
+  const label = collection ? ` · ${collection}` : '';
+  const back = l.returned && !l.find;
+  if (!card) return [`${back ? '换回' : '换取'} ${found}${label}${payout}`, l.find && description(l.find), keep].filter(Boolean).join(' · ');
+  // Most return prompts sit just below the player's hands. Leave combat
+  // visible after a swap and keep the collection warning on the same line.
+  if (back) {
+    const note = lost ? `${weapons[weapon]}将留在箱内` : '';
+    return `换回 ${found}${label}${note ? `\u3000<em>${note}</em>` : ''}`;
+  }
+  const rank = gilded(l.find) ? '双效' : '单效';
+  const title = `<span class="findTitle" style="color:${gloss(l.find)}">${rank}\u3000${found}${label}${payout}</span>`;
+  const swap = keep ? `<em>${keep}</em>` : `替换 [${g.slot}] ${held}\u3000·\u3000原武器留在箱内`;
+  return `${title}<span class="findTip">${description(l.find)}</span><span class="findSwap">${swap}</span>`;
 }
 
 // Called only on a real, unguarded weapon contact. A helper, hazard, bumper

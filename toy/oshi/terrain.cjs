@@ -2,12 +2,15 @@
 // Standalone bundle so concurrent sim.cjs runs cannot change this replay.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const build = require(path.resolve('tmp/oshi/node_modules/esbuild'));
-const outfile = path.resolve('tmp/oshi', 'terrain-' + path.basename(__dirname) + '.cjs');
+const { createRequire } = require('node:module');
+
+const load = createRequire(path.resolve('tmp/oshi/package.json'));
+const build = load('esbuild');
+const outfile = path.resolve('tmp/oshi', `terrain-${path.basename(__dirname)}.cjs`);
 build.buildSync({
   stdin: {
     contents: ['game', 'arts', 'world', 'relief', 'tunnel', 'dream', 'jump', 'mini-plan', 'octave']
-      .map((name) => "export * from './" + name + "'")
+      .map((name) => `export * from './${name}'`)
       .join('\n'),
     resolveDir: __dirname,
   },
@@ -44,7 +47,7 @@ const {
   actor,
   landingPoint,
   arts,
-} = require(outfile);
+} = load(outfile);
 const stress = process.argv.includes('--stress');
 const counts = { steps: 0, edges: 0, ramps: 0, rear: 0, stairs: 0, jumps: 0, notes: 0 };
 const at = (p) => [p.x, p.z, p.y].map((n) => +n.toFixed(4)).join(',');
@@ -60,16 +63,16 @@ function scene(q, hz) {
   for (const a of g.actors.slice(1)) a.act = 'out';
   const p = g.player;
   Object.assign(p, q);
-  const label = hz + ' Hz from ' + at(q);
-  assert(clear(p) && Math.abs(verticalContact(p).ground - p.y) < eps, 'invalid start ' + label);
+  const label = `${hz} Hz from ${at(q)}`;
+  assert(clear(p) && Math.abs(verticalContact(p).ground - p.y) < eps, `invalid start ${label}`);
   const n = Math.ceil(60 / hz);
   function step(frames = 1) {
     for (let i = 0; i < frames * n; i++) {
-      const y = p.y;
+      const { y } = p;
       const rising = p.vy > 0;
       g.tick(1 / (hz * n));
-      if (!rising && p.y > y + 0.31 + eps) assert.fail('unexpected rise ' + label + ' to ' + at(p));
-      if (!clear(p)) assert.fail('embedded ' + label + ' at ' + at(p));
+      if (!rising && p.y > y + 0.31 + eps) assert.fail(`unexpected rise ${label} to ${at(p)}`);
+      if (!clear(p)) assert.fail(`embedded ${label} at ${at(p)}`);
       counts.steps++;
     }
   }
@@ -81,7 +84,7 @@ function scene(q, hz) {
     g.keys.clear();
   }
   function near(dest, radius = 0.2) {
-    if (range(p, dest) > radius) assert.fail(label + ' expected ' + at(dest) + ' got ' + at(p));
+    if (range(p, dest) > radius) assert.fail(`${label} expected ${at(dest)} got ${at(p)}`);
   }
   return { g, p, step, walk, near };
 }
@@ -122,7 +125,7 @@ for (const s of [...solids, ...parts]) {
       }
       if (Math.hypot(p.x - x, p.z - z) > eps || Math.abs(p.y - s.y - s.h) > 0.035) continue;
       for (let i = 0; i < 120; i++) gravity(p, 1 / 60);
-      assert(clear(p) && Math.abs(p.y - s.y - s.h) < eps, 'unsupported edge ' + at(p));
+      assert(clear(p) && Math.abs(p.y - s.y - s.h) < eps, `unsupported edge ${at(p)}`);
       counts.edges++;
     }
   }
@@ -130,35 +133,51 @@ for (const s of [...solids, ...parts]) {
 assert(counts.edges >= 50);
 
 for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
-  for (const { x, z, dx, dz, apron, bottom: b } of shafts) {
+  for (const { letter, x, z, dx, dz, apron, bottom: b } of shafts) {
     const top = point(x - dx, z - dz);
     const bottom = point(b.x + b.dx * 2, b.z + b.dz * 2, -6);
     for (const sprint of [false, true]) {
       const run = scene(top, hz);
-      if(apron) {
+      if (apron) {
         run.walk(dx, dz, 11, sprint);
-        run.step(Math.ceil(.22*hz));
+        run.step(Math.ceil(0.22 * hz));
         run.near(apron);
-        run.walk(b.dx,b.dz,12,sprint);
+        run.walk(b.dx, b.dz, 12, sprint);
       } else run.walk(dx, dz, 19, sprint);
       run.step(Math.ceil(0.3 * hz));
-      run.near(bottom,.3);
-      if(apron){
-        run.walk(-b.dx,-b.dz,12,sprint);
-        run.near(apron,.3);
-        run.walk(-dx,-dz,11,sprint);
-      }else run.walk(-dx,-dz,19,sprint);
-      run.near(top,.3);
+      run.near(bottom, 0.3);
+      if (apron) {
+        run.walk(-b.dx, -b.dz, 12, sprint);
+        run.near(apron, 0.3);
+        run.walk(-dx, -dz, 11, sprint);
+      } else run.walk(-dx, -dz, 19, sprint);
+      run.near(top, 0.3);
       counts.ramps++;
     }
     // The older service halls allow walking fully around their straight
     // ramps. The elbow stairwells are enclosed at the back.
-    if(apron)continue;
+    if (apron) continue;
     const rear = scene(bottom, hz);
-    rear.walk(-dz, dx, 3.27);
-    rear.walk(-dx, -dz, 19);
-    rear.walk(dz, -dx, 3.27);
-    rear.near(point(top.x, top.z, -6));
+    if (letter === 'T') {
+      // The arcade's east wall meets the stair rim. Its south wall sits
+      // directly below the surface approach. Loop around the west side.
+      assert(!clear(point(top.x, top.z, -6)));
+      rear.walk(1, 0, 3.27);
+      rear.near(point(-4.5, bottom.z, -6), 0.1);
+      rear.walk(0, 1, 3.27);
+      rear.near(point(-4.5, -45.4, -6), 0.1);
+      rear.walk(0, -1, 1.55);
+      rear.walk(-1, 0, 5.9);
+      rear.walk(0, 1, 19);
+      rear.near(point(x - 3.27, -28.5, -6), 0.15);
+      rear.walk(1, 0, 3.27);
+      rear.near(point(x, -28.5, -6), 0.15);
+    } else {
+      rear.walk(-dz, dx, 3.27);
+      rear.walk(-dx, -dz, 19);
+      rear.walk(dz, -dx, 3.27);
+      rear.near(point(top.x, top.z, -6));
+    }
     rear.walk(dx, dz, 1.7);
     rear.near(point(x, z, -6), 0.28);
     counts.rear++;
@@ -203,7 +222,7 @@ for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
       roof.step();
       peak = Math.max(peak, roof.p.y);
     }
-    assert(peak + 1.65 <= 4.335 + eps && Math.abs(roof.p.jumpHigh - datum(roof.p.x,roof.p.z) + 1.65 - 4.335) < eps);
+    assert(peak + 1.65 <= 4.335 + eps && Math.abs(roof.p.jumpHigh - datum(roof.p.x, roof.p.z) + 1.65 - 4.335) < eps);
     assert(Math.abs(roof.p.y - 2.48) < eps);
     counts.jumps++;
   }
@@ -219,10 +238,14 @@ for (const hz of stress ? [24, 30, 60, 90, 120, 144] : [60, 144]) {
 }
 // A 1.45 m vent used to change from impassable to climbable at high refresh
 // rates. Also check the first jump beside an unsupported stair tread.
+const vent = solids.find((s) => s.type === 'vent' && s.x === -38 && s.y === 4.5);
+assert(vent && vent.h === 1.45);
+const ventEdge = vent.x - vent.w / 2;
+const ventStart = point(ventEdge - 1.2, vent.z, vent.y);
 for (const hz of stress ? [24, 30, 45, 59, 60, 61, 75, 90, 120, 144, 165, 240] : [60, 144]) {
   for (const q of [
     point(0, -43),
-    point(-40.7, -12, 4.5),
+    ventStart,
     point(-47.45, -17, 4.5),
     point(95.65, 43, 4.5),
     point(108.65, 57, 4.5),
@@ -237,16 +260,17 @@ for (const hz of stress ? [24, 30, 45, 59, 60, 61, 75, 90, 120, 144, 165, 240] :
     const aim = landingPoint(g);
     assert(aim);
     for (let i = 0; i < 2 * hz && p.jumping; i++) run.step();
-    assert(!p.jumping && Math.abs(p.jumpHigh - altitude(q) - 1.4208) < 0.001, hz + ' Hz jump ' + at(q));
+    assert(!p.jumping && Math.abs(p.jumpHigh - altitude(q) - 1.4208) < 0.001, `${hz} Hz jump ${at(q)}`);
     assert.equal(p.y, tiny(p.x) ? 0 : q.y);
+    if (q === ventStart) assert(Math.abs(p.x - (ventEdge - footRadius)) < 5.15 / hz + eps, 'jump missed the vent');
     run.near(aim, 0.08 + 5.15 / hz);
     counts.jumps++;
   }
 }
 // A finisher over the waterfront railing must not leave a capturable
 // actor hanging in the air. Survivors can also land on the lower planters.
-for (const hz of [30, 60, 144])
-  for (const x of [12, 14])
+for (const hz of [30, 60, 144]) {
+  for (const x of [12, 14]) {
     for (const hp of [1, 500]) {
       const g = new Game(fresh());
       g.start(40);
@@ -258,10 +282,12 @@ for (const hz of [30, 60, 144])
       Object.assign(a, { hp, immune: 0 });
       g.strike(p, arts[4]);
       for (let t = 0; t < 2 * hz; t++) g.tick(1 / hz);
-      assert(a.y < 0 && clear(a), 'Quay landing ' + hz + ' Hz ' + at(a));
+      assert(a.y < 0 && clear(a), `Quay landing ${hz} Hz ${at(a)}`);
       if (hp === 1) {
         assert.equal(a.act, 'down');
         assert.equal(a.y, verticalContact(a).ground);
       }
     }
+  }
+}
 console.log('Terrain replay passed', counts);

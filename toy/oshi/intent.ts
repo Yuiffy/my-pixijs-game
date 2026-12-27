@@ -83,23 +83,16 @@ function changeGoal(a: Actor, p: Point) {
   if (!a.goal || range(a.goal, p) > 2.25) a.repath = 0;
   a.goal = p;
 }
-// Stairs can briefly take the pursuer out of sight of a nearby balcony.
-// Investigate the last sighting once, without tracking a player who left it.
-const searchAfter = new WeakMap<Actor, number>();
-function observe(g: Game, a: Actor) {
-  if (a.deal > 0 && range(a, nearExit(g, a)) < 2.35) {
-    a.target = -1;
-    changeGoal(a, nearExit(g, a));
-    return;
-  }
-  const guard = a.role === 'imp';
+function findFoe(g: Game, a: Actor, guard: boolean) {
+  // Only the pup needs a threat direction while fleeing. Rivals head for an exit.
+  if (a.escaping > 0 && a.fan !== 'pup') return;
   const r = (a.wild ? wildlife[a.wild].range : a.elite ? 22 : a.boss ? 21 : guard ? 10 : 16) * (g.weather === 2 ? 0.72 : 1);
   let best = Infinity;
   let foe: Actor | undefined;
   for (const b of g.actors) {
     if (a === b || !living(b) || (guard && b.role === 'imp')) continue;
     const d = range(a, b);
-    if (d > r || !inHabitat(a, b) || !visible(a, b)) continue;
+    if (d > r || !inHabitat(a, b)) continue;
     if (
       d > 7 &&
       a.target !== b.id &&
@@ -115,10 +108,23 @@ function observe(g: Game, a: Actor) {
       (a.elite && b === g.player ? 0.48 : 1) *
       (a.target === b.id ? 0.75 : 1) *
       ((a.role === 'otter' || profile(a.role)?.tendency === '寻宝') && b.bag > 20 ? 0.67 : 1);
-    if (score >= best) continue;
+    if (score >= best || !visible(a, b)) continue;
     best = score;
     foe = b;
   }
+  return foe;
+}
+// Stairs can briefly take the pursuer out of sight of a nearby balcony.
+// Investigate the last sighting once, without tracking a player who left it.
+const searchAfter = new WeakMap<Actor, number>();
+function observe(g: Game, a: Actor) {
+  if (a.deal > 0 && range(a, nearExit(g, a)) < 2.35) {
+    a.target = -1;
+    changeGoal(a, nearExit(g, a));
+    return;
+  }
+  const guard = a.role === 'imp';
+  const foe = findFoe(g, a, guard);
   if (a.escaping > 0) {
     a.target = -1;
     if (a.fan === 'pup') {
@@ -262,20 +268,21 @@ export function think(g: Game, a: Actor, dt: number) {
     observe(g, a);
   }
   const f = g.actors[a.target];
-  const { goal } = a;
-  if (!goal || a.act !== 'idle') return;
+  if (!a.goal || a.act !== 'idle') return;
   if ((a.guard === 3 || a.guard === 4) && a.depart < g.time && range(p, a) > 35) {
     a.act = 'out';
     return;
   }
   if (!guard && !f) {
-    if (g.doors.includes(goal as (typeof g.doors)[number]) && padDistance(a, goal) < 2.2) {
+    if (g.doors.includes(a.goal as (typeof g.doors)[number]) && padDistance(a, a.goal) < 2.2) {
       extract(g, a, dt);
       return;
     }
     if (a.deal > 0) a.deal = 0;
     if (a.brain > 0.22) collect(g, a);
   } else a.deal = 0;
+  // Picking up a rival switches the destination to an exit before this step.
+  const { goal } = a;
   const engaged = f && living(f) && visible(a, f);
   const distance = engaged ? range(a, f) : range(a, goal);
   // A lunge can slide back behind a narrow trunk after first glimpsing a target.

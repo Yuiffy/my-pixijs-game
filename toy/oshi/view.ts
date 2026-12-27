@@ -726,11 +726,11 @@ export class View {
         this.warning.position.set(vault.x, vault.y + 0.05, vault.z);
         this.warning.visible = g.unlock > 0;
         const o = g.objective;
-        if (o && g.extractAt < 0 && !g.markedDoor && (!isBasement(p) || p.y >= -1) && range(o, p) < 48) this.mark(o, 2.24, `◆ ${o.name}\u3000${Math.round(range(o, p))} m`, 'goal');
+        if (o && g.unlock <= 0 && g.extractAt < 0 && !g.markedDoor && (!isBasement(p) || p.y >= -1) && range(o, p) < 48) this.mark(o, 2.24, `◆ ${o.name}\u3000${Math.round(range(o, p))} m`, 'goal');
         stores.forEach((s, i) => {
           if (!g.visited.includes(i) && Math.abs(p.y - s.y) < 2.22 && range(p, s) < 16 && visible(p, s)) this.mark(s, 1.69, `<b style="color:${s.color}">＋ ${s.name}</b>`, 'shop');
         });
-        if (g.extractAt < 0) {
+        if (g.extractAt < 0 && !g.boat.boarding && g.unlock <= 0) {
           const here = g.doorHere;
           this.gates.forEach((m, i) => {
             const q = g.doors[i];

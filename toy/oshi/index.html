@@ -372,6 +372,8 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 .tactical .shopRow em:last-child{color:var(--shop)}
 .tactical .pins .shopRow.visited:not(.selected){filter:saturate(.15);opacity:.76}
 .tactical .pins .selected{background:#4b371f;border-color:#ffc65c;color:#ffc65c}
+.mapGoal button[data-step]{display:flex;align-items:center;gap:6px;width:96%;font-size:12px;letter-spacing:0;background:#142e40;color:#b5e4ff;padding:5px 8px;border:1px solid #5288ab;border-radius:3px;margin:6px 0 0}
+.mapGoal button[data-step]:hover{background:#285375;color:#fff}.mapGoal button[data-step]::after{content:"定位";margin-left:auto;color:#84b5d1;font-size:11px}
 .mapGoal{color:#ffda84;font-size:13px;margin:1.3vh 0;padding-left:4px}.tactical .pins{max-height:calc(89vh - 220px)}
 .tactical svg{user-select:none}#atlas [data-case]:hover rect{fill:#29577a;stroke:white}.mapPins text{font-family:"Microsoft YaHei",sans-serif;letter-spacing:0}.locatePulse{animation:locate 1.8s infinite alternate ease-in-out}
 @keyframes locate{from{opacity:.46}to{opacity:1}}
@@ -667,5 +669,5 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 <div id="riding"></div><div id="quarry"></div><div id="feed"></div><div id="radar"></div><div id="mission"></div><div id="center"></div><div id="time"></div><div id="notice"></div><div id="prompt"></div><div id="downChoice"></div>
 <div id="status"><div id="stampHint"></div><span id="vital"></span><i id="health"><u></u></i><i id="energy"><u></u></i></div>
 <div id="backup"></div><div id="boss" hidden></div><div id="action"></div><div id="gear"></div><div id="guide">Q 锁定　左键 连击　右键 重击 / 蓄力　空格 翻滚　F 弹反 / 长按抵挡　C 战技　R 治疗　E 交互　H 搭乘　N 撤离导航　M 地图　Tab 背包</div>
-</div><div id="wardrobe" role="status" hidden></div><div id="overlay"><section><small id="district">LIUZHOU　/　五星街</small><h1>猛攻<em>我推</em></h1><p id="progress">载入五星街…</p></section></div>
+</div><div id="wardrobe" role="status" hidden></div><div id="overlay"><section><small>LIUZHOU　/　五星街</small><h1>猛攻<em>我推</em></h1><p id="progress">载入五星街…</p></section></div>
 </body></html>

@@ -72,8 +72,7 @@ export class Look {
     if (e.type === 'keydown') {
       e.preventDefault();
       this.alt.add(e.code);
-      this.g.keys.delete('light');
-      this.g.keys.delete('heavy');
+      this.g.clearCombatInput();
       this.release();
     } else if (this.alt.delete(e.code)) {
       e.preventDefault();
