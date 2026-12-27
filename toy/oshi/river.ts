@@ -1,3 +1,4 @@
+import { riverJets } from './river-jets';
 import { datum, riverDatum } from './relief';
 import { shoreline } from './shoreline';
 import { surface } from './south-bank';
@@ -105,6 +106,7 @@ function liner() {
 export class River {
   group = new T.Group();
   boat = liner();
+  jets = riverJets(this.group);
   gangway = new T.Group();
   lights: T.Mesh[] = [];
   ocean: T.ShaderMaterial;
@@ -171,6 +173,7 @@ export class River {
     if (!this.group.visible) return;
     const f = g.boat;
     const t = g.time;
+    this.jets(t, g.save.quality, g.player.z > 39 || (g.player.x > 134 && g.player.z > 21));
     const progress = clamp(f.arrival / 18, 0, 1);
     const x = f.called ? (f.west ? -68 : 112) * progress ** 1.45 : 68 * Math.cos(t * 0.021);
     this.boat.position.set(x, -0.09 + Math.sin(t * 1.73) * 0.073, f.called ? 181 + progress * 14 : 209);

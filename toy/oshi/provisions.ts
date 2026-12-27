@@ -19,7 +19,9 @@ export const dishes = [
 export const isDrink = (id: number) => id === 0 || id === 4 || id === 6;
 export const hotDishes = [1, 2, 3, 5, 7];
 export const reheat = (id: number) => hotDishes.includes(id);
-export const inBowl = (id: number) => id === 2 || id === 3 || id === 7;
+export const inBowl = (id: number) => id === 2 || id === 3 || id === 7 || (id >= 42 && id <= 46);
+export const noodles = (id:number) => id === 3 || id === 43 || id === 46;
+export const bun = (id:number) => id === 1 || id === 41 || id === 47;
 export const validMeal = (id: unknown): id is number => typeof id === 'number' && Number.isInteger(id) && id > 0 && id < dishes.length;
 export const specialty = (d: (typeof dishes)[number]) => (d.stamina
   ? `体力 +${d.stamina}`

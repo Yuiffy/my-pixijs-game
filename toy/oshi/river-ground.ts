@@ -1,3 +1,4 @@
+import { gardenHeight } from './garden-plan';
 import { inland } from './relief';
 import type { Point } from './world';
 
@@ -6,6 +7,7 @@ import type { Point } from './world';
 export const terraces = [123, 129, 134, 140, 144, 148, 153];
 export const waterline = -6;
 export function shore(z: number, x = 0):number {
+  if (x > 178 && z < -152) return gardenHeight(x, z);
   if (x > 150) return shore(inland(x, z));
   if (z <= 123) return 0;
   if (z < 129) return (123 - z) * 0.375;

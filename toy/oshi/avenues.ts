@@ -209,6 +209,24 @@ export const sidestreets: Avenue[] = [
     ]),
   },
 ];
+// The Qingyun spur joins the sloping market lane at a fork. West
+// Shuguang wraps around the district instead of crossing the bazaar.
+export const marketWay: Avenue = {
+  name: '青云路',
+width: 3.87,
+  points: smooth([[-106, 0], [-112.9, 7.3], [-113, 21], [-112.2, 26.5], [-110, 31.2], [-109.9, 38], [-112, 43.7], [-114, 49], [-114, 72], [-113.6, 84.3]]),
+};
+export const marketFork: Avenue = {
+  name: '青云路',
+width: 3.13,
+  points: smooth([[-112.2, 26.5], [-122, 26.9], [-131, 24.1], [-138, 24.1], [-145.6, 24.1]]),
+};
+export const marketWest: Avenue = {
+  name: '曙光西路',
+width: 4.13,
+  points: smooth([[-140, 0], [-145.5, 7.4], [-145.5, 32], [-144.8, 40], [-138, 43.6], [-130, 47.2], [-129.93, 55], [-129.9, 69], [-128.4, 79.9], [-121.3, 84.1], [-104, 84.4], [-94, 84.7]]),
+};
+sidestreets.push(marketWay, marketFork, marketWest);
 // The pedestrian section drifts to the east on the descent. It ends
 // at Shuguang Middle Road. Leave the riverside cut-through unnamed.
 export const jiefang: Avenue = {
@@ -271,8 +289,8 @@ export const centralPaths: Corner[][] = [
     [-87, 47],
     [-102, 47],
     [-113.5, 46],
-    [-113.5, 84],
-    [-91, 85],
+    [-124, 46.7],
+    [-130, 47.2],
   ],
   [
     [-57, 0],
@@ -359,6 +377,9 @@ export const bladeNames = [
   ['解放北路', 'JIEFANG BEILU'],
   ['广场东通道', 'GUANGCHANG DONG TONGDAO'],
   ['广场西通道', 'GUANGCHANG XI TONGDAO'],
+  ['中山西路', 'ZHONGSHAN XILU'],
+  ['青云路', 'QINGYUN LU'],
+  ['曙光西路', 'SHUGUANG XILU'],
 ] as const;
 export const signCorners = [
   [116.18, -25.81, 0, 1],
@@ -374,6 +395,8 @@ export const signCorners = [
   [53.65, 112.95, 5, 6],
   [171, 95.6, 5, -1],
   [-82.2, 5.5, 7, 8],
+  [-115.81, 5.2, 17, 18],
+  [-110.39, 81.76, 19, 18],
   [-82.1, 84.35, 11, 8],
   [6, -80.04, 9, 10],
   [10.7, 77.4, 11, 10],

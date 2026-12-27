@@ -71,6 +71,8 @@ const regions: Habitat[] = [
   ['manqu', [160, 30], [193, 28], [224, 41], [165, 14]],
   ['sui', [44, -35], [31, -57], [43, -24]],
   ['sui', [180, -25], [119, -21], [184, -25]],
+  ['otter', [180, -201], [184, -212], [206, -232]],
+  ['manqu', [174, -153], [184, -158], [218, -151]],
 ];
 export function wildActor(form: Wild, q: Point, id: number) {
   const a = actor('imp', q, id);

@@ -6,7 +6,7 @@ import { basic, paint, sign } from './materials';
 // The rounded shop building at the fork, above two open floors. The
 // diagonal remains visible from both the star and the shopping arcade.
 export function starCorner(k: Kit, ...[cube, quad, pool, put]: Parameters<typeof mall>) {
-  const { ivory, porcelain, glass, black, slate, steel, gold, white, shops } = k;
+  const { ivory, porcelain, glass, black, slate, steel, gold, white } = k;
   const pi = Math.PI;
   const west = -pi / 2;
   const x = 14.5;
@@ -133,15 +133,5 @@ export function starCorner(k: Kit, ...[cube, quad, pool, put]: Parameters<typeof
     cube(steel, q, 8.935, -21.1, 0.41, 0.14, 14);
     cube(white, q, 8.847, -21.1, 0.16, 0.04, 13.72);
   }
-  cube(slate, 15.45, 2.04, -12.505, 7.7, 4.08, 1.51);
-  for (const side of [-1, 1]) {
-    const a = -12.505 + side * 0.78;
-    quad(shops, 15.45, 1.99, a, 7.57, 3.88, side > 0 ? 0 : pi, 0.323, 0.49, side > 0 ? 0.338 : 0.005, 0.505);
-    cube(black, 15.45, 3.97, a, 7.84, 0.21, 0.35);
-    cube(gold, 15.45, 3.86, a + side * 0.18, 7.78, 0.06, 0.055);
-    for (const b of [11.72, 19.18]) cube(brass, b, 1.96, a, 0.12, 3.82, 0.105);
-  }
-  quad(glass, 11.58, 1.97, -12.505, 1.42, 3.8, west, 0.3, 0.8);
-  quad(glass, 19.32, 1.97, -12.505, 1.42, 3.8, pi / 2, 0.3, 0.8);
   pool(16.4, 0.034, -10.05, 8, 4.65, '#ffbb74');
 }

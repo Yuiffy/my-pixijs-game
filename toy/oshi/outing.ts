@@ -1,3 +1,4 @@
+import { inGarden } from './garden-plan';
 import { companionship, releaseDate, stroll } from './stroll';
 import { mascot } from './crew';
 import type { Game } from './game';
@@ -134,7 +135,7 @@ export function outingTick(g: Game, dt: number) {
   // The outing has no raid route. Stop before stepping on the F ramp,
   // including if a jump clears one of the two low parapets.
   const ramp = Math.abs(p.x + 26) < 2.04 && p.z > -155.05 && p.z < -138.85;
-  if (ramp || p.z > -138.6) {
+  if (ramp || (p.z > -138.6 && !inGarden(p.x, p.z))) {
     if (ramp && p.z < -152) p.z = -155.05;
     else if (ramp) p.x = p.x > -26 ? -23.18 : -28.82;
     else p.z = -138.6;

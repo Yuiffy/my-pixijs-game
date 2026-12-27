@@ -1,3 +1,4 @@
+import { jetReflection } from './river-jets';
 import { spans, bridgeSkew } from './wenhui';
 import { riverDatum } from './relief';
 import * as T from 'three';
@@ -92,6 +93,7 @@ export function shoreline(g: T.Group) {
       uniform float t, ship, storm;
       uniform sampler2D ripple;
       ${panorama}
+      ${jetReflection}
       void main() {
         vec2 ray=p.xz-cameraPosition.xz;
         if(length(ray)>coastRange(cameraPosition.xz,normalize(ray))) discard;
@@ -151,6 +153,7 @@ export function shoreline(g: T.Group) {
             col+=(vec3(.81,.064,.012)*glow+vec3(.72,.37,.14)*lights)*exp(-k*.005)*fade;
           }
         }
+        col+=fountainLight(p,r,small,chop,t);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,

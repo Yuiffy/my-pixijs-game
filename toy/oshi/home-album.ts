@@ -66,6 +66,16 @@ export function addPrint(source: HTMLCanvasElement, title: string) {
   if (list.length > keep) list.splice(list[keep].pinned ? keep - 1 : keep, 1);
   return flush();
 }
+export const hasEdition = (title: string) => photos().some((p) => p.title === title);
+export const albumFull = () => photos().length >= keep;
+export function keepEdition(canvas: HTMLCanvasElement, title: string) {
+  if (hasEdition(title)) return true;
+  if (albumFull()) return false;
+  const previous = photos().slice();
+  if (addPrint(canvas, title)) return true;
+  reel = previous;
+  return false;
+}
 export function gallerySize() {
   return photos().length;
 }
@@ -82,7 +92,7 @@ export function gallery(index: number) {
      (o, i) => `<button data-print="${i}" class="${index === i ? 'chosen' : ''} ${o.pinned ? 'pinned' : ''}"><img alt="${o.title}" src="${o.url}"></button>`,
    )
    .join('')}</div>
- <p>本机保存 ${keep} 张 · 已固定的照片会保留 · 可在相机中下载原图</p></div>`;
+ <p>本机保存 ${keep} 张 · 已固定的照片会保留 · 可在相机或印刷机下载原图</p></div>`;
 }
 export function selectPrint(i: number) {
   const list = photos();

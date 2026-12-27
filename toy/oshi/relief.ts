@@ -35,7 +35,25 @@ function abutment(x: number, z: number, r: number) {
   return x > 212 && x < 252 ? Math.max(east(x), lower(r), Math.min(west(x), delta(r, z))) : 0;
 }
 const correction = (u: number) => terrace(u) - Math.min(66, Math.max(0, u));
+// Flat crown and eight planar slopes on the wooded rise west of Liu Lake.
+// This lives in the datum so changing slope never counts as changing floor.
+export const groveX = 165;
+export const groveZ = -231;
+export const groveSpan = 13.5;
+const side = (x:number, z:number) => Math.abs(x - groveX) - Math.abs(z - groveZ);
+export const groveRadius = (x:number, z:number) => {
+  const dx = Math.abs(x - groveX);
+  const dz = Math.abs(z - groveZ);
+  return Math.max(dx, dz) + 0.46 * Math.min(dx, dz);
+};
+export const inGrove = (x0:number, x1:number, z0:number, z1:number) => x1 > groveX - groveSpan && x0 < groveX + groveSpan && z1 > groveZ - groveSpan && z0 < groveZ + groveSpan;
+const groveCuts = [
+  (x:number) => x - groveX, (_x:number, z:number) => z - groveZ, side,
+  (x:number, z:number) => groveRadius(x, z) - groveSpan,
+  (x:number, z:number) => groveRadius(x, z) - 3.5,
+];
 export function datum(x: number, z: number) {
+  if (z < -215 && x > 151 && x < 179) return Math.max(0, Math.min(10, groveSpan - groveRadius(x, z))) * 0.34;
   if (tiny(x) || (x <= bend && z <= 20)) return 0;
   const r = inland(x, z);
   if (r <= 20) return 0;
@@ -76,7 +94,16 @@ const allCuts = [
   (x: number, z: number) => delta(inland(x, z), z) - lower(inland(x, z)),
   (x: number, z: number) => east(x) - lower(inland(x, z)),
 ];
-export const reliefCuts = (x0: number, x1: number, z0: number, z1: number) => (x1 > 212 && x0 < 252 && z1 > 25 && z0 < 78 ? allCuts : mainCuts);
+const mainAndGrove = [...groveCuts, ...mainCuts];
+const allAndGrove = [...groveCuts, ...allCuts];
+export function reliefCuts(x0: number, x1: number, z0: number, z1: number) {
+  const bridge = x1 > 212 && x0 < 252 && z1 > 25 && z0 < 78;
+  if (inGrove(x0, x1, z0, z1)) {
+    if (inland(x1, z1) <= 20) return groveCuts;
+    return bridge ? allAndGrove : mainAndGrove;
+  }
+  return bridge ? allCuts : mainCuts;
+}
 
 // Cast a straight world-space ray in the piecewise-linear planning frame.
 // Most short casts stay on one plane, including all casts on the square.

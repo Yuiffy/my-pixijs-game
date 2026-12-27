@@ -3,7 +3,7 @@ import type { mall } from './mall';
 import { basic, paint, sign, std } from './materials';
 import type { Solid } from './world';
 
-// Two short, offset passages link the night market to the boulevards.
+// Two short, offset passages link Fengqinggang to the boulevards.
 export const coveredFood = (x: number, z: number) => (x >= -49 && x <= -43 && z >= 9 && z <= 24) || (x >= -43 && x <= -37 && z >= 31 && z <= 40);
 // In foodBar order. Match the five counters to the shop bays immediately behind them.
 export const foodBays = [
@@ -42,12 +42,12 @@ export function food(
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillStyle = '#ffe2aa';
-      c.font = 'bold 186px KaiTi,serif';
-      c.fillText('夜   市', w / 2, h * 0.53);
+      c.font = 'bold 125px KaiTi,serif';
+      c.fillText('风情港内街', w / 2, h * 0.53, 560);
       c.font = 'bold 36px Georgia';
       for (const [x, t] of [
-        [126, 'NIGHT'],
-        [898, 'MARKET'],
+        [126, 'FOOD'],
+        [898, 'ALLEY'],
       ] as const) {
         c.fillText(t, x, h * 0.52, 172);
         for (const y of [65, 191]) c.fillRect(x - 86, y, 172, 3);
@@ -129,7 +129,6 @@ export function food(
   for (const [x, z] of [
     [-57.5, 16],
     [-57.5, 31.5],
-    [-57.5, 36.5],
   ]) {
     const wire = new T.CatmullRomCurve3([
       new T.Vector3(-62, 7.6, z),
@@ -155,7 +154,7 @@ export function food(
       c.font = 'bold 132px KaiTi,serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      Array.from('夜市入口').forEach((s, i) => c.fillText(s, w / 2, 105 + i * 156));
+      Array.from('内街入口').forEach((s, i) => c.fillText(s, w / 2, 105 + i * 156));
     }),
   );
   cube(black, -53.7, 5.58, 31.89, 1.37, 4.62, 0.24);

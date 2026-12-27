@@ -42,7 +42,7 @@ export function construction(s: Save) {
 export const posts = [
   { ...point(-7.22, 30), name: '解放南路柜', rot: Math.PI / 2 },
   { ...point(12, -48.8), name: '五星街柜', rot: Math.PI },
-  { ...point(-68, 40.75), name: '夜市柜', rot: 0 },
+  { ...point(-68, 40.75), name: '内街柜', rot: 0 },
   { ...point(35, 26.76), name: '骑楼里柜', rot: 0 },
 ];
 export const parcelPost = () => ({

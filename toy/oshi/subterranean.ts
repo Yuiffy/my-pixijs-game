@@ -34,8 +34,9 @@ export function streetPlane() {
   shape.lineTo(150, -108);
   shape.lineTo(eastBackdrop, 15 - bankZ(eastBackdrop, 123));
   shape.lineTo(eastBackdrop, 101);
-  shape.lineTo(155, 101);
-  shape.lineTo(155, 304);
+  // Continue the rain reflector under the whole park, across both lakes.
+  shape.lineTo(272, 101);
+  shape.lineTo(272, 304);
   shape.lineTo(-155, 304);
   shape.closePath();
   for (const s of shafts) {

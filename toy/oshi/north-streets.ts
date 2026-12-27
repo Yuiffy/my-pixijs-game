@@ -5,7 +5,7 @@ import { windows } from './mall-display';
 
 const pi = Math.PI;
 export function northStreets(k: Kit, ...[cube, quad, pool, put]: Parameters<typeof mall>) {
-  const { black, slate, steel, porcelain, white, sand, ivory, gold, blue, flats, glass, stone, jade } = k;
+  const { black, slate, steel, porcelain, white, sand, ivory, gold, blue, flats, glass, stone } = k;
   // These two lanes are through routes, not extensions of the mall itself.
   // Build storefronts on their inner faces and wrap the glazed upper floors
   // around the corners so both the bridge and the avenue have a street wall.
@@ -105,7 +105,7 @@ export function northStreets(k: Kit, ...[cube, quad, pool, put]: Parameters<type
         cube(slate, u + Math.cos(yaw) * off, 0.54, z - Math.sin(yaw) * off, 0.147, 1.08, 0.145);
       }
     };
-    border(127.65 * f, -217.5, 121, pi * 0.5);
+    if (f < 0) border(127.65 * f, -217.5, 121, pi * 0.5);
     for (const z of f < 0 ? [-277.73] : [-277.73, -157.27]) border(113.5 * f, z, 28.3, 0);
     // The roads visually continue under the fog beyond their playable ends.
     const sideX = f < 0 ? -113.21 : 121.07;
@@ -133,7 +133,7 @@ export function northStreets(k: Kit, ...[cube, quad, pool, put]: Parameters<type
       cube(slate, -106.2, 0.013, -147.42, 8.6, 0.016, 21.94);
       for (const dx of [-0.13, 0.13]) cube(sand, -106.2 + dx, 0.029, -147.42, 0.096, 0.01, 21.0);
     }
-    pave(193 * f, -228, 134, 13.48, pi / 2);
+    if (f < 0) pave(193 * f, -228, 134, 13.48, pi / 2);
     // North face of the existing block beyond the Wuyi carriageway.
     // Carry lights and glazing around the bend instead of a blank skyline wall.
     if (f > 0) {
@@ -152,7 +152,7 @@ export function northStreets(k: Kit, ...[cube, quad, pool, put]: Parameters<type
       quad(glass, -99.06, 2.27, -147, 20, 4.54, -pi / 2, 1.44, 0.71);
     }
     // Staggered lots, leaving a continuous sight line between them.
-    for (let i = 0; i < 5; i++) {
+    if (f < 0) for (let i = 0; i < 5; i++) {
       for (const d of [-1, 1]) {
         const z = -248 + d * 0.3 + (d > 0 ? 39.8 : 0);
         const u = (164 + i * 18.36) * f;
@@ -163,7 +163,7 @@ export function northStreets(k: Kit, ...[cube, quad, pool, put]: Parameters<type
       }
     }
     for (let j = 0; j < 6; j++) {
-      if (f > 0 && j < 4) continue;
+      if (f > 0) continue;
       const z = j < 4 ? -157 - 17 * j : -248 - 17 * (j - 4);
       const h = 18 + (j % 3) * 5.56;
       const u = 143 * f;
@@ -189,28 +189,5 @@ export function northStreets(k: Kit, ...[cube, quad, pool, put]: Parameters<type
         quad(flats, x - side * 11.06, top / 2, z, 20, top, -side * pi * 0.5, 1.21, top / 12);
         if (j === 0) quad(flats, x, top / 2, z + 10.03, 22, top, 0, 1.18, top / 12);
       }
-  }
-  // A glimpse of the wooded edge opposite the museum, not a park entrance.
-  cube(jade, 148, 0.35, -185, 37, 0.73, 73);
-  // A layered hedge breaks up the long view through the fence.
-  for (let i = 0; i < 28; i++) {
-    const z = -152 - 2.45 * i;
-    const y = 1.79 + 0.5 * Math.sin(i * 1.376);
-    const w = 3.9 + 1.47 * Math.sin(i * 2.21);
-    put(new T.IcosahedronGeometry(1, 1).scale(4.7, y, 5.4).translate(136.27 + w, 1.15, z), jade);
-    put(new T.IcosahedronGeometry(1, 1).scale(6.4, w * 1.38, 7.21).translate(151.61 - y, 2, z), jade);
-  }
-  cube(slate, 130, 0.44, -185, 1.17, 0.9, 73);
-  cube(stone, 130, 0.925, -185, 1.28, 0.12, 73);
-  for (let j = 0; j < 15; j++) {
-    const z = -150 - j * 5;
-    cube(sand, 130, 1.21, z, 0.96, 2.42, 0.96);
-    cube(slate, 130, 2.47, z, 1.24, 0.14, 1.24);
-    cube(white, 130, 2.26, z, 1.01, 0.17, 1.01);
-    if (j < 14) {
-      for (let m = 1; m <= 13; m++) cube(jade, 130, 1.48, z - (m * 5) / 14, 0.08, 1.03, 0.074);
-      cube(steel, 130, 1.99, z - 2.5, 0.107, 0.112, 5);
-    }
-    if (j % 2 === 0) pool(127.04, 0.034, z, 5.1, 5.6, '#fbb4bd');
   }
 }

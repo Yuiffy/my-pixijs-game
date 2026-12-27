@@ -1,3 +1,5 @@
+import { fengqinggang } from './fq-mall';
+import { shopping } from './storeys';
 import { starCorner } from './corner';
 import { streetKit } from './north-finish';
 import { northDistrict } from './north-district';
@@ -278,6 +280,8 @@ export function civic(scene: T.Scene, ...[cube, quad, pool, put]: Parameters<typ
   }
   const kit = streetKit();
   starCorner(kit, cube, quad, pool, put);
+  fengqinggang(kit, cube, quad, pool, put);
+  shopping(kit, cube, quad, pool, put);
   northDistrict(kit, cube, quad, pool, put);
   return (eye: T.Vector3, t: number, quality: number) => {
     cars(eye, t);

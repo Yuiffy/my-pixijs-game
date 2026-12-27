@@ -40,9 +40,9 @@ export function parallel(r: Avenue, d: number) {
 }
 
 export function streetSurface() {
-  const t = paint(368 * scale, 240 * scale, (c) => {
+  const t = paint(408 * scale, 240 * scale, (c) => {
     c.scale(scale, scale);
-    c.translate(112, 103);
+    c.translate(152, 103);
     c.lineJoin = 'round';
     const run = (p: Path2D, w: number, ink: string, dash: number[] = []) => {
       c.lineWidth = w;

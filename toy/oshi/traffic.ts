@@ -36,7 +36,7 @@ export function traffic(g: Game) {
     }
     let motion = knocked.get(a);
     if (!motion) {
-      if (a.z < -136 || a.z > -124 || a.y < -0.08 || !hit(a, g.time)) continue;
+      if (a.x > 62 || a.z < -136 || a.z > -124 || a.y < -0.08 || !hit(a, g.time)) continue;
       motion = { start: g.time, from: a.z, to: a.z > -130 ? -121.72 : -137.51, x: a.x };
       knocked.set(a, motion);
       g.fx(a, 'hit', '撞击', '#ffa568');

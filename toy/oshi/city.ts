@@ -1,3 +1,10 @@
+import { funfair } from './fair';
+import { lianhua } from './lianhua';
+import { inPress } from './lianhua-plan';
+import { snackStreet } from './snack-street';
+import { isStallWall } from './tastings';
+import { liuhou } from './liuhou';
+import { gardenSurface, parkFragment } from './garden-surface';
 import { specialtyShops } from './specialty-shops';
 
 import { southStop } from './south-stop';
@@ -63,11 +70,14 @@ function wet(scene: T.Scene) {
         mirrors: { value: 1 },
         streets: { value: null },
         northern: { value: null },
+        garden: { value: null },
+        second: { value: 0 },
       },
       vertexShader: `uniform mat4 textureMatrix;
  varying vec4 proj; varying vec2 uvw; varying float depth; attribute float deck; varying float onDeck;
  void main(){onDeck=deck;proj=textureMatrix*vec4(position,1.);uvw=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);depth=gl_Position.w;}`,
-      fragmentShader: `uniform sampler2D tDiffuse,slab,norm,rough,streets,northern;
+      fragmentShader: `uniform sampler2D tDiffuse,slab,norm,rough,streets,northern,garden;
+ uniform float second;
  uniform float mirrors;
  varying vec4 proj;varying vec2 uvw;varying float depth;varying float onDeck;
  void main(){
@@ -87,7 +97,7 @@ function wet(scene: T.Scene) {
  float fres=clamp(depth/18.,0.,1.);
  vec3 rgb=pavement*vec3(.21,.28,.38)+ref*(.13+.52*film+.23*fres);
  rgb*=mix(.52,1.,edge);
- vec4 road=uvw.y>171. ? texture2D(northern,(uvw+vec2(128.,-171.))/vec2(256.,128.)) : texture2D(streets,(uvw+vec2(112.,122.))/vec2(368.,240.));
+ vec4 road=uvw.y>171. ? texture2D(northern,(uvw+vec2(128.,-171.))/vec2(256.,128.)) : texture2D(streets,(uvw+vec2(152.,122.))/vec2(408.,240.));
  if(onDeck>.5){
    road=vec4(.224,.267,.325,1.);
    float lateral=abs(uvw.x-232.);
@@ -117,7 +127,8 @@ function wet(scene: T.Scene) {
    rgb=mix(rgb,rgb*(.89+.19*colour+.13*grain)+ref*.19,inlay);
    rgb*=mix(1.,.53+.47*panel.x*panel.y,inlay);
  }
- gl_FragColor=vec4(mix(rgb,vec3(.043,.085,.14),smoothstep(28.,88.,depth)),1.);
+   ${parkFragment}
+  gl_FragColor=vec4(mix(rgb,vec3(.043,.085,.14),smoothstep(28.,88.,depth)),1.);
  #include <colorspace_fragment>
  }`,
     },
@@ -125,6 +136,7 @@ function wet(scene: T.Scene) {
   const u = (mesh.material as T.ShaderMaterial).uniforms;
   u.streets.value = streetSurface();
   u.northern.value = northSurface();
+  u.garden.value = gardenSurface();
   u.slab.value = texture('concrete_floor_02_diff_1k.jpg');
   u.norm.value = texture('concrete_floor_02_nor_gl_1k.jpg', false);
   u.rough.value = texture('concrete_floor_02_rough_1k.jpg', false);
@@ -140,11 +152,12 @@ function wet(scene: T.Scene) {
     if (!u.mirrors.value) return;
     const { x, z, y } = args[2].position;
     const onDeck = x >= 226 && x <= 238 && z >= bridgeStart && z <= 92 && y > deckY;
-    const base = onDeck ? deckY : datum(x, z);
+    const overPark = x >= 128 && z < -92;
+    const base = onDeck ? deckY : overPark ? 0 : datum(x, z);
     if (y <= base) return;
     original.copy(mesh.matrixWorld);
-    const gx = onDeck ? 0 : (datum(x + 2, z) - datum(x - 2, z)) / 4;
-    const gz = onDeck ? 0 : (datum(x, z + 2) - datum(x, z - 2)) / 4;
+    const gx = onDeck || overPark ? 0 : (datum(x + 2, z) - datum(x - 2, z)) / 4;
+    const gz = onDeck || overPark ? 0 : (datum(x, z + 2) - datum(x, z - 2)) / 4;
     normal.set(-gx, 1, -gz).normalize();
     tangent.makeRotationFromQuaternion(turn.setFromUnitVectors(axis, normal)).setPosition(x, base, z);
     mesh.matrixWorld.copy(tangent);
@@ -155,7 +168,8 @@ function wet(scene: T.Scene) {
   mesh.position.z = 15;
   mesh.rotation.x = -pi / 2;
   scene.add(mesh);
-  return (quality: number) => {
+  return (quality: number, time: number) => {
+    u.second.value = time;
     u.mirrors.value = quality > 0 ? 1 : 0;
   };
 }
@@ -258,18 +272,15 @@ export function city(scene: T.Scene) {
   const buildCinema = cinema(cube, quad, pool, put);
   const buildHotel = hotel(cube, quad, pool, put, lane, retail);
   const buildMarket = market(cube, quad, pool, put);
+  const ringDisplay = funfair(scene, cube, quad, pool, put);
+  const steam = snackStreet(scene, cube, quad, pool, put);
   const buildArcade = arcade(cube, quad, pool, put, retail, lane);
   const buildBooks = books(cube, quad, pool, put, shops, retail);
   const detail = street(cube, put, pool);
   const bloom = bauhinia(put);
-  // A denser, mostly green canopy beyond the western fence of the park.
-  for (let j = 0; j < 9; j++) {
-    bloom(133.1 + (j % 2) * 4.16, -157 - j * 8.6, 1.48 + 0.12 * (j % 3), j % 4 === 0 ? 0.46 : 0.12);
-  }
+  liuhou(cube, quad, pool, put);
+  lianhua(cube, quad, pool, put);
   const buildFood = food(cube, quad, pool, put, detail.lantern, balcony);
-  for (let j = 0; j < 6; j++) {
-    bloom(149.21 + (j % 2) * 4.76, -160.21 - j * 11.6, 2.11 + 0.16 * (j % 3), 0.065);
-  }
   streetSigns(cube, quad, pool, put);
   pressCourt(cube, quad, pool, put);
   const printer = printHouse(cube, quad, pool, put);
@@ -279,6 +290,8 @@ export function city(scene: T.Scene) {
   for (const s of solids) {
     grade = s.y < 0 && /^(tree|stall|planter|freight)$/.test(s.type) ? s.y : 0;
     if (
+      s.type === 'gardenStep' ||
+      ((s.type === 'stair' || s.type === 'slab') && inPress(s.x, s.z)) ||
       s.type === 'shopDesk' ||
       s.type === 'arcWalk' ||
       s.type === 'basin' ||
@@ -333,8 +346,8 @@ export function city(scene: T.Scene) {
       const { cube: box, quad: front } = shapes((geo, material) => put(geo, material, plane));
       cube(dark, x, h / 2, z, w, h, d);
       if (stepped) box(dark, x, h - drop / 2, z, w, drop, d);
-      box(iron, x, 4.4, z, w + 0.6, 0.34, d + 0.6);
-      box(stone, x, h, z, w + 0.4, 0.45, d + 0.4);
+      box(iron, x, Math.min(h - 0.1, 4.4), z, w + 0.6, 0.34, d + 0.6);
+      if (h > 4.4) box(stone, x, h, z, w + 0.4, 0.45, d + 0.4);
       for (let i = 0; i < 4; i++) {
         plane = stepped ? roof : undefined;
         const rot = (i * pi) / 2;
@@ -347,7 +360,7 @@ export function city(scene: T.Scene) {
         if (X(0) < -150.5 || X(0) > 244 || Z(0) < -120.5 || Z(0) > 153 || length < 3) continue;
         const bright = Math.floor(x * 7 + z * 11 + w * 13) % 3 !== 0;
         const rows = Math.max(1, Math.round((h - 4.4) / 3.35));
-        front(
+        if (h > 4.4) front(
           bright ? balcony : flats,
           X(0),
           h / 2 + 2.2,
@@ -364,6 +377,10 @@ export function city(scene: T.Scene) {
             box(stone, X(0, 0.03), 4.4 + ((h - 4.4) * k) / rows, Z(0, 0.03), length, 0.13, 0.26, rot);
           }
         const n = Math.max(1, Math.round(length / 6.6));
+        if (isStallWall(X(0), Z(0), dx, dz) || (dz === 1 && z === 35 && Math.abs(x + 119.9) < 0.01)) {
+          for (let j = 0; j < n * 2; j++) rnd();
+          continue;
+        }
         // The two north-facing rows in north-lane.ts have four and two fixed snack signs.
         // Match their bays right to left and crop the original shop names off the interiors.
         if (dz === -1 && z === -104 && (x === 20 || x === 45)) {
@@ -545,6 +562,7 @@ export function city(scene: T.Scene) {
   const star = plaza(scene, put, pool);
   const people = civic(scene, cube, quad, pool, put);
   const fountain = (eye: T.Vector3, t: number, quality: number) => {
+    steam(eye, t, quality);
     star(eye, t, quality);
     people(eye, t, quality);
   };
@@ -552,5 +570,5 @@ export function city(scene: T.Scene) {
   southStop(cube, quad, pool, put);
   const strings = lanterns(scene, detail.lantern, iron);
   const cull = streetBatches(scene, batches);
-  return { ground, strings, fountain, cull };
+  return { ground, strings, fountain, ringDisplay, cull };
 }

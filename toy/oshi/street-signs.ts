@@ -18,7 +18,7 @@ export function streetSigns(...[cube, quad, pool, put]: Parameters<typeof mall>)
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       for (const [id, [name, roman]] of bladeNames.entries()) for (const f of [0, 1]) {
-          const ns = [1, 3, 6, 8, 10, 13, 14, 15].includes(id);
+          const ns = [1, 3, 6, 8, 10, 13, 14, 15, 18].includes(id);
           const ends = ns ? ['南', '北'] : ['西', '东'];
           c.save();
           c.translate((id % 2) * 1024 + 512 * f, Math.floor(id / 2) * 256);

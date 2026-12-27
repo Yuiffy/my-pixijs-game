@@ -1,3 +1,4 @@
+import { tastings } from './tastings';
 import { clearMeal, mealPose } from './meal-pose';
 
 import { costume } from './cosmetics';
@@ -399,7 +400,7 @@ export class Puppet {
     this.motion?.grip(this, a);
     duel?.grip(a);
     if (heal && !(this.carried && (this.carryStyle === 'cradle' || this.carryStyle === 'mixed'))) {
-      mealPose(this, a.id === 0 ? a.ration : 0, phase, a.elapsed);
+      mealPose(this, a.id === 0 ? tastings[a.tasting]?.food ?? a.ration : 0, phase, a.elapsed);
     }
     if (a.weapon === parasol && this.arm.visible) {
       openParasol(this.arm.children[0] as T.Group, a);

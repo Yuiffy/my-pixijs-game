@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons';
 import { Sculpture, type Part, type V } from './fan-mesh';
-import { inBowl } from './provisions';
+import { inBowl, noodles } from './provisions';
 
 // Held props share immutable vertex-coloured geometry, including separate
 // servings for the chopsticks. No individual draw calls for grains of rice.
@@ -17,6 +17,59 @@ const flat: V = [pi / 2, 0, 0];
 const none: V = [0, 0, 0];
 function tile(p: Part, tint: number, at: V, size: V, r = 0.004, angle: V = none) {
   p.add(new RoundedBoxGeometry(...size, 1, r), tint, at, angle);
+}
+function streetDish(p:Part, id:number) {
+ if (id === 41 || id === 47) {
+    const crust = id === 47;
+    const skin = crust ? 0xdf8627 : 0xe7be74;
+    p.oval(skin, none, [0.087, 0.056, 0.084]);
+    if (crust) {
+     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+       const d = Math.hypot(i, j);
+       if (d > 2.4) continue;
+       tile(p, (i * j) % 2 ? 0xffbf52 : 0xf6aa40, [i * 0.03, 0.059 - 0.0056 * d * d, j * 0.029], [0.029, 0.011, 0.028], 0.004, [j * 0.204, 0, -i * 0.211]);
+     }
+    } else {
+     for (let i = 0; i < 47; i++) {
+       const r = 0.079 * Math.sqrt(i / 47);
+       p.oval(i % 3 ? 0xffdf90 : 0xb98046, [r * Math.sin(i * 2.4), 0.056 * Math.sqrt(1 - (r / 0.085) ** 2), r * Math.cos(i * 2.4)], [0.004, 0.002, 0.004], none, 5);
+     }
+    }
+    return;
+ }
+ const fill = id === 42 ? 0xe3b275 : id === 45 ? 0x442c27 : 0xd7994f;
+ p.spool(white, [0, 0.054, 0], [0.149, 0.088, 0.092], none, 24);
+ p.spool(white, [0, 0.011, 0], [0.085, 0.081, 0.02]);
+ p.torus(0x155675, [0, 0.101, 0], 0.145, 0.007, flat);
+ p.torus(0x155675, [0, 0.084, 0], 0.14, 0.003, flat);
+ p.oval(fill, [0, 0.098, 0], [0.14, 0.012, 0.14]);
+ if (noodles(id)) {
+   for (let i = 0; i < 8; i++) {
+     const z = (i - 4) * 0.013;
+     p.line(0xfde599, [[-0.095, 0.105, z], [-0.061, 0.126, z + 0.023], [-0.011, 0.114, z], [0.087, 0.107, z + 0.015]], 0.005);
+   }
+   for (let i = 0; i < 4; i++) {
+     const x = -0.072 + i * 0.04;
+     if (id === 46)p.oval(0xffe5ab, [x, 0.113, 0.064], [0.023, 0.022, 0.027], [i, 0, 0], 7);
+     else {
+       tile(p, 0xb3482a, [x, 0.114, 0.067], [0.036, 0.012, 0.052], 0.006, [0, -0.26, 0.23]);
+       tile(p, 0xf19c74, [x, 0.12, 0.067], [0.03, 0.008, 0.042], 0.004, [0, -0.26, 0.23]);
+     }
+   }
+ } else if (id === 42 || id === 44) {
+   for (let j = 0; j < 8; j++) {
+     const at:V = [Math.sin(2.4 * j) * 0.087, 0.105, Math.cos(2.4 * j) * 0.085];
+     if (id === 44)p.oval(white, at, [0.031, 0.031, 0.031]);
+     else tile(p, white, at, [0.045, 0.016, 0.048], 0.007, [0, j, 0.14]);
+   }
+ }
+ for (let j = 0; j < 16; j++)p.oval(
+noodles(id) || id === 44 ? green : id === 42 ? 0xae5730 : 0xf5dda8,
+  [0.055 * Math.sin(j * 3.62), 0.12, 0.042 * Math.cos(j * 1.2)],
+[0.006, 0.004, 0.008],
+[0, j, 0],
+5
+);
 }
 function soup(p: Part, id: number) {
   const rice = id === 7;
@@ -127,7 +180,7 @@ function handheld(p: Part, id: number) {
 }
 // Utensils pivot at the food end. The right hand is farther along -X.
 function utensil(p: Part, id: number) {
-  if (id === 3) {
+  if (noodles(id)) {
     for (const s of [-1, 1]) p.line(0x812c19, [[0, 0, 0.008 * s], [-0.162, 0.081, 0.017 * s], [-0.262, 0.132, 0.023 * s]], 0.005);
     for (const s of [-1, 1]) p.line(amber, [[-0.229, 0.115, s * 0.021], [-0.248, 0.125, s * 0.022]], 0.006);
   } else {
@@ -136,14 +189,14 @@ function utensil(p: Part, id: number) {
   }
 }
 function bite(p: Part, id: number) {
-  if (id === 3) {
+  if (noodles(id)) {
     for (let j = -1; j < 2; j++) {
       const x = j * 0.009;
       p.line(0xffe89d, [[x - 0.006, -0.17 + 0.039 * j, -0.017], [x - 0.011, -0.079, -0.016],
         [x, 0.006, -0.012], [x, 0.008, 0.015], [x, -0.064, 0.021], [x + 0.018, -0.157 - 0.019 * j, 0.037]], 0.004);
     }
   } else {
-    p.oval(id === 2 ? 0xffe0a9 : 0xfab33c, [0, 0.016, 0], [0.033, 0.017, 0.024]);
+    p.oval(id === 45 ? 0x442c27 : id === 44 || id === 42 ? white : id === 2 ? 0xffe0a9 : 0xfab33c, [0, 0.016, 0], [0.033, 0.017, 0.024]);
     p.oval(green, [-0.012, 0.031, 0], [0.008, 0.005, 0.014]);
   }
 }
@@ -172,7 +225,8 @@ function make(key: number, build: (p: Part) => void) {
   return new T.Mesh(things.get(key)!, material);
 }
 export const edible = (id: number) => make(id, (p) => {
-  if (inBowl(id)) soup(p, id);
+  if (id >= 41 && id <= 47)streetDish(p, id);
+  else if (inBowl(id)) soup(p, id);
   else if (id === 4 || id === 6) cola(p, id === 4);
   else handheld(p, id);
 });

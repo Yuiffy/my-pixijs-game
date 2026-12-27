@@ -1,3 +1,4 @@
+import { gardenEast, gardenNorth, gardenSouth, gardenWest, inGarden, gardenLand } from './garden-plan';
 import { cityLimit } from './north-plan';
 import { isBasement, shore } from './river-ground';
 import { slope, inside, depth } from './tunnel';
@@ -29,7 +30,11 @@ for (const [cx, h] of [
   [origin, 58],
 ]) for (let z = 1 - h; z < Math.min(h, 177); z++) {
     const width = cx ? h : z < -120 ? cityLimit(z) + 1 : z < -85 ? 151 : 245;
-    for (let x = cx + 1 - width; x < cx + width; x++) {
+    const end = !cx && z > gardenNorth && z < gardenSouth ? gardenEast : cx + width;
+    for (let x = cx + 1 - width; x < end; x++) {
+      // Polygon shores have no wall boxes. Keep navigation nodes a stride
+      // inside the dry bank so steering can round a point on either axis.
+      if (inGarden(x, z) && !dryBank(x, z, 0.61)) continue;
       const cell: number[] = [];
       cells[idx(x, z)] = cell;
       const add = (y: number) => {
@@ -43,7 +48,7 @@ for (const [cx, h] of [
       const ramp = slope(x, z);
       // Surface traffic sweeps the road. Both AI and walking routes must
       // enter the concourse; the F ramp and basement remain connected.
-      if (z > -125 || z < -135) add(ramp ?? shore(z, x));
+      if (x >= gardenWest || z > -125 || z < -135) add(ramp ?? shore(z, x));
       if (ramp === null && inside(x, z)) add(depth);
       for (const s of candidates(x, z)) {
         if (!walkable(s) || Math.abs(s.x - x) > s.w / 2 + 0.001 || Math.abs(s.z - z) > s.d / 2 + 0.001) continue;
@@ -76,6 +81,10 @@ nodes.forEach((p, i) => {
       if (adj[i].filter((n) => adj[j].includes(n)).length >= 2) link(i, j);
     }
 });
+function dryBank(x: number, z: number, margin: number) {
+  return gardenLand(x, z) && (x - margin < gardenWest || gardenLand(x - margin, z)) && gardenLand(x + margin, z) &&
+    gardenLand(x, z - margin) && gardenLand(x, z + margin);
+}
 export const navCount = nodes.length;
 function closest(p: Point, perched = false) {
   const i = idx(Math.round(p.x), Math.round(p.z));
@@ -246,18 +255,20 @@ export function walkingExit<T extends Point>(p: Point, doors: T[]) {
   return { door: choice, meters: best };
 }
 export function shortcut(a: Point, b: Point) {
-  if (a.y >= 0 && Math.min(a.z, b.z) < -125 && Math.max(a.z, b.z) > -135) return false;
+  if (a.y >= 0 && Math.min(a.x, b.x) < gardenWest && Math.min(a.z, b.z) < -125 && Math.max(a.z, b.z) > -135) return false;
   if (Math.abs(a.y - b.y) > 0.18) return false;
   if (trace(eye(a, 0.58), eye(b, 0.58), 0.39) < 1) return false;
   // Cutting diagonally across a rooftop corner can step into a gap
   // between two samples. Keep both axis steps on the same surface.
   const elevated = a.y > 0.31 && a.x !== b.x && a.z !== b.z;
-  const n = elevated ? Math.max(8, Math.ceil(dist(a, b) * 3)) : 8;
+  const garden = inGarden(a.x, a.z) || inGarden(b.x, b.z);
+  const n = elevated || garden ? Math.max(8, Math.ceil(dist(a, b) * 3)) : 8;
   const dx = (b.x - a.x) / n;
   const dz = (b.z - a.z) / n;
   for (let i = 1; i <= n; i++) {
     const x = a.x + dx * i;
     const z = a.z + dz * i;
+    if (garden && inGarden(x, z) && (!dryBank(x, z, 0.32) || !gardenLand(x, z - dz))) return false;
     if (Math.abs(floor(x, z, a.y) - a.y) > 0.2) return false;
     if (elevated && (Math.abs(floor(x - dx, z, a.y) - a.y) > 0.2 || Math.abs(floor(x, z - dz, a.y) - a.y) > 0.2)) {
       return false;

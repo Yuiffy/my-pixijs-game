@@ -1,3 +1,5 @@
+import { fqStairs } from './fq-plan';
+import { pressStair } from './lianhua-plan';
 import { bridgeStart, bridgeEnd } from './relief';
 import { fleet } from './bus';
 import { marketStairs } from './market-plan';
@@ -80,7 +82,7 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
   }
   for (const l of links) {
     const { x, z, dx, dz, width, y } = l;
-    if (z < -157 || (x === 232 && z === bridgeStart) || z === 0 || (x === 95 && z === 84) || (x === 134 && z === 117)) continue;
+    if (l === pressStair || z < -157 || (x === 232 && z === bridgeStart) || z === 0 || (x === 95 && z === 84) || (x === 134 && z === 117)) continue;
     const a = dx ? 0 : pi / 2;
     const dir = Math.sign(dx + dz);
     for (const s of [-1, 1]) {
@@ -101,9 +103,11 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
       x < 80 &&
       z < 108 &&
       z !== -14 &&
+      x !== -46.75 &&
       x !== 36 &&
       !inBook(x, z) &&
       !promenadeStairs.includes(l) &&
+      !fqStairs.includes(l) &&
       !marketStairs.includes(l)
     ) {
       cube(black, bx, y + 3.18, bz, 3.38, 0.62, 0.15, heading);
@@ -132,7 +136,7 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
   pool(-35, 0.04, -39, 17, 16, '#ffab43');
   quad(board('P　五 星 街 停 车 场', '#163646', '#8de6ff'), 27.5, 3.76, -22.08, 7.4, 0.68, pi);
   cube(blue, 27.5, 3.36, -22.09, 7.4, 0.05, 0.08);
-  for (const [x, z] of [[16, -15], [26.6, -17.8]]) for (const side of [-1, 1]) {
+  for (const [x, z] of [[26.6, -17.8]]) for (const side of [-1, 1]) {
     cube(cream, x, 0.015, z + side * 1.36, 5.64, 0.02, 0.085);
     cube(cream, x + side * 2.82, 0.015, z, 0.085, 0.02, 2.79);
   }
@@ -220,6 +224,7 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
       cube(y > 6 ? warm : blue, x, y + h - 0.17, z, w + 0.024, 0.044, d + 0.024);
       if (type === 'podium') {
         for (const f of [-1, 1]) {
+          if (x === -32 && f > 0) continue;
           for (let i = 0; i < 6; i++) {
             const k = i % 4;
             quad(

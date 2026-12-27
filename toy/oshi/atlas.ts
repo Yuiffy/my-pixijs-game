@@ -1,3 +1,8 @@
+import { fqGate, ringsAt } from './night-plan';
+import { showSeat } from './river-jets';
+import { pressLoft, pressPin } from './lianhua-plan';
+import { tastings } from './tastings';
+import { gardenBridges, gardenPins, outline, paths, ponds } from './garden-plan';
 import { archWalk, starWalk, eastLane, jiefang, avenues, sidestreets, centralPaths, way } from './avenues';
 import { northStops, northRoads, sideGalleries, northWidth, northEdge } from './north-plan';
 import { gateX, gateZ, wenhui } from './east-plan';
@@ -23,7 +28,7 @@ export const sights = [
   { ...point(35, -87), name: '公园路', icon: '路' },
   { ...point(35, -111), name: '金鱼巷', icon: '巷' },
   { ...point(42, -56, 4.5), name: '五星环廊', icon: '廊' },
-  { ...point(-45.5, 27.4), name: '夜市', icon: '食' },
+  { ...point(-45.5, 27.4), name: '风情港内街', icon: '食' },
   { ...point(foodGate.x, foodGate.z), name: foodGate.name, icon: '门' },
   { ...point(104, 61, 9), name: '酒店天台', icon: '台' },
   { ...point(58, 59), name: '骑楼里', icon: '拱' },
@@ -36,10 +41,23 @@ export const sights = [
   { ...point(138, 27.87), name: '罗池路东一巷', icon: '巷' },
   { ...point(169, 104.7), name: '滨江东路', icon: '江' },
   { ...point(174, 39.5), name: '曙光东路', icon: '路' },
+  ...gardenPins,
+  { ...point(-113, 17), name: '青云路', icon: '早' },
+  { ...point(-120, 45), name: '螺之神韵', icon: '螺' },
+  pressPin,
+  showSeat,
+  fqGate,
+  { ...point(-73.03, 11.79), name: '风情港商场', icon: '电' },
+  { ...point(-31.5, -6.78), name: '工贸大厦', icon: '贸' },
+  { ...point(9.09, -11.295), name: '东都百货', icon: '东' },
 ];
 export const levels = ['街面', '二层', '天台', 'B1'];
 export const floorNumber = (q: Point) => (isBasement(q) ? 3 : Math.min(2, Math.max(0, Math.round(q.y / 4.5))));
 export const highSites = [
+  pressLoft,
+  { ...point(-57.6, 35.67, 4.5), name: '风情港天街', icon: '廊' },
+  { ...point(-31.56, -10.937, 9), name: '工贸楼顶花园', icon: '园' },
+  { ...point(-40, -23.77, 9), name: '天台连桥', icon: '桥' },
   { ...point(11, 14, 4.5), name: '书店二楼', icon: '册' },
   { ...point(-115, 76, 4.5), name: '菜市晒台', icon: '市' },
   { ...point(-51, -37, 4.5), name: '百货二楼', icon: '楼' },
@@ -86,6 +104,11 @@ export function streetPlan() {
  <rect x="${-northWidth}" y="${northEdge}" width="${northWidth * 2}" height="${-157 - northEdge}" fill="#283d4a"/>
  <rect x="-132" y="-157" width="80" height="37" fill="#283d4a"/>
  <rect x="-54" y="-214" width="108" height="91" fill="#28514f"/>
+ <path d="${way(outline)}Z" fill="#214942" stroke="#578a70" stroke-width=".8"/>
+ <path d="${paths.map(way).join('')}" stroke="#628c7a" fill="none" stroke-linejoin="round" stroke-width="3.7"/>
+ <path d="${ponds.map(l => `${way(l)}Z`).join('')}" fill="#12648a" stroke="#62c7c7" stroke-width=".72"/>
+ <path d="${gardenBridges.map(b => `M${b.x - (b.across ? b.span / 2 : 0)} ${b.z - (b.across ? 0 : b.span / 2)}${b.across ? 'h' : 'v'}${b.span}`).join('')}" stroke="#dfc999" stroke-width="3.9"/>
+ <path d="M178 -122h14v-11h-14Z" fill="#88775d"/>
  <path d="M116 -157V-203L124 -222H129V-157ZM-129 -157H-115L-119 -278H-129Z" fill="#28514f"/>
  <path d="${boulevard}" fill="none" stroke="#4c6977" stroke-width="7" stroke-linejoin="round"/>
  <path d="${arcadeWay}" fill="none" stroke="#567582" stroke-width="5"/>
@@ -165,6 +188,7 @@ export function overview(
   exit?: Game['doors'][number],
   route: Point[] = [],
   browsing = false,
+  tasting = false,
 ) {
   const { player } = g;
   const u = zoom / 310;
@@ -227,7 +251,7 @@ export function overview(
     const z = rz(index === 0 ? 0 : p.z);
     if (!on(x, z) || icons.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 9.9 * u)) return;
     icons.push(p);
-    const id = index >= 0 ? `data-sight="${index}"` : `data-where="${p.x},${p.z},${p.y}"`;
+    const id = index === -2 ? 'data-cluster="1"' : index >= 0 ? `data-sight="${index}"` : `data-where="${p.x},${p.z},${p.y}"`;
     const attrs = `${switchTo >= 0 ? `data-layer="${switchTo}"` : id} style="cursor:pointer"`;
     marks += `<g transform="${tag(x, z)}" ${attrs}><title>${name || ('name' in p ? p.name : '')}</title><circle r="4.8" fill="${solid ? color : bg}" stroke="${color}" stroke-width=".85"/><text text-anchor="middle" fill="${solid ? bg : color}" font-weight="900" font-size="6.3" y="2.28">${glyph}</text></g>`;
     occupied.push({ x: x - 4.7, z: z - 4.7, w: 9.4, h: 9.4 });
@@ -258,7 +282,7 @@ export function overview(
       if (x > 235) list.unshift(...list.splice(1, 1));
       // A route can cross a dense group of stair and exit markers. Keep
       // the floor selector and the destination legible and clickable.
-      const priority = switchTo >= 0 || p === g.focus || (browsing && stores.some(store => store === p));
+      const priority = switchTo >= 0 || tasting || (glyph === '食' && zoom <= 132) || p === g.focus || (browsing && stores.some(store => store === p));
       if (priority) for (let r = 7; r <= 66; r += 6) list.push(
           [right, z + r],
           [west, z + r],
@@ -312,9 +336,26 @@ export function overview(
     if ((seen && !browsing) || floorNumber(q) !== layer) return;
     pin(q, q.name, seen ? '✓' : ['粉', '玩', '茶', '咖', '书'][i], seen ? '#93b1b8' : q.color, true);
   });
-  const shopFirst = browsing || details || g.tour === 1;
+  const shopFirst = !tasting && (browsing || details || g.tour === 1);
   if (shopFirst) showStores();
-  if (browsing) {
+  if (tasting) {
+    const grouped = zoom > 153;
+    const snackColor = '#ffb180';
+    if (!layer && grouped) {
+      const early = tastings.filter(s => s.x < 0);
+      const remaining = early.filter(s => !g.tasted.includes(tastings.indexOf(s))).length;
+      pin(point(-113, 21.5), remaining ? `青云路 · ${remaining} 家` : '青云路 · 已尝遍', remaining ? '食' : '✓', remaining ? snackColor : '#93b1b8', true, -2);
+    }
+    tastings.forEach((s, i) => {
+      if (floorNumber(s) !== layer || (grouped && s.x < 0)) return;
+      const seen = !g.roaming && g.tasted.includes(i);
+      pin(s, s.name, seen ? '✓' : '食', seen ? '#93b1b8' : snackColor, true);
+    });
+    if (!layer) {
+      pin(sights[0], sights[0].name, '★', honey, false, 0);
+      if (exit) pin(exit, exit.name, '↑', mint, true);
+    }
+  } else if (browsing) {
     // Keep the sculpture as a compass and show the two shop approaches.
     if (!layer) {
       pin(sights[0], sights[0].name, '★', honey, false, 0);
@@ -333,6 +374,9 @@ export function overview(
   } else if (!details) {
     if (g.objective && (!layer || floorNumber(g.objective) === layer)) pin(g.objective, g.powered ? '金库' : '通电', '◆', honey, true);
     if (layer === 1 || layer === 2) {
+      if (layer === 1 && zoom <= 132) tastings.forEach((s, i) => {
+        if (s.y === 4.5 && (g.roaming || !g.tasted.includes(i))) pin(s, s.name, '食', '#ffb180');
+      });
       highSites.forEach((q) => {
         if (floorNumber(q) === layer) pin(q, q.name, q.icon, '#c5f6ff');
       });
@@ -353,9 +397,17 @@ export function overview(
         // E and the bridgehead use the same pavement. Let the stair own
         // this icon so it cannot obscure the basement entrance.
         if (q.name === '龙城路桥头') return;
-        if (layer === 0 && ['五星环廊', '酒店天台', '星光影城'].includes(q.name) && zoom > 190) return;
+        if (zoom > 180 && ['东都百货', '青云路', '螺之神韵'].includes(q.name)) return;
+        if (zoom <= 132 && ['青云路', '东都百货'].includes(q.name)) return;
+        if (layer === 0 && ['五星环廊', '酒店天台', '星光影城', '清风桥', '罗池', '柳湖廊桥'].includes(q.name) && zoom > 190) return;
         pin(q, q.name, q.icon, i === 0 || q.name === '五星街' ? honey : '#f3e6cc', false, i);
       });
+      // Only mark snack counters at neighbourhood scale, never on the
+      // full overview or on the five-upgrade shop layer.
+      if (zoom <= 132 && !details) tastings.forEach((s, i) => {
+        if (!s.y && (g.roaming || !g.tasted.includes(i))) pin(s, s.name, '食', '#ffb180');
+      });
+      if (zoom <= 132) pin(ringsAt, ringsAt.name, '圈', honey);
       const stairs = entries.slice().sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z));
       stairs.forEach((q) => pin(q, zoom < 190 || Math.hypot(player.x - q.x, player.z - q.z) < 11 ? q.name : '', '↓', sky, true));
     }
@@ -363,7 +415,7 @@ export function overview(
   }
   // On the normal map the alley name wins when a store and a street
   // share a marker. The store remains selectable in the list or shop view.
-  if (!shopFirst && zoom <= 208) showStores();
+  if (!tasting && !shopFirst && zoom <= 208) showStores();
   const you = selfLabel();
   for (const draw of captions) draw();
   if (layer === 0 && !details && zoom <= 190) {
@@ -377,6 +429,8 @@ export function overview(
       ['广场东通道', 55.53, -190, true],
       ['广场西通道', -78, -168.6, false],
       ['中山中路', -48, 0, false],
+      ['中山西路', -128, 0, false],
+      ['曙光西路', -129.9, 65, true],
       ['中山东路', 55, -24.2, false],
       ['中山东路', 115, -21, false],
       ['文惠路', 228, -4, true],

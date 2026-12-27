@@ -191,7 +191,7 @@ for (const sign of [-1, 1]) {
   add(a, -262, a + 33, -255, 13.2, 'civicWall', 4.8);
   add(sign < 0 ? -67 : 55, -282, sign < 0 ? -55 : 67, -278, 18);
   // A low roadside railing at the playable edge, with scenery beyond it.
-  pier(sign * 127.65, -217.5, 0.28, 121, 1.06);
+  if (sign < 0) pier(-127.65, -217.5, 0.28, 121, 1.06);
   pier(sign * 113.5, -277.73, 28.3, 0.24, 1.06);
   if (sign > 0) pier(sign * 113.5, -157.27, 28.3, 0.24, 1.06);
   for (const z of [-175.7, -192.5, -213, -240, -251, -269.8]) {
@@ -208,7 +208,7 @@ for (const sign of [-1, 1]) {
 }
 export const avenueLamps = [-32, 32, -48, 48, -77, 77, -91, 91];
 // Low barriers continue as pavement and distant scenery, not indoor walls.
-export const shade = [-161.5, -173.2, -183, -191.3, -202.6, -214.4];
+export const shade = [-161.5, -173.2, -180, -185, -200.7, -214.4];
 for (const z of shade) {
   const x = z < -210 ? 122 : 119.7;
   add(x - 1.1, z - 1.1, x + 1.1, z + 1.1, 0.68, 'tree');

@@ -5,7 +5,7 @@ import { grip, localBone, releasePose, wrap } from './home-grip';
 import { seated } from './home-hobby-pose';
 import type { Spot } from './loft';
 import { serving } from './meal-model';
-import { inBowl, isDrink, validMeal } from './provisions';
+import { inBowl, isDrink, validMeal, noodles, bun } from './provisions';
 import { cookTime, mealTempo, warming } from './supper';
 
 const served = new WeakMap<Puppet, ReturnType<typeof serving>>();
@@ -130,29 +130,29 @@ export function mealPose(b: Puppet, id: number, phase: number, t: number, spot?:
     tool.position.y += 0.192 - dip * 0.079 + (id === 7 ? 0.026 : 0);
     tool.position.z -= 0.015 + dip * 0.041;
     tool.position.lerp(lip, lift);
-    tool.position.z += (id === 3 ? 0.015 : 0.028) * lift + 0.061 * Math.sin(lift * Math.PI);
-    tool.rotation.set(0.03, 0.14 + lift * 0.65 + turn * 0.68, (id === 3 ? 0.261 : 0.202) * lift - 0.228 * dip);
+    tool.position.z += (noodles(id) ? 0.015 : 0.028) * lift + 0.061 * Math.sin(lift * Math.PI);
+    tool.rotation.set(0.03, 0.14 + lift * 0.65 + turn * 0.68, (noodles(id) ? 0.261 : 0.202) * lift - 0.228 * dip);
     tool.scale.setScalar(show);
     mouthful.position.copy(tool.position);
     const taking = (step(phase, 0.21, 0.296) - step(phase, 0.641, 0.751)) * show;
-    mouthful.scale.set(taking, taking * (id === 3 ? 0.172 + 0.828 * lift : 1), taking);
-    mouthful.rotation.z = id === 3 ? -0.29 * wave : 0;
-    hold(b, 'Right', tool, -0.154, id === 3 ? 0.083 : 0.053, 0, 0.852);
+    mouthful.scale.set(taking, taking * (noodles(id) ? 0.172 + 0.828 * lift : 1), taking);
+    mouthful.rotation.z = noodles(id) ? -0.29 * wave : 0;
+    hold(b, 'Right', tool, -0.154, noodles(id) ? 0.083 : 0.053, 0, 0.852);
     return;
   }
-  const height = id === 0 ? 0.119 : cup ? 0.226 : id === 1 ? 0 : 0.117;
-  const depth = id === 1 ? -0.075 : 0;
-  const rest = id === 1 ? 0.038 : id === 0 ? 0.068 : cup ? 0.11 : 0.149;
+  const height = id === 0 ? 0.119 : cup ? 0.226 : bun(id) ? 0 : 0.117;
+  const depth = bun(id) ? -0.075 : 0;
+  const rest = bun(id) ? 0.038 : id === 0 ? 0.068 : cup ? 0.11 : 0.149;
   dish.rotation.set(
-    (id === 0 ? -1.716 : cup ? -0.318 : id === 1 ? -0.24 : -0.69) * lift,
+    (id === 0 ? -1.716 : cup ? -0.318 : bun(id) ? -0.24 : -0.69) * lift,
     (cup ? -0.186 : -0.31) + 0.117 * wave + turn * 0.84,
-    id === 1 ? 0.06 : -0.172 * lift,
+    bun(id) ? 0.06 : -0.172 * lift,
   );
   dish.position.set(-0.143 + turn * 0.131, base + rest + 0.05 * reach, seat ? 0.436 : 0.312);
   contact.set(0, height, depth).applyQuaternion(dish.quaternion).multiplyScalar(-1).add(lip);
   dish.position.lerp(contact, lift);
   dish.position.z += 0.079 * Math.sin(lift * Math.PI);
-  hold(b, 'Right', dish, cup ? -0.058 : id === 1 ? -0.062 : -0.006, id === 1 ? -0.014 : cup ? -0.013 : -0.083, 0.017);
+  hold(b, 'Right', dish, cup ? -0.058 : bun(id) ? -0.062 : -0.006, bun(id) ? -0.014 : cup ? -0.013 : -0.083, 0.017);
   if (tool) {
     const twist = step(phase, 0.028, 0.258);
     tool.position.set(0, 0.13, 0).applyQuaternion(dish.quaternion).add(dish.position);

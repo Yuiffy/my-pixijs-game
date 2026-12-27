@@ -1,3 +1,4 @@
+import { inGarden } from './garden-plan';
 import type { Game } from './game';
 import type { Actor } from './entity';
 import { angle, clamp, clear, delta, dist, move, point, Point, floor, range } from './world';
@@ -39,7 +40,7 @@ function sideSpot(g: Game) {
   ]) {
     const q = offset(p, side, front);
     q.y = floor(q.x, q.z, p.y);
-    if (q.z < -139 && clear(q, 0.32) && shortcut(p, q)) return q;
+    if ((q.z < -139 || inGarden(q.x, q.z)) && clear(q, 0.32) && shortcut(p, q)) return q;
   }
   return point(p.x, p.z, p.y);
 }

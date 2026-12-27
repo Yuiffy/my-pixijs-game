@@ -10,7 +10,7 @@ function lane(name: string, x: number, z: number, y: number, u: number, v: numbe
 }
 export const zips = [
   lane('北广场', -46, -50, 9, -44.85, -104),
-  lane('夜市', -55, -28, 9, -58, 42),
+  lane('风情港内街', -55, -28, 9, -58, 42),
   lane('解放南路', -10.25, 1.68, 4.5, 6.7, 44.5),
   lane('东街口', 39, -13, 4.5, 72, 6),
   lane('江边骑楼', 115.5, 60.5, 4.5, 112.32, 107.35),

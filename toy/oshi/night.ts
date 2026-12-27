@@ -1,3 +1,5 @@
+import { inPress } from './lianhua-plan';
+import { tastings } from './tastings';
 import { fallingPetals } from './blossoms';
 import { lampPosts } from './avenues';
 import { TerrainFrame } from './relief-mesh';
@@ -135,6 +137,22 @@ export class Night {
     for (const z of [130.5, 149.5]) {
       for (const x of [-91.24, -84.76]) this.hot.push({ p: point(x, z, shore(z, x) + 1.78), color: '#ff9633', intensity: 5 });
     }
+    for (const z of [87.813, 94.725, 102.712, 108.091]) {
+      this.hot.push({ p: point(-26.129, z, 2.3), color: '#ffaf60', intensity: 6.3 });
+      if (z < 96) this.hot.push({ p: point(-33.998, z, 2.3), color: '#ff7937', intensity: 7.22 });
+    }
+    this.hot.push({ p: point(-39.954, 105.42, 2.97), color: '#ffca89', intensity: 12 });
+    for (const [x, y, z] of [[-44, 8.1, -15], [-22.633, 3.269, -8.128], [-22.08, 8.036, -12.211],
+       [-16.964, 8.328, -18.437], [14.892, 7.829, -14.58], [20.824, 7.717, -18.882], [17.231, 3.687, -16.447]]) {
+      this.hot.push({ p: point(x, z, y), color: '#ffd09f', intensity: 7.2 });
+    }
+    for (const stall of tastings) {
+      const p = stall.at(0, 1.08);
+      this.hot.push({ p: point(p.x, p.z, p.y + 2.479), color: stall.food === 4 ? '#b9fff3' : '#ffd594', intensity: 4.3 });
+    }
+    for (const z of [-30.51, -35.943, -41.11]) {
+      for (const y of [3.528, 7.933]) this.hot.push({ p: point(121.155, z, y), color: '#ffdb96', intensity: 8 });
+    }
     for (const spot of this.hot) {
       const sprite = new T.Sprite(
         new T.SpriteMaterial({
@@ -200,7 +218,8 @@ export class Night {
       this.rain.geometry.setDrawRange(0, lines * 2);
       this.rain.geometry.attributes.position.needsUpdate = true;
     }
-    const score = (p: Point) => (p.x - x) ** 2 + (p.z - z) ** 2;
+    const multiFloor = inPress(x, z) || (x < -12 && x > -54 && z > -26 && z < -7) || (x > 10 && x < 27 && z > -25 && z < -8);
+    const score = (p: Point) => (p.x - x) ** 2 + (p.z - z) ** 2 + (multiFloor ? (p.y - y) ** 2 * 2 : 0);
     const nearest = this.hot
       .filter((s, i) => {
         const near = y - shore(z, x) >= 0.42 && score(s.p) < 160;

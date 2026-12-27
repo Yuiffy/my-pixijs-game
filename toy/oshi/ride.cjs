@@ -1,5 +1,6 @@
 process.env.FIXED = '40';
 const { verify } = require('./verify.cjs');
+
 verify(async ({ page, state, assert, snap, step }) => {
   const key = (k) => page.keyboard.press(k);
   await page.click('#launch');
@@ -7,7 +8,10 @@ verify(async ({ page, state, assert, snap, step }) => {
   await snap('rides');
   await key('m');
   await snap('bikemap');
-  await page.locator('[data-pin]').filter({ hasText: '南口电驴' }).click({ timeout: 2500 });
+  const nearest = (await state()).mobility.rides[0];
+  await page.locator('[data-pin]').filter({ hasText: '解放南路电驴' }).first().click({ timeout: 2500 });
+  const { focus } = await state();
+  assert.deepEqual([focus.x, focus.z], [nearest.x, nearest.z]);
   await key('m');
   await key('h');
   await step(200);
@@ -15,10 +19,10 @@ verify(async ({ page, state, assert, snap, step }) => {
   let s = await state();
   assert.equal(s.mobility.index, 0);
   if (process.argv.includes('--reverse')) {
-    const turn = async (key, ms) => {
-      await page.keyboard.down(key);
+    const turn = async (direction, ms) => {
+      await page.keyboard.down(direction);
       await step(ms);
-      await page.keyboard.up(key);
+      await page.keyboard.up(direction);
       return state();
     };
     await page.keyboard.down('s');

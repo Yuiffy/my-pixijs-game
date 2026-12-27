@@ -6,7 +6,13 @@ export const marketStairs: typeof links = [
   { x: -125.78, z: 72, dx: 0, dz: -1, width: 3.29, y: 0 },
   { x: -102.5, z: 54, dx: 0, dz: 1, width: 3.84, y: 0 },
 ];
-export const marketPlan: Footprint[] = [];
+export const marketPlan: Footprint[] = [
+  [-125, 39, -114.8, 39.455, 4.5, 'fixture', 0],
+  [-124.6, 39.45, -122, 39.894, 3.51, 'fixture', 0],
+  [-119.06, 39.45, -115.4, 39.766, 2.072, 'fixture', 0],
+  [-122, 39.45, -117.8, 42.246, 4.72, 'fixture', 4.38],
+  [-124.98, 39, -114.89, 39.6, 7.35, 'fixture', 4.48],
+];
 for (const [l, t, r, b] of [
   [-124, 52, -118, 78],
   [-112, 52, -106, 78],
@@ -34,4 +40,28 @@ for (const [x, z, w, d, h] of [
   [-116, 54, 3, 1.23, 1.48],
 ]) {
   marketPlan.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, h, 'baskets', 4.5]);
+}
+
+// Portable awnings along the outer route. The offsets leave the line of
+// the western stair, supply crates and the market's centre aisle free.
+export const waypost = { x: -116.4, z: 24.737 };
+marketPlan.push([waypost.x - 0.15, waypost.z - 0.15, waypost.x + 0.15, waypost.z + 0.15, 5.58, 'fixture', 0]);
+export const barrows: [number, number, number][] = [
+  [-133.77, 21.39, 0],
+  [-138.335, 21.39, 0],
+  [-136.42, 27.24, 2],
+  [-142.43, 14.25, -1],
+  [-142.43, 32.11, -1],
+  [-134.44, 39.81, 0],
+  [-132.032, 53.82, 1],
+  [-132.032, 59.59, 1],
+  [-132.032, 69.86, 1],
+  [-105.23, 42.596, 0],
+  [-101.037, 42.596, 0],
+];
+for (const [x, z, axis] of barrows) {
+  const u = Math.abs(axis) === 1 ? 0.703 : 1.52;
+  const v = Math.abs(axis) === 1 ? 1.52 : 0.703;
+  marketPlan.push([x - u, z - v, x + u, z + v, 1.271, 'fixture', 0]);
+  marketPlan.push([x - 1.715, z - 1.715, x + 1.715, z + 1.715, 0.726, 'fixture', 2.418]);
 }

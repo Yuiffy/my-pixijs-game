@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { datum, reliefCuts } from './relief';
+import { datum, reliefCuts, inGrove, inland } from './relief';
 
 // Split triangles that cross changes of grade before batching. In particular
 // an entire street plate (including the holes) may be just a few triangles.
@@ -81,7 +81,7 @@ export function drape(g: T.BufferGeometry) {
     x1 = Math.max(x, x1);
     z1 = Math.max(z, z1);
   }
-  if (z1 <= 20 && x1 <= 150) return g;
+  if (inland(x1, z1) <= 20 && !inGrove(x0, x1, z0, z1)) return g;
   if ((z1 - z0 > 0.6 || x1 - x0 > 0.6) && z0 < 122) {
     const cuts = reliefCuts(x0, x1, z0, z1);
     for (const cut of cuts) {

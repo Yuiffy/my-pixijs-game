@@ -1,3 +1,6 @@
+import { nightWalls } from './night-plan';
+import { pressStair, pressWalls } from './lianhua-plan';
+import { gardenExit, gardenFixtures, gardenLand, inGarden } from './garden-plan';
 import type { Point } from './world';
 import { altitude, bankSkew } from './relief';
 import { signCorners } from './avenues';
@@ -33,7 +36,7 @@ for (const x of [-136, 58]) {
   block(x - 4, -137, x + 4, -124, 10, 'fixture', 5);
 }
 block(-79.59, -123.76, -79.41, -123.58, 4.52, 'fixture');
-district.push(...northern);
+district.push(...northern, ...gardenFixtures);
 links.push(...northernStairs);
 block(-15, -213, 15, -205, 1.12, 'fixture');
 block(-3, -212, 3, -206, 14, 'fixture');
@@ -95,11 +98,16 @@ block(-98, -39, -94, -30, 11);
 block(-150, -27, -134, -9, 21);
 block(-127, -21, -107, -9, 18);
 block(-100, -22, -91, -17, 13);
-block(-150, 11, -131, 38, 13);
-block(-125, 10, -104, 23, 16);
+// Qingyun branches behind the Zhongshan frontage. Preserve the shortcut
+// through the older hall and the narrow outer lane past its west stair.
+block(-141, 10, -131, 20, 14);
+block(-141, 28.5, -131, 38, 11);
+block(-125, 10, -117.4, 23, 14.6);
+block(-108.6, 10, -103.2, 23, 12.7);
 block(-97, 10, -91, 39, 17);
-block(-125, 31, -105, 39, 13);
-block(-150, 49, -128, 78, 22);
+block(-125, 31, -114.8, 39, 13);
+block(-105.2, 31, -101.2, 39, 10.8);
+block(-150, 49, -133, 78, 16);
 block(-99, 54, -93, 81, 12);
 district.push(...marketPlan);
 links.push(...marketStairs);
@@ -116,7 +124,8 @@ for (const z of [-66, -38, -16, 20]) tree(z === 20 ? -89.65 : -91.5, z);
 block(92, -78, 124, -58, 25);
 block(131, -80, 150, -43, 21);
 block(94, -50, 108, -30, 37);
-block(116, -51, 124, -27, 29);
+district.push(...pressWalls);
+links.push(pressStair);
 block(116, -15, 124, -8, 10);
 block(131, -34, 150, -27, 19);
 block(131, -14, 150, -9, 10);
@@ -169,7 +178,7 @@ prop(137, 6);
 prop(114.3, 17);
 // Shuguang Road, short blocks between the pedestrian zone and the riverfront.
 block(-84, 91, -51, 112, 27);
-block(-43, 85, -17, 110, 16);
+district.push(...nightWalls);
 block(-9, 94, 8, 111, 14);
 block(19, 91, 43, 106, 23);
 block(54, 91, 78, 112, 19);
@@ -296,6 +305,7 @@ export const booths = [
 export const offset = (x: number) => x + (x < 0 ? -1.57 : 1.57);
 for (const [x, z, y] of booths) prop(offset(x), z, 'fixture', 1.26, 0.73, 1.83, y);
 export const onLand = (x: number, z: number) => {
+  if (inGarden(x, z)) return gardenLand(x, z);
   if (x >= 150) return eastLand(x, z);
   if (x <= -150 || z <= northEdge || z > 175.85) return false;
   if (z <= -120) return x > -cityLimit(z) && x < (z < -157 ? cityLimit(z) : 54);
@@ -444,4 +454,5 @@ export const districtDoors = [
   { x: 64, z: -190, y: 0, name: '博物馆前庭' },
   { x: 188, z: 43, y: 0, name: '东门城楼北侧' },
   { x: 228, z: -45, y: 0, name: '文惠路街口' },
+  gardenExit,
 ];

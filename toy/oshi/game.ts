@@ -1,3 +1,7 @@
+import { besidePress } from './lianhua-plan';
+import { startRing, ringState, ringTip, tickRing } from './night-plan';
+import { taste, tastingTip, finishBite } from './tastings';
+import { beyondWuyi, gardenCaches, shrineLanding } from './garden-plan';
 import { dishes, recovery, treat } from './provisions';
 import { anchor, cutters, parasol } from './loadout';
 import { hitCharge, benefits, description, epithet, gilded, gloss, npcLoot, onContact, onDefeat, preview, stock, type Find } from './finds';
@@ -15,7 +19,7 @@ import { gravity, jumpButton, leap } from './jump';
 import { Recovery, carry, dropBeside, downed, putDown, selectDown } from './capture';
 import { bulletin, draw, encode, Itinerary, logVisit, streetStarts, Visit } from './itinerary';
 import { quickExit } from './nav';
-import { isBasement } from './river-ground';
+import { isBasement, shore } from './river-ground';
 import { dock, grab, jumpOff, zipState, zipStep } from './zip';
 import { fallen, insideRing, lesson, Practice, spar } from './practice';
 import { counterState, opening, startCounter, counterStep } from './counter';
@@ -130,6 +134,7 @@ export type Save = ReturnType<typeof fresh>;
 export type Mode =
   | 'title'
   | 'raid'
+  | 'printRoom'
   | 'phone'
   | 'pause'
   | 'map'
@@ -222,6 +227,9 @@ export class Game {
   raidName = '';
   focus: Point | null = null;
   visited: number[] = [];
+  tasted: number[] = [];
+  tastingUntil = 0;
+  hoops = ringState();
   buff = false;
   scan = 0;
   autosave = 0;
@@ -403,6 +411,38 @@ export class Game {
     const rival = this.actors[2];
     fill(this);
     stock(this.loot, seed);
+    // Append a separately seeded draw. An old route still rolls the
+    // same weapons, affixes and opponents in the original district.
+    const grove = random(mixSeeds(seed, 0x50bee1));
+    const baskets = draw(gardenCaches, grove).slice(0, 8).map(([x, z], i) => ({
+      ...point(x, z, shrineLanding(x, z) || shore(z, x)),
+      kind: i === 0 || i === 5 ? 3 : i % 3 === 0 ? 1 : i % 3 === 1 ? 2 : 0,
+      value: 17 + Math.floor(grove() * 12),
+      taken: false,
+      gun: 1 + Math.floor(grove() * 5),
+    }));
+    stock(baskets, mixSeeds(seed, 0x501ef));
+    this.loot.push(...baskets);
+    // Leave the vendor's interaction area open. Each lane offers one box
+    // away from the through route; the loft always rewards the climb.
+    const stalls = random(mixSeeds(seed, 0x50cafe));
+    const goods = [
+      [point(-38.1, 95.94), point(-21.448, 88.32)],
+      [point(-20.26, 101.6), point(-31.31, 101.46)],
+      [point(-127, 50), point(-105, 28), point(-129.21, 39), point(-129.3, 57.8)],
+      [point(121.48, -39.83)],
+      [point(118.6, -29.3, 4.5), point(121.5, -31.3, 4.5)],
+      [point(-76.71, 24.08), point(-65.32, 12.9)],
+      [point(-74.33, 20.46, 4.5), point(-65.55, 30.45, 4.5)],
+    ].map((options, i) => ({
+      ...options[Math.floor(stalls() * options.length)],
+      kind: [0, 2, 1, 0, 3, 1, 3][i],
+      value: 13 + Math.floor(stalls() * 10),
+      taken: false,
+      gun: 1 + Math.floor(stalls() * 5),
+    }));
+    stock(goods, mixSeeds(seed, 0x50cafe02));
+    this.loot.push(...goods);
     const local = this.loot.filter((l) => l.y === 0 && npcLoot(rival, l) && range(l, p) < 12).sort((a, b) => range(a, p) - range(b, p));
     if (mark) this.hunt = accept(this, rival);
     else rival.hunt = local[0] || point(p.x + 1, p.z - 2);
@@ -494,6 +534,7 @@ export class Game {
   }
   act(a: Actor, act: Action, t: number) {
     a.act = act;
+    a.tasting = -1;
     a.elapsed = 0;
     a.duration = t;
     a.landed = false;
@@ -520,15 +561,23 @@ export class Game {
   // Until the first crossing, N and the HUD must agree on a reachable
   // exit without disclosing the route through Wuyi Lu.
   get beforeCrossing() {
-    return !this.save.foundPassage && this.player.z > -124 && !isBasement(this.player);
+    return !this.save.foundPassage && !beyondWuyi(this.player) && !isBasement(this.player);
   }
   unknownCrossing(q:Point) {
     // A B1 shop can sit below the road without revealing how to reach
     // the plaza. Sidebar buttons copy the coordinates of the counter.
-    return this.beforeCrossing && q.z < -124 && !(isBasement(q) && stores.some(s => range(s, q) < 0.1));
+    return this.beforeCrossing && beyondWuyi(q) && !(isBasement(q) && stores.some(s => range(s, q) < 0.1));
   }
   get knownDoors() {
     return this.beforeCrossing ? this.doors.filter(d => !this.unknownCrossing(d)) : this.doors;
+  }
+  get markedDoor() {
+    const t = this.focus;
+    return t && this.doors.find((d) => range(d, t) < 0.1);
+  }
+  get doorHere() {
+    const p = this.player;
+    return this.doors.find((d) => Math.abs(p.x - d.x) < 3.6 && Math.abs(p.z - d.z) < 3.6 && padDistance(p, d) < 3.6);
   }
   navigateExit() {
     if (this.dream || this.practice) return;
@@ -538,9 +587,7 @@ export class Game {
       this.say('已清除导航', 1.5);
       return;
     }
-    const t = this.focus;
-    const current = t && this.doors.some((d) => range(d, t) < 0.1);
-    const next = current ? null : quickExit(this.player, this.knownDoors);
+    const next = this.markedDoor ? null : quickExit(this.player, this.knownDoors);
     this.focus = next;
     this.say(next ? `步行撤离 · ${next.name}` : '已取消导航', 1.55);
   }
@@ -549,6 +596,10 @@ export class Game {
     const p = this.player;
     if (this.mode !== 'raid') return;
     if (this.outing.bond !== 'free') return;
+    if (this.roaming && code === 'KeyE') {
+      if (!startRing(this)) taste(this);
+      return;
+    }
     if (this.roaming && code === 'KeyN') return this.navigateExit();
     if (this.roaming && !['KeyH', 'Space', 'Jump', 'heavy'].includes(code)) return;
     if (this.practice && lesson(this, code)) return;
@@ -782,7 +833,7 @@ export class Game {
     const loot = this.loot
       .filter((l) => !l.taken && range(l, p) < 2.75 && visible(p, l))
       .sort((a, b) => Number(!!a.returned) - Number(!!b.returned) || range(a, p) - range(b, p))[0];
-    const door = this.doors.find((d) => padDistance(p, d) < 3.6);
+    const door = this.doorHere;
     const shop = stores.find((s, i) => Math.abs(p.y - s.y) < 1.68 && range(p, s) < 2.36 && !this.visited.includes(i) && visible(p, s));
     const power = !this.powered && range(p, circuits[this.power]) < 2.45 && visible(p, circuits[this.power]);
     const safe = !this.open && range(p, vault) < 2.7 && visible(p, vault);
@@ -792,7 +843,7 @@ export class Game {
     if (canCall(this)) return '拨打电话';
     const outing = outingPrompt(this);
     if (outing) return outing;
-    if (this.roaming) return '';
+    if (this.roaming) return besidePress(this) ? '印一张柳州版画' : ringTip(this) || tastingTip(this);
     if (this.player.zipping) return '';
     if (this.player.act === 'riposte' && this.player.elapsed < 0.65) return '';
     if (this.practice) return opening(this) ? '破势追击' : '';
@@ -801,6 +852,7 @@ export class Game {
       const t = dreamPrompt(this);
       if (t) return t;
     }
+    if (this.extractAt >= 0 && this.mode === 'raid') return `守住撤离点 ${Math.max(0, this.extract).toFixed(1)} s`;
     if (down && this.canCarry) return `俘获 ${title(down)}`;
     const riposte = !this.handsFull && opening(this);
     if (riposte) return `破势追击 · ${title(riposte)}`;
@@ -814,7 +866,7 @@ export class Game {
     if (power) return '接通百货电源 · 开启天台金库';
     if (this.unlock > 0) return `守住天台\u3000${this.unlock.toFixed(1)} s`;
     if (safe) return this.powered ? '开启金库 · 警报 8 秒' : `未通电 · 先到${circuits[this.power].name}`;
-    if (door) return this.extractAt < 0 ? `呼叫撤离 · ${door.name}` : `守住撤离点 ${this.extract.toFixed(1)} s`;
+    if (door && this.extractAt < 0) return `呼叫撤离 · ${door.name}`;
     if (shop) return `${shop.name} · ${shop.bonus}`;
     if (loot?.kind === 2 && this.player.act !== 'idle') return '';
     if (card && loot?.kind === 2 && loot.returned && !loot.find) return `换回 ${weapons[loot.gun]}`;
@@ -822,7 +874,7 @@ export class Game {
     if (loot) return loot.kind === 2
       ? `换取 ${epithet(loot.find)} ${weapons[loot.gun]} · ${description(loot.find)}`
       : `拾取 ${loot.kind === 1 ? dishes[this.player.ration].name : itemNames[loot.kind]}`;
-    return '';
+    return ringTip(this) || tastingTip(this);
   }
   take(a: Actor, l: Loot) {
     const player = a === this.player;
@@ -927,6 +979,7 @@ export class Game {
       this.fx(p, 'pick', shop.name, shop.color);
       this.say(shop.bonus);
     } else if (loot) this.take(p, loot);
+    else if (!startRing(this)) taste(this);
   }
   hit(a: Actor, b: Actor, heavy: boolean, art?: Art, burst:boolean | number = false, ally = false) {
     if (!live(b) || b.zipping) return;
@@ -1274,6 +1327,7 @@ export class Game {
     this.freeze -= dt;
     if (this.freeze > 0) return;
     this.time += dt;
+    tickRing(this);
     if (this.chosenId >= 0) {
       const pick = this.actors[this.chosenId];
       if (!pick || pick.act !== 'down' || range(p, pick) >= 2.9 || !visible(p, pick)) this.chosenId = -1;
@@ -1409,9 +1463,13 @@ export class Game {
         }
       } else if (a.act === 'roll') this.travel(a, a.yaw, 11 * (1 - (a.elapsed / a.duration) * 0.7), dt);
       else if (a.act === 'heal' && a.elapsed > (a === p ? a.duration * 0.735 : 1.32) && !a.landed) {
-        treat(this, a);
+        if (a === p && p.tasting >= 0) finishBite(this);
+        else treat(this, a);
       }
-      if (a.act !== 'idle' && a.elapsed >= a.duration) a.act = 'idle';
+      if (a.act !== 'idle' && a.elapsed >= a.duration) {
+        a.act = 'idle';
+        a.tasting = -1;
+      }
       if (a === p && p.zipping) {
         zipStep(this, dt);
         continue;

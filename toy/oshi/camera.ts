@@ -86,6 +86,7 @@ export class FollowCamera {
   private arm = 0;
   private lock = 0;
   private bike = 0;
+  private aiming = 0;
   private giant = 0;
   private riding = false;
   private shift = point(0, 0);
@@ -99,6 +100,16 @@ export class FollowCamera {
     const fresh = p !== this.player || range(this.last, head) > 2.8 || dt > 0.25;
     const blend = fresh ? 1 : 1 - Math.exp(-dt * 17);
     this.lock += (+(g.lock >= 0) - this.lock) * blend;
+    // Pan over the right shoulder so the near row of prizes is visible.
+    const trackingRing = g.hoops.since >= 0 || g.hoops.flight >= 0;
+    this.aiming += (Number(trackingRing) - this.aiming) * (fresh ? 1 : (1 - Math.exp(-dt * 9)));
+    if (this.aiming > 0.002 && !shot) {
+      const offset = 0.832 * this.aiming;
+      const side = point(head.x + Math.cos(g.yaw) * offset, head.z + Math.sin(g.yaw) * offset, head.y);
+      const fraction = clearance(head, side);
+      head.x += (side.x - head.x) * fraction;
+      head.z += (side.z - head.z) * fraction;
+    }
     const extension = p.riding ? 0.66 + Math.abs(g.mob.speed) * 0.047 : 0;
     this.bike += (extension - this.bike) * blend;
     if (!fresh && !shot) {
@@ -130,7 +141,7 @@ export class FollowCamera {
     this.giant += (Number(towering) - this.giant) * blend;
     const normal = 4.3 + this.lock * 0.9 + this.bike + this.giant * 1.66;
     const d = normal + ((shot?.dist || normal) - normal) * (shot?.amount || 0);
-    const up = clamp(g.pitch + this.lock * 0.11 - this.giant * 0.126, g.dream ? -0.92 : -0.48, 1.1) * (1 - (shot?.amount || 0) * 0.85);
+    const up = clamp(g.pitch + (0.438 - g.pitch) * this.aiming + this.lock * 0.11 - this.giant * 0.126, g.dream ? -0.92 : -0.48, 1.1) * (1 - (shot?.amount || 0) * 0.85);
     const reach = d * Math.cos(up);
     const rise = Math.max((p.y < 0 ? p.y : 0) + 0.42 - head.y, Math.sin(up) * d + (p.zipping ? 0.13 : 0.47));
     const end = (a: Point, angle: number) => {

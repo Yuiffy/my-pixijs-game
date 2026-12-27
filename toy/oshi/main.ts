@@ -1,3 +1,7 @@
+import { besidePress } from './lianhua-plan';
+import { PrintRoom } from './print-room';
+import { chargeRing, releaseRing } from './night-plan';
+import { tastings } from './tastings';
 import { LivingMenu } from './living-menu';
 import { Pantry, mealBadge, mealButton, initMeals, applyFoodSheet } from './pantry';
 import { dishes, recovery, specialty } from './provisions';
@@ -134,6 +138,7 @@ function refreshDesign() {
   document.querySelector('.finishCard')?.scrollTo(0, scroll);
   renovation.render(0.001);
 }
+let press: PrintRoom | undefined;
 let reply = '';
 let sparFromHome = false;
 let dossier: Dossier | undefined;
@@ -257,6 +262,7 @@ function visitReport() {
   }).join('')}</div>`;
 }
 function menu(mode: Mode) {
+  press = undefined;
   pantry = undefined;
   living = undefined;
   house?.seats.cancel();
@@ -295,6 +301,7 @@ function menu(mode: Mode) {
   g.mode = mode;
   if (!playing() && mode !== 'hunt') prepare([]);
   g.outing.pressed = -1;
+  g.hoops.since = -1;
   g.keys.clear();
   look.resetAlt();
   overlay.hidden = playing();
@@ -347,7 +354,7 @@ function menu(mode: Mode) {
           ? `${leapKeys(g)}\u3000Shift 奔跑\u3000Q 锁定\u3000F 弹反 / 长按抗风\u3000C 战技\u3000R 治疗\u3000E 交互\u3000T 回存梦点\u3000M 地图`
           : defaultGuide.replace('空格 翻滚', leapKeys(g));
     if (g.roaming) $('guide').textContent =
-        `M 地图与换点\u3000N 清除导航\u3000Shift 奔跑\u3000${leapKeys(g)}\u3000H 骑行或滑索\u3000P 隐藏界面\u3000Esc 退出`;
+        `M 地图与换点\u3000E 互动\u3000N 清除导航\u3000Shift 奔跑\u3000${leapKeys(g)}\u3000H 骑行或滑索\u3000P 隐藏界面\u3000Esc 退出`;
     if (g.outing.role) $('guide').textContent = 'Caps Lock 切换慢走\u3000Shift 奔跑\u3000E 一起互动\u3000P 隐藏界面\u3000Esc 结束约会';
     $('radar').hidden = !!g.practice || race;
     sound.start();
@@ -360,6 +367,12 @@ function menu(mode: Mode) {
   }
   sound.volume(mode === 'result' ? save.volume * 0.6 : 0);
   look.release();
+  if (mode === 'printRoom') {
+    overlay.className = 'center';
+    press = new PrintRoom();
+    press.render(overlay);
+    return;
+  }
   overlay.className =
     mode === 'hunt'
       ? 'selectHero'
@@ -599,6 +612,11 @@ overlay.oninput = (e) => {
 overlay.onclick = (e) => {
   if (playing() && waiting) return;
   const b = e.target as HTMLButtonElement;
+  if (press) {
+    if (b.id === 'leavePress') menu('raid');
+    else press.action(overlay, b);
+    return;
+  }
   if (living) return living.click(b);
   if (pantry) {
     const item = b.closest<HTMLElement>('button');
@@ -1042,9 +1060,11 @@ function hudUpdate() {
       }\u3000${boss.hp} / ${boss.max}<i><u style="width:${(boss.hp * 100) / boss.max}%"></u></i>`,
     );
   const eating = p.act === 'heal';
-  $('action').classList.toggle('mealTime', eating);
+  $('action').classList.toggle('mealTime', eating || g.hoops.since >= 0);
   if (p.ration || eating) applyFoodSheet(hud);
-  if (eating) show('action', `${mealBadge(p.ration)}<div>${dishes[p.ration].name}<progress max="1" value="${Math.min(1, p.elapsed / (p.duration * 0.735)).toFixed(3)}"></progress></div>`);
+  const plate = tastings[p.tasting];
+  if (eating) show('action', `${plate ? '' : mealBadge(p.ration)}<div>${plate?.dish ?? dishes[p.ration].name}<progress max="1" value="${Math.min(1, p.elapsed / (p.duration * 0.735)).toFixed(3)}"></progress></div>`);
+  else if (g.hoops.since >= 0) show('action', `<div>投圈力度<progress max="1" value="${chargeRing(g.time - g.hoops.since).toFixed(3)}"></progress></div>`);
   else show('action', p.act === 'heavy' && p.hold > 0 && !p.landed
       ? `蓄力 ${Math.round((p.hold / 0.85) * 100)}%`
       : p.act === 'block'
@@ -1110,16 +1130,25 @@ function hudUpdate() {
     if (g.roaming) advanceStroll(g);
     tactical.refresh();
     v.trailPoints = tactical.route;
-    if (!g.outing.role) show('center', tactical.hint || tactical.exitHint);
+    const leaving = !g.roaming && g.markedDoor;
+    const exit = g.doors[g.extractAt] || g.doorHere;
+    const atExit = exit && (!g.focus || leaving === exit || g.extractAt >= 0);
+    if (!g.outing.role) show(
+      'center',
+      atExit
+        ? `<em style="color:#7cf4d9">${exit.name} · ${g.extractAt >= 0 ? '撤离中' : '撤离点'}</em>`
+        : tactical.hint || tactical.exitHint,
+    );
     $('mission').textContent = g.open
       ? '金库已开 · 携带战利品撤离'
-      : `${(g.powered ? '开柜\u3000' : '通电\u3000') + (g.objective?.name || '')}\u3000[M]`;
+      : g.objective
+        ? `可选 · ${g.powered ? '开柜' : '通电'}\u3000${g.objective.name}\u3000[M]`
+        : 'N 导航撤离';
     if (g.boat.called) $('mission').textContent =
         g.boat.arrival > 0 ? `水上巴士\u3000${Math.ceil(g.boat.arrival)}s 后靠岸` : '客船已靠岸\u3000[M]';
     if (isBasement(p)) {
       const j = g.dig.site;
       const n = g.dig.cycles[j];
-      show('center', tactical.hint || tactical.exitHint);
       $('mission').textContent =
         j < 0
           ? '地下街\u3000·\u3000M 查看出口和钻机'
@@ -1132,6 +1161,8 @@ function hudUpdate() {
             }`;
     }
     if (hint) $('mission').textContent = hint;
+    if (atExit) $('mission').textContent = `${g.extractAt >= 0 ? '留在绿圈内' : '已到绿圈'} · 随身 ${p.bag} 矿石`;
+    else if (leaving) $('mission').textContent = '到绿圈按 E 撤离\u3000[N] 取消导航';
     if (g.roaming && !g.outing.role) {
       $('mission').textContent = strollLabel(g) || 'M 选择地标\u3000·\u3000P 隐藏界面';
       show('center', tactical.hint || '自由探索\u3000·\u3000不计时，不结算');
@@ -1141,10 +1172,10 @@ function hudUpdate() {
   if (g.outing.role) {
     $('mission').textContent = `和${names[g.outing.role]}的约会 · ${g.outing.bond === 'ride' ? '随行' : g.outing.slow ? '慢走' : '普通'}`;
     show('center', save.dates.includes(g.outing.role) ? '♥\u3000已留下共同回忆' : '一起体验一个项目，留下共同回忆');
-  } else if (g.finale.active && p.z < -137 && p.y >= -0.2) {
+  } else if (g.finale.active && p.z < -137 && p.y >= -0.2 && g.extractAt < 0 && !g.doorHere) {
     const f = g.finale;
     const wave = `<b class="wave">第 ${f.wave} / 3 轮\u3000${f.name}\u3000${f.wait > 0 ? `${Math.ceil(f.wait)} 秒后开战` : `余 ${f.left} 敌`}\u3000<span>援军 ${f.joined.length} 人</span></b>`;
-    const leaving = Math.abs(p.x) > 53 || p.z < -215 || g.doors.some(q => g.focus && range(q, g.focus) < 0.15);
+    const leaving = Math.abs(p.x) > 53 || p.z < -215 || g.markedDoor;
     show('center', leaving ? tactical.hint || tactical.exitHint || 'N 导航撤离' : wave);
     $('mission').textContent = leaving ? `广场战 · 第 ${f.wave}/3 轮 · 余 ${f.left} 敌` : '人民广场 · 守到天亮';
   }
@@ -1195,6 +1226,16 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   const k = e.code;
+  if (press) {
+    if (e.repeat) return;
+    if (k === 'Escape') menu('raid');
+    if (k === 'KeyE') document.getElementById('pullPlate')?.click();
+    if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      const id = (press.index + (k === 'ArrowLeft' ? 2 : 1)) % 3;
+      overlay.querySelector<HTMLButtonElement>(`[data-edition="${id}"]`)?.click();
+    }
+    return;
+  }
   if (waiting && playing() && k !== 'Escape' && k !== 'AltLeft' && k !== 'AltRight') {
     if (k === 'Enter' || k === 'Tab' || k === 'Space') e.preventDefault();
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(k)) g.keys.add(k);
@@ -1328,6 +1369,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (g.mode === 'raid' && k === 'KeyE' && !waiting) {
+    if (besidePress(g)) {
+      menu('printRoom');
+      return;
+    }
     if (canCall(g)) {
       receiver.stop();
       reply = '';
@@ -1475,6 +1520,7 @@ window.addEventListener('keyup', (e) => {
       house?.together.key('KeyF');
     } else house?.finishGesture();
   }
+  if (e.code === 'KeyE') releaseRing(g);
   g.keys.delete(e.code);
   look?.key(e);
 });
@@ -1729,6 +1775,8 @@ Object.assign(window, {
         celebrating: celebrating(g),
         stores,
         visited: g.visited,
+        tasted: g.tasted,
+        hoops: g.hoops,
         doors: g.doors,
         extract: g.extract,
         prompt: g.prompt(),
