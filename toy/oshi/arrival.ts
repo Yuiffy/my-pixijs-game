@@ -7,6 +7,26 @@ import { services } from './support';
 import { zone } from './world';
 
 export const celebrating = (g: Game) => g.mode === 'result' && g.won && !g.dream && !!g.captive;
+
+export const recoveredAlloy = (g: Game) => (g.won ? g.bonus + (g.boss ? 3 : 0) : 0);
+
+// The locker already credited sent ore. Production can also change the bank
+// during a raid, so report only what this extraction actually deposited.
+export function settlementNote(g: Game) {
+  let text = payout(g);
+  if (g.won && g.dig.completed) text += '已打通百货天台货梯。';
+  if (g.post.sent) text += `已提前寄回 ${g.post.sent} 矿石。`;
+  if (!g.won) {
+    return text + (g.earned ? `零钱袋保住了 ${g.earned} 矿石。` : '背包遗失。出租屋和已经入库的矿石仍然保留。');
+  }
+  const alloy = recoveredAlloy(g);
+  const goods = [g.earned ? `${g.earned} 矿石` : '', alloy ? `${alloy} 合金` : ''].filter(Boolean);
+  if (goods.length) text += `${goods.join('、')}已入库。`;
+  else if (!g.post.sent) text += '本次撤离未携带矿石或合金。';
+  if (g.save.wins === 1) text += '回出租屋按 B 看库存，选「战备」换补给。';
+  return text;
+}
+
 export function summaryOf(g: Game, role: Role) {
   const s = g.save;
   const count = s.arrivals[roster.indexOf(role)];
@@ -26,7 +46,7 @@ export function summaryOf(g: Game, role: Role) {
     where: record?.place || zone(g.player),
     when: clock(record?.at ?? g.time),
     route: `${g.raidName} → ${g.doors[g.extractAt]?.name || zone(g.player)}`,
-    alloy: g.bonus + (g.boss ? 3 : 0),
+    alloy: recoveredAlloy(g),
   };
 }
 

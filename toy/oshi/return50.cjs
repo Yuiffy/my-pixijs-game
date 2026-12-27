@@ -147,6 +147,10 @@ serial([false, true], (legacy) => {
       const end = await state();
       assert.equal(end.mode, 'result');
       assert.equal(end.reason, '成功撤离');
+      const receipt = await text('overlay');
+      assert(receipt.includes('45 矿石已入库。'));
+      assert.equal(receipt.includes('回出租屋按 B 看库存，选「战备」换补给。'), !legacy);
+      assert(!receipt.includes('首位住客会自动开始采矿'));
       const { bank } = end.save;
       const income = end.save.produced - initial.produced;
       assert.equal(bank, initial.bank + 45 + income);

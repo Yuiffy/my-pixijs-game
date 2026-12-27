@@ -20,6 +20,7 @@ build.buildSync({
       'roam',
       'tour',
       'achievements',
+      'arrival',
       'game',
       'finds',
       'loadout',

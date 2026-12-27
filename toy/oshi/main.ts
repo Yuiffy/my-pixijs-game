@@ -25,7 +25,7 @@ import { roam, beginStroll, advanceStroll, strollLabel } from './roam';
 import { isBasement } from './river-ground';
 import { headline, readTicket, copyField, decode, dayInfo } from './itinerary';
 import { nearbyChoice, downed } from './capture';
-import { introduction, celebrating } from './arrival';
+import { introduction, celebrating, recoveredAlloy, settlementNote } from './arrival';
 import { Portrait } from './portrait';
 import { Look } from './look';
 import { brochure, departTour, followTour } from './tour';
@@ -35,7 +35,7 @@ import { behind } from './awareness';
 import { routeHint } from './zip';
 import { rideHint } from './mobility';
 import { Dossier } from './dossier';
-import { nameplate, payout } from './hunt';
+import { nameplate } from './hunt';
 import { mines } from './tunnel';
 import { plungeCost } from './plunge';
 import { liveTime, musicGoal, noteTime, raceFeedback, scoreStrip, splitTable } from './octave';
@@ -428,18 +428,12 @@ function menu(mode: Mode) {
       g.reason
     }</h2>${stats([
       ['带回矿石', g.earned],
-      ['合金', g.won ? g.bonus + (g.boss ? 3 : 0) : 0],
+      ['合金', recoveredAlloy(g)],
       ['命中', g.hitCount],
       ['带回干员', g.won && g.captive ? g.passengers.map((r) => names[r]).join('、') : '无'],
       ['库存', save.bank],
-    ])}<p>${payout(g)}${g.won && g.dig.completed ? '已打通百货天台货梯。' : ''}${
-      g.post.sent ? `已提前寄回 ${g.post.sent} 矿石。` : ''
-    }${
-      g.won
-        ? '矿石已存入仓库，首位住客会自动开始采矿。'
-        : g.earned
-          ? `零钱袋保住了 ${g.earned} 矿石。`
-          : '背包遗失。出租屋和已经入库的矿石仍然保留。'
+    ])}<p>${
+      settlementNote(g)
     }</p><div class="slip">路线码 ${copyField(g.ticket)}${g.daily ? `<span>今日追猎 · ${g.extraDaily ? '首胜已含 2 合金 · ' : ''}${dayInfo(save, g.daily)}</span>` : '点击全选 · Ctrl+C 复制'}</div>${launch}<button id="again" data-replay="${g.ticket}">同路线再战</button>${g.hunt ? button('hunt', '点名追猎') : ''}${home}${button('archive', archive.label())}${button('title', '主菜单')}`;
   if (mode === 'result' && g.finale.won && !celebrating(g)) body = dawn(g) + body.slice(body.indexOf('<div class="stat">'));
   if (celebrating(g) && g.captive) {
