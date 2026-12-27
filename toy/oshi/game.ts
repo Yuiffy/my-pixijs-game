@@ -1,5 +1,6 @@
+import { dishes, recovery, treat } from './provisions';
 import { anchor, cutters, parasol } from './loadout';
-import { benefits, description, epithet, gilded, gloss, npcLoot, onContact, onDefeat, preview, stock, type Find } from './finds';
+import { hitCharge, benefits, description, epithet, gilded, gloss, npcLoot, onContact, onDefeat, preview, stock, type Find } from './finds';
 import { asFan, distributeFans, fans, fanStrike } from './fans';
 import { wildlife, populate, dealWildReward, wildStrike, awaken } from './wildlife';
 import { traffic } from './traffic';
@@ -95,7 +96,10 @@ export const fresh = () => ({
   painter: 0,
   guise: 0,
   jacket: 0,
+  ration: 0,
+  supper: 1,
   triple: 0,
+  fiveStops: 0,
   mileage: 0,
   routes: [] as number[],
   parries: 0,
@@ -283,6 +287,7 @@ export class Game {
     this.player = p;
     p.max += this.save.level * 9 + (this.save.dreams ? 12 : 0);
     p.hp = p.max;
+    p.ration = this.save.ration;
     p.med += this.save.rig > 1 ? 1 : 0;
     const s = this.save;
     this.buff = s.autoPack && s.blades > 0;
@@ -460,7 +465,8 @@ export class Game {
         if (!this.finale.joined.length) this.save.soloClears++;
       }
       this.save.bank += this.earned;
-      if (this.visited.length === 3) this.save.triple++;
+      if (this.visited.length >= 3) this.save.triple++;
+      if (this.visited.length === stores.length) this.save.fiveStops++;
       this.save.deep += this.dig.completed;
       this.save.shifts += this.dig.shifts;
       this.save.parcels += this.parcel.opened;
@@ -517,7 +523,9 @@ export class Game {
     return !this.save.foundPassage && this.player.z > -124 && !isBasement(this.player);
   }
   unknownCrossing(q:Point) {
-    return this.beforeCrossing && q.z < -124;
+    // A B1 shop can sit below the road without revealing how to reach
+    // the plaza. Sidebar buttons copy the coordinates of the counter.
+    return this.beforeCrossing && q.z < -124 && !(isBasement(q) && stores.some(s => range(s, q) < 0.1));
   }
   get knownDoors() {
     return this.beforeCrossing ? this.doors.filter(d => !this.unknownCrossing(d)) : this.doors;
@@ -703,8 +711,11 @@ export class Game {
       if (p.weapon === 2) p.stamina = 100;
       this.act(p, 'art', art.duration);
       this.fx(p, 'power', art.name, art.color);
-    } else if (k === 'KeyR' && p.med && p.hp < p.max) {
-      this.act(p, 'heal', has(this, 7) ? 0.36 : 0.72);
+    } else if (k === 'KeyR') {
+      const meal = recovery(this);
+      if (!p.med) this.say(`${meal.name}用完了`, 0.95);
+      else if (p.hp >= p.max && !(meal.cleanse && p.slow > 0)) this.say('生命已满', 0.7);
+      else this.act(p, 'heal', meal.seconds);
     } else if (k === 'light' || k === 'heavy') {
       const heavy = k === 'heavy';
       if (heavy && p.jumping) {
@@ -772,7 +783,7 @@ export class Game {
       .filter((l) => !l.taken && range(l, p) < 2.75 && visible(p, l))
       .sort((a, b) => Number(!!a.returned) - Number(!!b.returned) || range(a, p) - range(b, p))[0];
     const door = this.doors.find((d) => padDistance(p, d) < 3.6);
-    const shop = stores.find((s, i) => range(p, s) < 2.36 && !this.visited.includes(i) && visible(p, s));
+    const shop = stores.find((s, i) => Math.abs(p.y - s.y) < 1.68 && range(p, s) < 2.36 && !this.visited.includes(i) && visible(p, s));
     const power = !this.powered && range(p, circuits[this.power]) < 2.45 && visible(p, circuits[this.power]);
     const safe = !this.open && range(p, vault) < 2.7 && visible(p, vault);
     return { down, loot, door, shop, power, safe };
@@ -810,7 +821,7 @@ export class Game {
     if (card && loot?.kind === 2) return preview(loot, weapons[loot.gun], this.save.unlock.includes(loot.gun), [epithet(this.held), weapons[this.player.weapon]].filter(Boolean).join(' '));
     if (loot) return loot.kind === 2
       ? `换取 ${epithet(loot.find)} ${weapons[loot.gun]} · ${description(loot.find)}`
-      : `拾取 ${itemNames[loot.kind]}`;
+      : `拾取 ${loot.kind === 1 ? dishes[this.player.ration].name : itemNames[loot.kind]}`;
     return '';
   }
   take(a: Actor, l: Loot) {
@@ -823,7 +834,7 @@ export class Game {
     let text = '';
     if (l.kind === 1) {
       a.med++;
-      text = '急救包 +1';
+      text = `${dishes[a.ration].name} +1`;
     } else if (l.kind === 2) {
       // Replace exactly the active slot, even for two copies of the same
       // model. The case is now a reversible swap, never a second payout.
@@ -908,8 +919,11 @@ export class Game {
         p.max += 35;
         p.hp = Math.min(p.max, p.hp + 65);
       }
-      if (i === 1) p.med += 2;
+      if (i === 1) this.empower(100);
       if (i === 2) p.stamina = 100;
+      if (i === 3) p.med += 2;
+      if (i === 4) this.scan = Math.max(this.time, this.scan) + 120;
+      if (this.focus && range(this.focus, shop) < 0.2) this.focus = null;
       this.fx(p, 'pick', shop.name, shop.color);
       this.say(shop.bonus);
     } else if (loot) this.take(p, loot);
@@ -1103,7 +1117,7 @@ export class Game {
         this.album.streak = Math.min(5, this.album.streak + 1);
         this.album.chain = 3;
         this.hitCount++;
-        if (!art) this.empower(heavy ? 24 : 15);
+        if (!art) this.empower(hitCharge(this, heavy));
       }
     }
     if (!b.hp) {
@@ -1395,11 +1409,7 @@ export class Game {
         }
       } else if (a.act === 'roll') this.travel(a, a.yaw, 11 * (1 - (a.elapsed / a.duration) * 0.7), dt);
       else if (a.act === 'heal' && a.elapsed > (a === p ? a.duration * 0.735 : 1.32) && !a.landed) {
-        a.landed = true;
-        a.med--;
-        const amount = a === p && has(this, 7) ? 98 : 68;
-        a.hp = Math.min(a.max, a.hp + amount);
-        if (range(p, a) < 8) this.fx(a, 'pick', `+${amount}`, '#78ffc9');
+        treat(this, a);
       }
       if (a.act !== 'idle' && a.elapsed >= a.duration) a.act = 'idle';
       if (a === p && p.zipping) {

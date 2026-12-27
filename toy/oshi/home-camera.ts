@@ -18,7 +18,9 @@ const views: Record<string, number[]> = {
   soak: [0.86, 0.73, 2.39, 0.72],
   sink: [2.4, 1, 2.6, 0.85],
   fridge: [3.96, 1.02, 2.88, 0.76],
-  cook: [2.36, 1.09, 2.8, 0.83],
+  microwave: [3.94, 1.254, 2.059, 0.609],
+  cook: [3.93, 1.179, 2.39, 0.72],
+  homeCook: [3.95, 1.174, 2.2, 0.565],
   cat: [-0.49, 1.64, 3.42, 0.59],
   wheel: [-0.3, 1.38, 3.45, 0.59],
   pole: [0.52, 1.84, 3.13, 0.42],
@@ -43,6 +45,21 @@ export function homeCamera(
   const x = act === 'dance' ? 55.39 : anchor.x + Math.sin(q.yaw) * offset;
   const z = act === 'dance' ? 4.12 : anchor.z - Math.cos(q.yaw) * offset;
   let spec = act === 'dance' ? views.dance : views[id];
+  if (act === 'dine') {
+    const side = anchor.x < 44 ? -1 : 1;
+    const face = anchor.z < 2.5 ? 1 : -1;
+    const yaw = Math.atan2(-side, face * 0.37) + orbit;
+    const cx = anchor.x - side * 0.422;
+    const cz = anchor.z + face * 0.559;
+    const d = Math.min(
+      2.62,
+      (Math.sin(yaw) > 0 ? cx - 40.34 : 47.68 - cx) / Math.abs(Math.sin(yaw)),
+      (Math.cos(yaw) > 0 ? 5.52 - cz : cz + 4.02) / Math.abs(Math.cos(yaw)),
+    );
+    cam.position.set(cx - Math.sin(yaw) * d, clamp(1.61 + pitch * 2.6, 1.02, 3.34), cz + Math.cos(yaw) * d);
+    cam.lookAt(cx, 1.04, cz);
+    return;
+  }
   if (id === 'pc' && Math.abs(orbit) < 0.38) {
     cam.position.set(38.69 - 0.25 * orbit, 1.407, -5.56);
     cam.lookAt(38.69, 1.352, -6.24);

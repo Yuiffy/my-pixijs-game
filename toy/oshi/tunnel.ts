@@ -42,6 +42,8 @@ export const halls: Plate[] = [
   // The freight lift, drill rooms and river shortcut are gameplay annexes.
   [-73, -44, -61, -36],
   [-64, -49, -27, -29],
+  // B1 arcade. A shop entrance on Jiefang and a corridor back to the cold store.
+  [-27, -53, -4, -28],
   [-46, -129, -38, -111],
   [-25, -128, -17, -109],
   [-48, -115, -16, -93],
@@ -53,7 +55,7 @@ export const halls: Plate[] = [
   [-92, 64, -84, 88],
 ];
 type District = 'south' | 'east' | 'west';
-export const shops: { x: number; z: number; w: number; yaw: number; district: District }[] = [];
+export const shops: { x: number; z: number; w: number; yaw: number; district: District; specialty?: boolean }[] = [];
 export const retailLanes: { x: number; z: number; w: number; d: number; district: District }[] = [];
 export const underground: Solid[] = [];
 export const edges: Solid[] = [];
@@ -80,8 +82,15 @@ function row(area: District, axis: number, start: number, end: number, sides = [
     halls.push([cx - w, cz - d, cx + w, cz + d]);
     for (let j = 0; j < count; j++) {
       const [bx, bz] = toWorld(start + (j + 0.5) * size, 6 * s);
-      shops.push({ x: bx, z: bz, w: size, yaw: vertical ? (-s * Math.PI) / 2 : s > 0 ? Math.PI : 0, district: area });
-      if (size >= 5) {
+      // F110 is near the F103–105 storefront at the eastern end of Wuyi.
+      // Keep the entrance clear and retain the same number of shop bays.
+      const specialty = area === 'east' && start === -9 && s < 0 && j === count - 1;
+      shops.push({ x: bx, z: bz, w: size, yaw: vertical ? (-s * Math.PI) / 2 : s > 0 ? Math.PI : 0, district: area, specialty });
+      if (specialty) {
+        // The bookshop has a low bookcase on each side instead of the
+        // usual mannequin. Shelf depth includes the projecting gold trim.
+        for (const edge of [-1, 1]) piece(bx + 2.092 * edge, bz + 1.24, 0.46, 0.81, 1.65, 'shelf');
+      } else if (size >= 5) {
         const side = (shops.length - 1) % 3 === 1 ? 1 : -1;
         const u = side * (size / 2 - 0.31);
         // The small window mannequin or placard sits just behind the glazing.
@@ -228,6 +237,7 @@ export function level(x: number, z: number, y: number) {
 export function undergroundName(x: number, z: number) {
   if (z > 1) return x < -65 && z > 55 ? '桥头地下通道' : z < 48 ? '货运连廊' : z >= 81 ? '曙光地道' : '旧防空洞';
   if (z > -20) return '人防地下街';
+  if (x >= -27 && z > -55) return '广惠大厦 · 好特电玩';
   if (x > -67 && z > -55) return '百货冷库';
   if (x > -49 && x < -16 && z > -116 && z < -90) return '东侧机房';
   if (x > -34 && x < -18 && z < -135) return '人民广场地下通道';

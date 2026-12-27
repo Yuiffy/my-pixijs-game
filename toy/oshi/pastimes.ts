@@ -16,6 +16,8 @@ export const hobbies: Record<Activity, string> = {
   wc: '如厕',
   drink: '冷饮',
   cook: '下厨',
+  dine: '聚餐',
+  reheat: '热饭',
   pc: '电脑',
   look: '看江景',
   dry: '晾衣',

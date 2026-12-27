@@ -1,3 +1,5 @@
+import { warming, callGuest, description as mealStatus, eatHere, favouriteOrder, foodSpeech, guestList, putOrder } from './supper';
+import { validMeal } from './provisions';
 import { parkingSpace, bays } from './carport';
 import { SparFinish } from './spar-finish';
 import { jumpButton } from './jump';
@@ -128,6 +130,7 @@ export type Worker = {
   toss?: { start: Point; age: number; duration: number };
   rest: number;
   rounds: number;
+  meals?: number;
 };
 export class House {
   orbitStart = 0;
@@ -639,7 +642,10 @@ export class House {
     const taken = new Set(Array.from(this.staff.values(), (w) => w.visit?.id));
     const dance = offers.filter((q) => q.act === 'dance' && !taken.has(q.id));
     if (dance.length) return dance.sort((a, b) => range(this.player, a) - range(this.player, b))[0];
-    const rank = (q: Spot) => this.focus(q) + (taken.has(q.id) ? 0.54 : 0);
+    // The oven faces a chair across a narrow aisle. Standing at an
+    // appliance wins even if the camera is still looking over the table.
+    const rank = (q: Spot) => (eatHere(q) ? range(q, this.player) + 0.204 * Math.abs(delta(this.g.yaw, q.yaw)) : this.focus(q)) +
+      (taken.has(q.id) ? q.act === 'dine' ? 1.6 : 0.54 : 0);
     return offers.sort((a, b) => rank(a) - rank(b))[0];
   }
   // Aiming is based on the camera, including while strafing or standing still.
@@ -766,7 +772,7 @@ export class House {
       press.worker.toss ||
       (this.companion ? press.worker !== this.companion : range(press.worker.actor, this.player) > 2.1 && this.resident !== press.worker)
     ) return;
-    if (!long && !this.companion && this.joinDance()) {
+    if (!long && !this.companion && (this.joinDance() || this.mealTarget())) {
       this.lifeKey('KeyT');
       return;
     }
@@ -775,6 +781,11 @@ export class House {
       return;
     }
     this.lifeKey(this.holding || long ? 'KeyG' : 'KeyF', press.worker);
+  }
+  mealTarget() {
+    const q = this.option();
+    if (!q || !eatHere(q) || (range(q, this.player) > 0.34 && Math.abs(delta(this.g.yaw, q.yaw)) > 1.32)) return;
+    if (!Array.from(this.staff.values()).some((w) => w.visit?.id === q.id)) return q;
   }
   joinDance() {
     const q = this.option();
@@ -789,6 +800,20 @@ export class House {
     if (this.companion || this.using || p.jumping || this.decor.pick >= 0 || p.x > -14.5) return undefined;
     return bays.find((b, i) => i < this.g.save.mopeds && Math.abs(b.x - p.x) <= 0.73 && Math.abs(b.z - p.z) < 1.83);
   }
+  get canEat() {
+    return eatHere(this.using) && !this.together.active && !this.player.riding && this.decor.pick < 0;
+  }
+  diners() {
+    return guestList(this);
+  }
+  inviteDiner(r: Role) {
+    return callGuest(this, r);
+  }
+  serve(id: number) {
+    if (!this.canEat || !this.using || !validMeal(id)) return;
+    putOrder(this.using, id, this.time - this.startedUsing);
+    this.ttl = 0;
+  }
   lifeTip() {
     if (this.together.active) return this.together.hint();
     if (this.player.riding) return '<kbd>F</kbd> 下车\u3000·\u3000室内仅可试坐';
@@ -796,6 +821,7 @@ export class House {
     const aid = !this.using && !this.companion && this.finish?.hint();
     if (aid) return aid;
     if (this.spar?.manual) return this.spar.hint();
+    if (this.using && this.canEat) return `${mealStatus(this.using, this.time - this.startedUsing)}\u3000<kbd>E</kbd> ${this.using.act === 'dine' ? '点餐 / 邀请' : '选餐'}\u3000<kbd>F</kbd> 结束`;
     if (this.using && commands[this.using.act]) return `<kbd>E</kbd> ${commands[this.using.act]}\u3000<kbd>F</kbd> 结束`;
     if (this.using?.act === 'dance') return `${danceName(this.puppet)}\u3000<kbd>F</kbd> 结束`;
     if (this.using) return `${this.games.hint() || this.using.label}\u3000<kbd>F</kbd> 结束`;
@@ -816,6 +842,7 @@ export class House {
       return `<kbd>F</kbd> ${drop}${this.holding ? `\u3000<kbd>左键</kbd> ${aim ? '抛送 · 长按蓄力' : '抛出 · 长按蓄力'}` : '\u3000长按抱起\u3000<kbd>E</kbd> 相约'}`;
     }
     const w = this.resident;
+    if (w && spot && this.mealTarget()) return `<kbd>F</kbd> ${spot.act === 'dine' ? '一起吃饭' : spot.label} · 长按抱起`;
     if (w && this.joinDance()) return '<kbd>F</kbd> 加入对镜跳舞';
     if (w?.actor.role === 'manqu' && spot?.id === 'manqu') return '<kbd>F</kbd> 摸摸满区 · 长按抱起';
     if (w && this.offers.suggested(w)) return `<kbd>E</kbd> 回应${names[w.actor.role]}\u3000<kbd>F</kbd> 牵手 · 长按抱起`;
@@ -870,6 +897,8 @@ export class House {
         this.assign(w, spot);
       } else {
         this.using = { ...spot };
+        if (spot.act === 'dine' || spot.act === 'reheat') putOrder(this.using, spot.act === 'reheat' ? 7 : this.g.save.supper, 0);
+        if (spot.act === 'drink') putOrder(this.using, [4, 6, 8].includes(this.g.save.supper) ? this.g.save.supper : spot.id === 'fridge' ? 8 : 4, 1.23);
         this.ttl = 0;
         this.games.start(spot);
         this.startedUsing = this.time;
@@ -910,6 +939,9 @@ export class House {
     return true;
   }
   restAt(w: Worker, spot: Spot, seconds: number, manual = false) {
+    this.arrangeVisit(w, favouriteOrder(w, spot, this.g.save.runs), seconds, manual);
+  }
+  arrangeVisit(w: Worker, spot: Spot, seconds: number, manual = false) {
     w.visit = spot;
     w.manual = manual;
     w.visitedAt = undefined;
@@ -982,7 +1014,7 @@ export class House {
     if (!spot) return;
     w.slot = 0;
     w.prior = spot.id;
-    w.visit = spot;
+    w.visit = favouriteOrder(w, spot, save.runs);
     w.actor.x = spot.x;
     w.actor.z = spot.z;
     w.actor.yaw = spot.yaw;
@@ -1006,9 +1038,11 @@ export class House {
       );
       return;
     }
-    const selected = choosePastime(this.g.save, w.actor.role, open, seed, round, w.prior);
+    const hungry = (round + Math.max(0, this.roster.indexOf(w.actor.role))) % 4 === 0;
+    const seat = hungry ? open.find((o) => o.act === 'dine' && w.prior !== o.id) : undefined;
+    const selected = seat || choosePastime(this.g.save, w.actor.role, open, seed, round, w.prior);
     // Some breaks are short chores, even before the player buys furnishings.
-    const chore = (round > 0 && seed % 6 === 0) || !selected;
+    const chore = (round > 0 && seed % 6 === 0 && !seat) || !selected;
     const q = this.corners[(seed * 37) % this.corners.length];
     const spot: Spot = chore
       ? {
@@ -1150,7 +1184,8 @@ export class House {
         const turn = delta(a.yaw, heading);
         a.yaw += clamp(turn, -dt * 6.16, dt * 6.16);
         // Turn before striding, but never round a corner through a wall.
-        const speed = a.x > 17 ? 2.63 : j === 2 ? 1.93 : this.social.has(w) && w.visit && range(a, w.visit) > 2.3 ? 2.34 : 1.4;
+        const invited = w.manual && w.visit?.act === 'dine' && range(a, w.visit) > 3.4;
+        const speed = invited ? 3.04 : a.x > 17 ? 2.63 : j === 2 ? 1.93 : this.social.has(w) && w.visit && range(a, w.visit) > 2.3 ? 2.34 : 1.4;
         const stride = Math.max(0.06, Math.cos(Math.min(1.52, Math.abs(turn) * 0.812)));
         const step = Math.min(d, dt * flow * stride * Math.min(speed, w.route.length > 1 ? speed : 0.511 + d * 3.48));
         const x = a.x + Math.sin(heading) * step;
@@ -1303,7 +1338,7 @@ export class House {
         }
         const visit = q && this.choices.find((v) => v.id === q.id && range(v, q) < 0.1);
         if (visit) {
-          worker.visit = visit;
+          worker.visit = q?.dish ? { ...visit, dish: q.dish, served: q.served } : visit;
           worker.route = this.route(worker.actor, visit);
           this.places.set(worker.actor.role, visit);
           continue;
@@ -1408,8 +1443,12 @@ export class House {
     this.occupied.clear();
     const evening = this.together.active;
     if (evening && !evening.onFoot) for (const id of evening.plan.hold) this.occupied.add(id);
-    if (this.using) this.occupied.add(this.using.id);
-    for (const w of Array.from(this.staff.values())) if (w.visit && !w.toss && !w.route.length) this.occupied.add(w.visit.id);
+    const active = (q: Spot, elapsed: number) => {
+      this.occupied.add(q.id);
+      if (warming(q, elapsed)) this.occupied.add(`heat:${q.dish}`);
+    };
+    if (this.using) active(this.using, this.time - this.startedUsing);
+    for (const w of Array.from(this.staff.values())) if (w.visit && !w.toss && !w.route.length) active(w.visit, this.time - (w.visitedAt ?? this.time));
     this.world(g.save, this.time, this.occupied, p.x);
     const using = new Map<string, Use>();
     if (this.using)using.set(this.using.id, { spot: this.using, elapsed: this.time - this.startedUsing });
@@ -1490,7 +1529,7 @@ export class House {
   private markRoom(v: View) {
     const { player: p, g } = this;
     const near = this.using ? undefined : this.resident;
-    const speechOf = (w: Worker) => this.offers.hello(w) || this.social.speech(w);
+    const speechOf = (w: Worker) => foodSpeech(w, this.time) || this.offers.hello(w) || this.social.speech(w);
     const rank = (w:Worker) => (w === near ? -2 : speechOf(w) ? -1 : this.focus(w.actor));
     const visible = Array.from(this.staff.values()).filter(w => {
       if (w.toss || (this.companion === w && this.holding)) return false;
@@ -1590,7 +1629,7 @@ export class House {
     if (this.companion === w) return this.holding ? '公主抱' : '牵手';
     const scene = this.social.label(w);
     if (scene) return scene;
-    if (w.visit) return (w.route.length ? '准备' : '') + w.visit.label;
+    if (w.visit) return (w.route.length ? '准备' : '') + mealStatus(w.visit, this.time - (w.visitedAt ?? this.time));
     return w.rest > 0 ? '小憩' : '';
   }
   text() {
@@ -1618,6 +1657,7 @@ export class House {
       landing: this.holding ? this.aimSpot() || this.freeLanding() : undefined,
       choices: this.choices,
       action: this.using?.id || '',
+      dish: this.using?.dish,
       dance: this.using?.act === 'dance' ? danceName(this.puppet) : '',
       recreation: this.games.game ? this.games : undefined,
       companion: this.companion?.actor.role || '',
@@ -1630,6 +1670,8 @@ export class House {
         tossing: !!w.toss,
         dance: w.visit?.act === 'dance' && !w.route.length && !w.toss ? danceName(w.puppet) : '',
         using: !w.route.length && !w.toss ? w.visit?.id || '' : '',
+        food: w.visit?.dish,
+        destination: w.visit?.id,
         job: duty(this.g.save, w.actor.role, this.helpers),
         pace: w.actor.pace,
         stop: w.stop,

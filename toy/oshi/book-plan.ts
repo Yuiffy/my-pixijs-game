@@ -1,8 +1,7 @@
 import type { Footprint } from './elevated';
 import type { Point } from './world';
 
-// Two corners of Wuxing Square. North is negative z. The archive goes behind
-// the old shopfront, so neither free supply counter moves along Jiefang Road.
+// Two corners of Wuxing Square. North is negative z.
 export const bookWalls: Footprint[] = [];
 export const bookRamps = [
   { x: 11.4, z: 17, dx: 0, dz: 1, width: 3.6, y: 0 },

@@ -105,7 +105,7 @@ function muster(g: Game) {
     a.posture = 0;
     a.med = a.role === 'mizuki' || profile(a.role)?.tendency === '搜救' ? 1 : 0;
   }
-  g.say(`全队恢复${f.wave === 3 ? ' · 急救包 +1' : ''} · 下一轮「${next.name}」`, 3.5);
+  g.say(`全队恢复${f.wave === 3 ? ' · 补给 +1' : ''} · 下一轮「${next.name}」`, 3.5);
 }
 
 function deploy(g: Game, flank = false) {

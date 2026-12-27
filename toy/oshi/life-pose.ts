@@ -1,3 +1,5 @@
+import { atMeal } from './meal-pose';
+
 import { hobbyPose, fold } from './home-hobby-pose';
 import { dance } from './dance';
 import { sportsPose, hideSports } from './sports-pose';
@@ -89,6 +91,7 @@ export function activityPose(b: Puppet, spot: Spot, t: number, elapsed = t, game
   root.rotation.set(0, Math.PI - yaw, 0);
   root.position.set(body.x, body.y, body.z);
   b.shadow.visible = !spot.seat;
+  if (atMeal(b, spot, elapsed)) return;
   if (hobbyPose(b, spot, elapsed)) return;
   // Spring between the two circular pads, then vault onto the top shelf.
   // Keep the body clear of the protruding shelf until the final landing.

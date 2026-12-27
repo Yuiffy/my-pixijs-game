@@ -259,6 +259,19 @@ export function costume(f: Puppet) {
     socket('Spine2', 0, 1.149, -0.154, PI),
     packLogo,
   ];
+  // A bite must follow the tilt of the head. These local points come
+  // from the mouth shapes of the three heads, measured at bind time.
+  const lips = new T.Object3D();
+  f.lips = lips;
+  const mouth = (guise: number) => {
+    lips.position.set(
+      0,
+      guise === 2 ? -0.043 : guise ? -0.025 : -0.021,
+      guise === 2 ? 0.172 : guise ? 0.152 : 0.14,
+    );
+    sockets[0].add(lips);
+  };
+  mouth(0);
   const surface = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.61, metalness: 0.034 });
   f.mats.push(surface);
   let current = 0;
@@ -276,5 +289,6 @@ export function costume(f: Puppet) {
       item.receiveShadow = skin.receiveShadow;
       s.add(item);
     }
+    mouth(guise);
   };
 }

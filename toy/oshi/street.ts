@@ -1,3 +1,4 @@
+import { slope } from './underground-plan';
 import { lampPosts } from './avenues';
 import * as T from 'three';
 import { random, Solid, solids } from './world';
@@ -171,6 +172,8 @@ export function street(cube: Cube, put: Put, pool: Pool) {
     for (const offset of [-7.72, 7.72]) {
       const drift = offset > 0 && z >= 40 ? 0.083 : 0;
       const x = offset + drift * (z - 39);
+      // The drain and its grating share the pavement cut at each stairwell.
+      if ([-0.99, 0, 0.99].some(d => slope(x + drift * d, z + d) !== null)) continue;
       cube(iron, x, 0.009, z, 0.14, 0.016, 1.98, drift);
       if (i % 2 === 0) for (let j = 0; j < 14; j++) {
         const d = -0.5 + j * 0.071;

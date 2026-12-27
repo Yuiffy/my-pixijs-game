@@ -98,6 +98,9 @@ verify(
         const h = getHome();
         for (let n = 0; n < 72; n++) h.tick(1 / 24);
         const seats = Array.from(h.staff.values(), (w) => w.visit?.id).filter(Boolean);
+        for (const w of h.staff.values()) {
+          if (h.social.staged(w) && w.visit?.dish) throw Error('Unexpected solo meal in duet ' + w.actor.role);
+        }
         const finite = Array.from(h.staff.values()).every((w) =>
           w.puppet.root.position.toArray().every(Number.isFinite),
         );

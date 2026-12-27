@@ -254,6 +254,21 @@ export class StreetAudio {
         voice('sine', 1290, 1680, 0.25, 0.137, 0.1);
         voice('sine', 2300, 2520, 0.55, 0.084, 0.186);
         break;
+      case 'spoon':
+        voice('sine', 2490, 2380, 0.148, 0.061);
+        voice('sine', 1360, 1220, 0.053, 0.08, 0.058);
+        voice('noise', 1210, 520, 0.136, 0.1, 0.093);
+        break;
+      case 'bite':
+        voice('noise', 5250, 2470, 0.079, 0.18);
+        voice('noise', 2380, 700, 0.125, 0.168, 0.066);
+        voice('noise', 3810, 1630, 0.063, 0.092, 0.145);
+        break;
+      case 'sip':
+        voice('noise', 1420, 2240, 0.155, 0.097);
+        voice('sine', 396, 723, 0.083, 0.092, 0.08);
+        voice('sine', 219, 369, 0.108, 0.116, 0.148);
+        break;
       case 'pick':
         this.chime([660, 988], 0.078);
         break;

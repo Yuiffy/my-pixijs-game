@@ -29,6 +29,7 @@ export function prefix(item?: Find) {
   return `<span style="color:${gloss(item)}">${epithet(item)}${meter}\u3000</span>`;
 }
 // The running tally includes earlier finds left behind, but never enters Save.
+export const hitCharge = (g: Game, heavy: boolean) => (heavy ? 24 : 15) + (g.visited.includes(1) ? 6 : 0);
 export const benefits = () => ({ damage: 0, hp: 0, ore: 0, stamina: 0, charge: 0, posture: 0, ice: 0 });
 export function report(g: Game) {
   const t = g.benefits;
@@ -94,7 +95,7 @@ export function onContact(g: Game, b: Actor, heavy: boolean, art: boolean) {
       case 'spark':
         if (!art) {
           // Count only the charge above what the normal hit would have filled.
-          const room = 100 - p.charge - (heavy ? 24 : 15);
+          const room = 100 - p.charge - hitCharge(g, heavy);
           if (room > 0) {
             g.benefits.charge += Math.min(10, room);
             g.empower(10);

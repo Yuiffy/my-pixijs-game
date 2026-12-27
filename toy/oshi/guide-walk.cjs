@@ -10,6 +10,7 @@ const lines = [
   ['五星美食街','影城穿廊','罗池路口','罗池路东一巷','巷口转角','东门门洞','东门城楼','文惠桥北端','亲水步道'],
   ['五星广场','解放南路','曙光中路','沿江小巷','江堤','客运码头'],
   ['中山中路东侧','人防地下街','龙城地下街南区','公园路口','五一路口','龙城地下街西区','龙城地下街东区','解放南路北口'],
+  ['东篱田居', '好特电玩', '带宝螺蛳粉', '银菲女仆咖啡厅', '看看书店'],
 ];
 verify(
   async ({ page, step, state, snap, assert }) => {
@@ -55,7 +56,10 @@ verify(
           return {names,headings};
         }, s.mouse.sensitivity);
         for(const heading of batch.headings)directions.add(heading);
-        assert(batch.names.length, 'No HUD heading for ' + s.focus.name);
+        if (!batch.names.length) {
+          const center = await page.locator('#center').textContent();
+          assert.fail('No HUD heading for ' + s.focus.name + ' at ' + [s.player.x, s.player.z, s.player.y] + ' ' + center);
+        }
         for (const target of batch.names)
           if (!seen.includes(target)) {
             console.log(i, n / 10, target);
@@ -67,7 +71,7 @@ verify(
       const end = await state();
       console.log('Finished', i, end.time, end.player.x, end.player.z, end.player.y);
       assert.equal(end.focus, null);
-      assert.equal(end.player.y, i===3||i===4?-6:0);
+      assert.equal(end.player.y, [3,4,6].includes(i)?-6:0);
       assert.deepEqual(seen, stops);
       if(i===4){
         assert.deepEqual([...directions],['下坡']);
@@ -77,7 +81,7 @@ verify(
         await snap('guidedHeight');
         await press('m');
       }
-      assert(Math.abs(end.player.z - [-111,111,-195,104.98,151.3,-111][i]) < 2.5);
+      assert(Math.abs(end.player.z - [-111,111,-195,104.98,151.3,-111,-134.16][i]) < 2.5);
       await snap('guidedEnd' + i);
       await press('Escape');
       await page.click('#endRoam');

@@ -129,6 +129,7 @@ export function guideSigns(
     Q: ['西区'],
     R: ['西区'],
     S: ['东区', 'right'],
+    T: ['好特电玩', 'left'],
   };
   for (const [i, s] of Array.from(shafts.entries())) {
     const { x, z, dx, dz, bottom: b, apron: a } = s;
@@ -234,7 +235,8 @@ export function guideSigns(
   boards(-20, -130, 'east', [gate(0, 'right'), gate(18)], [gate(5, 'right'), city('龙城路')]);
   boards(-13, -124.6, 'north', [gate(5, 'left'), gate(18, 'right')], [gate(0)]);
 
-  boards(7, -130, 'east', [gate(18)], [gate(5), city('龙城路')]);
+  // Place this beyond the bookshop so it cannot slice through its sign.
+  boards(12, -130, 'east', [gate(18)], [gate(5), city('龙城路')]);
   boards(-86.5, 12, 'north', [city('中山中路')], [city('旧防空洞')]);
   boards(-76, 38, 'east', [city('旧防空洞')], [city('人防地下街', 'right')]);
   boards(-48, 42, 'north', [city('人防地下街', 'left')], [city('旧防空洞')]);

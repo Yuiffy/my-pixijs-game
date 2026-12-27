@@ -1,3 +1,4 @@
+import { mealLine, mealButton } from './pantry';
 import { availableWeapon } from './loadout';
 import {
   potential,
@@ -34,11 +35,11 @@ import { names, Role, Save, weapons } from './game';
 const products: [string, string, string][] = [
   ['room', '扩租', '工坊开放冶炼与制造，客厅开放回收与侦察'],
   ['gear', '强化战备', '每级增加 9 生命与 4% 伤害'],
-  ['rig', '矿机改装', '提高采矿速度，2 级额外携带急救包'],
+  ['rig', '矿机改装', '提高采矿速度，2 级额外携带 1 份补给'],
   ['belt', '运输带', '加速采矿与冶炼，支持 10 分钟离线生产'],
   ['radio', '电台', '每局额外获得 18 秒全图侦察'],
   ['alloy', '熔炼合金', '手动将矿石熔炼为 1 合金'],
-  ['kit', '包扎药品', '额外急救包，最多储备 5 个'],
+  ['kit', '打包补给', '出击额外补给，最多储备 5 个'],
   ['blade', '打造强化刃', '本局伤害提升 20%，最多储备 3 把'],
 ];
 export class Workshop {
@@ -174,7 +175,7 @@ export class Workshop {
             `<option ${waiting ? 'selected' : ''} value="协作">协作${help ? ` · ${help.job}` : ''}</option>`,
           );
         options.push(`<option value="隐藏" ${hidden ? 'selected' : ''}>隐藏</option>`);
-        return `<div class="employee">${face(r)}<select aria-label="${names[r]}岗位" data-role="${r}">${options.join('')}</select><b>${names[r]}</b> <small>${potential(s, r)}潜 · 擅长${skill[r]}</small><p class="${help ? 'helper' : ''}">${description} · 喜欢${interestLabel(s, r)}</p>${!hidden && where ? `<button data-meet="${r}">去找她\u3000↗\u3000${where(r)}</button>` : ''}</div>`;
+        return `<div class="employee">${face(r)}<select aria-label="${names[r]}岗位" data-role="${r}">${options.join('')}</select><b title="${mealLine(r)}">${names[r]}</b> <small>${potential(s, r)}潜 · 擅长${skill[r]}</small><p class="${help ? 'helper' : ''}">${description} · 喜欢${interestLabel(s, r)}</p>${!hidden && where ? `<button data-meet="${r}">去找她\u3000↗\u3000${where(r)}</button>` : ''}</div>`;
       })
       .join('');
     const instructions =
@@ -204,13 +205,13 @@ export class Workshop {
       `<p>${instructions} 「${shifts[s.rota].name}」换岗转手动。屋内 ${s.owned.length - s.hiddenResidents.length}/${s.owned.length} 人。隐藏会停工。</p>${filters}<div class="products staff">${
         staff || '<p>暂时没有住客。在五星街击倒干员，按 E 俘获后撤离。也可以先去窗边操作矿机。</p>'
       }</div>`,
-      `<h3>出击武器\u3000<button id="outfitter">主角换装\u3000↗</button></h3><p>撤离时带回的武器可永久选用。武器箱内的额外效果只在当局生效。</p>${
+      `<h3>出击武器\u3000<button id="outfitter">主角换装\u3000↗</button>${mealButton(s)}</h3><p>撤离时带回的武器可永久选用。武器箱内的额外效果只在当局生效。</p>${
         gear
       }<h3>生产与消耗</h3><button id="autoForge">自动冶炼和制造\u3000${
         s.autoForge ? '开' : '关'
       }</button><button id="autoPack">出击自动装包\u3000${
         s.autoPack ? '开' : '关'
-      }</button><p>开启后每局自动带走 1 把强化刃、1 包药和 1 次侦察，库存不足时跳过。侦察期间 M 显示全图敌人。</p>`,
+      }</button><p>开启后每局自动带走 1 把强化刃、1 份补给和 1 次侦察，库存不足时跳过。侦察期间 M 显示全图敌人。</p>`,
       `<p>按 G 放技能后并肩作战 6 秒。重复带回每次 +1 潜，支援伤害和工作效率各 +1%。${s.support ? `当前 <em>${names[s.support]} · ${services[s.support]!.name}</em>` : '请选择一名住客。'}</p>${filters}<div class="products staff">${
         support || '<p>带回一名干员后即可解锁。</p>'
       }</div>`,

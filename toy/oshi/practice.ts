@@ -46,6 +46,7 @@ function prepare(g: Game) {
   f.max = c.style === 1 ? 999 : site || c.fan ? f.max : c.style === 2 ? 225 : 155;
   f.hp = f.max;
   f.med = 0;
+  g.player.ration = g.save.ration;
   g.slot = 1;
   g.spare = c.weapon === 1 ? 0 : 1;
   g.lock = 1;

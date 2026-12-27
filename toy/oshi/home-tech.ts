@@ -42,7 +42,7 @@ const groups = [
     title: '日用设施',
     tip: '按 F 体验家具，住客休息时也会自己使用。',
     nodes: [
-      project('kitchen', '开放厨房', 650, '洗菜、开火做饭'),
+      project('kitchen', '开放厨房', 650, '洗菜、下厨，按 E 点餐或叫外卖'),
       project('fridge', '双门冰箱', 420, '拿雪糕和冷饮'),
       project('wash', '盥洗池与足浴椅', 260, '站着刷牙洗脸，另设座位泡脚'),
       project('bath', '淋浴间', 580, '独立沐浴隔间'),
@@ -62,6 +62,14 @@ const groups = [
       project('spar', '对练垫', 780, '练习交手'),
       project('pool', '台球桌', 1250, '俯身瞄准击球'),
       project('ping', '乒乓球桌', 980, '挥拍接球'),
+    ],
+  },
+  {
+    title: '厨房扩建',
+    tip: '餐桌可以邀请住客拼桌。厨房、餐桌、冰箱使用中按 E 选餐。',
+    nodes: [
+      project('dining', '四人餐桌', 2400, '围坐吃饭，住客会点自己喜欢的菜', 'kitchen'),
+      project('microwave', '微波炉', 1150, '转盘加热，叮一声就能开饭', 'kitchen'),
     ],
   },
 ];

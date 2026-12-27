@@ -88,7 +88,7 @@ export class Household {
       h.meet === w.actor.role
     ) return false;
     if (w.visit) {
-      if (!isHere(w) || w.visit.act === 'wc' || w.visit.act === 'shower' || (w.visit.act === 'sleep' && w.rest > 5)) return false;
+      if ((w.visit.dish && w.rest > 3) || !isHere(w) || w.visit.act === 'wc' || w.visit.act === 'shower' || (w.visit.act === 'sleep' && w.rest > 5)) return false;
       const duration = h.time - w.visitedAt!;
       if (duration < (join ? 4.1 : 14.6) && w.rest > 3.1) return false;
     }
@@ -115,7 +115,9 @@ export class Household {
       .sort((a, b) => score(a) - score(b));
   }
   private sit(w: Worker, q: Spot) {
-    this.h.restAt(w, q, 125);
+    // A duet provides its own cups and cookware. Keep the exact reservation
+    // object so clean() can tell whether either partner actually left.
+    this.h.arrangeVisit(w, q, 125);
     w.prior = q.id;
   }
   private add(choice: Choice, workers: Worker[], player?: Spot) {

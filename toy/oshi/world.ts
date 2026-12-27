@@ -7,7 +7,7 @@ import { shore } from './river-ground';
 import { foodGate, promenadePlan } from './promenade-plan';
 import { bookWalls, bookRamps, bookName } from './book-plan';
 import { nearMouth } from './underground-plan';
-import { level, inside, edges, underground, surfaceTrace, undergroundName } from './tunnel';
+import { level, inside, edges, underground, surfaceTrace, undergroundName, shops as basementShops } from './tunnel';
 import { parts, tiny, origin, bedroomName } from './mini-plan';
 import { district, outerBoxes, outerSpawn, outerZones, onLand } from './district';
 import { expansion, links } from './elevated';
@@ -84,6 +84,69 @@ rect(32, 10, 54, 25, 23);
 rect(62, 8, 84, 25, 14);
 for (const r of arcadeWalls) rect(...r);
 rect(10, 45, 23, 69, 11);
+// North terrace of Taihua, with a through lane to Xinhua underneath.
+// Two stairs keep a player who stops at the tea house from being trapped.
+rect(6.37, 39.86, 26.45, 45, 0.34, 'slab', 4.16);
+for (const x of [8.18, 24.74]) {
+  links.push({ x, z: 57, dx: 0, dz: -1, width: 3.25, y: 0 });
+  for (const d of [40.33, 44.44]) rect(x - 0.212, d - 0.212, x + 0.212, d + 0.212, 4.16, 'pier');
+  const side = x < 10 ? 6.43 : 26.39;
+  rect(side - 0.066, 39.88, side + 0.066, 44.97, 1.01, 'rail', 4.5);
+}
+rect(6.38, 39.86, 26.43, 40.02, 1.01, 'rail', 4.5);
+// Frontages use one local frame for the sign, model, interaction and map.
+// Yaw zero faces +Z. x/z is the public side of the counter, not the wall.
+function storefront(
+  name: string,
+  hint: string,
+  bonus: string,
+  color: string,
+  x: number,
+  z: number,
+  y: number,
+  yaw: number,
+  width: number,
+) {
+  const dx = Math.round(Math.sin(yaw));
+  const dz = Math.round(Math.cos(yaw));
+  const face = dx || dz;
+  return { ...point(x + dx * 1.84, z + dz * 1.84, y), name, hint, bonus, color, face, yaw, width, wall: point(x, z, y) };
+}
+const bookseller = basementShops.find((s) => s.specialty)!;
+export const stores = [
+  storefront('带宝螺蛳粉', '公园路口东南 · 聚宝大厦旁', '加辣加蛋 · 生命上限 +35，回血 65', '#ff8966', -51, -72.5, 0, Math.PI / 2, 7.62),
+  storefront('好特电玩', '解放南路 · 广惠大厦 B1', '满格开局 · 战技充满，普攻击中多攒 6 点', '#65edff', -16.58, -53, -6, 0, 10.38),
+  storefront('东篱田居', '新华书店往南 · 泰华大厦 2F', '茶歇 · 体力回满，恢复加快', '#ffcf73', 16.5, 45, 4.5, Math.PI, 9.82),
+  storefront('银菲女仆咖啡厅', '公园路以北 · 金鱼巷', '下午茶 · 补给 +2，每份多回 12', '#ffa9d6', 30.5 + 41 / 12, -115, 0, 0, 6.78),
+  storefront('看看书店', '解放南路北口 · 地下街东区', '街巷图册 · 侦察延长 120 秒', '#8affc8', bookseller.x, bookseller.z, -6, bookseller.yaw, bookseller.w - 0.08),
+];
+for (const s of stores) {
+  const x = (s.wall.x + s.x) / 2;
+  const z = (s.wall.z + s.z) / 2;
+  const dx = s.x === s.wall.x ? 1.276 : 0.391;
+  const dz = s.x === s.wall.x ? 0.391 : 1.276;
+  rect(x - dx, z - dz, x + dx, z + dz, 1.043, 'shopDesk', s.y);
+  // Side jambs are in front of the facade. Test the real footprints so
+  // neither a sideways dodge nor a returning camera clips through them.
+  for (const side of [-1, 1]) {
+    const along = (s.width / 2 - 0.129) * side;
+    const ux = Math.round(Math.cos(s.yaw));
+    const uz = -Math.round(Math.sin(s.yaw));
+    const cx = s.wall.x + ux * along - uz * 0.38;
+    const cz = s.wall.z + uz * along + ux * 0.38;
+    const a = ux ? 0.123 : 0.374;
+    const b = ux ? 0.374 : 0.123;
+    rect(cx - a, cz - b, cx + a, cz + b, 3.114, 'shopDesk', s.y);
+  }
+  if (s === stores[1]) for (const k of [-1, 1]) {
+    const center = s.wall.x + 3.104 * k;
+    rect(center - 0.916, s.wall.z + 0.094, center + 0.916, s.wall.z + 1.31, 2.626, 'shopDesk', s.y);
+  }
+  if (s === stores[2]) for (const k of [-1, 1]) {
+    const center = s.wall.x + 5.777 * k;
+    rect(center - 0.534, 44.062, center + 0.534, 44.806, 1.338, 'shopDesk', s.y);
+  }
+}
 // Skywalk, stairs rise towards x=0 from either side, clear pedestrian underpass.
 export const ramps = links;
 links.push({ x: -35, z: 0, y: 0, dx: 1, dz: 0, width: 4.8 }, { x: 35, z: 0, y: 0, dx: -1, dz: 0, width: 4.8 });
@@ -112,7 +175,7 @@ for (const r of links) for (let i = 0; i < 30; i++) {
   }
 for (const x of [-21, -12.25, 12.25, 21]) for (const z of [-1.9, 1.9]) rect(x - 0.34, z - 0.34, x + 0.34, z + 0.34, 4.02, 'column');
 for (const [x, z] of [
-  [-5, -35],
+  [-4, -51],
   [4, -16],
   [48, -14],
   [-42, 5],
@@ -122,7 +185,7 @@ for (const [x, z] of [
   [-5, 26],
   [5, 32],
   [-3, 57],
-  [15, 41],
+  [11, 41],
   [57, 44],
   [-36, 44],
   [-59, -37],
@@ -201,7 +264,7 @@ export const caches = [
   point(-60, -39),
   point(-47, -23),
   point(-31, -55),
-  point(-50, -75),
+  point(-47, -78),
   point(29, -53),
   point(49, -47),
   point(64, -38),
@@ -346,6 +409,9 @@ export function zone(p: Point) {
   if (p.z >= 108 && p.z <= 153 && Math.abs(p.x + 88) <= 4.4 && p.y > 0.1) return '柳江大桥';
   if (p.y < -0.1 && p.x < 150 && p.z < 119) return undergroundName(p.x, p.z);
   const mouth = p.y < 2.7 && nearMouth(p.x, p.z);
+  if (mouth && mouth.letter === 'T') return mouth.name;
+  if (p.y > 0.15 && p.x >= 6.3 && p.x <= 26.5 && p.z >= 39.78 && p.z <= 57) return '泰华大厦 · 二楼';
+  if (p.x >= -65 && p.x <= -44 && p.z < -62 && p.z >= -84) return '聚宝大厦旁';
   if (mouth) return mouth.source ? mouth.name : `${mouth.name} · ${mouth.letter}口`;
   if (p.z < -137) return northZone(p);
   if (p.z < -120) return '五一路';
@@ -405,26 +471,6 @@ export function zone(p: Point) {
   }
   return result;
 }
-
-export const stores = [
-  {
-    ...point(-7.55, 21.875),
-    name: '带哥螺蛳粉',
-    bonus: '加辣加蛋 · 生命上限 +35',
-    tile: 0,
-    face: 1,
-    color: '#ff7152',
-  },
-  { ...point(7.55, 13.25), name: '表莲华', bonus: '应急药箱 · 急救包 +2', tile: 1, face: -1, color: '#6ee9ff' },
-  {
-    ...point(6.55, -38.5),
-    name: '灰柳饼家',
-    bonus: '现烤面包 · 体力恢复加快',
-    tile: 3,
-    face: -1,
-    color: '#ffc358',
-  },
-];
 
 export const circuits = [
   { ...point(-26, -39), name: '百货中庭' },

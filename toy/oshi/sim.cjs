@@ -7,11 +7,15 @@ build.buildSync({
   stdin: {
     contents: [
       'home-tech',
+      'provisions',
+      'supper',
       'loft',
       'atlas',
       'tactics',
       'concourse-plan',
       'roam',
+      'tour',
+      'achievements',
       'game',
       'finds',
       'loadout',

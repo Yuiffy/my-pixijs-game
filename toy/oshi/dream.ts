@@ -54,6 +54,7 @@ export function dreamStart(g: Game, rehearsal = false, race = false) {
   p.max = 165 + (trial ? 0 : s.level * 7);
   p.hp = p.max;
   p.med = 4;
+  p.ration = s.ration;
   p.weapon = trial ? 0 : s.gear;
   g.spare = p.weapon === 1 ? 0 : 1;
   vac.machine = true;

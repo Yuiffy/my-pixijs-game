@@ -8,7 +8,7 @@ import { mines } from './tunnel';
 declare const assets: Record<string, string>;
 const chapters = [
   ['hunt', '南口相遇', '带岁己回家', 'Q 锁定，贴近后 C 起手，左键连击。她倒地时按 E 俘获，再带她去南口车站。'],
-  ['shops', '五星街探店', '三家吃遍', '在三家店门口按 E 补给。每次都能按 V 选街章，拿齐后撤离可领纪念章。'],
+  ['shops', '五星街探店', '探访五家店', '二楼喝茶，下楼打机，嗦碗粉再逛金鱼巷。到柜台按 E 拿加成，任访三家或逛齐五家撤离可领纪念章。'],
   ['mall', '星环百货', '天台金库', '中庭通电后沿楼梯登顶，守住金库 8 秒。开柜后可以从天台滑索离开。'],
   ['boat', '客运码头', '搭末班船', '先去青云菜市拿免费船票，转到西栈桥叫船。船靠岸后在绿色登船区按 E。'],
   ['tunnel', '地下街', '防空洞采矿', '跟箭头下楼，按 E 开钻。守三轮再收矿，带回满载奖励可永久解锁百货货梯。'],
@@ -59,9 +59,12 @@ export function followTour(g: Game) {
     return step(0, null, 'Q 锁定 · 近身按 C · 倒地按 E');
   }
   if (g.tour === 1) {
-    const k = stores.findIndex((_, j) => !g.visited.includes(j));
-    if (k < 0) return leave();
-    return step(k, stores[k], `${k + 1}/3 · ${stores[k].name} 门前按 E`);
+    // Sweep west from the arcade to Jubao. From Jinyu Lane enter the
+    // concourse at Jiefang and finish by the bookshop on Wuyi Road.
+    const i = [2, 1, 0, 3, 4].find((j) => !g.visited.includes(j));
+    if (i === undefined) return leave();
+    const s = stores[i];
+    return step(i, s, `${g.visited.length + 1}/${stores.length} · ${s.name}\u3000${s.hint}\u3000E 补给`);
   }
   if (g.tour === 2) {
     if (g.open) return leave();

@@ -1,6 +1,6 @@
 import type { Game } from './game';
 import { sights } from './atlas';
-import { point, range } from './world';
+import { point, range, stores } from './world';
 import { entries, landings } from './tunnel';
 
 // Deliberately pick viewpoints on clear ground facing the landmark.
@@ -130,12 +130,28 @@ export const walks = [
       { at: { ...entries[0], x: 1, name: '解放南路北口' }, note: '沿解放南路往南，可以回到五星雕塑' },
     ],
   },
+  {
+    name: '探店',
+    stops: [
+      { at: stores[2], note: '原路下楼，向北过五星雕塑，找广惠大厦的蓝色灯牌' },
+      { at: stores[1], note: '回到街面，穿过百货往西北，找聚宝大厦旁的红灯笼' },
+      { at: stores[0], note: '沿公园路往东，转向北走到金鱼巷，找粉色蝴蝶结' },
+      { at: stores[3], note: '出巷往西，从解放南路北口下楼，右转找绿色书店招牌' },
+      { at: stores[4], note: '出击时在柜台按 E，五家店各有一份加成' },
+    ],
+  },
 ];
 export function beginStroll(g: Game, line: number) {
   if (!g.roaming || !walks[line]) return;
   // The sightseeing loop starts on the square. Do not reveal its raid
   // entrance or depend on a previously discovered crossing.
-  if (walks[line].name === '地下街') {
+  if (walks[line].name === '探店') {
+    roam(g);
+    g.raidName = '解放南路';
+    Object.assign(g.player, point(1.9, 53), { yaw: 1.9 });
+    g.yaw = 1.9;
+    g.pitch = -0.045;
+  } else if (walks[line].name === '地下街') {
     roam(g);
     g.raidName = '中山中路';
     Object.assign(g.player, point(-70, 5), { yaw: 0 });

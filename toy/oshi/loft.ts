@@ -21,6 +21,8 @@ export type Activity =
   | 'wc'
   | 'drink'
   | 'cook'
+  | 'dine'
+  | 'reheat'
   | 'pc'
   | 'look'
   | 'dry'
@@ -47,6 +49,8 @@ export type Spot = Point & {
   pressedAt?: number;
   swingBoost?: number;
   touches?: number;
+  dish?: number;
+  served?: number;
 };
 const pi = Math.PI;
 export const wings = [20, 31, 40, 48, 58, 66];
@@ -68,6 +72,8 @@ export const equipment: Block[] = [
   ['wash', 46.83, -6.25, 1.8, 1.18, 1.24],
   ['fridge', 41.31, 6.1, 1.38, 1.34, 2.34],
   ['kitchen', 45.05, 6.29, 4.78, 1, 1.17],
+  ['dining', 44, 2.5, 2.66, 2.28, 1.01],
+  ['microwave', 42.43, 6.244, 0.777, 0.91, 1.477],
   ['wheel', 50.4, -5.34, 3.34, 1.91, 3.46],
   ['cat', 53.64, -5.74, 2.11, 1.96, 2.77],
   ['pole', 56.23, -5.67, 0.58, 0.58, 3.76],
@@ -209,6 +215,12 @@ export function loftSpots(s: Save): Spot[] {
   at('fridge', 'fridge', 'drink', '拿雪糕 / 饮料', 41.31, 4.76, pi);
   at('kitchen', 'cook', 'cook', '下厨做饭', 44.05, 5.22, pi);
   at('kitchen', 'sink', 'wash', '洗手台清洗', 46.39, 5.22, pi);
+  for (const side of [-1, 1]) for (const dir of [-1, 1]) {
+    const x = 44 + side * 0.736;
+    const chair = `dine${(side > 0 ? 1 : 0) + (dir > 0 ? 2 : 0)}`;
+    at('dining', chair, 'dine', '入座吃饭', x, 2.5 + dir * 1.684, dir < 0 ? pi : 0, x, 2.5 + dir * 0.871, 0.496);
+  }
+  at('microwave', 'microwave', 'reheat', '微波炉热饭', 42.43, 5.194, pi);
   at('cat', 'cat', 'cat', '爬上猫窝', 53.64, -4.14, pi, 53.64, -5.65, 1.69);
   at('wheel', 'wheel', 'wheel', '跑仓鼠轮', 50.4, -3.78, pi / 2, 50.4, -5.34, 0.31);
   at('pole', 'pole', 'pole', '攀爬竖杆', 56.23, -4.57, 0, 56.23, -5.38);

@@ -53,9 +53,9 @@ function shaft(
   } else runs.push(stepRun(x, z, dir, 0, 6, 16));
   const end = runs[runs.length - 1];
   const bottom = { x: end.endX, z: end.endZ, dx: tx, dz: tz };
-  const color = letter === 'E' ? '#9ad9ff' : letter === 'D' ? '#ff9baf' : zoneTint[area];
-  const mapName = source ? name : `${letter} · ${name}`;
-  const title = area === 'annex' ? '桥头支线' : source === 875 || source === 876 ? '人防地下街' : '龙城地下街';
+  const color = letter === 'T' ? '#75e7ff' : letter === 'E' ? '#9ad9ff' : letter === 'D' ? '#ff9baf' : zoneTint[area];
+  const mapName = source || letter === 'T' ? name : `${letter} · ${name}`;
+  const title = letter === 'T' ? '好特电玩' : area === 'annex' ? '桥头支线' : source === 875 || source === 876 ? '人防地下街' : '龙城地下街';
   return {
     letter,
     source: source && 1275168000 + source,
@@ -98,6 +98,8 @@ export const shafts = [
   shaft('Q', 887, '映山街口', '南', 'west', -136, -104, east, north),
   shaft('R', 886, '五一路西段北侧', '北', 'west', -112, -151, west, south),
   shaft('S', 893, '五一路东段北侧', '北', 'east', 37, -170, east, south),
+  // Separate shop stairs, not an extra public Longcheng exit.
+  shaft('T', null, '广惠大厦', 'B1', 'annex', -7.12, -29, north),
 ];
 export type Shaft = (typeof shafts)[number];
 export const flights = shafts.flatMap((s) => s.runs);

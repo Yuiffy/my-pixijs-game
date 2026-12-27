@@ -1,3 +1,5 @@
+import { Pantry, mealBadge, mealButton, initMeals, applyFoodSheet } from './pantry';
+import { dishes, recovery, specialty } from './provisions';
 import { description, epithet, prefix, report as findReport } from './finds';
 import { FittingRoom } from './fitting';
 import { looks, missingGear, signature } from './loadout';
@@ -63,6 +65,7 @@ import { Game, Mode, clock, names, weapons, title } from './game';
 import { View } from './view';
 import { clamp, range, zone, stores } from './world';
 
+initMeals();
 const sound = new StreetAudio();
 const homeSound = new HomeSound(sound);
 const receiver = new Receiver();
@@ -71,6 +74,15 @@ const journal = new Journal();
 const archive = new Archive(journal);
 let stagePreview: FanStage | undefined;
 let fitting: FittingRoom | undefined;
+let pantry: Pantry | undefined;
+function closePantry(apply = false) {
+  if (!pantry) return;
+  if (apply) {
+    pantry.apply();
+    persist();
+  }
+  menu(pantry.eating ? 'house' : g.mode);
+}
 const save = journal.data;
 const offlineSeconds = journal.away;
 const persist = () => journal.commit();
@@ -235,7 +247,15 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
   });
 }
 
+function visitReport() {
+  if (!g.visited.length) return '';
+  return `<div class="trip48"><small>今日探店\u3000${g.visited.length} / ${stores.length}</small>${g.visited.map((i) => {
+    const s = stores[i];
+    return `<span style="color:${s.color}" title="${s.bonus}">${s.name}</span>`;
+  }).join('')}</div>`;
+}
 function menu(mode: Mode) {
+  pantry = undefined;
   if (fitting) {
     fitting.dispose();
     fitting = undefined;
@@ -346,7 +366,7 @@ function menu(mode: Mode) {
   if (mode === 'phone') body = phoneMenu(g, reply);
   if (mode === 'title') body = `<small>01\u3000/\u3000LIUZHOU\u3000\u3000\u3000柳州 · 五星街</small><h1>猛攻<em>我推</em></h1><p>${save.clears ? `人民广场\u3000·\u3000已通关 ${save.clears} 次` : '今夜，带谁回家？'}<br>赶上末班车，或去街北的人民广场，战到天亮。</p><div class="actions">${
       launch
-    }${button('hunt', '点名追猎')}${home}${preview ? button('tryFinale', '试玩广场决战') : ''}${dream}${button('archive', archive.label())}</div><div class="shortcut"><button id="outfitter">主角换装</button><button id="suiLooks">岁己小队</button><button id="book">推荐路线\u3000F1</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${button('full', '全屏')}${headline(save)}</div>${controls()}${cityCredits}`;
+    }${button('hunt', '点名追猎')}${home}${preview ? button('tryFinale', '试玩广场决战') : ''}${dream}${button('archive', archive.label())}</div><div class="shortcut"><button id="outfitter">主角换装</button>${mealButton(save)}<button id="suiLooks">岁己小队</button><button id="book">推荐路线\u3000F1</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${button('full', '全屏')}${headline(save)}</div>${controls()}${cityCredits}`;
   if (mode === 'pause') body = `<small>暂停\u3000/\u3000${zone(p)}</small><h2>稍息片刻</h2>${controls()}<p>鼠标灵敏度\u3000<input id="sens" type="range" min="0.25" max="2.5" step=".05" value="${
       save.sensitivity
     }"><br>游戏音量\u3000<input id="volume" type="range" min="0" max="1" step=".05" value="${
@@ -369,14 +389,14 @@ function menu(mode: Mode) {
   if (mode === 'bag') body = `<small>LOADOUT\u3000/\u3000${zone(p)}</small><h2>作战背包</h2>${stats([
       ['手持', weapons[p.weapon]],
       ['备用', weapons[g.spare]],
-      ['急救包', p.med],
+      [dishes[p.ration].name, p.med],
       ['矿石', p.bag],
       ['俘获', g.captive ? g.passengers.map((r) => names[r]).join('、') : '无'],
     ])}<p><kbd>C</kbd>\u3000${arts[p.weapon].name}\u3000${arts[p.weapon].tip}<br><small>备用\u3000${
       arts[g.spare].name
     }\u3000${
       arts[g.spare].tip
-    }</small></p><div class="findBag">${([[p.weapon, g.held], [g.spare, g.reserve]] as const).map(([n, drop], i) => `<div><b>${i ? '备用' : '手持'}\u3000${prefix(drop)}${weapons[n]}</b>\u3000${description(drop)}${!save.unlock.includes(n) && !g.dream?.trial ? '\u3000<em>带回解锁</em>' : ''}</div>`).join('')}<span>武器效果仅限本局。切换时随武器保留。</span></div>${findReport(g)}<p>命中、弹反和极限闪避为战技充能。蓝光可以弹反，红光需要翻滚。弹反或破势后靠近按 E 追击。</p>${summary(g)}${g.ticket ? `<p>路线码 ${copyField(g.ticket)}</p>` : ''}${resume}`;
+    }</small></p><div class="findBag"><div><kbd>R</kbd>\u3000${dishes[p.ration].name} · ${recovery(g).seconds} 秒 · 生命 +${recovery(g).hp}\u3000${specialty(recovery(g))}</div>${([[p.weapon, g.held], [g.spare, g.reserve]] as const).map(([n, drop], i) => `<div><b>${i ? '备用' : '手持'}\u3000${prefix(drop)}${weapons[n]}</b>\u3000${description(drop)}${!save.unlock.includes(n) && !g.dream?.trial ? '\u3000<em>带回解锁</em>' : ''}</div>`).join('')}<span>武器效果仅限本局。切换时随武器保留。</span></div>${visitReport()}${findReport(g)}<p>命中、弹反和极限闪避为战技充能。蓝光可以弹反，红光需要翻滚。弹反或破势后靠近按 E 追击。</p>${summary(g)}${g.ticket ? `<p>路线码 ${copyField(g.ticket)}</p>` : ''}${resume}`;
   if (mode === 'map') {
     if (old !== 'map') tactical.reset();
     body = g.dream ? dreamMap(g) : tactical.full();
@@ -454,7 +474,7 @@ function menu(mode: Mode) {
       ],
     )}<p>${gain}</p>${button('dream', d.rehearsal ? '进入完整梦境\u3000↗' : '再做一次梦\u3000↗', true)}${button('rehearse', '键盘练习')}${home}${button('title', '主菜单')}`;
   }
-  if (mode === 'result') body += findReport(g);
+  if (mode === 'result') body += visitReport() + findReport(g);
   if (mode === 'result' && g.won && g.discovered.length) {
     const count = 3 - missingGear(save).length;
     const bonus = !g.discovered.some(signature) ? '' : count === 3 ? '霓虹外套已解锁' : `霓虹外套 · 收藏 ${count}/3`;
@@ -569,6 +589,19 @@ overlay.oninput = (e) => {
 overlay.onclick = (e) => {
   if (playing() && waiting) return;
   const b = e.target as HTMLButtonElement;
+  if (pantry) {
+    const item = b.closest<HTMLElement>('button');
+    if (item?.hasAttribute('data-mealback')) closePantry();
+    else if (item?.hasAttribute('data-surprise')) pantry.surprise();
+    else if (item?.hasAttribute('data-mealapply')) closePantry(true);
+    else if (item?.dataset.dish !== undefined) pantry.choose(Number(item.dataset.dish));
+    else if (item?.dataset.joinmeal) pantry.invite(item.dataset.joinmeal);
+    return;
+  }
+  if (b.closest('#pantry') && (g.mode === 'title' || g.mode === 'base')) {
+    pantry = new Pantry(overlay, save);
+    return;
+  }
   if (fitting) {
     const result = fitting.action(b);
     if (result === 'apply') persist();
@@ -718,7 +751,8 @@ overlay.onclick = (e) => {
   }
   if (g.mode === 'map' && !g.dream && tactical.handle(e)) {
     if (g.stroll) advanceStroll(g);
-    const scroll = document.querySelector('.pins')?.scrollTop || 0;
+    const changeList = b.closest('[data-explore],[data-layer],[data-detail],[data-reset]') || (tactical.browsing && b.closest('[data-pin]'));
+    const scroll = changeList ? 0 : document.querySelector('.pins')?.scrollTop || 0;
     menu('map');
     document.querySelector('.pins')?.scrollTo(0, scroll);
     return;
@@ -964,7 +998,7 @@ function hudUpdate() {
     'gear',
     `<div style="color:${art.color}"><kbd>C</kbd> ${art.name}\u3000${
       p.charge === 100 ? '就绪' : `${Math.floor(p.charge)}%`
-    }</div>${prefix(g.held)}<b>${weapons[p.weapon]}</b>\u3000[${3 - g.slot}] ${g.reserve ? `${epithet(g.reserve)} ` : ''}${weapons[g.spare]}<br>矿石 ${p.bag}\u3000急救包 ${
+    }</div>${prefix(g.held)}<b>${weapons[p.weapon]}</b>\u3000[${3 - g.slot}] ${g.reserve ? `${epithet(g.reserve)} ` : ''}${weapons[g.spare]}<br>矿石 ${p.bag}\u3000${p.ration ? mealBadge(p.ration, 27) : ''}${dishes[p.ration].name} ${
       p.med
     }\u3000${g.captive ? `俘获 ${g.passengers.map((r) => names[r]).join('、')} · Y 放下${g.handsFull ? ' · 双手占用' : ''}` : ''}`,
   );
@@ -996,14 +1030,17 @@ function hudUpdate() {
             : 'Ⅰ\u3000巡街'
       }\u3000${boss.hp} / ${boss.max}<i><u style="width:${(boss.hp * 100) / boss.max}%"></u></i>`,
     );
-  $('action').textContent =
-    p.act === 'heavy' && p.hold > 0 && !p.landed
+  const eating = p.act === 'heal';
+  $('action').classList.toggle('mealTime', eating);
+  if (p.ration || eating) applyFoodSheet(hud);
+  if (eating) show('action', `${mealBadge(p.ration)}<div>${dishes[p.ration].name}<progress max="1" value="${Math.min(1, p.elapsed / (p.duration * 0.735)).toFixed(3)}"></progress></div>`);
+  else show('action', p.act === 'heavy' && p.hold > 0 && !p.landed
       ? `蓄力 ${Math.round((p.hold / 0.85) * 100)}%`
       : p.act === 'block'
         ? '防御中'
         : p.slow > 0
           ? `黏住 ${p.slow.toFixed(1)} s`
-          : '';
+          : '');
   $('health').firstElementChild!.setAttribute('style', `width:${(p.hp / p.max) * 100}%`);
   $('energy').firstElementChild!.setAttribute('style', `width:${p.stamina}%`);
   const t = g.prompt(true);
@@ -1119,6 +1156,13 @@ function hudUpdate() {
 }
 window.addEventListener('keydown', (e) => {
   if (!ready) return;
+  if (pantry) {
+    if (e.code === 'Escape') closePantry();
+    else if (e.code === 'Enter' && !e.repeat && !(document.activeElement instanceof HTMLButtonElement)) closePantry(true);
+    else pantry.key(e.code);
+    if (e.code.startsWith('Arrow')) e.preventDefault();
+    return;
+  }
   if (fitting) {
     if (e.code === 'Escape') menu(g.mode);
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
@@ -1364,6 +1408,11 @@ window.addEventListener('keydown', (e) => {
       house.beginGesture();
       return;
     }
+    if (k === 'KeyE' && house.canEat && !e.repeat) {
+      menu('base');
+      pantry = new Pantry(overlay, save, house);
+      return;
+    }
     if (house.lifeKey(k)) return;
     if (k === 'KeyR' && house.decor.pick >= 0) house.decor.turn = (house.decor.turn + 1) % 4;
     if (k === 'KeyX' && house.decor.pick < 0) house.say(house.decor.remove(house.player));
@@ -1582,6 +1631,8 @@ Object.assign(window, {
         floorPlan: plan?.text(),
         fanPreview: stagePreview?.text(),
         fitting: fitting?.text(),
+        pantry: pantry && { atHome: pantry.eating, choice: pantry.choice },
+        provision: recovery(g),
         benefits: g.benefits,
         held: g.held,
         reserve: g.reserve,

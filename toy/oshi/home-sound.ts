@@ -1,3 +1,6 @@
+import { inBowl, isDrink, validMeal } from './provisions';
+import { cookTime, mealTempo } from './supper';
+
 import type { House, Worker } from './house';
 import type { StreetAudio } from './audio';
 import type { Story } from './home-stories';
@@ -15,6 +18,7 @@ export class HomeSound {
   private foot = new WeakMap<Worker, number>();
   private activity?: Spot;
   private presses = 0;
+  private lastMealTime = -1;
   private prev?: House['together']['active'];
   private last = -1;
   private clinks = 0;
@@ -125,8 +129,26 @@ export class HomeSound {
     const q = h.using;
     if (q !== this.activity) {
       this.activity = q;
+      this.lastMealTime = -1;
       this.presses = 0;
       if (q?.seat) this.rush(1394, 311, 0.5, 0.128, -0.072, 0, 0.072);
+    }
+    if (q && validMeal(q.dish)) {
+      const delay = cookTime(q);
+      const age = t - h.startedUsing - (q.served || 0) - delay;
+      if (this.lastMealTime > age) this.lastMealTime = age - 0.02;
+      if (delay && age >= 0 && this.lastMealTime < 0) {
+        a.voice('sine', 1728, 1728, 0.158, 0.047, -0.051, 0, 0.002);
+      }
+      const period = mealTempo(q.dish);
+      const phase = age / period;
+      const last = this.lastMealTime / period;
+      if (age >= 0 && phase % 1 >= 0.623 && last < Math.floor(phase) + 0.623) {
+        if (isDrink(q.dish)) this.wet(0.509, -0.041);
+        else if (inBowl(q.dish)) this.china(0.674);
+        else this.rush(5928, 1293, 0.182, 0.086, 0.087);
+      }
+      this.lastMealTime = age;
     }
     if (q && (q.touches || 0) > this.presses) {
       this.presses = q.touches || 0;
@@ -183,7 +205,7 @@ export class HomeSound {
     if (t < this.nextRoom) return;
     this.nextRoom = t + 0.457;
     if (q?.act === 'garden' || q?.act === 'wash' || q?.act === 'soak' || q?.act === 'shower') this.wet(0.47, -0.099);
-    if (q?.act === 'cook' || (d && !d.onFoot && d.plan.key === 'supper')) this.rush(4712, 2173, 0.747, 0.071, -0.17, 0, 0.22);
+    if ((q?.act === 'cook' && !q.dish) || (d && !d.onFoot && d.plan.key === 'supper')) this.rush(4712, 2173, 0.747, 0.071, -0.17, 0, 0.22);
     if (!q && !d && t % 2.046 < 0.458) {
       for (const w of h.staff.values()) {
         if (!w.visit || w.route.length || w.toss || range(p, w.actor) > 3.4) continue;

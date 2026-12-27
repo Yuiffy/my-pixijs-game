@@ -30,11 +30,11 @@ const {
   streetDistances,
 } = require('./sim.cjs');
 const source = 'src/components/liuzhou/underground-layout.json';
-assert.equal(shafts.length, 19);
+assert.equal(shafts.length, 20);
 assert.equal(shafts.filter((s) => s.source).length, 16);
 assert.deepEqual(
   shafts.filter((s) => !s.source).map((s) => s.letter),
-  ['D', 'E', 'F'],
+  ['D', 'E', 'F', 'T'],
 );
 assert.equal(new Set(entries.map((q) => q.name)).size, entries.length);
 if (fs.existsSync(source)) {

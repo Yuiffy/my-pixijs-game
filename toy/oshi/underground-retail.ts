@@ -136,6 +136,7 @@ export function retail(...[cube, quad, pool, put]: Street) {
     const margin = w * 0.5 - 0.16;
     const [x, , z] = at(0, 0, 1);
     plane(x, floor, z, w - 0.19, 2, yaw);
+    if (s.specialty) return;
     box(trim, 0, 4.04, 1, w - 0.12, 1.5, 2);
     box(strip, 0, 3.285, 0.66, w - 0.59, 0.033, 0.088);
     quad(atlas.signs, ...at(0, 1.605, 0.169), w - 0.24, 3.205, yaw, ...atlas.stock(kind));

@@ -91,6 +91,7 @@ export function actor(role: Role, p: Point, id: number) {
     rainGuard: false,
     bag: 0,
     med: 3,
+    ration: 0,
     target: -1,
     brain: 0,
     goal: null as Point | null,

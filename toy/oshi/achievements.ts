@@ -5,7 +5,7 @@ type Award = [string, string, number, (s: Save) => number, number, number];
 export const medals: Award[] = [
   ['平安到家', '从任意出口撤离', 1, (s) => s.wins, 18, 0],
   ['第一把钥匙', '带一名干员回家', 1, (s) => s.owned.length, 25, 1],
-  ['街坊熟客', '同一局在带哥螺蛳粉、灰柳饼家和表莲华各补给一次，再撤离', 1, (s) => s.triple, 36, 2],
+  ['街坊熟客', '同一局在五家特色店中任意三家补给，再成功撤离', 1, (s) => s.triple, 36, 2],
   ['开张大吉', '让住客在采矿岗自动产矿', 100, (s) => s.produced, 32, 2],
   ['硬碰硬', '在五星街完成完美弹反', 8, (s) => s.parries, 48, 1],
   ['末班客船', '从江边码头乘船离开', 1, (s) => s.sailings, 26, 2],
@@ -26,6 +26,7 @@ export const medals: Award[] = [
   ['楼上楼下', '累计带回 21 名不同的干员', 21, (s) => s.owned.length, 320, 21],
   ['全员到齐', `点亮全部 ${roster.length} 位干员的图鉴`, roster.length, (s) => s.owned.length, 520, 27],
   ['八音齐鸣', '踩响八块琴键，再通关正式梦境', 1, (s) => s.octaves, 82, 5],
+  ['一日逛遍五星街', '同一局探访五家特色店，带着全部加成成功撤离', 1, (s) => s.fiveStops, 260, 12],
 ];
 export const colors = [
   { title: '松针', min: 0, swatch: '#526d68', cloth: '#4e696a', trim: '#ec833c' },

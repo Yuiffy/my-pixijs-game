@@ -430,16 +430,11 @@ export function books(
   const ivory = '#fff6d6';
   const yellow = '#ffce74';
   const storeSign = label('新 华 书 店', 5.18, 1.09, red, ivory, 'LIUZHOU   /   XINHUA BOOKSTORE');
-  const supply = ['#ff8d70', '#74f6ff'].map((color) => label('免费补给   ＋', 2.17, 0.493, '#112333', color));
-  function shop(x: number, z: number, a: number, w: number, k: number, anchor = false) {
-    const { panel, beam, mark } = face(x, z, a);
-    if (anchor) {
-      const light = k ? cool : scarlet;
-      panel(shops, 0, 2.13, 0, w - 0.08, 4.26, 0.495, 0.495, k * 0.5 + 0.002, 0.502);
-      for (const side of [-1, 1]) beam(light, (w / 2 - 0.1) * side, 2.13, 0.025, 0.072, 4.23, 0.045);
-      beam(metal, 0, 0.534, 0.043, 2.37, 0.925, 0.082);
-      beam(light, 0, 1.029, 0.047, 2.415, 0.068, 0.083);
-      mark(supply[k], 0, 0.569, 0.092, 2.17, 0.493);
+  function shop(x: number, z: number, a: number, w: number, k: number, convenience = false) {
+    const { panel, beam } = face(x, z, a);
+    if (convenience) {
+      panel(shops, 0, 2.13, 0, w - 0.08, 4.26, 0.495, 0.495, 0.502, 0.502);
+      for (const side of [-1, 1]) beam(cool, (w / 2 - 0.1) * side, 2.13, 0.025, 0.072, 4.23, 0.045);
     } else panel(retail, 0, 2.13, 0, w - 0.08, 4.26, 0.323, 0.49, (k % 3) / 3 + 0.005, k < 3 ? 0.505 : 0.005);
     for (const side of [-1, 1]) beam(metal, (w / 2 - 0.036) * side, 2.13, 0.02, 0.065, 4.26, 0.048);
     beam(slate, 0, 4.32, 0, w, 0.17, 0.13);
@@ -582,7 +577,7 @@ export function books(
       }
     for (let i = 0; i < 4; i++) {
       const z = 14.625 + i * 7.25;
-      shop(-9.104, z, pi / 2, 7.25, [3, 0, 2, 4][i], i === 1);
+      shop(-9.104, z, pi / 2, 7.25, [3, 0, 2, 4][i]);
       shop(-25.896, z, -pi / 2, 7.25, [5, 1, 3, 0][i]);
     }
     for (let i = 0; i < 3; i++) shop(-26 + ((i + 0.5) * 17) / 3, 39.896, 0, 17 / 3, [2, 4, 1][i]);

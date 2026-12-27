@@ -61,7 +61,7 @@ export function claim(g: Game) {
   points(g, 45);
   noise(g, p, 42, 0);
   g.fx(p, 'pick', '空投 +65', '#a5fcff');
-  g.say('夜运补给 · 2 合金、急救包和满战技', 3);
+  g.say('夜运补给 · 2 合金、1 份补给和满战技', 3);
   return true;
 }
 function arrive(g: Game) {

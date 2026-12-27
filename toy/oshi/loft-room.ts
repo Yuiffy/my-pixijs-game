@@ -1,3 +1,4 @@
+import { diningRoom } from './dining-room';
 import { fittedPiece } from './home-sight';
 import { loftDetail, cookingSteam } from './loft-details';
 import type { HomeMaterials } from './home-materials';
@@ -299,22 +300,6 @@ function bathChair(vanity: T.Group, updates: Update[]) {
   });
 }
 function wet(g: T.Group, id: string, updates: Update[]) {
-  if (id === 'fridge') {
-    g.rotation.y = pi;
-    rounded(g, pearl, 0, 1.14, 0, 1.35, 2.28, 1.32);
-    box(g, fern, 0, 1.29, 0.661, 1.19, 1.72, 0.03);
-    box(g, steel, 0, 0.36, 0.669, 1.22, 0.05, 0.021);
-    for (let k = 0; k < 4; k++) {
-      const y = 0.51 + k * 0.37;
-      box(g, steel, 0, y, 0.689, 1.16, 0.042, 0.059);
-      for (let i = 0; i < 5; i++) {
-        const x = i * 0.217 - 0.434;
-        rod(g, clothes[(i + k) % 5], x, y + 0.145, 0.716, 0.081, 0.24);
-        rod(g, pearl, x, y + 0.266, 0.716, 0.079, 0.019);
-      }
-    }
-    board(g, '冰 镇   /   2 °C', 0, 2.046, 0.697, 0.82, 0.161);
-  }
   if (id === 'kitchen' || id === 'wash') {
     const kitchen = id === 'kitchen';
     const w = kitchen ? 4.71 : 1.72;
@@ -609,6 +594,7 @@ function build(parent:T.Group, games:RecHall, m:HomeMaterials, scene:T.Scene) {
       } else loftDetail(assembly, id, m, updates);
       living(g, id, updates, games, m);
       wet(g, id, updates);
+      diningRoom(g, id, updates, m);
       gym(g, id, updates);
       sport(g, id, updates, games);
       fittedPiece(scene, assembly);

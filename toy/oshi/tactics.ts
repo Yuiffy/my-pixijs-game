@@ -45,7 +45,7 @@ function underMap() {
     west: 'M-126 -114V-128L-122 -130H-83M-122 -141V-130',
     east: 'M-83 -130H14L46 -156V-160M-13 -121V-130',
     square: 'M-26 -139V-130',
-    annex: 'M-86 -9V38H-47V92M-88 70V68H-47'
+    annex: 'M-86 -9V38H-47V92M-88 70V68H-47M-66 -40H-51M-38 -40H-28L-17 -47H-7'
   };
   for (const [area, d] of Object.entries(branches)) html += `<path d="${d}" stroke="${zoneTint[area as keyof typeof zoneTint]}" stroke-opacity=".46" stroke-width="4.25" stroke-linecap="round" fill="none"/>`;
   const paths = ['', ''];
@@ -91,6 +91,7 @@ const footprint = (layer: number, mini = false) => {
 export class Tactical {
   layer = 0;
   detailed = false;
+  browsing = false;
   streets = streetPlan();
   upper = [highlights(4.5), highlights(9)];
   nearest?: Game['doors'][number];
@@ -150,6 +151,7 @@ export class Tactical {
   reset() {
     this.warning = '';
     this.detailed = false;
+    this.browsing = false;
     this.layer = floorNumber(this.g.player);
     this.fit();
     this.distances.clear();
@@ -188,8 +190,12 @@ export class Tactical {
     const decks = highSites
       .filter((q) => floorNumber(q) === this.layer || (g.focus && range(q, g.focus) < 0.1))
       .map((q) => ({ ...q, type: '高处' }));
+    const shops = stores.filter((s, i) => this.browsing || !g.visited.includes(i)).map((s) => ({
+      ...s, type: '探店', name: s.name + (s.y ? s.y < 0 ? ' · B1' : ' · 2F' : ''),
+    }));
     if (g.roaming) return [
-        ...sights.map((q) => ({ ...q, type: '地标' })),
+        ...sights.map((q, hop) => ({ ...q, type: '地标', hop })),
+        ...shops,
         ...decks,
         ...(lower ? landings : entries).map((q) => ({ ...q, type: lower ? '上楼' : '入地' })),
         ...routesFrom(g.player),
@@ -219,7 +225,7 @@ export class Tactical {
       ...routesFrom(g.player),
       ...sights.map((q) => ({ ...q, type: '地标' })),
       ...decks,
-      ...stores.filter((s, i) => !g.visited.includes(i)).map((s) => ({ ...s, type: '补给' })),
+      ...shops,
     ];
   }
   heading(p: Point) {
@@ -266,6 +272,10 @@ export class Tactical {
       s += marker(a, a.ally ? '#52ffd5' : a.act === 'down' ? '#fff3b0' : '#ff6058', a.boss ? r * 2.8 : r * 1.4);
     }
     if (g.save.deep) s += marker(lifts[lower ? 0 : 1], '#73ffcf', 2);
+    if (mini) stores.forEach((shop, i) => {
+      if (g.visited.includes(i) || floorNumber(shop) !== floorNumber(p) || range(shop, p) > 38) return;
+      s += `<g transform="${pos(shop)}"><circle r="1.96" fill="#0c2333" stroke="${shop.color}" stroke-width=".37"/><path d="M-1.18 0H1.18M0 -1.18V1.18" stroke="${shop.color}" stroke-width=".68"/></g>`;
+    });
     if (lower) {
       for (const q of mines) s += marker(q, '#ffbd4d', 2);
       return s;
@@ -310,15 +320,6 @@ export class Tactical {
     if (o) s += `<path transform="${pos(
         o,
       )}" d="M0 -3.3L3.3 0L0 3.3L-3.3 0Z" fill="#ffce50" stroke="#41280e" stroke-width=".6"/>`;
-    stores.forEach((shop, i) => {
-      if (g.visited.includes(i)) return;
-      s += `<path transform="${pos(shop)}" d="M-1.6 0H1.6M0 -1.6V1.6" stroke="${shop.color}" stroke-width="1"/>`;
-      if (!mini) s += `<text x="${shop.x - 2 * shop.face}" y="${shop.z + 1}" text-anchor="${
-          shop.face > 0 ? 'end' : 'start'
-        }" fill="${shop.color}" font-size="4.2" style="paint-order:stroke;stroke:#13232f;stroke-width:.87">${
-          shop.name
-        }</text>`;
-    });
     return s;
   }
   cacheKey = '';
@@ -352,7 +353,7 @@ export class Tactical {
     }" r="3.6" stroke="#fff" stroke-width=".65" fill="none"/>`;
   }
   pins() {
-    return overview(this.g, this.layer, this.cx, this.cz, this.zoom, this.detailed, this.nearest, this.plan());
+    return overview(this.g, this.layer, this.cx, this.cz, this.zoom, this.detailed, this.nearest, this.plan(), this.browsing);
   }
   full() {
     const { g, layer } = this;
@@ -367,6 +368,7 @@ export class Tactical {
     const walksUI = g.roaming
       ? walks
           .map(({ name, stops }, i) => {
+            if (this.browsing && name !== '探店') return '';
             const active = g.stroll?.line === i;
             const title = stops.map((s) => s.at.name).join(' → ');
             return `<button data-stroll="${i}" title="${title}" class="${active ? 'selected' : ''}">${active ? `继续${name} ${g.stroll!.step + 1}/${stops.length}` : `跟走${name}`}</button>`;
@@ -386,7 +388,7 @@ export class Tactical {
     const distance = (d:Point) => this.distances.get(locationKey(d)) ?? Infinity;
     const stairs = layer === 3 ? list.filter(({ d }) => d.type === '上楼').sort((a, b) => distance(a.d) - distance(b.d)) : [];
     const first = stairs[0]?.d;
-    const order = ['追猎', '撤离', '地标', '入地', '上楼'];
+    const order = ['追猎', '撤离', '探店', '地标', '入地', '上楼'];
     const top = list.filter(
       ({ d, selected }) => selected || d === first ||
         d.type === '追猎' ||
@@ -398,30 +400,42 @@ export class Tactical {
     if (!layer) rest.sort((a, b) => (order.indexOf(a.d.type) + 1 || 9) - (order.indexOf(b.d.type) + 1 || 9) ||
       (a.d.type === '撤离' || a.d.type === '入地' ? distance(a.d) - distance(b.d) : 0));
     if (layer === 3) {
-      const rank = (d:typeof first) => (d?.type === '上楼' ? 0 : d && floorNumber(d) === 3 ? 1 : 2);
+      const rank = (d:typeof first) => (d?.type === '探店' && floorNumber(d) === 3 ? -1 : d?.type === '上楼' ? 0 : d && floorNumber(d) === 3 ? 1 : 2);
       rest.sort((a, b) => rank(a.d) - rank(b.d) || distance(a.d) - distance(b.d));
       top.sort((a, b) => Number(b.d === first) - Number(a.d === first));
     }
     if (layer === 1 || layer === 2) rest.sort((a, b) => Number(floorNumber(b.d) === layer) - Number(floorNumber(a.d) === layer));
-    const dest = [...top, ...rest]
+    const rows = this.browsing
+      ? list.filter(({ d }) => d.type === '探店').sort((a, b) => Number(floorNumber(b.d) === layer) - Number(floorNumber(a.d) === layer) ||
+          distance(a.d) - distance(b.d))
+      : [...top, ...rest];
+    const dest = rows
       .map(({ d, i, selected }) => {
         const near = d === first || (d.type === '撤离' && this.nearest && range(this.nearest, d) < 0.5);
-        const pin = `<button data-pin="${i}" class="${selected ? 'selected' : ''}${near ? ' near' : ''}"><span>${this.meters(d)}</span><small>${d === first ? '最近楼梯' : near ? '最近出口' : d.type}</small> ${d.name}</button>`;
-        return g.roaming && d.type === '地标'
-          ? `<div class="waypoint">${pin}<button data-hop="${i}" title="从${d.name}附近重新出发">直达</button></div>`
+        const store = d.type === '探店' ? stores.find((s) => range(d, s) < 0.05) : undefined;
+        const extra = store ? ` title="${store.hint} · ${store.bonus}" style="--shop:${store.color}"` : '';
+        if (store && this.browsing) {
+          const seen = g.visited.includes(stores.indexOf(store));
+          const floor = floorNumber(store);
+          const tag = seen ? '✓ 已领' : ['街面', '2F', '', 'B1'][floor];
+          return `<button data-pin="${i}"${extra} class="shopRow${selected ? ' selected' : ''}${seen ? ' visited' : ''}"><span>${this.meters(d)}</span><small>${tag}</small>${store.name}<em>${store.hint}</em><em>${store.bonus.split(' · ').pop()}</em></button>`;
+        }
+        const pin = `<button${extra} data-pin="${i}" class="${selected ? 'selected' : ''}${near ? ' near' : ''}"><span>${this.meters(d)}</span><small>${d === first ? '最近楼梯' : near ? '最近出口' : d.type}</small> ${d.name}</button>`;
+        return g.roaming && d.type === '地标' && 'hop' in d
+          ? `<div class="waypoint">${pin}<button data-hop="${d.hop}" title="从${d.name}附近重新出发">直达</button></div>`
           : pin;
       })
       .join('');
     return `<div class="tactical"><div class="paper">
-      <div class="mapTools"><button data-locate="1">◎ 定位自己</button><button data-reset="1">全图</button><button data-detail="1" class="${this.detailed ? 'selected' : ''}">${this.detailed ? '简图' : g.roaming ? '详图' : '物资详图'}</button></div>
+      <div class="mapTools"><button data-locate="1">◎ 定位自己</button><button data-reset="1">全图</button><button data-detail="1" class="${this.detailed ? 'selected' : ''}">${this.detailed ? '简图' : g.roaming ? '详图' : '物资详图'}</button><button data-explore="1" class="${this.browsing ? 'selected' : ''}" aria-pressed="${this.browsing}">探店${g.roaming ? '' : ` ${g.visited.length}/${stores.length}`}</button></div>
       <div class="rose">▲ 北</div>${map}
-      <div class="mapKey"><b>● 自己</b>${layer === 3 ? '<b>↑ 上楼</b><b style="color:#ffce70">南区</b><b style="color:#89bdff">西区</b><b style="color:#71dfcf">东区</b><b>矿 矿点</b>' : layer && !this.detailed ? '<b>↗ 楼梯</b><b>■ 可行走</b>' : g.roaming ? '<b>◎ 地标</b><b>↓ 地下街</b>' : '<b>↑ 撤离</b><b>↓ 地下街</b>'}<b>◆ 目标</b>${goal && this.plan().some((q) => floorNumber(q) !== layer) ? '<b style="color:#a8c9f2">┄ 其他层</b>' : ''}</div>
+      <div class="mapKey"><b>● 自己</b>${this.browsing ? `<b>↑↓ 楼梯</b>${g.roaming ? '' : '<b>✓ 已领</b>'}` : layer === 3 ? '<b>↑ 上楼</b><b style="color:#ffce70">南区</b><b style="color:#89bdff">西区</b><b style="color:#71dfcf">东区</b><b>矿 矿点</b>' : layer && !this.detailed ? '<b>↗ 楼梯</b><b>■ 可行走</b>' : g.roaming ? '<b>◎ 地标</b><b>↓ 地下街</b>' : '<b>↑ 撤离</b><b>↓ 地下街</b>'}<b>◆ 目标</b>${goal && this.plan().some((q) => floorNumber(q) !== layer) ? '<b style="color:#a8c9f2">┄ 其他层</b>' : ''}</div>
      </div><aside><div class="mapHeight"><small>柳州\u3000/\u3000五星街</small><span>${elevation}</span></div><h3>${zone(p)} <small>· ${levels[floorNumber(p)] || '街面'}</small></h3>
       <nav>${levels.map((t, i) => `<button data-layer="${i}" class="${i === layer ? 'selected' : ''}">${t}</button>`).join('')}</nav>
-      <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : this.unknown(goal) ? '未探明过街路线' : '步行不可达'}` : '点选导航 · 下方为步行距离')}</div>
+      <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : this.unknown(goal) ? '未探明过街路线' : '步行不可达'}` : this.browsing ? (layer === 2 ? '天台没有商店，点店名切换楼层' : '点店名导航 · 本层优先') : '点选导航 · 下方为步行距离')}</div>
       <div class="pins">${g.roaming ? `<div class="strolls">${walksUI}</div>` : ''}${dest}</div>
       ${this.detailed && !g.roaming ? '<p class="caseLegend"><b style="color:#83daff">Ⅰ 单效</b>　<b style="color:#ffe26b">Ⅱ 双效</b>　点武器箱导航</p>' : ''}
-      <p>${g.roaming ? '点地标导航，点直达换起点' : '滚轮缩放，拖动平移　·　N 找出口'}</p>
+      <p>${this.browsing ? (g.roaming ? '逛街可看店景，出击时可领加成' : '每局每店限一次，效果可叠加') : g.roaming ? '点地标导航，点直达换起点' : '滚轮缩放，拖动平移　·　N 找出口'}</p>
       <button id="resume" class="primary">M\u3000返回街区</button><button data-pin="-1">清除</button></aside></div>`;
   }
   pan(svg: SVGSVGElement, e: PointerEvent) {
@@ -471,7 +485,15 @@ export class Tactical {
       this.g.focus = Object.assign(point(item.x, item.z, item.y), { name, caseIndex: index });
       return true;
     }
+    if (data?.explore) {
+      this.browsing = !this.browsing;
+      this.detailed = false;
+      if (this.browsing && this.layer === 2) this.layer = 0;
+      this.fit();
+      return true;
+    }
     if (data?.detail) {
+      this.browsing = false;
       this.detailed = !this.detailed;
       return true;
     }
@@ -497,6 +519,7 @@ export class Tactical {
       return true;
     }
     if (data?.reset) {
+      this.browsing = false;
       this.detailed = false;
       this.fit();
       return true;
@@ -509,6 +532,7 @@ export class Tactical {
     }
     if (data?.pin !== undefined) {
       this.g.focus = this.destinations[Number(data.pin)] || null;
+      if (this.browsing && this.g.focus) this.layer = floorNumber(this.g.focus);
       this.fit();
       return true;
     }

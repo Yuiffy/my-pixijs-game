@@ -1,3 +1,5 @@
+import { clearMeal, mealPose } from './meal-pose';
+
 import { costume } from './cosmetics';
 import { anchor, cutters, paired, parasol } from './loadout';
 import { openParasol } from './signature-gear';
@@ -43,6 +45,7 @@ export class Puppet {
   mats: T.MeshStandardMaterial[] = [];
   mask?: T.Group | null;
   dress?: ReturnType<typeof costume>;
+  lips?: T.Object3D;
   yaw = 0;
   size = 1;
   indoor = false;
@@ -181,6 +184,7 @@ export class Puppet {
     this.rig.turn(key, x, y, z, weight);
   }
   update(a: Actor, time: number, dt: number) {
+    clearMeal(this);
     const { root, pivot, role, shadow } = this;
     shadow.visible = a.act !== 'out';
     root.visible = shadow.visible;
@@ -394,6 +398,9 @@ export class Puppet {
     }
     this.motion?.grip(this, a);
     duel?.grip(a);
+    if (heal && !(this.carried && (this.carryStyle === 'cradle' || this.carryStyle === 'mixed'))) {
+      mealPose(this, a.id === 0 ? a.ration : 0, phase, a.elapsed);
+    }
     if (a.weapon === parasol && this.arm.visible) {
       openParasol(this.arm.children[0] as T.Group, a);
       if (parry && !duel) this.arm.rotation.set(-0.14, 0.18, 0.22, 'YXZ');

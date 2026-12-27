@@ -1,3 +1,5 @@
+import { specialtyShops } from './specialty-shops';
+
 import { southStop } from './south-stop';
 import { pressCourt } from './press-court';
 import { printHouse } from './print-house';
@@ -30,7 +32,7 @@ import { streetBatches } from './street-batches';
 import { streetPlane, basement } from './subterranean';
 import { street } from './street';
 import { mall } from './mall';
-import { random, solids, stores } from './world';
+import { random, solids } from './world';
 
 import { texture, basic, std, sign, soft } from './materials';
 
@@ -252,6 +254,7 @@ export function city(scene: T.Scene) {
   basement(scene, cube, quad, pool, put);
   promenade(cube, quad, pool, put, lane, retail, balcony);
   northLane(cube, quad, pool, put);
+  specialtyShops(cube, quad, pool, put);
   const buildCinema = cinema(cube, quad, pool, put);
   const buildHotel = hotel(cube, quad, pool, put, lane, retail);
   const buildMarket = market(cube, quad, pool, put);
@@ -276,6 +279,7 @@ export function city(scene: T.Scene) {
   for (const s of solids) {
     grade = s.y < 0 && /^(tree|stall|planter|freight)$/.test(s.type) ? s.y : 0;
     if (
+      s.type === 'shopDesk' ||
       s.type === 'arcWalk' ||
       s.type === 'basin' ||
       s.type === 'fixture' ||
@@ -429,37 +433,12 @@ export function city(scene: T.Scene) {
               box(silver, X(u, 0.127), 0.14 + riser / 2, Z(u, 0.127), span - 0.08, 0.045, 0.066, rot);
             }
           }
-          const anchor = stores.find(
-            (o) => Math.abs(o.z - Z(u)) < 0.1 && Math.abs(o.x - X(u, 1.425)) < 0.1 && dx === o.face,
-          );
-          const k = anchor ? anchor.tile : 2;
+          const bakery = Math.abs(Z(u) + 38.5) < 0.1 && Math.abs(X(u) - 7.975) < 0.1 && dx === -1;
+          const k = bakery ? 3 : 2;
           const bay = marketShops.find((p) => Math.abs(p.x - X(u)) < 0.1 && Math.abs(p.z - Z(u)) < 0.1);
           const roll = Math.floor(rnd() * 16);
           const alt = bay ? bay.id : shopAt(X(u), Z(u), roll);
-          if (anchor) {
-            box(iron, X(u, 0.45), 0.47, Z(u, 0.45), 2.34, 0.93, 0.84, rot);
-            box(basic(anchor.color), X(u, 0.45), 0.97, Z(u, 0.45), 2.36, 0.075, 0.87, rot);
-            front(
-              basic('#fff', sign('免费补给\u3000＋', anchor.color, '#112333', 512, 128)),
-              X(u, 0.89),
-              0.56,
-              Z(u, 0.89),
-              1.96,
-              0.49,
-              rot,
-            );
-            for (const side of [-1, 1]) box(
-                basic(anchor.color),
-                X(u + span * 0.47 * side, 0.09),
-                2.16,
-                Z(u + span * 0.47 * side, 0.09),
-                0.045,
-                4.32,
-                0.12,
-                rot,
-              );
-          }
-          if (!anchor && alt > 6) {
+          if (!bakery && alt > 6) {
             const id = alt - 7;
             front(
               lane,
@@ -482,7 +461,7 @@ export function city(scene: T.Scene) {
               dx ? span * 1.5 : 8,
               id === 2 ? '#76a9ff' : id === 8 ? '#70f9ff' : id === 3 ? '#8ade74' : '#f68228',
             );
-          } else if (!anchor && alt !== 6) {
+          } else if (!bakery && alt !== 6) {
             front(
               retail,
               X(u),
@@ -524,13 +503,13 @@ export function city(scene: T.Scene) {
               Z(u, 0.88),
               dx ? 9 : span * 1.7,
               dx ? span * 1.7 : 9,
-              k === 1 ? '#53ccff' : '#ff852d',
+              '#ff852d',
             );
           if (rnd() < 0.34 && !(z < -88 && x > 0 && x < 60)) {
             const frame = rnd() < 0.5 ? dark : iron;
             if (bay) continue;
-            // Take the sign from the same tile as the storefront, including the supply bakery.
-            const m = anchor || alt === 6 ? shops : alt > 6 ? lane : retail;
+            // Take the sign from the same tile as the storefront, including the bakery.
+            const m = bakery || alt === 6 ? shops : alt > 6 ? lane : retail;
             const id = m === shops ? k : m === lane ? alt - 7 : alt;
             const columns = m === shops ? 2 : 3;
             const tileRows = m === lane ? 3 : 2;

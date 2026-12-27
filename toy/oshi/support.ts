@@ -117,7 +117,7 @@ export function support(g: Game) {
   } else if (r === 'mizuki') {
     p.hp = Math.min(p.max, p.hp + 70);
     p.med++;
-    g.say('恢复生命 · 急救包 +1');
+    g.say('恢复生命 · 补给 +1');
   } else if (r === 'mofu') {
     p.stamina = 100;
     help.protect = 4;

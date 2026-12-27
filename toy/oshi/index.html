@@ -366,7 +366,11 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 .tactical aside{text-align:left}.tactical .paper{background:#0c1b25e3;border-radius:5px}.tactical .mapTools button{letter-spacing:0}.tactical .paper .mapTools button.selected{color:#ffca60;border-color:#ffca60}.tactical aside h3{font-size:clamp(20px,3.5vh,32px)}.tactical aside h3 small{font-size:13px;letter-spacing:0}
 .tactical aside nav{display:flex}.tactical aside nav button{flex:1;padding:.89vh 0}.tactical button.selected{border-color:#ffd26a;color:#ffd26a;background:#473620b0}
 .tactical .pins button{background:#0f2534;margin-bottom:4px;border:1px solid #325063;border-radius:3px;letter-spacing:0;padding:1.2vh 10px}
-.tactical .pins button small{font-size:11px;letter-spacing:0;color:#96b4c6;margin-right:6px}.tactical .pins button.near{border-left:3px solid #67e7bc}
+.tactical .pins button small{font-size:11px;letter-spacing:0;color:var(--shop,#96b4c6);margin-right:6px}.tactical .pins button.near{border-left:3px solid #67e7bc}
+.tactical .pins .shopRow{border-left:3px solid var(--shop);padding-block:clamp(4px,.86vh,10px);line-height:1.44;white-space:normal}
+.tactical .shopRow em{display:block;font-size:clamp(11px,1.54vh,14px);color:#b7d1e1;font-weight:500;font-style:normal}
+.tactical .shopRow em:last-child{color:var(--shop)}
+.tactical .pins .shopRow.visited:not(.selected){filter:saturate(.15);opacity:.76}
 .tactical .pins .selected{background:#4b371f;border-color:#ffc65c;color:#ffc65c}
 .mapGoal{color:#ffda84;font-size:13px;margin:1.3vh 0;padding-left:4px}.tactical .pins{max-height:calc(89vh - 220px)}
 .tactical svg{user-select:none}#atlas [data-case]:hover rect{fill:#29577a;stroke:white}.mapPins text{font-family:"Microsoft YaHei",sans-serif;letter-spacing:0}.locatePulse{animation:locate 1.8s infinite alternate ease-in-out}

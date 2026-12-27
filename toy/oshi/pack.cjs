@@ -165,7 +165,7 @@ async function pack() {
       if (/^jiang-(jiahe|panlong|wenhui)\.jpg$/.test(file)) {
         const bytes = await sharp(full).resize({ width: 1280, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
         data[file] = 'data:image/webp;base64,' + bytes.toString('base64');
-      } else if (file === 'branch.png')
+      } else if (['branch.png', 'menu48.png', 'storefront48.png'].includes(file))
         data[file] =
           'data:image/webp;base64,' + (await sharp(full).webp({ quality: 89 }).toBuffer()).toString('base64');
       else

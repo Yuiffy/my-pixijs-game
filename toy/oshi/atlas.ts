@@ -2,7 +2,7 @@ import { archWalk, starWalk, eastLane, jiefang, avenues, sidestreets, centralPat
 import { northStops, northRoads, sideGalleries, northWidth, northEdge } from './north-plan';
 import { gateX, gateZ, wenhui } from './east-plan';
 import { foodGate } from './promenade-plan';
-import { point, solids, ramps, walkable, type Point } from './world';
+import { point, solids, ramps, stores, walkable, type Point } from './world';
 import { entries, landings, mines, shafts } from './tunnel';
 import { isBasement } from './river-ground';
 import type { Game } from './game';
@@ -164,6 +164,7 @@ export function overview(
   details: boolean,
   exit?: Game['doors'][number],
   route: Point[] = [],
+  browsing = false,
 ) {
   const { player } = g;
   const u = zoom / 310;
@@ -255,10 +256,30 @@ export function overview(
           [Math.max(2, ax - width * 0.5), az - 27],
         );
       if (x > 235) list.unshift(...list.splice(1, 1));
+      // A route can cross a dense group of stair and exit markers. Keep
+      // the floor selector and the destination legible and clickable.
+      const priority = switchTo >= 0 || p === g.focus || (browsing && stores.some(store => store === p));
+      if (priority) for (let r = 7; r <= 66; r += 6) list.push(
+          [right, z + r],
+          [west, z + r],
+          [right, z - r - 10],
+          [west, z - r - 10],
+          [middle, z + r + 4],
+          [middle, z - r - 14],
+          [x + r + 4, z - 5],
+          [x - width - r - 4, z - 5],
+        );
       for (const [l, t] of list) {
         const box = { x: l, z: t, w: width, h: 10 };
         if (!fits(box)) continue;
         occupied.push(box);
+        if (priority) {
+          const endX = Math.max(l, Math.min(l + width, x));
+          const endZ = Math.max(t, Math.min(t + 10, z));
+          if (Math.hypot(x - endX, z - endZ) > 8) {
+            marks = `<path pointer-events="none" d="M${x} ${z}L${endX} ${endZ}" stroke="${color}" opacity=".8" stroke-width=".8"/>${marks}`;
+          }
+        }
         labels += `<g ${attrs}><rect x="${l}" y="${t}" width="${width}" height="10" rx="2" fill="#0a1522e8"/><text x="${l + width * 0.5}" y="${t + 7.28}" text-anchor="middle" font-size="6.5" font-weight="750" fill="${color}">${name}</text></g>`;
         break;
       }
@@ -283,7 +304,27 @@ export function overview(
     const down = to === 3 || (layer !== 3 && to < layer);
     pin(at, `去${levels[to]}`, down ? '↓' : '↑', '#bce3ff', true, -1, to);
   }
-  if (layer === 3) {
+  // Use the same collision-aware label placer as landmarks and stairs.
+  // Full-city overview stays quiet. The detail view keeps all five pins
+  // discoverable on their respective floors, including the two in B1.
+  const showStores = () => stores.forEach((q, i) => {
+    const seen = g.visited.includes(i);
+    if ((seen && !browsing) || floorNumber(q) !== layer) return;
+    pin(q, q.name, seen ? '✓' : ['粉', '玩', '茶', '咖', '书'][i], seen ? '#93b1b8' : q.color, true);
+  });
+  const shopFirst = browsing || details || g.tour === 1;
+  if (shopFirst) showStores();
+  if (browsing) {
+    // Keep the sculpture as a compass and show the two shop approaches.
+    if (!layer) {
+      pin(sights[0], sights[0].name, '★', honey, false, 0);
+      pin(entries[19], '广惠大厦 · B1', '↓', sky, true);
+      pin(entries[0], '解放南路北口 · B1', '↓', sky, true);
+      pin(point(8.18, 57), '泰华大厦 · 2F', '↑', sky, true);
+    } else if (layer === 3) {
+      for (const i of [0, 19]) pin(landings[i], landings[i].name, '↑', sky, true);
+    }
+  } else if (layer === 3) {
     const distance = (p: Point) => Math.hypot(p.x - player.x, p.z - player.z);
     landings.map((p, i) => ({ p, i })).sort((a, b) => distance(a.p) - distance(b.p)).forEach(({ p, i }) => pin(p, p.name, '↑', shafts[i].color, true));
     mines.forEach((p, i) => {
@@ -320,6 +361,9 @@ export function overview(
     }
     for (const a of g.actors) if (a.boss && a.act !== 'out' && a.hp > 0 && floorNumber(a) === layer) pin(a, a.chief || '夜巡魔王', '魔', '#ff846f');
   }
+  // On the normal map the alley name wins when a store and a street
+  // share a marker. The store remains selectable in the list or shop view.
+  if (!shopFirst && zoom <= 208) showStores();
   const you = selfLabel();
   for (const draw of captions) draw();
   if (layer === 0 && !details && zoom <= 190) {

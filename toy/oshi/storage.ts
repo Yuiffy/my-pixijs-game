@@ -14,6 +14,8 @@ const name = 'wuxing.raid';
 const limits: Record<string, number> = {
   mopeds: 6,
   gear: anchor,
+  ration: 8,
+  supper: 8,
   guise: looks.length - 1,
   jacket: coats.length - 1,
   rota: 3,
@@ -54,6 +56,7 @@ export function readSave(v: unknown): Save {
       Object.assign(s, { [k]: ['volume', 'sensitivity', 'dreamBest'].includes(k) ? value : Math.floor(value) });
     } else if (typeof base === 'boolean' && typeof value === 'boolean') Object.assign(s, { [k]: value });
   }
+  if (!s.supper) s.supper = 1;
   if (!oreFloors.includes(s.oreFloor)) s.oreFloor = 30;
   if (!alloyFloors.includes(s.alloyFloor)) s.alloyFloor = 0;
   s.sensitivity = Math.max(0.25, s.sensitivity);

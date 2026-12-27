@@ -56,8 +56,8 @@ for (const [i, walk] of walks.entries())
     }
     check.equal(g.stroll, null, walk.name);
     check.equal(stops, walk.stops.length);
-    check.equal(zone(p), ['金鱼巷','曙光中路 · D口','柳州博物馆','滨江东路 · 亲水步道','客运码头','解放南路北口'][i]);
-    check.equal(p.y, i===3||i===4?-6:0);
+    check.equal(zone(p), ['金鱼巷','曙光中路 · D口','柳州博物馆','滨江东路 · 亲水步道','客运码头','解放南路北口','龙城地下街 · 东区'][i]);
+    check.equal(p.y, [3,4,6].includes(i)?-6:0);
   }
 roam(g);
 Object.assign(g.player, point(zips[0].x, zips[0].z, zips[0].y));
@@ -97,6 +97,9 @@ if (!process.argv.includes('sim'))
         await step(250);
         const s = await state();
         assert(s.roaming && s.mode === 'raid' && s.locked);
+        const view = new Game(fresh());
+        roam(view, i);
+        assert(Math.hypot(s.player.x - view.player.x, s.player.z - view.player.z) < 0.1, sights[i].name);
         await press('p');
         assert(!(await page.locator('#hud').isVisible()));
         await snap('wander' + i);

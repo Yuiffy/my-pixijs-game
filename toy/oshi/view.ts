@@ -728,7 +728,7 @@ export class View {
         const o = g.objective;
         if (o && (!isBasement(p) || p.y >= -1) && range(o, p) < 48) this.mark(o, 2.24, `◆ ${o.name}\u3000${Math.round(range(o, p))} m`, 'goal');
         stores.forEach((s, i) => {
-          if (!g.visited.includes(i) && range(p, s) < 16 && visible(p, s)) this.mark(s, 1.69, `<b style="color:${s.color}">＋ ${s.name}</b>`, 'shop');
+          if (!g.visited.includes(i) && Math.abs(p.y - s.y) < 2.22 && range(p, s) < 16 && visible(p, s)) this.mark(s, 1.69, `<b style="color:${s.color}">＋ ${s.name}</b>`, 'shop');
         });
         this.gates.forEach((m, i) => {
           const q = g.doors[i];
