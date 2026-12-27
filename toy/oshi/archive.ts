@@ -85,30 +85,43 @@ function records(s: Save) {
     })
     .join('')}</div>`;
 }
-function transfer(j: Journal) {
+function copyList(j: Journal) {
+  const rows = j.copies();
+  if (!rows.length) return '';
+  return `<h3>分开的进度</h3><p>同时游玩时，本页会单独保存，最多保留三份。先关掉其他游戏页，再选要继续玩的进度。载入前可预览或导出，矿石与收藏不会合并。</p>${rows.map(({ id, data: s }) => {
+    const time = new Date(s.lastShift).toLocaleString('zh-CN', { hour12: false });
+    return `<div style="background:#1d3441;margin-top:6px;padding:9px 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <div style="flex:1;min-width:180px"><small>${time}</small><br><strong>${s.bank} 矿石 · ${s.alloy} 合金</strong>\u3000${s.owned.length} 位住客 · 撤离 ${s.wins} 次</div>
+      <button data-export-copy="${id}">导出副本</button>${j.stored ? `<button data-copy="${id}">查看副本</button>` : ''}
+    </div>`;
+  }).join('')}`;
+}
+function transfer(j: Journal, remove: boolean) {
   const n = j.pending;
-  return `<h3>把出租屋带走</h3><p>游戏自动保存到此浏览器。移动 HTML、切换浏览器或清理缓存前，请先导出。备份包含出租屋、住客、纪念章、设置与库存，出击中途的场景不会保存。</p><div class="actions"><button id="download">导出存档</button><button id="importFile" ${
+  const note = j.stored ? '游戏自动保存到此浏览器。' : '当前页面不能覆盖主存档，关页前可导出本页进度。';
+  return `<h3>把出租屋带走</h3><p>${note}移动 HTML、切换浏览器或清理缓存前，请先导出。备份包含出租屋、住客、纪念章、设置与库存，出击中途的场景不会保存。</p><div class="actions"><button id="download">导出存档</button><button id="importFile" ${
     j.stored ? '' : 'disabled'
   }>选择存档文件</button><input id="file" type="file" hidden accept=".json,application/json">${
     j.previous && j.stored ? '<button id="restore">恢复上次导入前的存档</button>' : ''
-  }</div><p><em>${j.notice}</em></p>${
-    n
-      ? `<h3>待载入\u3000${n.bank} 矿石 · ${n.alloy} 合金</h3>${profile(
-          n,
-        )}<button class="primary" id="confirmFile">${
-          j.recover ? '确认恢复' : '确认导入'
-        }</button><button id="cancelFile">取消</button>`
-      : ''
+  }</div><p><em>${remove && n ? '只移除这份副本，主存档和导入前的备份都不会改变。' : j.notice}</em></p>${
+    n && j.stored
+      ? `<h3>${j.selectingCopy ? '副本' : '待载入'}\u3000${n.bank} 矿石 · ${n.alloy} 合金</h3>${profile(n)}${remove
+        ? '<button id="confirmRemove">确认移除副本</button>'
+        : `<button class="primary" id="confirmFile">${j.selectingCopy ? '载入副本并重启' : j.recover ? '确认恢复' : '确认导入'}</button>${j.selectingCopy ? '<button id="removeCopy">移除副本…</button>' : ''}`}
+        <button id="cancelFile">取消</button>`
+      : copyList(j)
   }`;
 }
 const tabs = ['record', 'backupTab', 'routeTab', 'guestTab', 'wildTab', 'fanTab'];
 export class Archive {
   tab = 0;
   filter = 0;
+  private removing = false;
   constructor(public j: Journal) {}
   label() {
     const count = ready(this.j.data);
-    return `街区档案${count ? `\u3000✦${count}` : ''}`;
+    const copy = this.j.copies().length ? '\u3000有副本' : '';
+    return `街区档案${copy}${count ? `\u3000✦${count}` : ''}`;
   }
   html() {
     const { j } = this;
@@ -121,13 +134,13 @@ export class Archive {
       medals.length
     }</button><button id="guestTab" class="${this.tab === 3 ? 'selected' : ''}">干员图鉴</button><button id="wildTab" class="${this.tab === 4 ? 'selected' : ''}">街区异兽</button><button id="fanTab" class="${this.tab === 5 ? 'selected' : ''}">应援怪</button><button id="routeTab" class="${this.tab === 2 ? 'selected' : ''}">战绩与路线码</button><button id="backupTab" class="${
       this.tab === 1 ? 'selected' : ''
-    }">存档管理</button><button id="backTitle">Esc\u3000主菜单</button></nav><article>${
+    }">存档管理${j.copies().length ? ' · 副本' : ''}</button><button id="backTitle">Esc\u3000主菜单</button></nav><article>${
       this.tab === 5 ? fanGuide() : this.tab === 4
         ? fieldGuide()
         : this.tab === 3
           ? collection(s, this.filter)
         : this.tab === 1
-          ? transfer(j)
+          ? transfer(j, this.removing)
           : this.tab === 2
             ? routeBook(s)
             : records(s)
@@ -138,6 +151,24 @@ export class Archive {
     if (!b) return false;
     const { j } = this;
     const s = j.data;
+    if (b.id === 'removeCopy' && j.selectingCopy) {
+      this.removing = true;
+      return true;
+    }
+    if (b.id === 'confirmRemove' && this.removing) {
+      this.removing = false;
+      j.removeCopy();
+      return true;
+    }
+    this.removing = false;
+    const id = b.dataset.copy || b.dataset.exportCopy;
+    if (id) {
+      const item = j.copies().find(c => c.id === id);
+      if (!item) j.notice = '这份副本已移除。';
+      else if (b.dataset.copy) j.previewCopy(item);
+      else j.download(item.data);
+      return true;
+    }
     if (b.dataset.award !== undefined) {
       claim(s, Number(b.dataset.award));
       j.commit();

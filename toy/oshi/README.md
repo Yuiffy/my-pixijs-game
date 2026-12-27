@@ -2,6 +2,12 @@
 
 第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
 
+## 第 52 版 · 继续路线
+
+- 选 F1 的街区路线后，可以按 N 找撤离点或另选地图标记。回到 M 点击「继续路线」会接上最新一站。转视角时箭头逐帧响应，栈桥和票亭的导航保留到按 E 办完。调整地下街出口的冲刺落脚点，减少干员带着战利品在地下街反复追逐楼上守卫的情况。
+- 单纯打开图鉴或预览离线收益不会改写主档。两个页面在同一份存档上继续游玩时，发现冲突的页面会提示另存，最多保留三份副本。可以导出、预览、载入或移除副本。浏览器禁止存储或容量不足时需手动导出。
+- 在根目录依次运行 `node toy/oshi/guidance52.cjs`、`node toy/oshi/passage52.cjs`、`node toy/oshi/retreat52.cjs`、`node toy/oshi/journal-logic52.cjs`，检查绕路恢复、楼梯、干员撤离和存档。浏览器测试先运行 `node toy/oshi/pack.cjs`，再依次运行 `node toy/oshi/tour-retry51.cjs`、`node toy/oshi/tour-retry51.cjs --legacy`、`node toy/oshi/journal52.cjs`。
+
 ## 第 51 版 · 认路与撤离
 
 - M 地图可定位跨层路线的下一段。小地图区分当前层和其他楼层，斜向撤离点与实际范围一致。街区图按边权和原有访问次序寻路，缓存途中的剩余路段。自由逛街仍可直达。

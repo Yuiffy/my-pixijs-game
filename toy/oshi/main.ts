@@ -65,6 +65,7 @@ import { furnish } from './furnish';
 import { Workshop } from './workshop';
 import { rates } from './industry';
 import { Journal } from './storage';
+import { watchSave } from './save-notice';
 import { Archive } from './archive';
 import { load } from './actors';
 import { Game, Mode, clock, names, weapons, title } from './game';
@@ -154,6 +155,7 @@ let ready = false;
 let look: Look;
 const defaultGuide = $('guide').textContent || '';
 const overlay = $('overlay');
+watchSave(journal, overlay, () => menu('archive'));
 const adjustView = (e: PointerEvent) => {
   renovation?.drag(e);
   plan?.pointer(e);
@@ -320,6 +322,8 @@ function menu(mode: Mode) {
   $('homeHud').hidden = mode !== 'house';
   $('vignette').style.boxShadow = '';
   if (mode === 'title') {
+    // A visit under seven seconds can end before the next production save.
+    if (old === 'base' || old === 'house') persist();
     fromCollection = false;
     g.dream = null;
     archive.j.pending = null;
@@ -510,9 +514,7 @@ function menu(mode: Mode) {
   if (mode === 'base') body = desk.html(house ? (r) => house!.whereabouts(r) : undefined);
   if (mode === 'title' && preview) body = document.getElementById('flatWelcome')?.innerHTML || body;
   if (mode === 'title' && offlineSeconds > 0 && save.belt > 0) body += `<small>离线生产 ${clock(offlineSeconds)}\u3000${journal.report}</small>`;
-  overlay.innerHTML = `<section>${body}${
-    journal.stored ? '' : '<p>存档不可写或另一窗口已有新进度，本页暂不覆盖。可在街区档案里导出本页进度。</p>'
-  }</section>`;
+  overlay.innerHTML = `<section>${body}</section>`;
   if (mode === 'archive' && archive.tab === 5) displayFans(v.renderer);
   if (mode === 'base' && desk.tab === 5)showCards(v.renderer, furnish);
   if (mode === 'pause') {
@@ -789,6 +791,10 @@ overlay.onclick = (e) => {
     return;
   }
   if (g.mode === 'map' && !g.dream && tactical.handle(e)) {
+    if (b.closest('[data-continue-tour]')) {
+      menu('raid');
+      return;
+    }
     if (g.stroll) advanceStroll(g);
     const changeList = b.closest('[data-explore],[data-layer],[data-detail],[data-reset]') || (tactical.browsing && b.closest('[data-pin]'));
     const scroll = changeList ? 0 : document.querySelector('.pins')?.scrollTop || 0;
@@ -1222,6 +1228,14 @@ function hudUpdate() {
   showText('district', district);
   showText('mission', mission);
   show('center', center);
+  if (center && center === tactical.hint) {
+    const { turn } = tactical;
+    if (Number.isFinite(turn)) {
+      const arrow = $('center').querySelector('b')!;
+      const rotation = `rotate(${turn}deg)`;
+      if (arrow.style.transform !== rotation) arrow.style.transform = rotation;
+    }
+  }
   let jumpHint = '';
   if (p.jumping && p.act === 'idle') jumpHint = p.stamina >= plungeCost ? `右键 · 下落重击  -${plungeCost} 体力` : '体力不足 · 无法下砸';
   if (p.jumping && p.act === 'plunge') jumpHint = '下落重击';

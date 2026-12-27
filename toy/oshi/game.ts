@@ -168,6 +168,7 @@ export class Game {
   photo = false;
   tour = -1;
   stepNo = -1;
+  tourGoal: Point | null = null;
   ticket = '';
   daily = 0;
   extraDaily = false;

@@ -1,9 +1,10 @@
-const fs = require('node:fs'),
-  path = require('node:path'),
-  { pathToFileURL } = require('node:url');
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { chromium } = require('../../tmp/oshi/node_modules/playwright-core');
 const sharp = require('../../tmp/oshi/node_modules/sharp');
 const assert = require('node:assert/strict');
+
 const out = 'output/oshi/';
 async function quiet(page) {
   await page.addInitScript(() => {
@@ -20,7 +21,7 @@ async function quiet(page) {
     };
     let lock = null;
     Object.defineProperty(document, 'pointerLockElement', { get: () => lock });
-    Element.prototype.requestPointerLock = async function () {
+    Element.prototype.requestPointerLock = async function simulatedLock() {
       lock = this;
       document.dispatchEvent(new Event('pointerlockchange'));
     };
@@ -34,7 +35,9 @@ async function quiet(page) {
 async function verify(run, file = 'dev', width = 1100, height = 640, panel = '#overlay') {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--disable-speech-api'] });
   try {
-    const page = await browser.newPage({ viewport: { width, height } });
+    // Keep data isolated per run, while allowing a second tab in a save test.
+    const context = await browser.newContext({ viewport: { width, height } });
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => {
       console.error(e);
@@ -47,8 +50,7 @@ async function verify(run, file = 'dev', width = 1100, height = 640, panel = '#o
       }
     });
     await quiet(page);
-    if (process.env.FIXED)
-      await page.addInitScript((seed) => {
+    if (process.env.FIXED) await page.addInitScript((seed) => {
         window.addEventListener(
           'click',
           (event) => {
@@ -62,18 +64,17 @@ async function verify(run, file = 'dev', width = 1100, height = 640, panel = '#o
           true,
         );
         const native = requestAnimationFrame;
-        window.requestAnimationFrame = (fn) =>
-          native((t) => {
-            if (!window.render_game_to_text || !JSON.parse(window.render_game_to_text()).ready) fn(t);
-          });
+        window.requestAnimationFrame = (fn) => native((t) => {
+          if (!window.render_game_to_text || !JSON.parse(window.render_game_to_text()).ready) fn(t);
+        });
       }, Number(process.env.FIXED));
-    const url = pathToFileURL(path.resolve(out + (process.env.OSHI_BUILD || file) + '.html')).href;
+    const url = pathToFileURL(path.resolve(`${out}${process.env.OSHI_BUILD || file}.html`)).href;
     const state = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
     const snap = async (name) => {
-      await page.locator('#passage.leaving').waitFor({state:'hidden'});
-      const s = await state(),
-        canvas = await page.locator('canvas').first().boundingBox();
-      const png = await page.screenshot({ path: out + name + '.png', fullPage: true });
+      await page.locator('#passage.leaving').waitFor({ state: 'hidden' });
+      const s = await state();
+      const canvas = await page.locator('canvas').first().boundingBox();
+      const png = await page.screenshot({ path: `${out}${name}.png`, fullPage: true });
       const stats = await sharp(png).stats();
       assert(
         canvas.width === page.viewportSize().width &&
@@ -83,7 +84,7 @@ async function verify(run, file = 'dev', width = 1100, height = 640, panel = '#o
       );
       assert((await page.locator(panel).isVisible()) === !['raid', 'house'].includes(s.mode));
       console.log(name, s.mode, s.time, s.player.x, s.player.z, s.player.hp, s.locked, canvas.width, canvas.height);
-      fs.writeFileSync(out + name + '.json', JSON.stringify(s, null, 2));
+      fs.writeFileSync(`${out}${name}.json`, JSON.stringify(s, null, 2));
     };
     const step = (ms) => page.evaluate((v) => window.advanceTime(v), ms);
     await page.goto(url);
@@ -95,7 +96,7 @@ async function verify(run, file = 'dev', width = 1100, height = 640, panel = '#o
   }
 }
 module.exports = { verify, quiet };
-if (require.main === module)
+if (require.main === module) {
   verify(async ({ page, snap, step }) => {
     await snap('title');
     await page.click('#launch');
@@ -110,3 +111,4 @@ if (require.main === module)
     await page.keyboard.press('m');
     await snap('atlas');
   });
+}

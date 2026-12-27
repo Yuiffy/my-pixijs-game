@@ -2,6 +2,7 @@ import { counterAt, tastings } from './tastings';
 import { gilded } from './finds';
 import { altitude } from './relief';
 import { walks } from './roam';
+import { resumeStop } from './tour';
 import { isBasement, shore } from './river-ground';
 import { exitPad } from './district';
 import { mapBounds, basementBounds, levels, floorNumber, highSites, highlights, heightPath, bridgeName, layerName, overview, sights, streetPlan } from './atlas';
@@ -9,7 +10,7 @@ import { lifts } from './excavation';
 import { depth, underground, halls, shafts, entries, landings, mines } from './tunnel';
 import { zoneTint } from './underground-plan';
 import { Game } from './game';
-import { piers, slips, ferry } from './voyage';
+import { atBoat, passage, piers, slips, ferry } from './voyage';
 import { links } from './elevated';
 import { angle, delta, point, range, Point, solids, stores, visible, zone, clamp } from './world';
 import { route, streetDistances, streetPin, steer, TrailPlan, walkingDistance, walkingExit } from './nav';
@@ -268,9 +269,11 @@ export class Tactical {
       ...bites,
     ];
   }
-  heading(p: Point) {
-    const a = delta(this.g.yaw, angle(this.g.player, p));
-    return Math.round((a * 180) / Math.PI);
+  // A camera turn between two radar paints must rotate the compass now.
+  // Keep the route and its world-space heading on the slower radar clock.
+  private bearing = NaN;
+  get turn() {
+    return Math.round((delta(this.g.yaw, this.bearing) * 180) / Math.PI);
   }
   arrow() {
     const { g } = this;
@@ -442,6 +445,10 @@ export class Tactical {
       const values = streetDistances(p, missing.map(row => row.d));
       missing.forEach(({ d }, i) => this.distances.set(locationKey(d), values[i]));
     } else for (const { d } of missing) this.meters(d);
+    const stop = resumeStop(g);
+    const continuation = stop
+      ? `<button data-continue-tour="1" style="width:96%;text-align:left;color:#ffdb8c;border-color:#ba914c">继续路线 · ${stop.name} <span>${this.meters(stop.target)}</span></button>`
+      : '';
     const distance = (d:Point) => this.distances.get(locationKey(d)) ?? Infinity;
     const stairs = layer === 3 ? list.filter(({ d }) => d.type === '上楼').sort((a, b) => distance(a.d) - distance(b.d)) : [];
     const first = stairs[0]?.d;
@@ -499,7 +506,7 @@ export class Tactical {
      </div><aside><div class="mapHeight"><small>柳州\u3000/\u3000五星街</small><span>${elevation}</span></div><h3>${zone(p)} <small>· ${layerName(p)}</small></h3>
       <nav>${levels.map((t, i) => `<button data-layer="${i}" class="${i === layer ? 'selected' : ''}">${t}</button>`).join('')}</nav>
       <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : this.unknown(goal) ? '未探明过街路线' : '步行不可达'}` : this.tasting ? (layer > 1 ? '点店名查看街面或二楼的小吃' : '选一家尝鲜 · 同层按距离排序') : this.browsing ? (layer === 2 ? '天台没有商店，点店名切换楼层' : '点店名导航 · 本层优先') : '点选导航 · 下方为步行距离')}${goal && !this.warning && Number.isFinite(length) ? this.nextStep() : ''}</div>
-      <div class="pins">${g.roaming ? `<div class="strolls">${walksUI}</div>` : ''}${dest}</div>
+      <div class="pins">${continuation}${g.roaming ? `<div class="strolls">${walksUI}</div>` : ''}${dest}</div>
       ${this.detailed && !g.roaming ? '<p class="caseLegend"><b style="color:#83daff">Ⅰ 单效</b>　<b style="color:#ffe26b">Ⅱ 双效</b>　点武器箱导航</p>' : ''}
       <p>${this.tasting ? (g.roaming ? '靠近柜台按 E，逛街可再尝' : '每局各尝一次 · 不消耗随身补给') : this.browsing ? (g.roaming ? '逛街可看店景，出击时可领加成' : '每局每店限一次，效果可叠加') : g.roaming ? '点地标导航，点直达换起点' : '滚轮缩放，拖动平移　·　N 找出口'}</p>
       <button id="resume" class="primary">M\u3000返回街区</button><button data-pin="-1">清除</button></aside></div>`;
@@ -543,6 +550,13 @@ export class Tactical {
     const node = e.target as HTMLElement;
     this.warning = '';
     const data = node.closest<HTMLElement>('button,[data-layer],[data-locate],[data-where],[data-sight],[data-case],[data-cluster]')?.dataset;
+    if (data?.continueTour) {
+      const stop = resumeStop(this.g);
+      if (!stop) return false;
+      this.g.focus = stop.target;
+      this.reset();
+      return true;
+    }
     if (this.detailed && data?.case !== undefined) {
       const index = Number(data.case);
       const item = this.g.loot[index];
@@ -673,6 +687,7 @@ export class Tactical {
       else g.focus = null;
     }
     const target = g.focus;
+    let terminalName = '';
     if (target && 'stall' in target) {
       // Clearing a circular pin two metres out leaves the player short of
       // the serving area on a head-on approach, or past it from the side.
@@ -682,7 +697,16 @@ export class Tactical {
       }
     } else if (target) {
       const door = g.markedDoor;
-      if (door ? g.doorHere === door : range(p, target) < 2) g.focus = null;
+      if (door) {
+        if (g.doorHere === door) g.focus = null;
+      } else if (range(p, target) < 2) {
+        // Passing the edge of an offset console can show the E prompt
+        // for one frame. Keep the pin until used so it directs us back
+        // if we run through or get knocked out of the interaction area.
+        const terminal = !g.roaming && passage.find((q) => q.x === target.x && q.z === target.z && q.y === target.y);
+        if (!terminal) g.focus = null;
+        else if (atBoat(g) === terminal) terminalName = terminal.name;
+      }
     }
     // Update after clearing a pin, before the first frame showing the exit.
     if (!g.focus && !g.roaming &&
@@ -698,11 +722,14 @@ export class Tactical {
       this.lastInk = ink;
     }
     this.last = g.focus;
-    if (g.focus) {
+    this.bearing = NaN;
+    if (terminalName) {
+      this.hint = `<em>${terminalName} · 已到达</em>`;
+    } else if (g.focus) {
       const t = g.focus;
       const n = walkingDistance(p, path, t);
       const next = steer(p, t, path.slice(0, 4));
-      const dir = this.heading(next);
+      if (Number.isFinite(n)) this.bearing = angle(p, next);
       const level = path[Math.min(7, path.length - 1)] || t;
       const dy = level.y - p.y;
       const dh = altitude(level) - altitude(p);
@@ -711,15 +738,23 @@ export class Tactical {
       const ground = (q: Point) => !isBasement(q) && Math.abs(q.y - shore(q.z, q.x)) < 0.31;
       const slope = (ground(p) && ground(level)) || Math.abs(dy) < 0.31;
       const bridge = !slope && (bridgeName(p) || bridgeName(level));
-      const direction = slope
+      // On the short approach to a staircase the terrain can slope in the
+      // opposite direction (e.g. south to the tea room). Name the turn
+      // ahead rather than sending a player looking for a basement.
+      let direction = slope
         ? dh > 0.49 ? '上坡 · ' : dh < -0.49 ? '下坡 · ' : ''
         : dy > 0.79 ? (bridge ? '上桥 · ' : '上楼 · ') : dy < -0.79 ? (bridge ? '下桥 · ' : '下楼 · ') : '';
+      if (slope && direction && floorNumber(t) !== tier) {
+        const step = nextLevel(p, path);
+        if (step && step.metres <= 15 && step.down !== (dh < 0)) {
+          const action = step.next.endsWith('桥') ? step.next : step.down ? '下楼' : '上楼';
+          direction = `${step.metres < 1.5 ? '' : `${Math.round(step.metres)} m 后`}${action} · `;
+        }
+      }
       const desc = 'pursuit' in t && g.hunt ? names[g.hunt.role] : 'name' in t ? String(t.name) : '标记';
       const exit = g.markedDoor;
       this.hint = Number.isFinite(n)
-        ? `<em${exit ? ' style="color:#7cf4d9"' : ''}><b style="display:inline-block;transform:rotate(${
-            dir
-          }deg)">↑</b>\u3000${direction}${desc} ${Math.round(n)} m</em>`
+        ? `<em${exit ? ' style="color:#7cf4d9"' : ''}><b style="display:inline-block">↑</b>\u3000${direction}${desc} ${Math.round(n)} m</em>`
         : this.unknown(t) ? '北面车流湍急 · 留意街边指示牌' : '标记处无法步行到达 · M 重新选点';
     } else this.hint = '';
   }

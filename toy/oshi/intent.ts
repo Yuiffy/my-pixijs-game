@@ -103,6 +103,13 @@ function findFoe(g: Game, a: Actor, guard: boolean) {
       (a.heard <= 0 || a.investigate === a.lastSeen)
     ) continue;
     if (a.cargo >= 0 && d > 5 && b.id !== a.target) continue;
+    // The turn of a basement stair exposes the sentinel across the void.
+    // On the way out, don't turn back for that same distant guard on every
+    // pass. Nearby fights, existing attackers and player ambushes still count.
+    if (
+      !guard && b.role === 'imp' && b.id !== a.target && d > 7 &&
+      Math.abs(a.y - b.y) > 1.9 && a.goal && g.doors.some((door) => door === a.goal)
+    ) continue;
     const score =
       d *
       (a.elite && b === g.player ? 0.48 : 1) *

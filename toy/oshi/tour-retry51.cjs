@@ -3,7 +3,7 @@ process.env.FIXED = '20';
 const { verify } = require('./verify.cjs');
 
 const legacy = process.argv.includes('--legacy');
-verify(async ({ page, state, step, assert }) => {
+verify(async ({ page, state, step, assert, snap }) => {
   const key = (k) => page.keyboard.press(k);
   const retire = async () => {
     await key('Escape');
@@ -36,9 +36,55 @@ verify(async ({ page, state, step, assert }) => {
   assert.match(hint, /1\/5.*东篱田居/);
   assert.equal(first.tour, 1);
   assert.equal(first.focus.name, '东篱田居');
+  // The camera moves between two 10 Hz radar repaints. The existing text
+  // and radar stay put, but the live needle must rotate on this very frame.
+  const quick = await page.evaluate(async () => {
+    const arrow = document.querySelector('#center b');
+    const ink = document.querySelector('#dynamic');
+    const prior = arrow.style.transform;
+    const text = arrow.parentElement.textContent;
+    window.turnOshi(195);
+    await window.advanceTime(12);
+    const result = [
+      prior, arrow.style.transform, arrow === document.querySelector('#center b'),
+      text === document.getElementById('center').textContent, ink === document.querySelector('#dynamic'),
+    ];
+    window.turnOshi(-195);
+    await window.advanceTime(12);
+    return result;
+  });
+  assert(quick[0] && quick[1] && quick[0] !== quick[1], JSON.stringify(quick));
+  assert(quick.slice(2).every(Boolean));
   await key('n');
   await step(50);
   assert.notDeepEqual((await state()).focus, first.focus);
+  await key('n');
+  await step(60);
+  assert.equal((await state()).focus, null);
+  assert.match(await mission(), /继续路线/);
+  await key('m');
+  const back = page.locator('[data-continue-tour]');
+  assert.match(await back.textContent(), /继续路线.*东篱田居/);
+  await snap(legacy ? 'back52Old' : 'back52New');
+  const rect = await back.boundingBox();
+  assert(rect && rect.y >= 0 && rect.y + rect.height < page.viewportSize().height);
+  await back.click();
+  await step(130);
+  const resumed = await state();
+  assert.equal(resumed.mode, 'raid');
+  assert.deepEqual(resumed.focus, first.focus);
+  assert.equal(resumed.save.runs, first.save.runs);
+  assert.equal(resumed.ticket, first.ticket);
+  assert.equal(await mission(), hint);
+  await key('m');
+  assert.equal(await back.count(), 0);
+  await page.click('[data-pin="-1"]');
+  assert.equal(await back.count(), 1);
+  await key('m');
+  await step(150);
+  assert.equal((await state()).focus, null);
+  await key('n');
+  await step(100);
   await retire();
   await page.click('#again');
   await step(120);
@@ -65,8 +111,11 @@ verify(async ({ page, state, step, assert }) => {
     assert.deepEqual(layout(replay), layout(first));
     assert.equal(replay.tour, -1);
     assert.notEqual(await mission(), hint);
+    await key('m');
+    assert.equal(await back.count(), 0);
+    await key('m');
   };
   await checkArchive(false);
   await checkArchive(true);
   console.log('Guided retry, history and typed ticket passed', legacy ? 'legacy' : 'fresh', first.ticket);
-}, 'dev', 800, 480);
+}, process.argv.includes('--portable') ? '../../tmp/oshi/portable/play' : 'dev', legacy ? 1366 : 800, legacy ? 768 : 480);

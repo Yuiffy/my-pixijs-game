@@ -10,7 +10,7 @@ import { arcadeWalls } from './arcade-plan';
 import { shore } from './river-ground';
 import { foodGate, promenadePlan } from './promenade-plan';
 import { bookWalls, bookRamps, bookName } from './book-plan';
-import { nearMouth } from './underground-plan';
+import { nearMouth, slope } from './underground-plan';
 import { level, inside, edges, underground, surfaceTrace, undergroundName, shops as basementShops } from './tunnel';
 import { parts, tiny, origin, bedroomName } from './mini-plan';
 import { district, outerBoxes, outerSpawn, outerZones, onLand } from './district';
@@ -364,7 +364,12 @@ export function move(p: Point & { jumping?: boolean }, dx: number, dz: number, r
   for (const k of ['x', 'z'] as const) {
     test[k] += k === 'x' ? dx : dz;
     const shift = p.jumping ? datum(p.x, p.z) - datum(test.x, test.z) : 0;
-    const y = floor(test.x, test.z, p.y + shift);
+    // A dash can clear the lip from more than 9 cm below street level.
+    // Sample the pavement only on that last step out, never from a B1
+    // corridor beneath the same street or during a jump.
+    const leavingStairs = !p.jumping && p.y < -0.09 && top >= 0 &&
+      slope(p.x, p.z) !== null && slope(test.x, test.z) === null;
+    const y = floor(test.x, test.z, leavingStairs ? 0 : p.y + shift);
     // Returning north on the level bridge decreases local Y. Treating
     // that as a fall would lift a runner above the surface every few steps.
     const followingDeck = !p.jumping && y < p.y && (onAbutment(p.x, p.z) || onAbutment(test.x, test.z)) &&

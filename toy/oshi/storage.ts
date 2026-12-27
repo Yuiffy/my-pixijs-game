@@ -141,25 +141,46 @@ export function readSave(v: unknown): Save {
   s.worker = s.owned.find((r) => s.jobs[r] === '采矿') || 'cookie';
   return s;
 }
+// A conflict copy is separate from the main save and the import undo slot.
+// It belongs to a single page. Neither tab can replace another page's copy.
+const copyPrefix = `${key}.copy.`;
+const copyLimit = 3;
+type Copy = { id: string; data: Save; raw: string };
+type Problem = '' | 'conflict' | 'blocked' | 'damaged';
 export class Journal {
   data = fresh();
   stored = true;
   previous = false;
-  revision = 0;
   away = 0;
   report = '';
   pending: Save | null = null;
   notice = '';
   recover = false;
+  problem: Problem = '';
+  copySaved = false;
+  copyFailed = false;
+  copyRemoved = false;
+  onStatus?: () => void;
+  private live: string | null = null;
+  private baseline: string;
+  private copyId = '';
+  private lastCopy = '';
+  private source?: Copy;
+  private applying = false;
+
   constructor() {
     try {
-      const raw = localStorage.getItem(key);
-      if (raw) this.data = readSave(JSON.parse(raw));
+      this.live = localStorage.getItem(key);
+      if (this.live !== null) {
+        const value = JSON.parse(this.live);
+        if (!object(value) || (value.version !== undefined && value.version !== 1 && value.version !== 2)) throw new Error();
+        this.data = readSave(value);
+      }
       this.previous = !!localStorage.getItem(undo);
     } catch {
+      this.problem = this.live === null ? 'blocked' : 'damaged';
       this.stored = false;
     }
-    this.revision = this.data.lastShift;
     const pack = this.data;
     const inventory = () => [pack.bank, pack.alloy, pack.blades, pack.kits, pack.scans];
     const before = inventory();
@@ -171,27 +192,155 @@ export class Journal {
         })
         .filter(Boolean)
         .join(' · ');
+    // Loading, migrating and previewing offline income do not claim the save.
+    this.baseline = JSON.stringify(pack);
     window.addEventListener('storage', (e) => {
-      if (e.key === key && e.newValue !== null) this.stored = false;
+      if (e.key === key || e.key === null || e.key === this.copyId) this.recheck();
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted) this.recheck();
     });
   }
-  commit() {
-    if (!this.stored) return;
-    try {
-      const old = JSON.parse(localStorage.getItem(key) || '{}');
-      if (old.lastShift > this.revision) {
-        this.stored = false;
-        return;
+
+  private recheck() {
+    // Inspect the value now. A queued event can describe a previous write.
+    if (this.stored) {
+      if (!this.current() && this.problem === 'conflict') this.commit();
+    } else if (this.problem === 'conflict' && this.copySaved) {
+      try {
+        this.verifyCopy();
+      } catch {
+        this.copySaved = false;
+        this.copyFailed = true;
       }
-      this.data.lastShift = Math.max(Date.now(), this.revision + 1);
-      localStorage.setItem(key, JSON.stringify(this.data));
-      this.revision = this.data.lastShift;
-    } catch {
-      this.stored = false;
+      if (!this.copySaved) this.onStatus?.();
     }
   }
-  download() {
-    const file = new Blob([JSON.stringify({ game: name, version: 2, data: this.data }, null, 2)], {
+
+  private verifyCopy() {
+    if (localStorage.getItem(key) === null) {
+      // Clearing browser data must not be undone by a background tab.
+      this.problem = 'blocked';
+      this.copySaved = false;
+      this.copyFailed = true;
+      return;
+    }
+    if (!this.copyId || localStorage.getItem(this.copyId) === (this.lastCopy || null)) return;
+    // Never revive a removed slot. Keep the last baseline so closing the
+    // page does nothing. Subsequent progress can get its own new slot.
+    this.copyId = '';
+    this.lastCopy = '';
+    this.copySaved = false;
+    this.copyFailed = true;
+    this.copyRemoved = true;
+  }
+
+  private suspend(problem: Problem) {
+    if (!this.stored) return;
+    this.stored = false;
+    this.problem = problem;
+    this.pending = null;
+    this.notice = '';
+    this.onStatus?.();
+  }
+
+  private current() {
+    if (!this.stored) return false;
+    try {
+      // lastShift alone misses different writes in the same millisecond,
+      // a removed save and legacy records which have no timestamp at all.
+      const latest = localStorage.getItem(key);
+      if (latest !== this.live) this.suspend(latest === null ? 'blocked' : 'conflict');
+    } catch {
+      this.suspend('blocked');
+    }
+    return this.stored;
+  }
+
+  private keys() {
+    const ids: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const id = localStorage.key(i);
+      if (id?.startsWith(copyPrefix) && /^\d+-\d+-\d+$/.test(id.slice(copyPrefix.length))) ids.push(id);
+    }
+    return ids;
+  }
+
+  private readCopy(id: string): Copy | undefined {
+    if (!id.startsWith(copyPrefix)) return;
+    try {
+      const raw = localStorage.getItem(id);
+      if (!raw) return;
+      const v = JSON.parse(raw);
+      if (!object(v) || v.version !== 2 || !Array.isArray(v.owned) || !valid(v.bank, 1e10)) return;
+      return { id, raw, data: readSave(v) };
+    } catch {
+      // A bad secondary copy must not prevent recovery of the other saves.
+    }
+  }
+
+  copies() {
+    try {
+      return this.keys()
+        .map(id => this.readCopy(id))
+        .filter((c): c is Copy => !!c)
+        .sort((a, b) => b.data.lastShift - a.data.lastShift);
+    } catch {
+      return [];
+    }
+  }
+
+  private copy() {
+    if (this.problem !== 'conflict') return;
+    const previous = this.copySaved;
+    const id = this.copyId;
+    const failed = this.copyFailed;
+    const removed = this.copyRemoved;
+    try {
+      this.verifyCopy();
+      if (this.problem !== 'conflict') {
+        this.onStatus?.();
+        return;
+      }
+      if (!this.copyId) {
+        if (this.keys().length >= copyLimit) throw new Error();
+        this.copyId = copyPrefix + [...crypto.getRandomValues(new Uint32Array(3))].join('-');
+      }
+      if (localStorage.getItem(this.copyId) !== (this.lastCopy || null)) throw new Error();
+      const raw = JSON.stringify({ ...this.data, lastShift: Date.now() });
+      localStorage.setItem(this.copyId, raw);
+      this.lastCopy = raw;
+      this.copySaved = true;
+      this.copyFailed = false;
+      this.baseline = JSON.stringify(this.data);
+    } catch {
+      this.copySaved = false;
+      this.copyFailed = true;
+    }
+    this.copyRemoved = false;
+    if (removed || id !== this.copyId || previous !== this.copySaved || failed !== this.copyFailed) this.onStatus?.();
+  }
+
+  commit() {
+    if (this.applying || JSON.stringify(this.data) === this.baseline) return;
+    if (!this.current()) {
+      this.copy();
+      return;
+    }
+    try {
+      const stamp = Math.max(Date.now(), this.data.lastShift + 1);
+      const raw = JSON.stringify({ ...this.data, lastShift: stamp });
+      localStorage.setItem(key, raw);
+      this.data.lastShift = stamp;
+      this.live = raw;
+      this.baseline = raw;
+    } catch {
+      this.suspend('blocked');
+    }
+  }
+
+  download(data = this.data) {
+    const file = new Blob([JSON.stringify({ game: name, version: 2, data }, null, 2)], {
       type: 'application/json',
     });
     const link = document.createElement('a');
@@ -202,6 +351,7 @@ export class Journal {
   }
   prepare(raw: string, restore = false) {
     this.pending = null;
+    this.source = undefined;
     this.recover = restore;
     try {
       const incoming = JSON.parse(raw);
@@ -236,21 +386,62 @@ export class Journal {
       this.notice = '无法读取本地备份。';
     }
   }
-  apply() {
-    if (!this.pending || !this.stored) return;
+  previewCopy(copy: Copy) {
+    this.prepare(copy.raw, true);
+    if (!this.pending) return;
+    this.source = copy;
+    this.notice = '确认后将用这份副本替换主存档并重新载入。当前进度会保留在导入前备份中，两份进度不会合并。';
+  }
+  get selectingCopy() {
+    return !!this.source && !!this.pending;
+  }
+  private unchangedCopy(copy: Copy) {
+    if (this.readCopy(copy.id)?.raw === copy.raw) return true;
+    this.pending = null;
+    this.notice = '副本已更新或移除，请重新查看。';
+    return false;
+  }
+  removeCopy() {
+    const copy = this.source;
+    if (!copy || !this.pending || !this.current() || !this.unchangedCopy(copy)) return;
     try {
-      const old = JSON.parse(localStorage.getItem(key) || '{}');
-      if (old.lastShift > this.revision) {
-        this.stored = false;
-        return;
-      }
-      this.pending.lastShift = Math.max(Date.now(), this.revision + 1);
-      localStorage.setItem(undo, JSON.stringify(this.data));
-      localStorage.setItem(key, JSON.stringify(this.pending));
+      localStorage.removeItem(copy.id);
+      this.pending = null;
+      this.notice = '已移除这份副本。主存档未改变。';
+    } catch {
+      this.notice = '移除失败。可先导出这份副本。';
+    }
+  }
+  apply() {
+    if (!this.pending || !this.current() || (this.source && !this.unchangedCopy(this.source))) return;
+    const backup = JSON.stringify(this.data);
+    let before: string | null = null;
+    let wrote = false;
+    try {
+      const stamp = Math.max(Date.now(), this.data.lastShift + 1);
+      before = localStorage.getItem(undo);
+      localStorage.setItem(undo, backup);
+      wrote = true;
+      if (!this.current()) return;
+      localStorage.setItem(key, JSON.stringify({ ...this.pending, lastShift: stamp }));
+      this.applying = true;
       this.stored = false;
-      window.location.reload();
     } catch {
       this.notice = '写入失败。可先把当前存档导出到本地。';
+    } finally {
+      // The backup may have fit even if the larger import didn't. Preserve
+      // the existing undo record when neither main nor backup has moved on.
+      if (wrote && !this.applying) {
+        try {
+          if (localStorage.getItem(key) === this.live && localStorage.getItem(undo) === backup) {
+            if (before === null) localStorage.removeItem(undo);
+            else localStorage.setItem(undo, before);
+          }
+        } catch {
+          this.notice = '备份写入受限，请先导出本页进度。';
+        }
+      }
     }
+    if (this.applying) window.location.reload();
   }
 }
