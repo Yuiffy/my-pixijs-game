@@ -1,3 +1,4 @@
+import { mediaConsole } from './screen-rig';
 import { diningRoom } from './dining-room';
 import { fittedPiece } from './home-sight';
 import { loftDetail, cookingSteam } from './loft-details';
@@ -6,7 +7,7 @@ import type { RecHall } from './rec-hall';
 import * as T from 'three';
 import { Reflector } from 'three/addons';
 import { panel } from './joinery';
-import { basic, blob, box, boxGeo, sign, std } from './materials';
+import { basic, blob, box, boxGeo, paint, sign, std } from './materials';
 import { wings, equipment, rise, stairZ, footBath } from './loft';
 import { displayCase } from './display-case';
 import { finishes } from './loft-decor';
@@ -165,21 +166,105 @@ function screen(g: T.Group, w: number, y: number, z: number, updates: Update[], 
   box(g, display.material, 0, y, z + 0.05, w * 0.963, h * 0.937, 0.009);
   box(g, mint, w * 0.43, y - h * 0.455, z + 0.058, 0.038, 0.018, 0.012);
 }
+// Inset diamonds, broken selvage and alternating warp. A single woven plane
+// stays clear of the movement and camera blockers on the way to the screen.
+function sittingRug(g: T.Group, m: HomeMaterials) {
+  const map = paint(768, 448, (ctx, w, h) => {
+    ctx.fillStyle = '#dfbc97';
+    ctx.fillRect(0, 0, w, h);
+    for (const [i, c] of ['#4a655c', '#f4dbb4', '#ae674b', '#4a655c'].entries()) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = i === 0 ? 8 : 3;
+      const d = 10 + i * 6;
+      ctx.strokeRect(d, d, w - d * 2, h - d * 2);
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(31, 31, w - 62, h - 62);
+    ctx.clip();
+    for (let i = -6; i <= 6; i++) for (let j = -4; j <= 4; j++) {
+      if ((i + j) % 2) continue;
+      ctx.save();
+      ctx.translate(w / 2 + i * 64, h / 2 + j * 52);
+      ctx.scale(1, 0.81);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = j % 2 ? '#ebcda9' : '#edd4b3';
+      ctx.fillRect(-42, -42, 84, 84);
+      ctx.strokeStyle = '#e2bc99';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-35, -35, 70, 70);
+      if (!j || !i) {
+        ctx.fillStyle = j ? '#b77b60' : '#819185';
+        ctx.fillRect(-13, -13, 26, 26);
+        ctx.fillStyle = '#f5d6a6';
+        ctx.fillRect(-7, -7, 14, 14);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    for (let i = 0; i < w; i += 3) {
+      ctx.fillStyle = '#361c0f17';
+      ctx.fillRect(i, 0, 1, h);
+      ctx.fillStyle = '#fff7e138';
+      ctx.fillRect(0, i, w, 1);
+    }
+  });
+  const rug = new T.Mesh(new T.PlaneGeometry(3.87, 2.27), new T.MeshStandardMaterial({ map, roughness: 1 }));
+  rug.rotation.x = -pi / 2;
+  rug.position.set(0.11, 0.021, 1.684);
+  g.add(rug);
+  const remote = node(g, -1.84, 0.82, 0.28);
+  remote.rotation.y = 0.095;
+  rounded(remote, dark, 0, 0, 0, 0.074, 0.026, 0.214, 0.009);
+  rod(remote, m.accent, 0, 0.013, 0.076, 0.012, 0.007, 'y');
+  for (const d of [-1, 1]) box(remote, pearl, d * 0.017, 0.014, 0.022, 0.019, 0.006, 0.039);
+}
 function living(g:T.Group, id:string, updates:Update[], games:RecHall, m:HomeMaterials) {
   if (id === 'sofa') {
-    rounded(g, m.trim, 0, 0.25, 0, 3.07, 0.36, 1.1);
-    for (let j = -1; j <= 1; j++) {
-      rounded(g, m.fabric, j * 0.88, 0.45, 0.06, 0.87, 0.15, 0.88);
-      rounded(g, m.fabric, j * 0.88, 0.82, -0.397, 0.86, 0.68, 0.27, 0.11).rotation.x = -0.13;
+    sittingRug(g, m);
+    // Four loose cushions. Their seams line up with the four real seat anchors.
+    rounded(g, m.oak, 0, 0.146, 0, 3.81, 0.094, 1.04);
+    rounded(g, m.trim, 0, 0.286, 0, 3.87, 0.246, 1.12);
+    rounded(g, m.trim, 0, 0.692, -0.48, 3.76, 0.813, 0.177);
+    for (let j = -1.5; j <= 1.5; j++) {
+      const x = j * 0.87;
+      rounded(g, m.fabric, x, 0.447, 0.079, 0.862, 0.15, 0.9);
+      rounded(g, m.trim, x, 0.451, 0.522, 0.797, 0.012, 0.014, 0.006);
+      const seatId = ['sofa3', 'sofa0', 'sofa1', 'sofa2'][j + 1.5];
+      const contact = blob(g, '#100702', 0.89, 0.696, 0.57);
+      contact.position.set(x, 0.526, 0.216);
+      const foot = blob(g, '#1b1210', 1.03, 0.76, 0.38);
+      foot.position.set(x, 0.026, 0.753);
+      updates.push((_, o) => {
+        const couple = o.has('film');
+        const seated = couple ? j === 0.5 || j === 1.5 : o.has(seatId);
+        contact.visible = seated;
+        foot.visible = seated;
+        contact.position.x = couple ? 0.435 + 0.304 * Math.sign(j - 1) : x;
+        foot.position.x = contact.position.x;
+      });
+      const pillow = node(g, x, 0.839, -0.345);
+      pillow.rotation.x = -0.155;
+      rounded(pillow, m.fabric, 0, 0, 0, 0.86, 0.696, 0.251, 0.11);
+      for (const i of [-1, 1]) {
+        rod(pillow, m.trim, i * 0.171, 0.054, 0.124, 0.02, 0.013, 'z');
+      }
     }
     for (const i of [-1, 1]) {
-      rounded(g, m.trim, i * 1.41, 0.52, 0, 0.22, 0.48, 1.09);
-      rounded(g, i === 1 ? m.accent : m.flax, i * 1.24, 0.73, -0.079, 0.22, 0.5, 0.51, 0.1).rotation.z = i * 0.27;
+      for (const j of [-1, 1]) rod(g, brass, i * 1.73, 0.074, j * 0.412, 0.048, 0.139, 'y');
+      rounded(g, m.trim, i * 1.848, 0.547, 0, 0.223, 0.518, 1.125, 0.099);
+      const side = node(g, i * 1.661, 0.765, -0.048);
+      side.rotation.z = -i * 0.277;
+      side.rotation.x = -0.228;
+      const cloth = i === 1 ? m.accent : m.flax;
+      rounded(side, cloth, 0, 0, 0, 0.217, 0.53, 0.487, 0.1);
+      for (const h of [0.074, 0.112]) rounded(side, m.trim, 0, h, 0, 0.22, 0.019, 0.49, 0.008);
     }
   }
   if (id === 'tv') {
     g.rotation.y = pi;
-    screen(g, 2.92, 1.54, -0.1, updates, games, true);
+    screen(g, 3.16, 1.63, 0.018, updates, games, true);
+    mediaConsole(g, games, updates);
     box(g, wood, 0, 0.3, 0, 3.21, 0.5, 0.69);
     for (const j of [-1, 0, 1]) {
       box(g, oak, j * 1.04, 0.3, 0.35, 1, 0.41, 0.03);
@@ -192,13 +277,24 @@ function living(g:T.Group, id:string, updates:Update[], games:RecHall, m:HomeMat
     box(g, dark, 0, 1.02, -0.68, 0.071, 0.46, 0.055);
     screen(g, 1.14, 1.352, -0.64, updates, games);
     box(g, dark, 0, 0.862, -0.18, 0.59, 0.04, 0.216);
-    for (let i = 0; i < 4; i++) box(g, [mint, lemon, hot, light][i], 0, 0.89, -0.24 + i * 0.042, 0.54, 0.012, 0.021);
+    const keys = node(g, 0, 0, 0);
+    for (let row = 0; row < 4; row++) {
+      const cap = [mint, light, light, lemon][row];
+      const z = -0.248 + row * 0.045;
+      for (let i = 0; i < 13; i++) {
+        if (row === 3 && i > 3 && i < 9) continue;
+        box(keys, i === 0 && row === 0 ? hot : cap, (i - 6) * 0.042, 0.89, z, 0.037, 0.013, 0.037);
+      }
+      if (row === 3) box(keys, mint, 0, 0.89, z, 0.203, 0.013, 0.037);
+    }
+    batch(keys);
     for (const i of [-1, 1]) {
       rounded(g, dark, 0.755 * i, 0.99, -0.655, 0.19, 0.34, 0.19);
       rod(g, mint, 0.755 * i, 1, -0.55, 0.066, 0.022, 'z');
       rod(g, dark, 0, 0.095, 0.39, 0.038, 0.75, 'x').rotation.y = (i * pi) / 4;
     }
-    ball(g, pearl, 0.43, 0.848, -0.16, 0.07).scale.set(0.75, 0.7, 1.2);
+    rounded(g, dark, 0.432, 0.85, -0.137, 0.233, 0.016, 0.259, 0.008);
+    ball(g, pearl, 0.395, 0.868, -0.078, 0.066).scale.set(0.75, 0.68, 1.2);
     rod(g, steel, 0, 0.232, 0.39, 0.064, 0.38);
     rounded(g, dark, 0, 0.46, 0.39, 0.63, 0.147, 0.58);
     rounded(g, fern, 0, 0.97, 0.7, 0.62, 0.97, 0.153);
@@ -565,11 +661,24 @@ function build(parent:T.Group, games:RecHall, m:HomeMaterials, scene:T.Scene) {
   const updates: Update[] = [];
   const empty = new Set<string>();
   loftDetail(furniture, 'loft', m, updates);
+  // Keep one fill on the non-culled shell. Hiding the TV cabinet when it is
+  // behind the camera must not switch off the light on the viewers' faces.
+  const spill = new T.PointLight(0xffffff, 0, 5.1, 2);
+  spill.position.set(35.4, 1.79, 5.467);
+  parent.add(spill);
+  const palette = [0xb4e8ff, 0xffeac2, 0xdfcbff, 0xffdc91, 0xffe5b5, 0x96c9ff, 0x99aaff, 0xffbdbe, 0x96eeff, 0xffdbc5];
   const vapor = cookingSteam(furniture, 44.175, 1.196, 6.235);
   updates.push((t, o) => vapor(t, o.has('cook')));
 
   return (save: Save, t: number, occupied: ReadonlySet<string> | undefined, px: number) => {
     furniture.visible = px > 10;
+    const { tv } = games;
+    const on = furniture.visible && save.homeTech.tv && tv.audience.length && Math.abs(px - 35.4) < 12;
+    if (on) {
+      const brightness = tv.event === 'scare' ? 1.75 : tv.kind === 'horror' ? 0.8 : tv.kind === 'drama' ? 2.23 : 2.67;
+      spill.color.setHex(palette[tv.channel] ?? 0xdbe8ff);
+      spill.intensity = brightness + 0.15 * Math.sin(tv.time * 3.4) + 0.063 * Math.sin(tv.time * 7.6);
+    } else spill.intensity = 0;
     if (!furniture.visible) return;
     spin(t);
     locked.visible = !save.homeTech.balcony;

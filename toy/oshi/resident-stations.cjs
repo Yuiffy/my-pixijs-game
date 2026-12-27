@@ -32,6 +32,8 @@ verify(
     };
     await approach();
     const spots = (await state()).house.choices.filter((s) => s.x > 17);
+    assert.equal(new Set(spots.map(q => q.id)).size, spots.length);
+    for (const id of ['sweep', 'wipe', 'mop', 'sofa3', 'pcGuest', 'ping3', 'ping4', 'dine3', 'microwave']) assert(spots.some(q => q.id === id));
     let throws = 0;
     const pictures = [
       'bed2',
@@ -50,6 +52,8 @@ verify(
       'cook',
     ];
     for (const s of spots) {
+      // The lap seat exists only with a human in the desk chair (living49).
+      if (s.id === 'pcGuest') continue;
       const aimed = await page.evaluate((id) => {
         const h = window.home(),
           q = h.choices.find((t) => t.id === id);
@@ -76,13 +80,16 @@ verify(
       if (aimed) throws++;
       await step(s.id === 'cat' ? 3540 : 1690);
       const house = (await state()).house;
-      assert.equal(house.staff[0].using, s.id, s.id);
+      if (['sweep', 'mop', 'wipe'].includes(s.act)) {
+        assert(house.chores.workers.some(w => w.role === 'sui' && w.tool === s.act), s.id);
+      } else assert.equal(house.staff[0].using, s.id, s.id);
       assert(!house.holding && !house.staff[0].tossing);
       if (pictures.includes(s.id)) await snap('resident-' + s.id);
       await approach();
     }
-    console.log('Completed', spots.length, 'resident handoffs,', throws, 'aimed throws');
-    assert.equal(spots.length, 33);
+    console.log('Completed', spots.length - 1, 'resident handoffs,', throws, 'aimed throws');
+    assert.equal(spots.length, 43);
+    assert(throws >= 36);
   },
   'dev',
   1200,

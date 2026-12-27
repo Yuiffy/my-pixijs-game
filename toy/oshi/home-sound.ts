@@ -1,4 +1,5 @@
 import { inBowl, isDrink, validMeal } from './provisions';
+import { screenSound } from './screen-sound';
 import { cookTime, mealTempo } from './supper';
 
 import type { House, Worker } from './house';
@@ -159,9 +160,11 @@ export class HomeSound {
       if (q.act === 'swing') this.rush(886, 199, 0.45, 0.116, -0.324, 0, 0.081);
     }
     const { games } = h;
+    const nearbyTV = clamp((10 - Math.hypot(p.x - 35.55, p.z - 4.44)) / 6, 0, 1);
+    screenSound(a, games.tv, nearbyTV);
     if (games.channel !== this.channel) {
       this.channel = games.channel;
-      this.rush(3011, 1203, 0.084, 0.156, 0.18);
+      if (nearbyTV) this.rush(3011, 1203, 0.084, 0.156 * nearbyTV, 0.18);
     }
     if (games.shots > this.sports && (games.game === 'pool' || games.game === 'ping')) {
       this.a.voice('triangle', games.game === 'ping' ? 674 : 820, 449, 0.073, 0.062, 0.147, 0, 0.001);

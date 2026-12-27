@@ -270,7 +270,7 @@ export class Together {
     this.reset();
     this.lastZoom = 0;
     h.clearHands();
-    release(w);
+    h.dismiss(w);
     this.active = {
       worker: w,
       plan,
@@ -293,8 +293,7 @@ export class Together {
     for (const v of h.staff.values()) {
       if (v === w || v.toss || h.spar?.has(v.actor) || h.finish?.has(v.actor)) continue;
       if ((v.visit && this.reserved(v.visit)) || (!v.route.length && this.reserved(v.actor) && v.job === '休息')) {
-        release(v);
-        h.places.delete(v.actor.role);
+        h.dismiss(v);
       }
     }
     h.ttl = 0;
@@ -443,6 +442,7 @@ export class Together {
     const { h } = this;
     const { key } = d.plan;
     this.pair.pose(h.puppet, d.worker.puppet, d.plan, d.time, d.event, d.count, Number.isFinite(d.end));
+    if (key === 'film' && h.lounge.freeHands) this.pair.stowRemote();
     if (!d.saved && d.time >= 1.535 && !Number.isFinite(d.end)) {
       d.saved = true;
       const s = h.g.save;
@@ -568,7 +568,7 @@ export class Together {
           ? tale[d.count % tale.length]
           : event < 3.42
             ? key === 'film'
-              ? ['柳江夜航', '五星商圈', '玩具世界', '街巷寻味'][this.h.games.channel]
+              ? this.h.games.tv.title
               : key === 'duet'
                 ? danceName(this.h.puppet)
                 : key === 'cakes'
@@ -599,6 +599,7 @@ export class Together {
     const { key } = d.plan;
     const r = d.worker.actor.role;
     if (d.onFoot) return `${d.plan.place === '身边' ? '靠近一点' : `去${d.plan.place}`} · ${names[r]}\u3000<kbd>E</kbd> 快进\u3000<kbd>F</kbd> 取消`;
+    if (key === 'film') return this.h.lounge.dateHint();
     const act =
       key === 'muse' && d.count % 2
         ? '换一种画法'

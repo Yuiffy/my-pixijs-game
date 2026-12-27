@@ -2,6 +2,14 @@
 
 第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
 
+## 第 49 版 · 客厅之夜
+
+- 二楼的「四人沙发」和「家庭影院」共用一台电视。坐下按 E 选座、邀请、选节目，按 C 切镜头。`living-room.ts` 共用播放时钟，`sofa-cast.ts` 提供个人偏好与台词，`sofa-pose.ts` 根据空位、邻座和片中事件生成姿势。亲吻邀请由 Q 回应。游戏内的双人相约沿用 M 节目、E 换台。
+- `screen-programs.ts` 管理四档城市节目、四部原创动画、两款同屏游戏和用户临时选取的影片。`screen-games.ts` 接收双人键盘和最多四个标准手柄的输入，空位由电脑控制。本地电影依浏览器解码，离开宿舍释放 URL，不分析内容。内置短片和比赛有定时反应。本地影片用 1 至 4 标记笑点、感动、惊吓、心动，0 撤销。标记附在本次播放的对象上，可随播放时间回放。
+- `home-seats.ts` 管理选座、暂离岗位、拼场、长按 T 让座和电脑椅换位。`household.ts` 安排室友自行相约。`home-lob.ts` 共用抛物线预览、实际飞行和设施预订，落点最远 18 米。`rec-hall.ts` 与 `sports-pose.ts` 驱动双打交替接球。
+- 「岗位」里可以安排厨师和清洁。`chores.ts` 驱动工具架、移动清扫和住客分区值班。`dinner-chef.ts` 分批送餐，`dinner-stories.ts` 管理餐桌对白和魔鬼辣聚餐。双卫建成后点螺蛳粉、麦辣鸡翅或蛋炒饭就能选加辣。
+- 从仓库根目录运行 `node toy/oshi/pack.cjs` 后，用 `node toy/oshi/名称.cjs` 验证。`living49` 检查节目、邀请、双打和让位，`gather49` 覆盖室友自发组局和中途离席，`recreation49` 验证抛送和双人相约，`screen49 --logic --room --team --video --menus --crowd` 检查游戏、手柄、播放和界面。`chores49` 检查清洁，`dinner49` 可选参数 `basic`、`chef`、`story`、`spice`、`dismiss`、`interrupt`、`mascot`。`lounge-walk49 --packed` 用正式离线包从主菜单走到四人同玩。
+
 ## 第 48 版 · 在家开饭，出门探店
 
 - 主菜单「出击补给」或家中 B → 战备，选择急救包或八种食物。`provisions.ts` 管理口味、使用时间、恢复量和连携效果。`meal-model.ts` 缓存食物模型，`meal-pose.ts` 按当前角色的嘴部位置驱动双手与餐具，`supper.ts` 分配住客的餐点和座位。`ration` 记随身物品，`supper` 记家中点餐，旧存档沿用急救包。

@@ -1,3 +1,4 @@
+import { LivingMenu } from './living-menu';
 import { Pantry, mealBadge, mealButton, initMeals, applyFoodSheet } from './pantry';
 import { dishes, recovery, specialty } from './provisions';
 import { description, epithet, prefix, report as findReport } from './finds';
@@ -75,6 +76,7 @@ const archive = new Archive(journal);
 let stagePreview: FanStage | undefined;
 let fitting: FittingRoom | undefined;
 let pantry: Pantry | undefined;
+let living: LivingMenu | undefined;
 function closePantry(apply = false) {
   if (!pantry) return;
   if (apply) {
@@ -256,6 +258,8 @@ function visitReport() {
 }
 function menu(mode: Mode) {
   pantry = undefined;
+  living = undefined;
+  house?.seats.cancel();
   if (fitting) {
     fitting.dispose();
     fitting = undefined;
@@ -278,8 +282,14 @@ function menu(mode: Mode) {
   plan = undefined;
   invited = undefined;
   const old = g.mode;
-  if (old === 'house' && mode !== 'house')homeSound.leave();
-  if (mode !== 'house' && mode !== 'base') house?.together.reset();
+  if (old === 'house' && mode !== 'house') {
+    homeSound.leave();
+    house?.games.tv.suspend();
+  }
+  if (mode !== 'house' && mode !== 'base') {
+    house?.together.reset();
+    house?.games.tv.clearFile();
+  }
   if (mode !== 'phone' && mode !== 'raid') receiver.stop();
   if (old === 'house' && mode !== 'house') house?.cancelThrow();
   g.mode = mode;
@@ -589,6 +599,7 @@ overlay.oninput = (e) => {
 overlay.onclick = (e) => {
   if (playing() && waiting) return;
   const b = e.target as HTMLButtonElement;
+  if (living) return living.click(b);
   if (pantry) {
     const item = b.closest<HTMLElement>('button');
     if (item?.hasAttribute('data-mealback')) closePantry();
@@ -1154,8 +1165,16 @@ function hudUpdate() {
   else show('quarry', '');
   $('vignette').style.boxShadow = p.blink > 0 ? 'inset 0 0 120px #fb392d97' : p.hp < 40 ? 'inset 0 0 80px #b8121266' : '';
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) house?.games.tv.suspend();
+});
 window.addEventListener('keydown', (e) => {
   if (!ready) return;
+  if (living) {
+    if (e.code.startsWith('Arrow')) e.preventDefault();
+    if (!e.repeat) living.key(e.code);
+    return;
+  }
   if (pantry) {
     if (e.code === 'Escape') closePantry();
     else if (e.code === 'Enter' && !e.repeat && !(document.activeElement instanceof HTMLButtonElement)) closePantry(true);
@@ -1351,7 +1370,7 @@ window.addEventListener('keydown', (e) => {
     menu('map');
     return;
   }
-  if (k === 'KeyM' || k === 'Tab') {
+  if ((k === 'KeyM' && g.mode !== 'house') || k === 'Tab') {
     const m = k === 'KeyM' ? 'map' : 'bag';
     if (g.mode === 'raid') menu(m);
     else if (g.mode === m) menu('raid');
@@ -1370,7 +1389,12 @@ window.addEventListener('keydown', (e) => {
       changeActivity = 0;
       return;
     }
-    if (house.together.key(k)) return;
+    if ((k === 'KeyE' && house.seats.panel) || (k === 'KeyM' && d?.plan.key === 'film' && !d.onFoot && !Number.isFinite(d.end))) {
+      menu('base');
+      living = new LivingMenu(overlay, house, () => menu('house'));
+      return;
+    }
+    if (house.lounge.key(k) || house.together.key(k)) return;
     if (k === 'CapsLock' && !e.repeat && !house.spar?.manual && !house.player.riding) {
       house.slow = !house.slow;
       house.say(house.slow ? '慢走 · 按住 Shift 仍可快跑' : '普通步速');
@@ -1403,6 +1427,7 @@ window.addEventListener('keydown', (e) => {
       menu('raid');
       return;
     }
+    if (house.chores.key(k, e.repeat)) return;
     if (house.traversalKey(k)) return;
     if (k === 'KeyF' && !house.using && (house.companion || house.resident) && house.decor.pick < 0) {
       house.beginGesture();
@@ -1443,6 +1468,7 @@ window.addEventListener('keyup', (e) => {
     if (house && g.mode === 'house' && house.decor.pick < 0 && !house.together.key('KeyP')) house.photo = true;
   }
   if (e.code === 'KeyF' && g.mode === 'raid' && g.outing.role) dateGesture(g, 'up');
+  if (e.code === 'KeyT') house?.seats.cancel();
   if (e.code === 'KeyF' && g.mode === 'house') {
     if (changeActivity >= 0) {
       changeActivity = -1;
@@ -1552,6 +1578,7 @@ function advance(dt: number) {
     for (let i = 0; i < n; i++) house.tick(dt / n);
     homeSound.tick(house);
     house.render();
+    house.lounge.showFeed($('homeHud'));
     const current = house.nearby;
     show('homePlace', `<small>柳州\u3000/\u30001207</small><br><b>${house.zone()}</b>`);
     show(
@@ -1559,8 +1586,8 @@ function advance(dt: number) {
       `<em>${save.bank}</em> 矿石\u3000${save.alloy} 合金\u3000<small>+${Math.round(rates(save)[1] * 60)} 矿 / 分</small>`,
     );
     const evening = house.together.active;
-    $('homeHud').classList.toggle('together', !!evening);
-    const caption = house.together.caption();
+    $('homeHud').classList.toggle('together', !!evening || house.lounge.hasScreen);
+    const caption = house.lounge.caption() || house.together.caption();
     $('homeCaption').hidden = !caption;
     show('homeCaption', caption);
     const life = house.lifeTip();
@@ -1568,13 +1595,14 @@ function advance(dt: number) {
       house.decor.pick >= 0
         ? house.decor.tip(house.player)
         : life || (current ? `<kbd>E</kbd> ${current.label}` : house.decor.tip(house.player));
-    $('homeHint').hidden = house.decor.pick >= 0 || !!evening || house.player.riding || !!house.using || !!house.spar?.manual;
+    $('homeHint').hidden = house.chores.active || house.decor.pick >= 0 || !!evening || house.player.riding || !!house.using || !!house.spar?.manual;
+    const spare = house.resident && !life.includes('<kbd>T</kbd>') ? house.option() : undefined;
     const hint = house.companion
-      ? (house.holding ? '走近家具再放下即可安置' : house.slow ? 'CapsLock 恢复步速 · 走近家具松手即可安置' : 'CapsLock 慢走 · 走近家具松手即可安置')
+      ? (house.holding ? (house.throwPower > 0 ? '绿圈落地后使用设施 · 金圈自由落地' : '长按左键抛远 · 对准家具可直接安置') : house.slow ? 'CapsLock 恢复步速 · 走近家具松手即可安置' : 'CapsLock 慢走 · 走近家具松手即可安置')
       : house.resident
         ? (save.homeTech.spar ? 'R 切磋 · Shift+R 街战\u3000' : '') +
           (current ? `E ${current.label}` : 'E 相约') +
-          (house.option() ? `\u3000T ${house.option()?.label || ''}` : '')
+          (spare ? `\u3000T ${spare.label}` : '')
         : life && current
           ? `E ${current.label}`
           : `WASD ${house.slow ? "慢走" : "走动"}\u3000CapsLock ${house.slow ? "恢复步速" : "慢走"}\u3000${leapKeys(g)}\u3000B 管理`;
@@ -1631,7 +1659,7 @@ Object.assign(window, {
         floorPlan: plan?.text(),
         fanPreview: stagePreview?.text(),
         fitting: fitting?.text(),
-        pantry: pantry && { atHome: pantry.eating, choice: pantry.choice },
+        pantry: pantry && { atHome: pantry.eating, choice: pantry.choice, hot: pantry.hot },
         provision: recovery(g),
         benefits: g.benefits,
         held: g.held,

@@ -16,6 +16,7 @@ import {
   Job,
   jobInfo,
   jobs,
+  stations,
   skill,
   purchasable,
   rates,
@@ -147,7 +148,7 @@ export class Workshop {
     const team = s.owned.filter((r) => !this.specialty || skill[r] === jobs[this.specialty]);
     const filters =
       s.owned.length > 7
-        ? `<div class="teamFilters">${jobs.map((j, i) => `<button data-duty="${i}" class="${this.specialty === i ? 'selected' : ''}" ${i && !s.owned.some((r) => skill[r] === j) ? 'disabled' : ''}>${i ? j : '全部'}${i ? '' : ` ${s.owned.length}`}</button>`).join('')}</div>`
+        ? `<div class="teamFilters">${stations.map((j, i) => `<button data-duty="${i}" class="${this.specialty === i ? 'selected' : ''}" ${i && !s.owned.some((r) => skill[r] === j) ? 'disabled' : ''}>${i ? j : '全部'}${i ? '' : ` ${s.owned.length}`}</button>`).join('')}</div>`
         : '';
     const face = (r: Role) => `<img class="member" src="${headshot(r)}" alt="" draggable="false">`;
     const staff = team
@@ -166,7 +167,7 @@ export class Workshop {
           const closed = !available(s, j);
           const busy = !!i && plan.leads[i] && plan.leads[i] !== r;
           const txt =
-            (i ? j : '闲逛') + (skill[r] === j ? ' ★' : '') + (closed ? ' · 待扩租' : busy ? ' · 换班' : '');
+            (i ? j : '闲逛') + (skill[r] === j ? ' ★' : '') + (closed ? (j === '清洁' ? ' · 需二楼' : ' · 待扩租') : busy ? ' · 换班' : '');
           return `<option ${state === j ? 'selected ' : ''}${closed ? 'disabled' : ''} value="${j}">${txt}</option>`;
         });
         if (auto) options.splice(
@@ -246,8 +247,10 @@ export class Workshop {
     } else if (data.park !== undefined) {
       if (!park(this.s, data.park)) return true;
     } else if (data.tech !== undefined) {
-      if (!unlockTech(this.s, Number(data.tech))) return true;
-    } else if (data.shift !== undefined) schedule(this.s, Number(data.shift));
+      const index = Number(data.tech);
+      if (!unlockTech(this.s, index)) return true;
+      if (techNodes[index].id === 'loft' && this.s.rota) schedule(this.s);
+    } else if (data.rota !== undefined) schedule(this.s, Number(data.rota));
     else if (data.ore !== undefined && oreFloors.includes(Number(data.ore))) this.s.oreFloor = Number(data.ore);
     else if (data.alloy !== undefined && alloyFloors.includes(Number(data.alloy))) this.s.alloyFloor = Number(data.alloy);
     else if (data.support && this.s.owned.includes(data.support as Role)) this.s.support = data.support as Role;

@@ -92,7 +92,7 @@ export function plans(s: Save) {
         pi,
         point(35.02, 4.09),
         point(36.08, 4.09),
-        ['sofa0', 'sofa1', 'sofa2'],
+        ['sofa0', 'sofa1', 'sofa2', 'sofa3'],
         0.5,
       );
     if (tech.balcony) add('lights', '二楼露台', 33.78, -6.09, 0, point(34.22, -6.358), point(33.34, -6.358), ['look']);

@@ -170,7 +170,7 @@ export class Offers {
         !w.rest &&
         !w.visit &&
         !w.toss &&
-        !h.petting(w) &&
+        !h.busy(w) &&
         !h.social.has(w) &&
         !h.spar?.has(a) &&
         !h.finish?.has(a) &&

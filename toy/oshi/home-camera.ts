@@ -73,14 +73,15 @@ export function homeCamera(
   if (act === 'pool' || act === 'ping') {
     // Keep both rails visible, bias framing slightly towards the active end.
     const pool = act === 'pool';
-    const side = id.endsWith('2') ? 1 : -1;
-    const az = (pool ? 0.54 : Math.PI - 0.44) * side + orbit;
-    const height = clamp((pool ? 2.98 : 1.96) + pitch * 2.5, 1.05, 3.55);
+    const side = /[24]$/.test(id) ? 1 : -1;
+    const doubles = !pool && games?.doubles;
+    const az = (pool ? 0.54 : Math.PI - (doubles ? 0.23 : 0.44)) * side + orbit;
+    const height = clamp((pool ? 2.98 : doubles ? 2.34 : 1.96) + pitch * 2.5, 1.05, 3.55);
     const at = pool ? games?.railPoint : undefined;
     const cz = pool ? -3.75 : 3.8;
     const cx = 62 + (at ? at.x * 0.17 : side * 0.46);
     const d = Math.min(
-      3.95,
+      doubles ? 4.27 : 3.95,
       Math.abs(3.48 / Math.sin(az)),
       Math.abs((Math.cos(az) > 0 ? 6.66 - cz : -6.66 - cz) / Math.cos(az)),
     );

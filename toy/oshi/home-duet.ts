@@ -425,6 +425,9 @@ export class Duet {
     for (const d of [-1, 1]) tile(this.remote, porcelain, 0.015 * d, 0.014, 0.026, 0.014, 0.006, 0.022, 0.002);
     this.root.visible = false;
   }
+  stowRemote() {
+    this.remote.visible = false;
+  }
   hide() {
     this.root.visible = false;
     this.frame = undefined;

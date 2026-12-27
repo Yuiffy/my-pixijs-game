@@ -15,6 +15,7 @@ const lines = {
   film: ['一起看电视', '我也想看这个。', '上次我们看到哪儿啦？'],
   dance: ['一起跳舞', '这一支我也会！', '跟上啦。'],
   pool: ['切磋台球', '就差这颗了。', '看我的。'],
+  pc: ['共用电脑', '这关我陪你过。', '往左一点，就快了！'],
   ping: ['打乒乓球', '来一局？', '接好了！'],
 } as const;
 type ActivityKey = keyof typeof lines;
@@ -32,11 +33,13 @@ type Gathering = {
 type Choice = { key: ActivityKey; place: Spot[]; plan?: ScenePlan };
 function common(spot: Spot): ActivityKey | undefined {
   if (spot.act === 'tea' || spot.act === 'dance' || spot.act === 'ping' || spot.act === 'pool') return spot.act;
+  if (spot.act === 'pc') return 'pc';
   if (spot.id.startsWith('sofa')) return 'film';
   if (spot.id.startsWith('lounge')) return 'chat';
 }
 function matches(a: Spot, b: Spot) {
   if (a.id === b.id || !common(a) || common(a) !== common(b)) return false;
+  if (a.act === 'ping') return /[24]$/.test(a.id) !== /[24]$/.test(b.id);
   if (a.act === 'tea') return a.id.replace(/r$/, '') === b.id.replace(/r$/, '');
   if (a.act === 'sit') return range(a, b) < 1.36;
   return true;
@@ -68,12 +71,7 @@ export class Household {
       h.staff.get(a.role) !== w ||
       (h.g.save.jobs[a.role] || '休息') !== '休息' ||
       !!h.helpers.helpers[a.role] ||
-      !!w.toss ||
-      h.companion === w ||
-      h.together.active?.worker === w ||
-      h.spar?.has(a) ||
-      h.finish?.has(a) ||
-      h.petting(w)
+      h.busy(w)
     );
   }
   private available(w: Worker, join: boolean) {
@@ -134,12 +132,18 @@ export class Household {
     this.groups.push({ ...choice, invited, workers, player, arrival: h.time, duration: 21 + ((this.round * 11) % 17) });
     return true;
   }
-  private drop(g: Gathering) {
+  private drop(g: Gathering, leaving?: Worker) {
     this.duos.get(g.key)?.hide();
     for (const [i, w] of g.workers.entries()) {
       if (w.visit !== g.place[i] || w.manual || w.toss) continue;
       // A resident who was already seated before the player remains there.
       if (!g.invited[i]) continue;
+      // One person leaving a shared activity shouldn't pull the others
+      // out of their chairs. Staged duets need both participants.
+      if (leaving && w !== leaving && !g.plan) {
+        w.rest = Math.min(w.rest, Math.max(12, g.duration - (this.h.time - (g.start ?? this.h.time))));
+        continue;
+      }
       if (g.player && isHere(w)) {
         w.rest = 8.6;
         continue;
@@ -162,6 +166,13 @@ export class Household {
         (g.start === undefined ? h.time - g.arrival < 34 : h.time - g.start < g.duration);
       if (!ok) this.drop(g);
       return ok;
+    });
+  }
+  release(worker: Worker) {
+    this.groups = this.groups.filter((g) => {
+      if (!g.workers.includes(worker)) return true;
+      this.drop(g, worker);
+      return false;
     });
   }
   reset() {
@@ -189,14 +200,14 @@ export class Household {
       return;
     }
     const key = common(q);
-    if (!key || q === this.tried || h.time - h.startedUsing < 1.67 || h.time < this.nextJoin) return;
+    if (h.seats.curated || !key || q === this.tried || h.time - h.startedUsing < 1.67 || h.time < this.nextJoin) return;
     this.nextJoin = h.time + 2.1;
     if (h.time - h.startedUsing > 15) {
       this.tried = q;
       return;
     }
     const options = h.choices
-      .filter((b) => matches(q, b) && !h.together.reserved(b))
+      .filter((b) => matches(q, b) && !h.together.reserved(b) && h.seats.compatible(b))
       .sort((a, b) => range(a, q) - range(b, q));
     const crew = Array.from(h.staff.values());
     for (const b of options) {
@@ -208,7 +219,7 @@ export class Household {
     }
     for (const b of options) {
       if (crew.some((w) => w.visit?.id === b.id)) continue;
-      const guest = this.volunteers(b, true)[0];
+      const guest = this.volunteers(b, true, key === 'ping' || key === 'pool').find(w => h.availableFor(w, b));
       if (guest && this.add({ key, place: [b] }, [guest], q)) {
         this.tried = q;
         return;
@@ -237,17 +248,18 @@ export class Household {
     const present = h.choices.filter(
       (q) => !h.together.reserved(q) && common(q) && !crew.some((w) => w.visit?.id === q.id),
     );
-    for (const key of ['tea', 'film', 'chat', 'dance', 'pool', 'ping'] as const) {
+    for (const key of ['tea', 'film', 'chat', 'dance', 'pool', 'ping', 'pc'] as const) {
       const free = present.filter((q) => common(q) === key);
       const first = free.find((q) => free.some((r) => matches(q, r)));
       if (first) choices.push({ key, place: [first, free.find((q) => matches(first, q))!] });
     }
-    const preferred = ['drinks', 'supper', 'tea', 'film', 'lights', 'chat', 'dance', 'ping', 'pool'] as const;
+    const preferred = ['drinks', 'supper', 'tea', 'film', 'lights', 'chat', 'dance', 'ping', 'pool', 'pc'] as const;
     const rank = (q: Choice) => (preferred.indexOf(q.key) - this.round + preferred.length) % preferred.length;
     for (const choice of choices.sort((a, b) => rank(a) - rank(b))) {
       const { key, place } = choice;
       if (
         this.groups.some((g) => g.key === key) ||
+        (h.using && h.seats.curated && common(h.using) === key) ||
         place.some((q) => h.together.reserved(q) || range(q, h.player) < 1.1) ||
         (h.using && reserved(place, h.using)) ||
         crew.some((w) => w.visit && reserved(place, w.visit))
@@ -255,11 +267,31 @@ export class Household {
       const first = this.volunteers(
         place[0],
         false,
-        key === 'supper' || key === 'drinks' || key === 'pool' || key === 'ping',
+        key === 'supper' || key === 'drinks' || key === 'pool' || key === 'ping' || key === 'pc',
       )[0];
       if (!first) continue;
       const second = this.volunteers(place[1], false, key === 'ping' || key === 'pool').find((w) => w !== first);
-      if (!second || !this.add(choice, [first, second])) continue;
+      if (!second) continue;
+      const guests = [first, second];
+      if (key === 'ping' && !h.using?.id.startsWith('ping')) {
+        const sidelines = present.filter(q => q.id === 'ping3' || q.id === 'ping4');
+        const bench = this.volunteers(place[0], false, true).filter(w => !guests.includes(w));
+        if (sidelines.length === 2 && bench.length >= 2 && sidelines.every(q => !place.includes(q) && range(q, h.player) > 1.1)) {
+          guests.push(...bench.slice(0, 2));
+          place.push(...sidelines);
+        }
+      }
+      if ((key === 'film' || key === 'dance') && (!h.using || common(h.using) !== key)) {
+        const others = present.filter(q => common(q) === key && !place.includes(q) && range(q, h.player) > 1.1);
+        for (const q of others) {
+          if (guests.length >= 4 || crew.some(w => w.visit && reserved([q], w.visit))) continue;
+          const extra = this.volunteers(q, false).find(w => !guests.includes(w) && h.availableFor(w, q));
+          if (!extra) break;
+          guests.push(extra);
+          place.push(q);
+        }
+      }
+      if (!this.add(choice, guests)) continue;
       this.round = (preferred.indexOf(key) + 1) % preferred.length;
       return true;
     }
@@ -288,6 +320,11 @@ export class Household {
         }
         continue;
       }
+      if (g.start === undefined && key === 'film' && h.g.save.homeTech.tv) {
+        // Stay for the rest of the feature, including the score screen.
+        const { tv } = h.games;
+        g.duration = Math.max(g.duration, Math.min(62, tv.duration - tv.time + 3.3));
+      }
       g.start ??= h.time;
       const t = h.time - g.start;
       if (plan) {
@@ -301,7 +338,7 @@ export class Household {
         duo.pose(a.puppet, b.puppet, plan, t, action, 0);
         continue;
       }
-      if (key === 'pool' || key === 'ping' || key === 'dance') continue;
+      if (key === 'pool' || key === 'ping' || key === 'dance' || key === 'film' || key === 'pc') continue;
       const pair = player ? [workers[0].puppet, h.puppet] : workers.map((w) => w.puppet);
       for (const [i, b] of pair.entries()) {
         const o = pair[1 - i];

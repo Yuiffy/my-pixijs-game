@@ -1,7 +1,7 @@
 import type { Save } from './game';
 import { names } from './entity';
 import {
-  jobs,
+  stations as jobs,
   shifts,
   oreFloors,
   alloyFloors,
@@ -82,7 +82,7 @@ export function factory(s: Save) {
       ? `<button id="autoTeam" class="${s.autoTeam ? 'selected' : ''}">自动协作 · ${s.autoTeam ? `${plan.total} 人` : '关'}</button>`
       : '';
   const tabs = shifts
-    .map((v, i) => `<button data-shift="${i}" class="${i === s.rota ? 'selected' : ''}">${v.name}</button>`)
+    .map((v, i) => `<button data-rota="${i}" class="${i === s.rota ? 'selected' : ''}">${v.name}</button>`)
     .join('');
   return (
     `<div class="factory"><div class="shifts">${tabs}${teamwork}</div><p>${chosen.tip}${

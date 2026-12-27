@@ -22,6 +22,15 @@ section.pantrySheet{display:grid;grid-template-columns:1.35fr 1fr;width:min(990p
 .dishStats span{display:block;font-size:12px;color:#99b8c6;margin-bottom:5px}
 .dishStats b{font-size:clamp(14px,1.8vw,22px);white-space:nowrap;color:var(--mint);font-variant-numeric:tabular-nums}
 .dishStats i{display:inline;height:auto;background:none;box-shadow:none;font-size:11px;margin-left:5px;font-style:normal}
+.platter .chilli{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:clamp(12px,1.8vh,15px);line-height:1.3;padding:7px 10px;color:#ffd9b6;background:#472a2966;border:1px solid #a15d4580;border-radius:6px;margin-top:1.1vh}
+.platter .chilli:has(:checked){background:#733b2e81;border-color:#f1865d}
+.platter .chilli:has(:disabled){opacity:.72;cursor:default}
+.platter .chilli input{accent-color:#fe8961;cursor:inherit;width:15px;height:15px;margin:0}
+.platter .chilli span{margin-left:auto;font-size:12px;color:#f2b89f}
+.platter:has(.chilli) .dishPhoto{width:min(19vh,19vw,190px);margin-bottom:.8vh}
+.platter:has(.chilli) .diners{margin-top:1vh;max-height:clamp(107px,18.6vh,144px)}
+@media(max-width:800px){.platter .chilli{padding:5px 4px;gap:3px}.platter .chilli span{font-size:10px}.platter .chilli svg{display:none}}
+@media(max-height:610px){.platter:has(.chilli) .dishPhoto{width:14vh}}
 .platter footer{position:static;letter-spacing:0;text-shadow:none;margin-top:auto}
 .platter footer span{font-size:12px;color:#a4bfce}
 .platter button[data-mealapply]{background:var(--accent);color:#152536;font-size:17px;width:100%;margin:1.4vh 0 0;padding:clamp(9px,1.7vh,17px);border:0}

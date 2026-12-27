@@ -36,8 +36,7 @@ export function nextSeat(h: House, w?: Worker) {
 }
 export function canJoin(h: House, w: Worker) {
   const r = w.actor.role;
-  return !h.companion && !h.spar?.has(w.actor) && !h.finish?.has(w.actor) &&
-    !h.social.has(w) && !h.petting(w) && !w.toss && w.visit?.act !== 'dine' && !h.together.active &&
+  return !h.companion && !h.busy(w) && !h.social.has(w) && w.visit?.act !== 'dine' && !h.together.active &&
     !(w.visit && w.manual) && !(w.visit && ['shower', 'wc'].includes(w.visit.act)) &&
     (h.g.save.jobs[r] || '休息') === '休息' && !h.helpers.helpers[r];
 }

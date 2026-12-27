@@ -27,6 +27,7 @@ export const hobbies: Record<Activity, string> = {
   pool: '台球',
   ping: '乒乓球',
   mop: '拖地',
+  wipe: '擦墙',
   sweep: '扫地',
   read: '阅读',
   feed: '喂鱼',

@@ -1,30 +1,28 @@
 process.env.FIXED = '40';
 const {
-  Game,
   fresh,
   readSave,
-  production,
   schedule,
-  worker,
   roster,
   skill,
   available,
-  jobs,
+  shifts,
   place,
   buy,
   offline,
 } = require('./sim.cjs');
 const check = require('node:assert/strict');
+
 let patterns = 0;
 for (let n = 0; n < 128; n++) {
-  const owned = roster.filter((_, i) => (n >> i) & 1);
-  for (let room = 0; room < 3; room++)
-    for (let rota = 1; rota < 4; rota++) {
+  const owned = roster.filter((_, i) => Math.floor(n / 2 ** i) % 2);
+  for (let room = 0; room < 3; room++) {
+    for (let rota = 1; rota < shifts.length; rota++) {
       const s = { ...fresh(), room, owned, bank: 600, alloy: 7 };
       schedule(s, rota);
       const active = Object.values(s.jobs).filter((v) => v !== '休息');
       check.equal(new Set(active).size, active.length);
-      check.equal(active.length, Math.min(owned.length, jobs.slice(1).filter((j) => available(s, j)).length));
+      check.equal(active.length, Math.min(owned.length, shifts[rota].order.filter((j) => available(s, j)).length));
       for (const r of owned) if (active.includes(skill[r])) check.equal(s.jobs[r], skill[r]);
       const b = readSave(s);
       check.deepEqual(b.jobs, s.jobs);
@@ -40,8 +38,9 @@ for (let n = 0; n < 128; n++) {
       }
       patterns++;
     }
+  }
 }
-console.log('Checked ' + patterns + ' resident, room and shift combinations');
+console.log(`Checked ${patterns} resident, room and shift combinations`);
 const s = {
   ...fresh(),
   bank: 210,
@@ -60,9 +59,10 @@ check.equal(s.alloy, 10);
 check.equal(s.blades, 3);
 check.equal(readSave({ ...s, oreFloor: -500, alloyFloor: 8482 }).alloyFloor, 0);
 const { verify } = require('./verify.cjs');
+
 verify(async ({ page, assert, step, state, snap }) => {
   const key = (k) => page.keyboard.press(k);
-  await page.evaluate(() =>
+  await page.evaluate(() => {
     localStorage.setItem(
       'oshi.wuxing.1',
       JSON.stringify({
@@ -72,11 +72,16 @@ verify(async ({ page, assert, step, state, snap }) => {
         runs: 2,
         owned: ['shiori', 'nana', 'otter', 'mofu', 'sui', 'nagisa', 'mizuki'],
       }),
-    ),
-  );
+    );
+  });
   await page.reload();
-  await page.click('#base');
-  await step(320);
+  const enter = async () => {
+    await page.click('#base');
+    await step(20);
+    await page.waitForFunction(() => !JSON.parse(window.render_game_to_text()).loading, undefined, { polling: 100 });
+    await step(320);
+  };
+  await enter();
   await key('b');
   const rig = page.locator('[data-buy="rig"]');
   assert(await rig.isDisabled());
@@ -84,7 +89,7 @@ verify(async ({ page, assert, step, state, snap }) => {
   assert(!(await rig.isDisabled()));
   await snap('income');
   await page.click('[data-tab="6"]');
-  await page.click('[data-shift="2"]');
+  await page.click('[data-rota="2"]');
   await page.click('[data-ore="90"]');
   await page.click('[data-alloy="5"]');
   await step(700);
@@ -110,7 +115,7 @@ verify(async ({ page, assert, step, state, snap }) => {
   await snap('factoryPause');
   await key('b');
   await page.reload();
-  await page.click('#base');
+  await enter();
   await key('b');
   const after = await state();
   assert.equal(after.save.rota, 2);
@@ -121,7 +126,7 @@ verify(async ({ page, assert, step, state, snap }) => {
   assert.equal((await state()).save.rota, 0);
   assert.equal((await state()).save.jobs.otter, '采矿');
   await page.click('[data-tab="6"]');
-  await page.click('[data-shift="1"]');
+  await page.click('[data-rota="1"]');
   assert.equal((await state()).save.jobs.sui, '采矿');
   assert.equal((await state()).save.jobs.otter, '搬运');
   console.log('Manual jobs, automatic rearrangement, reserves, pause, reload OK');

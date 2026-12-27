@@ -5,7 +5,10 @@ import type { Role, Save } from './game';
 
 export const potential = (s:Save, r:Role) => Math.max(0, (s.arrivals[roster.indexOf(r)] || 0) - 1);
 
-export const jobs = ['休息', '采矿', '搬运', '冶炼', '制造', '医务', '侦察', '回收'] as const;
+// Preserve the existing machine and progress indices. Household work takes
+// place in the room and does not generate resources while the game is closed.
+export const stations = ['休息', '采矿', '搬运', '冶炼', '制造', '医务', '侦察', '回收'] as const;
+export const jobs = [...stations, '厨师', '清洁'] as const;
 export type Job = (typeof jobs)[number];
 export const skill: Partial<Record<Role, Job>> = {
   sui: '采矿',
@@ -17,7 +20,7 @@ export const skill: Partial<Record<Role, Job>> = {
   mofu: '回收',
   ...guestField((guest) => guest.job),
 };
-export const roomNeeded = [0, 0, 0, 1, 1, 0, 2, 2];
+export const roomNeeded = [0, 0, 0, 1, 1, 0, 2, 2, 0, 0];
 export const jobInfo = [
   '闲逛，不参与自动协作',
   '自动产矿，矿机等级提高产量',
@@ -27,6 +30,8 @@ export const jobInfo = [
   '每 40 秒制成 1 包出战药品',
   '每 50 秒准备一次开局全图侦察',
   '回收旧零件，不消耗矿石也能产合金',
+  '下厨做好饭，给忙着工作的住客送餐',
+  '从二楼卫生间旁取工具，轮流扫地、拖地和擦墙',
 ];
 export const defaults = () => ({
   deep: 0,
@@ -76,6 +81,7 @@ export const defaults = () => ({
   homeLight: 0,
 });
 export function available(s: Save, j: Job) {
+  if (j === '清洁') return !!s.homeTech.loft;
   return s.room >= roomNeeded[jobs.indexOf(j)];
 }
 export function worker(s: Save, j: Job) {
@@ -106,6 +112,11 @@ export const shifts: { name: string; order: Job[]; tip: string }[] = [
     name: '补给优先',
     order: ['医务', '侦察', '采矿', '冶炼', '制造', '回收', '搬运'],
     tip: '优先准备医疗和侦察，人数不足时矿机可能停工。',
+  },
+  {
+    name: '生活优先',
+    order: ['采矿', '厨师', '清洁', '搬运', '回收', '冶炼', '医务', '制造', '侦察'],
+    tip: '保留一人采矿，接着安排厨师和清洁。扩建二楼后开启清洁。',
   },
 ];
 export const oreFloors = [0, 30, 90, 180];
@@ -177,10 +188,10 @@ export function teams(s: Save) {
         let i = jobs.indexOf(skill[r] || '休息');
         if (helpers[r]) continue;
         if (!pass) {
-          if (!leads[i] || count[i] >= 2) continue;
+          if (i >= stations.length || !leads[i] || count[i] >= 2) continue;
         } else {
           i = 0;
-          for (let j = 1; j < jobs.length; j++) if (leads[j] && count[j] < 2 && (!i || count[j] < count[i])) i = j;
+          for (let j = 1; j < stations.length; j++) if (leads[j] && count[j] < 2 && (!i || count[j] < count[i])) i = j;
           if (!i && leads[2]) i = 2;
           if (!i) continue;
         }

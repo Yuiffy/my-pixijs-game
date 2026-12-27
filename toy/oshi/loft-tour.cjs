@@ -31,11 +31,21 @@ verify(
     await step(160);
     await snap('loftCollection');
     const spots = (await state()).house.choices.filter((q) => q.x > 17);
-    assert.equal(spots.length, 33);
+    assert.equal(spots.length, 43);
+    assert.equal(new Set(spots.map(q => q.id)).size, spots.length);
     for (const q of spots) {
-      await visit(q.x, q.z, q.yaw, 0.23);
+      // Guest seats are exercised with a full household in living49.
+      if (['pcGuest','ping3','ping4'].includes(q.id)) continue;
+      await visit(q.x, q.z, q.act === 'wc' ? 0 : q.yaw, 0.23);
       await page.keyboard.press('t');
       await step(620);
+      if (['sweep', 'mop', 'wipe'].includes(q.act)) {
+        assert.equal((await state()).house.chores.tool, q.act);
+        await page.keyboard.press('f');
+        await step(120);
+        assert(!(await state()).house.chores.tool);
+        continue;
+      }
       assert.equal((await state()).house.action, q.id);
       if (q.id === 'cat' || q.id === 'pole') await step(1900);
       await snap('loft-' + q.id);

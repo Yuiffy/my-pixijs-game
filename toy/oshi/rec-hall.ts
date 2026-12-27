@@ -1,4 +1,5 @@
 import type { Spot } from './loft';
+import { Screen } from './screen-programs';
 import { clamp } from './world';
 
 const makeBall = (x: number, z: number) => ({ x, z, vx: 0, vz: 0, hidden: false });
@@ -57,7 +58,9 @@ export class RecHall {
     let tables = automatic.get(this);
     if (!tables) automatic.set(this, (tables = new Map()));
     for (const game of ['pool', 'ping'] as const) {
-      const anchor = spots.includes(game) ? game : spots.includes(`${game}2`) ? `${game}2` : '';
+      const anchor = spots.includes(game) ? game : spots.includes(`${game}2`) ? `${game}2` :
+        game === 'ping' ? spots.find(id => id === 'ping3' || id === 'ping4') : '';
+      if (game === 'ping' && this.game === game) this.lineup(spots);
       if (!anchor || this.game === game) {
         tables.delete(game);
         continue;
@@ -68,7 +71,11 @@ export class RecHall {
         cpu.start({ act: game, id: anchor, label: '' });
         cpu.delay = 1.2;
       }
-      if (!spots.includes(cpu.anchor)) cpu.anchor = anchor;
+      if (!spots.includes(cpu.anchor)) {
+        cpu.anchor = anchor;
+        if (game === 'ping') cpu.dir = /[24]$/.test(anchor) ? -1 : 1;
+      }
+      if (game === 'ping') cpu.lineup(spots);
       cpu.tick(dt, noKeys);
       cpu.delay -= dt;
       if (game === 'pool' && cpu.delay < 0 && !cpu.rolling && cpu.crouch > 0.96) {
@@ -79,6 +86,17 @@ export class RecHall {
     }
   }
 
+  // Each end has a serving order. The next return rotates partners, and
+  // the off-ball player makes space instead of duplicating the same swing.
+  partners: string[] = [];
+  rivals: string[] = [];
+  private lineup(spots: string[]) {
+    const ids = ['ping', 'ping2', 'ping3', 'ping4'].filter(id => id !== this.anchor && spots.includes(id));
+    this.partners = [this.anchor, ...ids.filter(id => (/[24]$/.test(id) ? -1 : 1) === this.dir)];
+    this.rivals = ids.filter(id => !this.partners.includes(id));
+  }
+  get doubles() { return this.partners.length > 1 || this.rivals.length > 1; }
+  get assist() { return this.partners.length > 1 && this.score % 2 === 0 && this.rally; }
   game = '';
   anchor = '';
   balls = rack(1);
@@ -95,6 +113,7 @@ export class RecHall {
   elapsed = 0;
   swing = 0;
   channel = 0;
+  tv = new Screen((i) => { this.channel = i; });
   playing = false;
   basket = 0.5;
   star = 0.5;
@@ -121,7 +140,9 @@ export class RecHall {
     this.game = q && ['pool', 'ping', 'spar', 'pc'].includes(q.act) ? q.act : '';
     if (q?.id.startsWith('sofa') && q.label === '看电视') this.game = 'tv';
     this.playing = false;
-    this.dir = this.anchor.endsWith('2') ? -1 : 1;
+    this.dir = /[24]$/.test(this.anchor) ? -1 : 1;
+    this.partners = [];
+    this.rivals = [];
     this.aim = this.dir < 0 ? Math.PI : 0;
     this.shots = 0;
     this.score = 0;
@@ -140,9 +161,9 @@ export class RecHall {
     this.crouch = 0;
     this.pending = 0;
   }
-  hit() {
+  hit(partner = false) {
     if (this.game === 'tv') {
-      this.channel = (this.channel + 1) % 4;
+      this.tv.hit();
       return;
     }
     if (this.game === 'pc') {
@@ -178,6 +199,7 @@ export class RecHall {
       this.shots++;
       this.message = '';
     } else if (this.game === 'ping') {
+      if (this.assist && !partner) return;
       if (!this.rally) {
         this.score = 0;
         this.rally = true;
@@ -229,7 +251,8 @@ export class RecHall {
       }
     } else if (this.game === 'ping' && this.rally) {
       this.phase += dt * Math.min(2.45, 1.28 + this.score * 0.084);
-      if (this.phase > 2.14) {
+      if (this.assist && this.phase >= 1.97) this.hit(true);
+      else if (this.phase > 2.14) {
         this.rally = false;
         this.message = '错过回球';
       }
@@ -324,7 +347,7 @@ export class RecHall {
     }
   }
   hint() {
-    if (this.game === 'tv') return `正在收看 · ${['柳江夜航', '五星商圈', '玩具世界', '街巷寻味'][this.channel]} · 空格换台`;
+    if (this.game === 'tv') return this.tv.hint();
     if (this.game === 'pc') {
       if (!this.playing) return '办公 · 据点简报 / 空格玩接星星';
       if (this.missed >= 3) return `接到 ${this.score} 颗星星 · 空格返回办公`;
@@ -344,7 +367,7 @@ export class RecHall {
     }
     if (this.game === 'ping') {
       const status = this.rally
-        ? this.incoming
+        ? this.assist ? '队友接球 · 准备下一拍' : this.incoming
           ? '<em>现在回球！</em>'
           : this.phase < 1
             ? '对侧接球'
@@ -352,7 +375,7 @@ export class RecHall {
               ? '正手上旋'
               : '反手回击'
         : `${this.message} 空格发球`;
-      return `乒乓球\u3000连续 ${this.score} · 最佳 ${this.record}\u3000${status}`;
+      return `${this.doubles ? '双打' : '乒乓球'}\u3000连续 ${this.score} · 最佳 ${this.record}\u3000${status}`;
     }
     if (this.game === 'spar') return `拳靶\u3000连击 ${this.score}\u3000${this.message}\u3000${Math.abs(this.phase - 0.7) < 0.19 ? '<em>空格出拳！</em>' : '等待亮靶'}`;
     return '';

@@ -129,17 +129,17 @@ function nook(g: T.Group, m: HomeMaterials) {
 function media(g: T.Group, m: HomeMaterials) {
   const p = at(g, 35.55, 0, 6.727, pi);
   pleats(p, m, 0, 1.685, 0.02, 3.674, 3.261);
-  box(p, m.trim, 0, 1.536, 0.113, 3.069, 1.827, 0.079);
-  box(p, coal, 0, 1.54, 0.179, 3.034, 1.749, 0.032);
+  box(p, m.trim, 0, 1.63, 0.113, 3.265, 1.892, 0.079);
+  box(p, coal, 0, 1.63, 0.179, 3.205, 1.816, 0.032);
   box(p, m.oak, 0, 2.797, 0.192, 3.626, 0.071, 0.398);
   box(p, m.lamp, 0, 2.743, 0.264, 3.488, 0.021, 0.079);
   for (const j of [-1, 1]) {
-    tile(p, coal, 1.426 * j, 0.733, 0.388, 0.212, 0.327, 0.179);
-    round(p, m.metal, 1.426 * j, 0.712, 0.489, 0.073, 0.042).rotation.x = pi / 2;
+    tile(p, coal, 1.664 * j, 0.733, 0.388, 0.18, 0.327, 0.179);
+    round(p, m.metal, 1.664 * j, 0.712, 0.489, 0.073, 0.042).rotation.x = pi / 2;
   }
   books(p, 0.744, 2.843, 0.206, 8);
   pot(p, -1.117, 2.837, 0.161, 0.955);
-  vines(p, -1.361, 2.841, 0.438, 0.367);
+  vines(p, -1.433, 2.857, 0.438, 0.237);
   tile(p, coal, 0, 0.607, 0.412, 1.434, 0.089, 0.174);
 }
 function softCorner(g: T.Group, m: HomeMaterials) {

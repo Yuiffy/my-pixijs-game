@@ -70,7 +70,7 @@ function takeOut(b: Puppet, id: number, elapsed: number) {
 
 // Dishes are placed in root space, so the support hand and the food don't
 // bob twice when reaching down or twisting. Both lips and hips follow the rig.
-export function mealPose(b: Puppet, id: number, phase: number, t: number, spot?: Spot) {
+export function mealPose(b: Puppet, id: number, phase: number, t: number, spot?: Spot, delivered = false) {
   const home = !!spot;
   const seat = spot?.act === 'dine';
   const bowl = inBowl(id);
@@ -87,7 +87,7 @@ export function mealPose(b: Puppet, id: number, phase: number, t: number, spot?:
   }
   const table = 0.315;
   if (bag) {
-    bag.visible = spot?.act !== 'drink' && t < (seat ? 4.37 : 3.28);
+    bag.visible = !delivered && spot?.act !== 'drink' && t < (seat ? 4.37 : 3.28);
     bag.position.set(0.284, seat ? table : 0.767, seat ? 0.606 : 0.346);
     bag.rotation.set(0, seat ? 0.304 : 0.483, 0);
     bag.scale.setScalar(seat ? 1 - step(t, 3.81, 4.36) : 1 - step(t, 2.673, 3.26));
@@ -105,7 +105,7 @@ export function mealPose(b: Puppet, id: number, phase: number, t: number, spot?:
   const tilt = (id === 0 ? -0.473 : cup ? -0.05 : 0.092) * lift;
   // Angle the food toward the open shoulder. The camera, movement
   // direction and the carried passenger stay under player control.
-  const turn = home || b.carried ? 0 : -0.766 * (step(phase, 0, 0.39) - step(phase, 0.75, 1));
+  const turn = delivered || home || b.carried ? 0 : -0.766 * (step(phase, 0, 0.39) - step(phase, 0.75, 1));
   b.turn('Spine', (seat ? 0.181 : 0.102) + reach * 0.069 - lift * (cup ? 0.135 : 0.015), 0.035 * wave + turn * 0.51);
   b.turn('Spine2', 0.032 * wave, turn * 0.29);
   b.turn(
@@ -118,7 +118,7 @@ export function mealPose(b: Puppet, id: number, phase: number, t: number, spot?:
   if (b.lips) b.root.worldToLocal(b.lips.getWorldPosition(lip));
   else lip.set(head.x - 0.009, head.y + 0.028 - tilt * 0.114, head.z + b.size * 0.091);
   const base = seat ? table : head.y - 0.433;
-  const show = home ? spot.act === 'drink' && (cup || id === 8) ? 1 : step(t, 0.015, 0.362) : 0.52 + 0.48 * step(phase, 0.01, 0.156) - 0.47 * step(phase, 0.91, 1);
+  const show = delivered ? 1 - step(phase, 0.955, 1) : home ? spot.act === 'drink' && (cup || id === 8) ? 1 : step(t, 0.015, 0.362) : 0.52 + 0.48 * step(phase, 0.01, 0.156) - 0.47 * step(phase, 0.91, 1);
   dish.scale.setScalar(show);
   if (bowl && mouthful && tool) {
     const dip = step(phase, 0.04, 0.206) - step(phase, 0.244, 0.311);

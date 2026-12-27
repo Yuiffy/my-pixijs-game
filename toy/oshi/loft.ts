@@ -1,3 +1,4 @@
+import { cleaningSpots } from './cleaning-rack';
 import type { Save } from './game';
 import { point, type Point } from './world';
 import type { Furniture } from './home-catalogue';
@@ -31,6 +32,7 @@ export type Activity =
   | 'spar'
   | 'pool'
   | 'ping'
+  | 'wipe'
   | 'mop'
   | 'sweep'
   | 'read'
@@ -61,12 +63,13 @@ type Block = [string, number, number, number, number, number];
 export const equipment: Block[] = [
   ['loft', 26, -6.27, 2.5, 1.3, 2.44],
   ['closet', 32.32, 6.25, 1.72, 1.17, 2.45],
-  ['sofa', 35.55, 3.04, 3.1, 1.12, 1.12],
+  ['sofa', 35.115, 3.04, 3.94, 1.17, 1.18],
   ['tv', 35.55, 6.48, 3.26, 0.72, 2.32],
   ['bed', 38.74, 5.57, 1.62, 2.48, 1.05],
   ['pc', 38.69, -5.65, 1.87, 2.16, 1.67],
   ['pet', 32.3, -2.85, 1.34, 1.1, 0.55],
   ['balcony', 36.29, -5.88, 1.7, 0.61, 2.34],
+  ['loft', 40.31, -2.97, 0.36, 1.78, 1.84],
   ['wc', 41.96, -5.62, 3.42, 2.4, 2.32],
   ['bath', 44.74, -5.62, 1.91, 2.4, 2.32],
   ['wash', 46.83, -6.25, 1.8, 1.18, 1.24],
@@ -95,6 +98,8 @@ export function loftClear(s: Save, x: number, z: number, y = 0, pad = 0.31) {
   if (x < 37.35 && x > 31 && z < -4.4 + pad && !s.homeTech.balcony) return false;
   if (x > 31 && Math.abs(x - 37.35) < 0.1 + pad && z < -4.4 + pad) return false;
   if (x > 31 && x < 37.35 && Math.abs(z + 4.4) < 0.1 + pad && (Math.abs(x - 34.2) > 1.32 - pad || y > 2.8)) return false;
+  // The headboard, bedside lamp and crescent are taller than the mattress.
+  if (s.homeTech.bed && y > 1.05 && x > 37.76 - pad && x < 39.69 + pad && z > 6.001 - pad && y < 3.21) return false;
   for (const [key, cx, cz, w, d, h] of equipment) if (s.homeTech[key] && y < h && Math.abs(x - cx) < w * 0.5 + pad && Math.abs(z - cz) < d * 0.5 + pad) return false;
   return true;
 }
@@ -196,15 +201,16 @@ export function loftSpots(s: Save): Spot[] {
   ) {
     if (s.homeTech[key]) out.push({ id, act, label, x, z, yaw, y: 0, seat: { x: sx, z: sz, y } });
   }
-  at('loft', 'mop', 'mop', '拖地', 28.5, 0, pi / 2);
-  at('loft', 'sweep', 'sweep', '扫地', 42.2, 1.34, pi / 2);
+  out.push(...cleaningSpots());
   at('bed', 'bed2', 'sleep', '在软床上睡觉', 38.74, 3.64, 0, 38.74, 5.55, 0.61);
   at('closet', 'closet', 'wardrobe', '蜷坐衣柜', 32.32, 5, 0, 32.32, 6.11, 0.32);
   for (let i = -1; i <= 1; i++) {
     const x = 35.55 + i * 0.87;
     at('sofa', `sofa${i + 1}`, 'sit', s.homeTech.tv ? '看电视' : '坐沙发', x, 4.23, pi, x, 3.14, 0.5);
   }
+  at('sofa', 'sofa3', 'sit', s.homeTech.tv ? '看电视' : '坐沙发', 33.81, 4.23, pi, 33.81, 3.14, 0.5);
   at('pc', 'pc', 'pc', '办公 / 玩游戏', 38.69, -3.94, 0, 38.69, -5.28, 0.52);
+  at('pc', 'pcGuest', 'pc', '共用电脑', 37.88, -3.94, 0, 38.78, -5.5, 0.714);
   at('balcony', 'look', 'look', '眺望柳江', 32.85, -6, 0);
   at('balcony', 'dry', 'dry', '晒衣服', 36.19, -4.96, 0);
   at('wc', 'wc', 'wc', '使用坐便隔间', 41.12, -3.79, pi, 41.12, -5.71, 0.46);
@@ -236,6 +242,7 @@ export function loftSpots(s: Save): Spot[] {
     const x = 62 + 2.18 * side;
     at('pool', side < 0 ? 'pool' : 'pool2', 'pool', '打台球', x, -3.75, (-side * pi) / 2);
     at('ping', side < 0 ? 'ping' : 'ping2', 'ping', '打乒乓球', x, 3.8, (-side * pi) / 2);
+    at('ping', side < 0 ? 'ping3' : 'ping4', 'ping', '乒乓球双打', x, 4.79, (-side * pi) / 2);
   }
   return out;
 }

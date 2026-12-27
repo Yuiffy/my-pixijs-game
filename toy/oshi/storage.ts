@@ -6,7 +6,7 @@ import { readTech } from './home-tech';
 import { zips } from './zip';
 import { recent } from './itinerary';
 import { fresh, roster, Role, Save } from './game';
-import { oreFloors, alloyFloors, jobs, Job, migrate, available, offline } from './industry';
+import { oreFloors, alloyFloors, jobs, shifts, Job, migrate, available, offline } from './industry';
 
 const key = 'oshi.wuxing.1';
 const undo = `${key}.previous`;
@@ -18,7 +18,7 @@ const limits: Record<string, number> = {
   supper: 8,
   guise: looks.length - 1,
   jacket: coats.length - 1,
-  rota: 3,
+  rota: shifts.length - 1,
   level: 8,
   rig: 6,
   belt: 3,
@@ -97,6 +97,7 @@ export function readSave(v: unknown): Save {
   // Older saves can recover the last successful capture from their route book.
   const latest = s.history.find((q) => q.captured && s.owned.includes(q.captured));
   s.lastHome = role(v.lastHome) && s.owned.includes(v.lastHome) ? v.lastHome : latest?.captured ?? null;
+  s.homeTech = readTech(v.homeTech);
   const used: Job[] = [];
   if (object(v.jobs)) for (const k of s.owned) {
       const j = v.jobs[k] as Job;
@@ -112,7 +113,6 @@ export function readSave(v: unknown): Save {
     s.arrivals[i] = Math.max(1, s.orders[i], valid(n, 1e8) ? Math.floor(n) : 0);
   });
   if (Array.isArray(v.progress)) for (let i = 0; i < 8; i++) if (valid(v.progress[i], 1)) s.progress[i] = v.progress[i];
-  s.homeTech = readTech(v.homeTech);
   if (object(v.pastimes)) for (const r of s.owned) {
     const pref = v.pastimes[r];
     if (typeof pref === 'string' && Object.prototype.hasOwnProperty.call(hobbies, pref)) s.pastimes[r] = pref as Activity;

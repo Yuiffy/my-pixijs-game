@@ -108,7 +108,7 @@ function poolPose(b: Puppet, spot: Spot, game: RecHall) {
   grip(b, 'Right', cue.position.x, lerp(1, 0.926 + (z - gripZ) * 0.081, lean), lerp(0.04, gripZ, lean), -0.55, 0.28, -1);
 }
 function pingPose(b: Puppet, spot: Spot, game: RecHall, t: number) {
-  const dir = spot.id === 'ping' ? 1 : -1;
+  const dir = /[24]$/.test(spot.id) ? -1 : 1;
   const near = dir === game.dir;
   // Contact is at phases 0/2 and 1. Wind up, strike, transfer weight
   // onto the outside leg, then spring back into the split step.
@@ -118,7 +118,17 @@ function pingPose(b: Puppet, spot: Spot, game: RecHall, t: number) {
   const lane = game.lane(index);
   const fore = lane * dir > 0;
   const hand = fore ? -1 : 1;
-  const live = game.rally ? 1 : 0;
+  const team = near ? game.partners : game.rivals;
+  const paired = team.length > 1;
+  const turn = Math.floor(index / 2) % 2;
+  const hitter = !paired || team[turn] === spot.id;
+  const live = game.rally && hitter ? 1 : 0;
+  const side = team[0] === spot.id ? -1 : 1;
+  // Fade back to a recovery position before the other partner moves in.
+  // Both arcs meet the neutral stance at the turn boundary.
+  const ready = paired ? smoothstep(Math.abs(d), 0.31, 0.99) : 0;
+  const retreat = paired ? (hitter ? ready * 0.42 : 0.84 - ready * 0.42) : 0;
+  const wing = paired ? side * (hitter ? 0.72 * ready : 1.06 - 0.34 * ready) : 0;
   const pre = live * smoothstep(d, -0.83, -0.25) * (1 - smoothstep(d, -0.2, 0));
   const meet = live * smoothstep(d, -0.26, 0) * (1 - smoothstep(d, 0, 0.22));
   const follow = live * smoothstep(d, 0, 0.25) * (1 - smoothstep(d, 0.25, 0.64));
@@ -127,12 +137,12 @@ function pingPose(b: Puppet, spot: Spot, game: RecHall, t: number) {
   const shift = reach * (lane + dir * hand * (fore ? 0.34 : 0.21));
   const cross = hand * (pre * 0.71 - follow * 0.77);
   b.root.rotation.y = Math.PI - spot.yaw;
-  b.root.position.set(spot.x + dir * (0.065 * meet - 0.08 * pre), 0, spot.z + shift);
+  b.root.position.set(spot.x + dir * (0.065 * meet - 0.08 * pre - retreat), 0, 3.8 + shift + wing);
   b.pivot.position.set(hand * (pre * 0.047 - 0.044 * follow), 0, -0.04);
   b.pivot.rotation.set(0, 0, 0);
   b.turn('Spine', 0.31 + 0.13 * pre - 0.18 * follow, cross, 0.085 * hand * reach);
   b.turn('Spine1', 0.04, cross * 0.24);
-  b.turn('Head', -0.28, -cross * 0.74);
+  b.turn('Head', -0.28, -cross * 0.74 + 0.32 * dir * wing);
   const shuffle = live * Math.sin(11 * d) * Math.sin(Math.PI * reach);
   legs(
     b,

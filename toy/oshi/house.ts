@@ -1,3 +1,9 @@
+import { LivingRoom } from './living-room';
+import { cleaningSpot } from './cleaning-rack';
+import { Seats, circle } from './home-seats';
+import { Chores } from './chores';
+import { flightFor, fly, planLob, ThrowGuide, type Flight } from './home-lob';
+import { Dinner } from './dinner-service';
 import { warming, callGuest, description as mealStatus, eatHere, favouriteOrder, foodSpeech, guestList, putOrder } from './supper';
 import { validMeal } from './provisions';
 import { parkingSpace, bays } from './carport';
@@ -127,7 +133,7 @@ export type Worker = {
   visitedAt?: number;
   manual?: boolean;
   prior?: string;
-  toss?: { start: Point; age: number; duration: number };
+  toss?: Flight;
   rest: number;
   rounds: number;
   meals?: number;
@@ -137,7 +143,11 @@ export class House {
   pitchStart = 0;
   scene = new T.Scene();
   camera = new T.PerspectiveCamera(64, 1, 0.035, 425);
+  chores = new Chores(this);
+  dinner = new Dinner(this);
   games = new RecHall();
+  seats = new Seats(this);
+  lounge = new LivingRoom(this);
   world = apartment(this.scene, this.games);
   together = new Together(this);
   social = new Household(this);
@@ -239,12 +249,8 @@ export class House {
     }
     this.greeting = undefined;
     for (const w of first ? [first, other] : [other]) {
-      if (!first) {
-        w.visit = undefined;
-        w.rest = 0;
-        this.places.delete(w.actor.role);
-      }
-      w.route = [];
+      if (!first) this.dismiss(w);
+      else w.route = [];
     }
     if (!first) {
       this.g.yaw = angle(a, b);
@@ -276,7 +282,7 @@ export class House {
     const available = Array.from(this.staff.values()).filter(
       (w) => !mascot(w.actor.role) &&
         !w.toss &&
-        !this.social.has(w) &&
+        !this.social.has(w) && !this.busy(w) && !w.manual &&
         (w.job === '休息' || w.rest > 0) &&
         (!w.visit || w.route.length) &&
         range(w.actor, this.player) > 1.85,
@@ -331,7 +337,7 @@ export class House {
     for (const visitor of Array.from(this.staff.values())) {
       if (
         visitor === pet ||
-        this.social.has(visitor) ||
+        this.social.has(visitor) || this.busy(visitor) || visitor.manual ||
         visitor === this.companion ||
         visitor.toss ||
         mascot(visitor.actor.role) ||
@@ -483,6 +489,8 @@ export class House {
     const { save } = this.g;
     const schedule = JSON.stringify([roles, save.jobs, save.autoTeam, save.room, save.homeTech, save.mopeds, save.van]);
     if (schedule !== this.schedule) {
+      this.chores.reset();
+      this.dinner.reset();
       this.layout = undefined;
       this.roster = roles;
       this.schedule = schedule;
@@ -542,6 +550,8 @@ export class House {
     });
   }
   clearHands() {
+    this.seats.cancel();
+    if (this.chores.active) this.chores.key('KeyF');
     if (this.companion) {
       this.companion.slot = -2;
       this.companion.route = [];
@@ -560,6 +570,8 @@ export class House {
     if (this.games.anchor) this.games.start();
   }
   enter() {
+    this.chores.reset();
+    this.dinner.reset();
     this.offers.enter(this.time);
     this.social.reset();
     this.together.reset();
@@ -638,19 +650,32 @@ export class House {
   option() {
     const pet = !this.companion && this.petSpot(this.player);
     if (pet) return pet;
-    const offers = this.choices.filter((q) => range(q, this.player) < 1.51);
+    const offers = this.choices.filter((q) => range(q, this.player) < 1.51 && (!cleaningSpot(q) || this.player.x > 40.45));
     const taken = new Set(Array.from(this.staff.values(), (w) => w.visit?.id));
     const dance = offers.filter((q) => q.act === 'dance' && !taken.has(q.id));
     if (dance.length) return dance.sort((a, b) => range(this.player, a) - range(this.player, b))[0];
     // The oven faces a chair across a narrow aisle. Standing at an
     // appliance wins even if the camera is still looking over the table.
-    const rank = (q: Spot) => (eatHere(q) ? range(q, this.player) + 0.204 * Math.abs(delta(this.g.yaw, q.yaw)) : this.focus(q)) +
+    const rank = (q: Spot) => (cleaningSpot(q) ? range(q, this.player) + 0.595 * Math.abs(delta(this.g.yaw, q.yaw)) :
+      q.act === 'wc' ? range(q, this.player) + 0.37 * Math.abs(delta(this.g.yaw, 0)) : eatHere(q) ? range(q, this.player) + 0.204 * Math.abs(delta(this.g.yaw, q.yaw)) : this.focus(q)) +
       (taken.has(q.id) ? q.act === 'dine' ? 1.6 : 0.54 : 0);
-    return offers.sort((a, b) => rank(a) - rank(b))[0];
+    return this.seats.choose(offers.sort((a, b) => rank(a) - rank(b))[0], taken);
   }
   // Aiming is based on the camera, including while strafing or standing still.
   // Only accept the approach side of an item, never toss across walls.
+  private guide = new ThrowGuide(this.scene);
   private chargeStart?: number;
+  private aimCache?: { time: number; yaw: number; x: number; z: number; power: number; worker: Worker; target: ReturnType<typeof planLob> };
+  private plan() {
+    const w = this.companion;
+    if (!w || !this.holding || this.decor.pick >= 0) return;
+    const { time, player: { x, z }, throwPower: power, g: { yaw }, aimCache: prev } = this;
+    if (prev && prev.time === time && prev.yaw === yaw && prev.worker === w &&
+        prev.x === x && prev.z === z && prev.power === power) return prev.target;
+    const target = planLob(this, w);
+    this.aimCache = { time, yaw, x, z, power, worker: w, target };
+    return target;
+  }
   get throwPower() {
     return this.chargeStart === undefined ? 0 : clamp((this.time - this.chargeStart - 0.12) / 1.08, 0, 1);
   }
@@ -659,6 +684,7 @@ export class House {
   }
   cancelThrow() {
     this.chargeStart = undefined;
+    this.aimCache = undefined;
   }
   releaseThrow() {
     if (this.chargeStart === undefined) return;
@@ -684,78 +710,47 @@ export class House {
     }
     return true;
   }
+  availableFor(w: Worker, q: Spot) {
+    if (w.actor.role === 'manqu' && q.act === 'pet') return false;
+    return this.seats.compatible(q, w) && !this.together.reserved(q) && q.id !== this.using?.id;
+  }
   aimSpot() {
-    if (!this.holding || !this.companion || this.decor.pick >= 0) return;
-    const p = this.player;
-    const { yaw } = this.g;
-    const power = this.throwPower;
-    let best: Spot | undefined;
-    let score = Infinity;
-    for (const q of this.choices) {
-      const d = range(p, q);
-      if (d > 4.8 + power * 6 || d < power * 8.15 || (q.act === 'pet' && this.companion.actor.role === 'manqu')) continue;
-      const turn = Math.abs(delta(yaw, angle(p, q)));
-      if (d > 0.52 && turn > 0.64 / (1 + power * 2.8)) continue;
-      const rating = Math.abs(d - power * 9.5) * 0.29 + turn * 3;
-      if (rating >= score || Array.from(this.staff.values()).some((w) => w.visit?.id === q.id)) continue;
-      let blocked = false;
-      for (let f = 0.02; f < 1; f += 0.02) {
-        if (!this.free(p.x + (q.x - p.x) * f, p.z + (q.z - p.z) * f, 0.58 + 3.2 * f * (1 - f), 0.17)) {
-          blocked = true;
-          break;
-        }
-      }
-      if (!blocked) {
-        best = q;
-        score = rating;
-      }
-    }
-    return best;
+    return this.plan()?.spot;
   }
   assign(w: Worker, spot: Spot, toss = false) {
-    const start = point(this.player.x, this.player.z, this.player.y);
     this.restAt(w, spot, 55, true);
-    w.toss = toss ? { start, age: 0, duration: 0.36 + range(start, spot) * 0.072 } : undefined;
+    if (toss) {
+      w.toss = flightFor(this, spot);
+      Object.assign(w.actor, point(this.player.x, this.player.z));
+    }
     this.cancelThrow();
     this.companion = undefined;
     this.holding = false;
     const s = this.g.save;
-    if (!['wc', 'shower', 'wash', 'dry', 'sweep', 'mop'].includes(spot.act)) {
+    if (!['wc', 'shower', 'wash', 'dry', 'sweep', 'mop', 'wipe'].includes(spot.act)) {
       s.pastimes[w.actor.role] = spot.act;
       this.g.persist();
     }
     this.say(`${names[w.actor.role]} · ${spot.label} · 稍后自动归队`);
   }
   freeLanding() {
-    if (!this.holding || !this.companion || this.decor.pick >= 0) return;
-    const p = this.player;
-    // Stop before walls. If facing a wall, try a shorter sideways lob instead.
-    for (const offset of [0, 0.53, -0.53, 1.15, -1.15, 1.7, -1.7, Math.PI]) {
-      const yaw = this.g.yaw + offset;
-      let last: Point | undefined;
-      for (let i = 1; i <= (offset ? 17 : 35 + Math.round(60 * this.throwPower)); i++) {
-        const q = point(p.x + Math.sin(yaw) * (i / 10), p.z - Math.cos(yaw) * (i / 10));
-        if (!this.free(q.x, q.z)) break;
-        if (i >= 6 && !Array.from(this.staff.values()).some((w) => w !== this.companion && range(w.actor, q) < 0.58)) last = q;
-      }
-      if (last) return last;
-    }
-    return point(p.x, p.z);
+    return this.plan()?.point;
   }
   sendToSpot() {
     const w = this.companion;
     if (!w || !this.holding) return;
-    const q = this.aimSpot();
-    if (q) return this.assign(w, q, true);
-    const land = this.freeLanding();
-    if (!land) return;
-    const start = point(this.player.x, this.player.z, this.player.y);
+    // Revalidate the reservation on release in case another guest arrived
+    // between the last rendered frame and the mouse-up event.
+    this.aimCache = undefined;
+    const target = this.plan();
+    if (!target) return;
+    if (target.spot) return this.assign(w, target.spot, true);
     this.companion = undefined;
     this.holding = false;
+    this.cancelThrow();
     w.rest = 2.4;
     w.actor.pace = 0;
-    Object.assign(w.actor, land);
-    w.toss = { start, age: 0, duration: 0.36 + range(start, land) * 0.072 };
+    w.toss = flightFor(this, target.point);
     this.ttl = 0;
   }
   private gesture?: { worker: Worker; start: number };
@@ -772,7 +767,7 @@ export class House {
       press.worker.toss ||
       (this.companion ? press.worker !== this.companion : range(press.worker.actor, this.player) > 2.1 && this.resident !== press.worker)
     ) return;
-    if (!long && !this.companion && (this.joinDance() || this.mealTarget())) {
+    if (!long && !this.companion && (this.joinDance() || this.mealTarget() || this.seats.join(this.option()))) {
       this.lifeKey('KeyT');
       return;
     }
@@ -815,22 +810,25 @@ export class House {
     this.ttl = 0;
   }
   lifeTip() {
+    if (this.chores.active) return this.chores.hint();
     if (this.together.active) return this.together.hint();
     if (this.player.riding) return '<kbd>F</kbd> 下车\u3000·\u3000室内仅可试坐';
     if (this.testRide) return '<kbd>F</kbd> 试坐电摩';
     const aid = !this.using && !this.companion && this.finish?.hint();
     if (aid) return aid;
     if (this.spar?.manual) return this.spar.hint();
+    if (this.using && this.seats.panel) return this.lounge.hint(this.using.act === 'dance' ? danceName(this.puppet) : '');
     if (this.using && this.canEat) return `${mealStatus(this.using, this.time - this.startedUsing)}\u3000<kbd>E</kbd> ${this.using.act === 'dine' ? '点餐 / 邀请' : '选餐'}\u3000<kbd>F</kbd> 结束`;
     if (this.using && commands[this.using.act]) return `<kbd>E</kbd> ${commands[this.using.act]}\u3000<kbd>F</kbd> 结束`;
-    if (this.using?.act === 'dance') return `${danceName(this.puppet)}\u3000<kbd>F</kbd> 结束`;
     if (this.using) return `${this.games.hint() || this.using.label}\u3000<kbd>F</kbd> 结束`;
+    if (this.seats.hint()) return this.seats.hint();
     const spot = this.option();
     if (this.companion) {
       if (this.chargeStart !== undefined) {
         const q = this.aimSpot() || this.freeLanding();
         const distance = q ? range(q, this.player) : 0;
-        return `松开左键抛出 · ${Math.round(this.throwPower * 100)}% · ${distance.toFixed(1)} 米<progress max="1" value="${this.throwPower}"></progress>`;
+        const label = this.aimSpot()?.label;
+        return `松开左键${label ? ` · ${label}` : '抛出'} · ${Math.round(this.throwPower * 100)}% · ${distance.toFixed(1)} 米<progress max="1" value="${this.throwPower}"></progress>`;
       }
       const aim = this.holding && this.aimSpot();
       const drop =
@@ -842,8 +840,12 @@ export class House {
       return `<kbd>F</kbd> ${drop}${this.holding ? `\u3000<kbd>左键</kbd> ${aim ? '抛送 · 长按蓄力' : '抛出 · 长按蓄力'}` : '\u3000长按抱起\u3000<kbd>E</kbd> 相约'}`;
     }
     const w = this.resident;
+    const holder = spot && this.seats.at(spot.id);
+    if (holder && !holder.toss && spot) return `<kbd>T</kbd> 长按请${names[holder.actor.role]}让位\u3000·\u3000${spot.label}`;
+    if (w && spot && (cleaningSpot(spot) || spot.act === 'wc')) return `<kbd>T</kbd> ${spot.label}\u3000<kbd>F</kbd> 牵手 · 长按抱起`;
     if (w && spot && this.mealTarget()) return `<kbd>F</kbd> ${spot.act === 'dine' ? '一起吃饭' : spot.label} · 长按抱起`;
     if (w && this.joinDance()) return '<kbd>F</kbd> 加入对镜跳舞';
+    if (spot && this.seats.join(spot)) return `<kbd>F</kbd> ${spot.id === 'pcGuest' ? '坐到膝上 · 共用电脑' : `加入 · ${spot.label}`}`;
     if (w?.actor.role === 'manqu' && spot?.id === 'manqu') return '<kbd>F</kbd> 摸摸满区 · 长按抱起';
     if (w && this.offers.suggested(w)) return `<kbd>E</kbd> 回应${names[w.actor.role]}\u3000<kbd>F</kbd> 牵手 · 长按抱起`;
     if (w) return `${names[w.actor.role]}\u3000<kbd>F</kbd> 牵手 · 长按抱起`;
@@ -887,24 +889,18 @@ export class House {
         this.say('靠近床边、沙发或其他生活设施');
         return true;
       }
+      if (!this.companion && this.chores.take(spot)) return true;
       const busy = Array.from(this.staff.values()).find((w) => w.visit?.id === spot.id);
       if (busy) {
-        this.say(`${names[busy.actor.role]} 正在使用这里，换个位置吧`);
+        if (!this.companion && this.g.keys.has('KeyT')) this.seats.request(spot, busy);
+        else this.say(`${names[busy.actor.role]} 正在这里 · 长按 T 请她让位`);
         return true;
       }
       const w = this.companion;
       if (w) {
         this.assign(w, spot);
       } else {
-        this.using = { ...spot };
-        if (spot.act === 'dine' || spot.act === 'reheat') putOrder(this.using, spot.act === 'reheat' ? 7 : this.g.save.supper, 0);
-        if (spot.act === 'drink') putOrder(this.using, [4, 6, 8].includes(this.g.save.supper) ? this.g.save.supper : spot.id === 'fridge' ? 8 : 4, 1.23);
-        this.ttl = 0;
-        this.games.start(spot);
-        this.startedUsing = this.time;
-        this.orbitStart = this.g.yaw;
-        this.pitchStart = this.g.pitch;
-        p.yaw = spot.yaw;
+        this.useSpot(spot);
       }
       return true;
     }
@@ -928,15 +924,24 @@ export class House {
       w.visit = undefined;
       this.say(`已松开 · ${names[w.actor.role]}`);
     } else {
-      w.route = [];
-      w.visit = undefined;
-      this.places.delete(w.actor.role);
+      this.dismiss(w);
       this.companion = w;
       this.holding = hold;
       this.cancelThrow();
       this.ttl = 0;
     }
     return true;
+  }
+  useSpot(spot: Spot) {
+    this.using = { ...spot };
+    if (spot.act === 'dine' || spot.act === 'reheat') putOrder(this.using, spot.act === 'reheat' ? 7 : this.g.save.supper, 0);
+    if (spot.act === 'drink') putOrder(this.using, [4, 6, 8].includes(this.g.save.supper) ? this.g.save.supper : spot.id === 'fridge' ? 8 : 4, 1.23);
+    this.ttl = 0;
+    this.games.start(spot);
+    this.startedUsing = this.time;
+    this.orbitStart = this.g.yaw;
+    this.pitchStart = this.g.pitch;
+    this.player.yaw = spot.yaw;
   }
   restAt(w: Worker, spot: Spot, seconds: number, manual = false) {
     this.arrangeVisit(w, favouriteOrder(w, spot, this.g.save.runs), seconds, manual);
@@ -1006,7 +1011,7 @@ export class House {
     if (w.slot !== -1 || w.index < 2 || save.jobs[role] !== '休息' || this.helpers.helpers[role]) return;
     const taken = new Set(Array.from(this.staff.values(), o => o.visit?.id));
     if (this.using)taken.add(this.using.id);
-    const open = this.choices.filter(q => !taken.has(q.id) && q.act !== 'wc' && q.act !== 'shower' &&
+    const open = this.choices.filter(q => !taken.has(q.id) && !['pcGuest', 'ping3', 'ping4', 'mop', 'sweep', 'wipe'].includes(q.id) && q.act !== 'wc' && q.act !== 'shower' &&
       !this.together.reserved(q) && range(q, this.player) > 1.37 &&
       Array.from(this.places.values()).every(p => range(p, q) > 0.72));
     const seed = w.index * 47 + save.runs * 13;
@@ -1029,7 +1034,10 @@ export class House {
     if (this.using) taken.add(this.using.id);
     const round = w.rounds++;
     const seed = this.roster.indexOf(w.actor.role) + round * 11;
-    const open = this.choices.filter((q) => !this.together.reserved(q) && !taken.has(q.id) && range(q, this.player) > 1.18);
+    const open = this.choices.filter((q) => this.availableFor(w, q) && !taken.has(q.id) && range(q, this.player) > 1.18 &&
+      (!this.seats.curated || circle(q) !== this.seats.group) &&
+      (q.id !== 'pcGuest' || taken.has('pc') || this.using?.id === 'pc') &&
+      (!['ping3', 'ping4'].includes(q.id) || (taken.has('ping') && taken.has('ping2'))));
     if (w.actor.role === 'manqu' && this.g.save.homeTech.pet && round % 2 === 0) {
       this.restAt(
         w,
@@ -1038,30 +1046,78 @@ export class House {
       );
       return;
     }
-    const hungry = (round + Math.max(0, this.roster.indexOf(w.actor.role))) % 4 === 0;
+    const hungry = (round > 0 || !this.g.save.pastimes[w.actor.role]) && (round + Math.max(0, this.roster.indexOf(w.actor.role))) % 4 === 0;
     const seat = hungry ? open.find((o) => o.act === 'dine' && w.prior !== o.id) : undefined;
     const selected = seat || choosePastime(this.g.save, w.actor.role, open, seed, round, w.prior);
-    // Some breaks are short chores, even before the player buys furnishings.
-    const chore = (round > 0 && seed % 6 === 0 && !seat) || !selected;
-    const q = this.corners[(seed * 37) % this.corners.length];
-    const spot: Spot = chore
-      ? {
-          ...this.reserve(w.actor.role, q),
-          id: `clean${w.actor.role}`,
-          act: seed % 2 ? 'sweep' : 'mop',
-          yaw: angle(q, point(0, 0)),
-          label: seed % 2 ? '扫地' : '拖地',
-        }
-      : selected!;
+    const rack = round > 0 && seed % 6 === 0 && !seat
+      ? open.find(q => q.act === (round % 2 ? 'sweep' : 'mop'))
+      : undefined;
+    const spot = rack || selected;
+    if (!spot) {
+      w.breakAt = this.time + 7;
+      return;
+    }
     w.prior = spot.id;
     this.restAt(w, spot, (w.job === '休息' ? 26 : 13) + (seed % 12));
+  }
+  // Long tasks (delivery, chores and invitations) use the same turn,
+  // traffic priority, wall clearance and animation clock as ordinary jobs.
+  walkRoute(w: Worker, dt: number, speed: number) {
+    const a = w.actor;
+    a.pace = 0;
+    const flow = w.route.length ? this.traffic.progress(w) : 1;
+    const target = w.route[0];
+    if (target) {
+      const d = range(a, target);
+      if (d < 0.003) w.route.shift();
+      else {
+        const heading = angle(a, target);
+        const turn = delta(a.yaw, heading);
+        a.yaw += clamp(turn, -dt * 6.16, dt * 6.16);
+        // Turn before striding, but never round a corner through a wall.
+        const stride = Math.max(0.06, Math.cos(Math.min(1.52, Math.abs(turn) * 0.812)));
+        const step = Math.min(d, dt * flow * stride * Math.min(speed, w.route.length > 1 ? speed : 0.511 + d * 3.48));
+        const x = a.x + Math.sin(heading) * step;
+        const z = a.z - Math.cos(heading) * step;
+        const ax = a.x;
+        const az = a.z;
+        // A smoothed segment can graze the very tip of a bed or a games
+        // table between grid samples. Follow its edge for the final step.
+        if (this.free(x, z) || !this.free(ax, az)) {
+          a.x = x;
+          a.z = z;
+        } else if (Math.abs(x - ax) > 0.0001 && this.free(x, az)) a.x = x;
+        else if (Math.abs(z - az) > 0.0001 && this.free(ax, z)) a.z = z;
+        else w.route = this.route(a, w.route[w.route.length - 1]);
+        const travel = Math.hypot(a.x - ax, a.z - az);
+        a.walk += travel * 3.75;
+        a.pace = travel / Math.max(dt, 0.001);
+      }
+    }
+  }
+  busy(w: Worker) {
+    return this.chores.busy(w) || this.dinner.has(w) || !!w.toss || this.companion === w || this.together.active?.worker === w ||
+      !!this.spar?.has(w.actor) || !!this.finish?.has(w.actor) || this.petting(w);
+  }
+  dismiss(w: Worker) {
+    this.chores.interrupt(w);
+    this.dinner.release(w);
+    this.social.release(w);
+    this.places.delete(w.actor.role);
+    w.visit = undefined;
+    w.visitedAt = undefined;
+    w.rest = 0;
+    w.manual = false;
+    w.slot = -2;
+    w.route = [];
+    w.actor.pace = 0;
   }
   updateWorker(w: Worker, dt: number) {
     const { actor: a, puppet: b, index: i } = w;
     const { save } = this.g;
     const helper = this.helpers.helpers[a.role];
     const next = helper?.job || save.jobs[a.role] || '休息';
-    const j = jobs.indexOf(next);
+    const j = next === '厨师' || next === '清洁' ? 0 : jobs.indexOf(next);
     const slot = helper ? this.roster.filter((r) => this.helpers.helpers[r]?.job === next).indexOf(a.role) + 1 : 0;
     const anchor = assignments[j];
     const moving = j === 2 || !j;
@@ -1085,29 +1141,7 @@ export class House {
       return;
     }
     if (w.toss) {
-      const flight = w.toss;
-      flight.age += dt;
-      const f = Math.min(1, flight.age / flight.duration);
-      {
-        b.update(a, this.time, dt);
-        const land = w.visit?.act === 'cat' ? w.visit : w.visit?.seat || w.visit || a;
-        b.root.position.set(
-          flight.start.x + (land.x - flight.start.x) * f,
-          (0.52 + flight.start.y) * (1 - f) +
-            land.y * f +
-            (3.25 + Math.min(1.05, range(flight.start, land) * 0.12)) * f * (1 - f),
-          flight.start.z + (land.z - flight.start.z) * f,
-        );
-        b.pivot.rotation.x = -0.66 * (1 - f);
-        b.arm.visible = false;
-        b.offhand.visible = false;
-        b.shadow.visible = false;
-        for (const side of ['Right', 'Left']) {
-          b.turn(`${side}UpLeg`, -1.16 * (1 - f));
-          b.turn(`${side}Leg`, 1.36 * (1 - f));
-        }
-      }
-      if (f >= 1) w.toss = undefined;
+      fly(w, w.toss, this.time, dt);
       return;
     }
     if (this.companion === w) {
@@ -1133,12 +1167,16 @@ export class House {
       b.offhand.visible = false;
       return;
     }
+    if (this.dinner.update(w, dt)) return;
+    if (this.chores.worker(w, dt)) return;
     if (w.rest > 0 && !w.route.length) {
       w.rest -= dt;
       if (w.rest <= 0) {
         w.visit = undefined;
+        w.manual = false;
+        w.visitedAt = undefined;
         w.slot = -2;
-        if (!j && w.rounds % 3 !== 0) this.pauseWorker(w);
+        if (next === '休息' && w.rounds % 3 !== 0) this.pauseWorker(w);
       }
     }
     if (w.rest <= 0 && (w.slot !== slot || w.job !== next)) {
@@ -1174,36 +1212,11 @@ export class House {
         w.pause = j === 2 ? 1.25 : 4.5 + i * 0.53;
       }
     }
-    const flow = w.route.length ? this.traffic.progress(w) : 1;
     const target = w.route[0];
     if (target) {
-      const d = range(a, target);
-      if (d < 0.003) w.route.shift();
-      else {
-        const heading = angle(a, target);
-        const turn = delta(a.yaw, heading);
-        a.yaw += clamp(turn, -dt * 6.16, dt * 6.16);
-        // Turn before striding, but never round a corner through a wall.
-        const invited = w.manual && w.visit?.act === 'dine' && range(a, w.visit) > 3.4;
-        const speed = invited ? 3.04 : a.x > 17 ? 2.63 : j === 2 ? 1.93 : this.social.has(w) && w.visit && range(a, w.visit) > 2.3 ? 2.34 : 1.4;
-        const stride = Math.max(0.06, Math.cos(Math.min(1.52, Math.abs(turn) * 0.812)));
-        const step = Math.min(d, dt * flow * stride * Math.min(speed, w.route.length > 1 ? speed : 0.511 + d * 3.48));
-        const x = a.x + Math.sin(heading) * step;
-        const z = a.z - Math.cos(heading) * step;
-        const ax = a.x;
-        const az = a.z;
-        // A smoothed segment can graze the very tip of a bed or a games
-        // table between grid samples. Follow its edge for the final step.
-        if (this.free(x, z) || !this.free(ax, az)) {
-          a.x = x;
-          a.z = z;
-        } else if (Math.abs(x - ax) > 0.0001 && this.free(x, az)) a.x = x;
-        else if (Math.abs(z - az) > 0.0001 && this.free(ax, z)) a.z = z;
-        else w.route = this.route(a, w.route[w.route.length - 1]);
-        const travel = Math.hypot(a.x - ax, a.z - az);
-        a.walk += travel * 3.75;
-        a.pace = travel / Math.max(dt, 0.001);
-      }
+      const invited = w.manual && w.visit && range(a, w.visit) > 3.4;
+      const speed = invited ? 3.04 : a.x > 17 ? 2.63 : j === 2 ? 1.93 : this.social.has(w) && w.visit && range(a, w.visit) > 2.3 ? 2.34 : 1.4;
+      this.walkRoute(w, dt, speed);
     } else if (w.rest > 0) {
       a.yaw = w.visit?.yaw ?? angle(a, this.player);
     } else if (!moving) {
@@ -1275,10 +1288,11 @@ export class House {
       this.lastSave = 0;
     }
     this.bouts(dt);
+    this.seats.tick();
     const rolling = this.time < this.dodgeUntil && !this.spar?.manual;
     const dir = this.together.active || p.riding || this.spar?.manual || this.finish?.has(p) ? null : rolling ? this.dodgeYaw : g.input();
     if (dir !== null || this.decor.pick >= 0) this.using = undefined;
-    const speed = rolling ? 6.4 : (g.keys.has('ShiftLeft') || g.keys.has('ShiftRight') ? 5.4 : this.slow ? 1.268 : 3.1) * (this.companion && this.holding ? 0.79 : 1);
+    const speed = rolling ? 6.4 : (g.keys.has('ShiftLeft') || g.keys.has('ShiftRight') ? 5.4 : this.slow ? 1.268 : this.chores.active ? 1.64 : 3.1) * (this.companion && this.holding ? 0.79 : 1);
     if (!this.spar?.manual) p.pace = dir === null ? 0 : speed;
     if (dir !== null) {
       p.yaw = dir;
@@ -1354,8 +1368,10 @@ export class House {
       activityPose(this.puppet, this.using, this.time, this.time - this.startedUsing, this.games);
       this.syncSport(p, this.puppet, this.using);
     } else if (this.games.anchor && this.together.active?.plan.key !== 'film') this.games.start();
+    this.chores.tick(dt);
     this.puppet.root.position.y += floorY(p.x);
     this.puppet.shadow.position.y += floorY(p.x);
+    this.dinner.tick(dt);
     this.greetings();
     this.social.tick();
     this.games.residents(
@@ -1400,11 +1416,14 @@ export class House {
     this.social.pose();
     this.offers.tick(this);
     this.offers.pose(this);
+    this.lounge.tick(dt);
     this.motion.apply(this.puppet, this.time);
     for (const w of this.staff.values()) this.motion.apply(w.puppet, this.time);
+    this.dinner.pose();
     if (this.companion && !this.holding) this.pairWalk.pose(this, this.companion);
     else this.pairWalk.clear();
     this.together.pose();
+    this.lounge.pair();
     if (this.meet) {
       this.using = undefined;
       this.findResident(this.meet);
@@ -1434,15 +1453,11 @@ export class House {
     const { g } = this;
     const p = this.player;
     const aim = this.aimSpot();
-    const at = aim?.seat || aim || this.freeLanding();
-    this.landingRing.visible = !!at;
-    if (at) {
-      this.landingRing.position.set(at.x, at.y + floorY(at.x) + 0.07, at.z);
-      this.landingRing.scale.setScalar(1 + 0.09 * Math.sin(this.time * 6));
-    }
+    this.guide.show(this, this.plan(), this.chargeStart !== undefined);
     this.occupied.clear();
     const evening = this.together.active;
     if (evening && !evening.onFoot) for (const id of evening.plan.hold) this.occupied.add(id);
+    if (evening?.plan.key === 'film' && !evening.onFoot) this.occupied.add('film');
     const active = (q: Spot, elapsed: number) => {
       this.occupied.add(q.id);
       if (warming(q, elapsed)) this.occupied.add(`heat:${q.dish}`);
@@ -1507,14 +1522,15 @@ export class House {
       }
     }
     if (evening) this.together.camera(cam);
+    this.lounge.camera(cam, yaw - this.orbitStart, g.pitch - this.pitchStart);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     v.count = 0;
     v.positions = [];
     const raidCam = v.camera;
     v.camera = cam;
-    if (aim) v.mark(aim.seat || aim, floorY(aim.x) + 1.05, `<em>▼ 抛送 · ${aim.label}</em>`, 'station');
-    if (!evening && this.decor.pick < 0 && !this.spar?.manual) this.markRoom(v);
+    if (aim) v.mark(aim, floorY(aim.x) + 1.05, `<em>▼ 抛送 · ${aim.label}</em>`, 'station');
+    if (!evening && !this.lounge.hasScreen && this.decor.pick < 0 && !this.spar?.manual) this.markRoom(v);
     for (let i = v.count; i < v.labels.length; i++) v.labels[i].hidden = true;
     v.camera = raidCam;
     this.draw(cam);
@@ -1529,7 +1545,7 @@ export class House {
   private markRoom(v: View) {
     const { player: p, g } = this;
     const near = this.using ? undefined : this.resident;
-    const speechOf = (w: Worker) => foodSpeech(w, this.time) || this.offers.hello(w) || this.social.speech(w);
+    const speechOf = (w: Worker) => this.dinner.speech(w) || this.lounge.speech(w) || foodSpeech(w, this.time) || this.offers.hello(w) || this.social.speech(w);
     const rank = (w:Worker) => (w === near ? -2 : speechOf(w) ? -1 : this.focus(w.actor));
     const visible = Array.from(this.staff.values()).filter(w => {
       if (w.toss || (this.companion === w && this.holding)) return false;
@@ -1584,7 +1600,7 @@ export class House {
       const { root, shadow } = w.puppet;
       if (!root.visible) continue;
       this.bounds.center.copy(root.position).y += 0.92;
-      let inFront = false;
+      let inFront = !portrait && cam === this.camera && this.lounge.hide(w.visit?.id || '', root.position.x, root.position.z);
       if (date && date.worker !== w) {
         // Clear just the narrow view of the walkers on the way there,
         // then make room for the close-up. Restore before the next draw.
@@ -1627,13 +1643,16 @@ export class House {
     if (this.greeting?.visitor === w) return '摸摸满区';
     if (w.actor.role === 'manqu' && (this.greeting || this.using?.id === 'manqu')) return '被摸摸';
     if (this.companion === w) return this.holding ? '公主抱' : '牵手';
-    const scene = this.social.label(w);
+    const scene = this.chores.label(w) || this.dinner.label(w) || this.lounge.label(w) || this.social.label(w);
     if (scene) return scene;
     if (w.visit) return (w.route.length ? '准备' : '') + mealStatus(w.visit, this.time - (w.visitedAt ?? this.time));
     return w.rest > 0 ? '小憩' : '';
   }
   text() {
     return {
+      chores: this.chores.state(),
+      dinner: this.dinner.text(),
+      living: this.lounge.text(),
       evening: this.together.text(),
       gatherings: this.social.text(),
       hello: this.offers.welcome(),
@@ -1668,6 +1687,7 @@ export class House {
         task: this.activity(w),
         likes: interestLabel(this.g.save, w.actor.role),
         tossing: !!w.toss,
+        flight: w.toss && { ...w.toss.end, progress: w.toss.age / w.toss.duration },
         dance: w.visit?.act === 'dance' && !w.route.length && !w.toss ? danceName(w.puppet) : '',
         using: !w.route.length && !w.toss ? w.visit?.id || '' : '',
         food: w.visit?.dish,

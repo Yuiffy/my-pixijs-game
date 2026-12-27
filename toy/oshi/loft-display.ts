@@ -1,6 +1,11 @@
 import * as T from 'three';
 import type { RecHall } from './rec-hall';
 import { texture } from './materials';
+import { programs, Screen } from './screen-programs';
+import { arcadeCover, arcadeTV } from './screen-arcade';
+import { cityCut } from './screen-city';
+import { ease } from './screen-ink';
+import { film } from './screen-film';
 
 type Ink = CanvasRenderingContext2D;
 const W = 800;
@@ -19,15 +24,7 @@ function rect(c: Ink, color: string, x: number, y: number, w: number, h: number,
     c.fill();
   }
 }
-function label(
-  c: Ink,
-  msg: string,
-  x: number,
-  y: number,
-  size: number,
-  color = white,
-  align: CanvasTextAlign = 'left',
-) {
+function label(c: Ink, msg: string, x: number, y: number, size: number, color = white, align: CanvasTextAlign = 'left') {
   c.fillStyle = color;
   c.font = `bold ${size}px "Microsoft YaHei",sans-serif`;
   c.textAlign = align;
@@ -128,40 +125,141 @@ function office(c: Ink, t: number) {
   label(c, '按空格   ·   玩一局接星星', 311, 401, 26, white);
 }
 
-const channels = [
-  ['柳江夜航', '水上巴士出发了', 'boat.jpg', '#19b6ae'],
-  ['五星商圈', '沿中庭步梯逛二楼', 'mall.jpg', '#ed9348'],
-  ['玩具世界', '在岁己的书桌上冒险', 'dream.jpg', '#bf76ed'],
-  ['街巷寻味', '带宝螺蛳粉的夜宵时刻', 'shops.jpg', '#f16352'],
+const images = new Map<number, T.Texture>();
+const headlines = [
+  ['第一站，沿江吹吹风', '桥下的灯火晃进水里', '错过这班，再等一会儿'],
+  ['沿中庭步梯逛二楼', '拐角处的陈列橱窗', '拍一张今天的合照'],
+  ['在书桌上冒险', '小心那只扫地机器人', '踩亮键盘上的三个字母'],
+  ['带宝螺蛳粉的夜宵时刻', '酥脆的腐竹要最后才放', '趁热嗦上一口'],
 ];
 
-function broadcast() {
-  const images = channels.map((row) => texture(row[2]));
-  return (c: Ink, t: number, ch: number) => {
-    const img = images[ch].image as HTMLImageElement | undefined;
-    const [title, subtitle, , accent] = channels[ch];
-    rect(c, night, 0, 0, W, H);
-    if (img && img.width) {
-      const zoom = 1.12 + Math.sin(t * 0.36) * 0.08;
-      const w = W * zoom;
-      const h = H * zoom;
-      c.drawImage(img, (W - w) * (0.5 + 0.44 * Math.sin(t * 0.64)), (H - h) * 0.32, w, h);
+function broadcast(c: Ink, t: number, ch: number, cover = false) {
+  const info = programs[ch];
+  if (!('image' in info)) return;
+  if (!images.has(ch)) images.set(ch, texture(info.image));
+  const img = images.get(ch)?.image as HTMLImageElement | undefined;
+  const { title, accent } = info;
+  const subtitle = headlines[ch][Math.floor(t / 8) % 3];
+  const photo = img?.width ? (cover ? 1 : 1 - ease(t, 4.63, 5.36) + ease(t, 22.84, 23.82)) : 0;
+  if (photo < 1) cityCut(c, t, ch);
+  if (photo && img) {
+    c.globalAlpha = photo;
+    const zoom = 1.12 + 0.108 * (1 - Math.cos(t * 0.6));
+    const w = W * zoom;
+    const h = H * zoom;
+    c.drawImage(img, (W - w) * (0.5 + 0.44 * Math.sin(t * 0.4)), (H - h) * 0.32, w, h);
+    c.globalAlpha = 1;
+  }
+  if (cover) return;
+  const strip = c.createLinearGradient(0, H - 150, 0, H);
+  strip.addColorStop(0, '#04081700');
+  strip.addColorStop(1, '#040817fa');
+  c.fillStyle = strip;
+  c.fillRect(0, H - 150, W, 150);
+  rect(c, accent, 26, 25, 112, 45, 4);
+  label(c, `柳江 0${ch + 1}`, 37, 57, 24);
+  rect(c, '#0c132bbd', 612, 25, 162, 46, 4);
+  label(c, '正在播出', 657, 57, 23);
+  if (t % 2 < 1.6) rect(c, accent, 630, 41, 15, 15, 8);
+  rect(c, accent, 34, 342, 9, 77);
+  label(c, title, 60, 376, 40);
+  label(c, subtitle, 61, 416, 25);
+  for (let i = 0; i < 4; i++) rect(c, ch === i ? accent : '#ffffff54', 610 + i * 40, 398, 33, 6);
+}
+
+const timestamp = (seconds: number) => {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor(seconds / 60) % 60;
+  const s = Math.floor(seconds) % 60;
+  return `${(h ? `${h}:` : '') + String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+};
+
+function movie(c: Ink, tv: Screen) {
+  const v = tv.video;
+  rect(c, '#050912', 0, 0, W, H);
+  if (v && v.readyState >= 2 && !v.error && v.videoWidth > 0 && v.videoHeight > 0) {
+    const scale = Math.min(W / v.videoWidth, H / v.videoHeight);
+    const w = v.videoWidth * scale;
+    const h = v.videoHeight * scale;
+    c.drawImage(v, (W - w) / 2, (H - h) / 2, w, h);
+    if (tv.pause || v.ended) {
+      rect(c, '#090e21a8', 0, 0, W, H);
+      label(c, v.ended ? '影片已结束' : '暂停', 400, 218, 43, white, 'center');
+      label(c, v.ended ? '空格重播' : '空格继续', 400, 264, 23, turquoise, 'center');
     }
-    const strip = c.createLinearGradient(0, H - 150, 0, H);
-    strip.addColorStop(0, '#04081700');
-    strip.addColorStop(1, '#040817fa');
-    c.fillStyle = strip;
-    c.fillRect(0, H - 150, W, 150);
-    rect(c, accent, 26, 25, 112, 45, 4);
-    label(c, `柳江 0${ch + 1}`, 37, 57, 24);
-    rect(c, '#0c132bbd', 612, 25, 162, 46, 4);
-    label(c, '正在播出', 657, 57, 23);
-    if (t % 2 < 1.6) rect(c, accent, 630, 41, 15, 15, 8);
-    rect(c, accent, 34, 342, 9, 77);
-    label(c, title, 60, 376, 40);
-    label(c, subtitle, 61, 416, 25);
-    for (let i = 0; i < 4; i++) rect(c, ch === i ? accent : '#ffffff54', 610 + i * 40, 398, 33, 6);
-  };
+    if ((tv.pause || tv.seekBar || v.ended) && v.duration && Number.isFinite(v.duration)) {
+      rect(c, '#060b1ad6', 0, H - 62, W, 62);
+      rect(c, '#485469', 147, H - 35, W - 294, 8, 4);
+      rect(c, turquoise, 147, H - 35, (W - 294) * (v.currentTime / v.duration), 8, 4);
+      for (const m of tv.moments) rect(c, gold, 145 + (W - 294) * (m.at / v.duration), H - 38, 4, 14, 2);
+      label(c, timestamp(v.currentTime), 79, H - 23, 23, white, 'center');
+      label(c, timestamp(v.duration), W - 79, H - 23, 23, white, 'center');
+    }
+  } else {
+    label(c, v?.error ? '无法解码此影片' : '正在载入…', 400, 220, 34, white, 'center');
+    if (v?.error) label(c, '请尝试 MP4 或 WebM 格式', 400, 270, 24, turquoise, 'center');
+  }
+}
+
+function lobby(c: Ink, tv: Screen, t: number) {
+  const img = poster(tv.channel);
+  const size = 1.06 + 0.04 * Math.sin(0.32 * t);
+  rect(c, night, 0, 0, W, H);
+  if (tv.kind === 'local') movie(c, tv);
+  else if (img) c.drawImage(img, (W - W * size) / 2, (H - H * size) / 2, W * size, H * size);
+  const shade = c.createLinearGradient(0, 86, 0, H);
+  shade.addColorStop(0, '#07122500');
+  shade.addColorStop(0.65, '#071225c7');
+  shade.addColorStop(1, '#071225f7');
+  c.fillStyle = shade;
+  c.fillRect(0, 0, W, H);
+  rect(c, programs[tv.channel]?.accent || turquoise, 48, 308, 8, 93);
+  label(c, tv.title, 77, 348, 49);
+  label(c, tv.game ? '大家到齐就开局' : '大家到齐就开映', 78, 397, 27, turquoise);
+  for (let i = 0; i < 3; i++) {
+    const lift = Math.max(0, Math.sin(t * 4.5 - i * 0.74));
+    rect(c, turquoise, 284 + 18 * i, 389 - lift * 10, 8, 8, 4);
+  }
+  label(c, `${tv.audience.length} 人已入座`, W - 52, 349, 27, white, 'right');
+  label(c, `最多等 ${tv.secondsLeft} 秒`, W - 52, 397, 23, '#d4ddeb', 'right');
+}
+
+function schedule(c: Ink, tv: Screen, cover = false, t = 0) {
+  c.save();
+  if (tv.waiting) lobby(c, tv, t);
+  else if (tv.game) arcadeTV(c, tv.console, tv.audience);
+  else if (tv.kind === 'local') movie(c, tv);
+  else if (tv.channel < 4) broadcast(c, tv.time, tv.channel, cover);
+  else film(c, tv.channel, tv.time, cover);
+  c.restore();
+}
+
+const covers = new Map<number, HTMLCanvasElement>();
+export function poster(index: number): HTMLCanvasElement | undefined {
+  if (!programs[index]) return undefined;
+  if (covers.has(index)) return covers.get(index)!;
+  const canvas = document.createElement('canvas');
+  canvas.width = 400;
+  canvas.height = 225;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(0.5, 0.5);
+  const sample = new Screen(() => {});
+  sample.tune(index);
+  if (sample.game) arcadeCover(ctx, index === 9);
+  else {
+    sample.time = index < 4 ? 2 : [5.83, 9.76, 7.7, 10.3][index - 4];
+    schedule(ctx, sample, true);
+  }
+  const pending = images.get(index);
+  if (pending && !pending.image) {
+    const retry = (remaining: number) => {
+      if (pending.image) schedule(ctx, sample, true);
+      else if (remaining > 0) window.setTimeout(() => retry(remaining - 1), 250);
+    };
+    window.setTimeout(() => retry(32), 80);
+  }
+  covers.set(index, canvas);
+  return canvas;
 }
 
 export function displaySurface(tv: boolean, games: RecHall) {
@@ -169,27 +267,47 @@ export function displaySurface(tv: boolean, games: RecHall) {
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d')!;
+  if (tv) {
+    // Only warm these small stills when the actual television is built.
+    programs.forEach((p, i) => {
+      if ('image' in p && !images.has(i)) images.set(i, texture(p.image));
+    });
+    games.tv.surface = canvas;
+    canvas.id = 'sofaFeed';
+    canvas.setAttribute('aria-hidden', 'true');
+  }
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   map.generateMipmaps = false;
   map.minFilter = T.LinearFilter;
   const material = new T.MeshBasicMaterial({ map, toneMapped: false });
-  const show = tv ? broadcast() : undefined;
   let last = '';
   function update(t: number, occupied: ReadonlySet<string>) {
     const player = games.game === (tv ? 'tv' : 'pc');
-    const resident = tv ? ['sofa0', 'sofa1', 'sofa2'].some((key) => occupied.has(key)) : occupied.has('pc');
-    const busy = player || resident;
+    const resident = tv
+      ? ['sofa0', 'sofa1', 'sofa2', 'sofa3'].some((key) => occupied.has(key))
+      : occupied.has('pc') || occupied.has('pcGuest');
+    const local = tv && games.tv.kind === 'local';
+    const busy = local ? games.tv.audience.includes('cookie') : player || resident || (tv && games.tv.audience.length > 0);
     const play = !tv && (player ? games.playing : resident && t % 17 > 8);
-    const ch = player ? games.channel : resident ? Math.floor(t / 9) % 4 : 0;
-    const rate = player && play ? 60 : busy ? (play ? 24 : 10) : 0;
-    const key = [ch, play, player, busy, Math.floor(t * rate)].join('/');
+    const ch = tv ? games.tv.channel : 0;
+    const waiting = tv && games.tv.waiting;
+    let rate = tv ? 24 : 10;
+    if (play || (tv && games.tv.game)) rate = player ? 60 : 20;
+    else if (!player) rate = 12;
+    if (waiting) rate = 12;
+    if (!busy) rate = 0;
+    const v = local ? games.tv.video : undefined;
+    const key =
+      v && busy && v.paused && !waiting
+        ? [ch, v.currentTime, v.readyState, v.ended, v.seeking, !!v.error, games.tv.pause, games.tv.moments.length].join('/')
+        : [ch, play, player, busy, waiting, Math.floor(t * rate)].join('/');
     if (key === last) return;
     last = key;
     if (!busy && tv) {
       rect(ctx, night, 0, 0, W, H);
       label(ctx, '柳 江 电 视', 400, 245, 49, turquoise, 'center');
-    } else if (show) show(ctx, t, ch);
+    } else if (tv) schedule(ctx, games.tv, false, t);
     else if (play) arcade(ctx, t, player ? games : undefined);
     else office(ctx, busy ? t : 0);
     if (!busy) {
