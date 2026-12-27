@@ -1,10 +1,11 @@
 import { memoryLight } from "./memoryLight";
+import { casePlace } from "./saturday";
 import type { LightEdge } from "./lightEdge";
 import type { Play } from "./play";
 import { sample } from "./trainStory";
 import { mailbox, machine, bells, doors, ground, plates, gates, shifts, exits } from "./plan";
 import { supperPoint, seesTable } from "./underOneUmbrella";
-import { badgeReaders, drawings } from "./insideVisit";
+import { badgeReaders, drawings, easel } from "./insideVisit";
 import { phonePlace, tablePlace } from "./lastMeal";
 import { inspection, icebox, oven } from "./sidePlan";
 
@@ -13,8 +14,13 @@ const y = -7.2;
 
 function breakfast(light: LightEdge, p: Play) {
   const { arrived, meal } = p.echoes;
-  if (arrived < 0 || !meal.reconciled || meal.answered || (meal.served && meal.served < 1.65)) return;
+  if (arrived < 0 || !meal.reconciled || meal.saturday.open || (meal.served && meal.served < 1.65)) return;
   const n = p.nearby;
+  if (!meal.saturday.sent && meal.saturday.lift === 0) {
+    const spot = casePlace(arrived);
+    light.top("projection-tickets", n?.kind === "tickets", spot.x - 0.225, y + 1.014, spot.z - 0.03, 0.346, 0.274, 0, 0.012);
+  }
+  if (meal.answered) return;
   if (meal.served) {
     const q = phonePlace(arrived);
     light.top("morning-phone", n?.kind === "call", q.x, y + 0.915, q.z, 0.252, 0.128, half, 0.015);
@@ -77,6 +83,9 @@ function oldStreet(light: LightEdge, p: Play, n: Play["nearby"]) {
   const room = p.region - 5;
   if (room < 0 || room > 1) return;
   const q = p.side;
+  if (room === 1 && q.visit.mayTurn(p)) {
+    light.face("portrait", target === "portrait", easel.x + 0.032, y + 1.355, easel.z - 0.049, 1.012, 0.841, easel.yaw, 0, 0.009, 6.5);
+  }
   if (!p.echoes.open[room] && !q.visit.covers(room, 0)) {
     const reader = badgeReaders[room];
     light.face("badge", target === "badge", reader.x - 0.19, y + 1.429, reader.z, 0.492, 0.369, -half, 0, 0.022);

@@ -9,7 +9,7 @@ function tags() {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
   canvas.height = 512;
-  const ctx = canvas.getContext("2d")!;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   ctx.fillStyle = "#cfcab7";
   ctx.fillRect(0, 0, 512, 512);
   ctx.fillStyle = "#343434";

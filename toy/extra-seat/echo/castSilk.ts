@@ -9,7 +9,7 @@ export function brocade() {
   const n = 512;
   canvas.width = n;
   canvas.height = n;
-  const c = canvas.getContext("2d")!;
+  const c = canvas.getContext("2d", { willReadFrequently: true })!;
   c.fillStyle = "#000";
   c.fillRect(0, 0, n, n);
   c.lineCap = "round";

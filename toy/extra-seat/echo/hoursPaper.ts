@@ -5,6 +5,7 @@ import { paint, pi } from "./art";
 import { clamp } from "./plan";
 import { ramp } from "./walker";
 import { costs, food, salary } from "./afterHours";
+import { meetingAge } from "./beforeLin";
 import type { Play } from "./play";
 
 const ink = "#213936";
@@ -95,7 +96,7 @@ function ledger(n: number) {
     c.textAlign = "left";
     c.font = book(30);
     c.fillStyle = "#544639";
-    c.fillText(`最后一期\u3000\u3000\u3000我  ${n ? 58 : 48}  岁`, 61, 614);
+    c.fillText(`最后一期\u3000\u3000\u3000我  ${meetingAge[1] + (n ? 30 : 20)}  岁`, 61, 614);
     c.fillRect(51, 501, 937, 3);
   });
 }
@@ -235,7 +236,7 @@ function automaticForm() {
     c.fillStyle = ink;
     c.font = serif(62);
     const [who, position, words] = s.person;
-    c.fillText(s.loan ? `周宁\u3000${28 + s.spent} 岁` : `${who}\u3000\u3000${position}`, 58, 192);
+    c.fillText(s.loan ? `周宁\u3000${meetingAge[1] + s.spent} 岁` : `${who}\u3000\u3000${position}`, 58, 192);
     c.fillRect(60, 232, 824, 2);
     c.font = book(38);
     c.fillText(
@@ -351,7 +352,19 @@ export function hoursPaper(camera: T.Camera) {
       -0.077 + 0.033 * focus - 0.128 * handoff + 0.02 * Math.sin(2.44 * p.clock),
       "YXZ",
     );
+    if (h.carried && h.clock < 0.86) {
+      // A card sails out of the registry into his hand, even if he
+      // skirts it. Keep the camera and walking controls free throughout.
+      const fly = 1 - ramp((h.clock - 0.22) / 0.64);
+      const turn = Math.sin(fly * pi);
+      root.position.x *= 1 - fly;
+      root.position.y += ((0.22 * fly + 0.047 * turn) * depth) / lens;
+      root.position.z -= 1.29 * fly ** 3;
+      root.rotation.z += turn * 0.31;
+      palm.visible = fly < 0.65;
+      holder.visible = h.clock >= 0.22;
+    } else palm.visible = true;
     page.scale.y = credit ? 1.35 : 1;
-    palm.position.set(0.065, -0.029 * page.scale.y, 0.002);
+    palm.position.set(0.065, -0.029 * page.scale.y - (h.carried ? 0.13 * (1 - ramp((h.clock - 0.4) / 0.44)) : 0), 0.002);
   };
 }

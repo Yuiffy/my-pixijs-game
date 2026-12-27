@@ -1,6 +1,7 @@
 const { lightTest, findBoth, clinicTest, progressBar, avoidStamp } = require("./glimmer-check.cjs");
 const throughYears = require("./schedule-check.cjs");
 const screening = require("./wharf-check.cjs");
+const supper = require("./years-check.cjs");
 const assert = require("node:assert/strict");
 
 module.exports = async function takeEvening(i, tools) {
@@ -31,10 +32,27 @@ module.exports = async function takeEvening(i, tools) {
     await step(125);
     await shot("flatRooms");
     await go(300, 6.71);
+  } else if (i === 2 && process.env.PASS_REGISTRY) {
+    const side = free ? 298.25 : 301.75;
+    await go(side, 5.203);
+    await page.keyboard.down("e");
+    await go(side, 6.219);
+    await shot("byTheRegistry");
+    await step(1731);
+    assert.equal((await shift()).charge, 0);
+    await page.keyboard.up("e");
+    await go(300, 6.71);
   } else await go(300, 6.71);
   await toward(300, 8.33, -0.24);
-  await check("desk");
-  await press("e");
+  if (i === 2) {
+    const pass = await shift();
+    assert.equal(pass.stage, "task");
+    assert.equal(pass.offer, null);
+    assert(pass.beam && !pass.charge);
+  } else {
+    await check("desk");
+    await press("e");
+  }
   await step(1320);
   await shot(`useDesk${i}`);
   if (process.env.LINGER) {
@@ -194,7 +212,18 @@ module.exports = async function takeEvening(i, tools) {
     await step(4700);
     assert.equal((await shift()).ending, target);
     assert.equal((await state()).mode, "play");
-    await step(24800);
+    assert(await page.locator("#skip-film").isVisible());
+    if (home) await page.locator("#skip-film").click();
+    else await press(target === "loan" ? "Space" : "Escape");
+    await step(75);
+    const skipped = await state();
+    assert.equal(skipped.mode, "end");
+    assert.equal(skipped.story.phrase, null);
+    assert.equal((await page.locator("h1").textContent()).trim(), expected[target]);
+    assert(!(await page.locator("#skip-film").isVisible()));
+    await shot(`${target}Skip`);
+    await page.locator("#replay-film").click();
+    await step(29500);
     assert.equal((await state()).mode, "end");
     await page.locator("#again").click();
     await step(70);
@@ -240,6 +269,11 @@ module.exports = async function takeEvening(i, tools) {
   await look(0.008, -0.034);
   await shot(`port${i}`);
   await hold("w", 584);
+  if (!i) {
+    const entry = await state();
+    assert.equal(entry.years?.year, 0, "The first shift ends on the train home");
+    await supper(tools, 1, process.env.FAMILY || "home");
+  }
   if (i === 2) await screening(tools);
   const crossed = await state();
   assert.equal(crossed.story.shift, null);

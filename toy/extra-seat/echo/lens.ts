@@ -1,4 +1,5 @@
 import * as T from "three";
+import { firstFrame } from "./firstFrame";
 import type { Play } from "./play";
 import { clamp } from "./plan";
 
@@ -111,16 +112,37 @@ vec3 scatter(sampler2D map,vec2 distanceUV){
   return .25*(texture2D(map,uv0+distanceUV).rgb+texture2D(map,uv0-distanceUV).rgb+
     texture2D(map,uv0+b).rgb+texture2D(map,uv0-b).rgb);
 }
+// On the non-MSAA path use the near and middle bloom budgets for edge
+// samples. Follow the edge rather than softening text in both directions.
+float ink(vec3 rgb){ return dot(min(rgb,vec3(1.4)),vec3(.2126,.7152,.0722)); }
+vec3 edge(vec3 centre){
+  float n=ink(texture2D(colorTex,uv0+vec2(0.,px.y)).rgb);
+  float s=ink(texture2D(colorTex,uv0-vec2(0.,px.y)).rgb);
+  float e=ink(texture2D(colorTex,uv0+vec2(px.x,0.)).rgb);
+  float w=ink(texture2D(colorTex,uv0-vec2(px.x,0.)).rgb);
+  vec2 slope=vec2(n-s,w-e);
+  float peak=max(max(n,s),max(e,w));
+  float strength=max(abs(slope.x),abs(slope.y));
+  float threshold=max(.013,peak*.14);
+  if(strength<=threshold) return centre;
+  vec2 uv=px*.71*slope/strength;
+  vec3 along=.5*(texture2D(colorTex,uv0+uv).rgb+texture2D(colorTex,uv0-uv).rgb);
+  return mix(centre,along,.54*smoothstep(threshold,threshold*3.2,strength));
+}
 void main(){
   vec3 c=max(vec3(0.),texture2D(colorTex,uv0).rgb);
+  if(fine<.5)c=edge(c);
   if(dream.z>0.) {
     vec2 offset=(uv0-.5)*dream.z*.028;
     c=mix(c,scatter(colorTex,offset),.54*dream.z);
   }
-  float z=metres(uv0);
-  if(fine>.5)c*=mix(1.,gatherContact(z),.92);
-  vec3 light=scatter(nearGlow,quarter*.56)*.098+scatter(midGlow,quarter*1.23)*.132+
-             scatter(wideGlow,quarter*2.41)*.203;
+  vec3 light=scatter(wideGlow,quarter*2.41)*.203;
+  if(fine>.5) {
+    c*=mix(1.,gatherContact(metres(uv0)),.92);
+    light+=scatter(nearGlow,quarter*.56)*.098+scatter(midGlow,quarter*1.23)*.132;
+  } else {
+    light+=texture2D(nearGlow,uv0).rgb*.098+texture2D(midGlow,uv0).rgb*.132;
+  }
   c=c*grade.x+light*grade.y;
   float gray=dot(c,vec3(.2126,.7152,.0722));
   float shadow=1.-smoothstep(.023,.347,gray);
@@ -148,7 +170,7 @@ void main(){
 export type Quality = "fine" | "balanced" | "light";
 export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene:T.Scene) {
   const supported = renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float");
-  let quality:Quality = supported ? "fine" : "light";
+  let quality:Quality = supported ? "balanced" : "light";
   try {
     const saved = localStorage.getItem("echo.lens");
     if (supported && (saved === "light" || saved === "balanced" || saved === "fine"))quality = saved;
@@ -156,7 +178,7 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
   const main = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
-    samples: 4,
+    samples: 0,
   });
   const target = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
   const ao = target();
@@ -217,6 +239,36 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     uniforms.quarter.value.set(1 / blooms[0].width, 1 / blooms[0].height);
     uniforms.fine.value = Number(quality === "fine");
   }
+  let filtersReady = false;
+  function prepare(set = scene, viewCamera = camera) {
+    const previous = renderer.getRenderTarget();
+    const jobs: Promise<unknown>[] = [];
+    try {
+      // Programs compiled for a render target have a different output
+      // transform to the canvas. Compile each pass in its actual colour space.
+      if (quality !== "light") {
+        if (!filtersReady) {
+          renderer.setRenderTarget(null);
+          jobs.push(renderer.compileAsync(new T.Mesh(tri, blend), view, screen));
+          renderer.setRenderTarget(blooms[0]);
+          jobs.push(renderer.compileAsync(new T.Mesh(tri, blur[0]), view, screen));
+          if (quality === "fine") jobs.push(renderer.compileAsync(new T.Mesh(tri, shade), view, screen));
+          filtersReady = true;
+        }
+        renderer.setRenderTarget(main);
+      }
+      jobs.push(renderer.compileAsync(set, viewCamera));
+    } finally {
+      renderer.setRenderTarget(previous);
+    }
+    const upload = firstFrame(renderer, set, viewCamera);
+    let compiled = false;
+    const ready = () => { compiled = true; };
+    // Compilation is opportunistic. A driver without parallel compilation
+    // can still use the normal first render.
+    Promise.all(jobs).then(ready, ready);
+    return () => 0.84 * upload() + (compiled ? 0.16 : 0);
+  }
   function paint(p:Play, set = scene, viewCamera = camera) {
     renderer.info.reset();
     if (quality === "light") {
@@ -243,7 +295,8 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     get supported() { return supported },
     get label() { return quality === "fine" ? "精细" : quality === "balanced" ? "均衡" : "轻量" },
     resize,
-paint,
+    paint,
+    prepare,
     change() {
       if (!supported) return;
       quality = quality === "fine" ? "balanced" : quality === "balanced" ? "light" : "fine";

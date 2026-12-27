@@ -107,6 +107,86 @@ function trial(round, replays = 0, lead = 0.915, dodge = 0, debug = false) {
   if (debug || g.mode === "fail" || process.env.VERBOSE) console.log({ round, replays, lead, dodge, mode: g.mode, closest: +closest.toFixed(2), pos: pos(g) });
   return g.mode === "play" && s.hours.inside && s.round === round;
 }
+// Restore at each possible interruption, plus saves made before replies
+// were persisted. Never start a stray recording from a different meeting.
+function resumeDates() {
+  const cases = [
+    [0, "proof", "benchDeal", "benchDone", "benchShiver", "firstRumor"],
+    [0, "declined", "benchDeal", "benchDown", "benchFine", "firstOther"],
+    [0, "left", "benchDeal", "firstOther"],
+    [1, "offered", "reelLaugh", "reelAsk", "reelNo", "secondRumor"],
+    [1, "kept", "reelLaugh", "reelQuiet", "secondRumor"],
+    [1, "left", "reelLaugh", "reelQuiet", "secondRumor"],
+    [2, "returned", "flowerPrivate", "flowerNo", "flowerFine", "thirdRumor"],
+    [2, "left", "flowerPrivate", "flowerLeft", "thirdRumor"],
+  ];
+  const invalid = [undefined, "reelMark", "yrPinned", "constructor", "__proto__", false, null, "", 0, {}, []];
+  let checks = 0;
+  for (const hz of [30, 60]) {
+    for (const [round, result, ...ids] of cases) {
+      const otherLeads = round === 0 ? (result === "left" ? ["benchPhone"] : ["benchFace"])
+        : result !== "left" ? [] : round === 1 ? ["reelHello", "reelHere"] : ["flowerHi", "flowerAsk"];
+      for (const id of [...ids, ...otherLeads, ...invalid]) {
+        const g = new Play();
+        const s = g.story;
+        const script = otherLeads.includes(id) ? [id, ...ids.slice(1)] : ids;
+        const real = script.includes(id);
+        const messages = ["home", "one", "two", "three"].slice(0, round + 2);
+        if (real && id === ids.at(-1)) messages.push(id);
+        const meetings = ["proof", "offered", "returned"].slice(0, round);
+        meetings.push(result);
+        s.restore({ chapter: "date", round, retry: 0, messages, meetings, farewell: id });
+        g.reset();
+        assert.equal(s.before.pending, real ? id : undefined);
+        const log = [];
+        let last = null;
+        const tick = () => {
+          g.tick(1 / hz);
+          assert.equal(g.mode, "play");
+          assert(clear(g.x, g.z));
+          if (s.line !== last) {
+            last = s.line;
+            if (last) log.push(last.id);
+          }
+          if (s.before.phase === "farewell" && s.line && script.includes(s.line.id)) {
+            assert.equal(s.snapshot(true).farewell, s.line.id);
+          }
+        };
+        for (let j = 0; j < hz * 1.12; j++) tick();
+        assert.equal(dist(s.seat, g) < 3.5, real, "only unfinished lines resume at the meeting");
+        if (real) {
+          const focus = result === "proof" ? datePlan.table : s.seat;
+          assert(Math.cos(g.yaw - Math.atan2(focus.x - g.x, focus.z - g.z)) > 0.98);
+          assert.equal(s.before.photoCup, false);
+        }
+        const walkBack = real ? [] : [{ x: 220, z: 7.6 }, ...meetingPaths[round]];
+        for (const { x, z } of walkBack) {
+          g.keys.add("KeyW");
+          for (let n = 0; !s.chase && Math.hypot(g.x - x, g.z - z) > 0.076; n++) {
+            assert(n < hz * 15, "walk to meeting");
+            g.yaw = Math.atan2(x - g.x, z - g.z);
+            tick();
+          }
+          g.keys.clear();
+        }
+        for (let n = 0; n < hz * 22 && !s.chase; n++) tick();
+        assert(s.chase, "alarm after reply");
+        assert.equal(s.before.pending, undefined);
+        assert.equal(s.before.record[round], result);
+        assert.equal(s.snapshot(true).farewell, undefined);
+        assert.equal(s.before.showThird, result === "proof");
+        const expected = real ? script.slice(script.indexOf(id)) : [];
+        assert.deepEqual(log.filter(v => script.includes(v) || ids.includes(v)), expected, [hz, round, result, id, log].join("/"));
+        if (real) assert.equal(s.messages.filter(v => v === ids.at(-1)).length, 1);
+        g.reset();
+        assert.equal(g.z, datePlan.spawn.z, "retries still start at the lift");
+        checks++;
+      }
+    }
+  }
+  console.log("Meeting save checks passed:", checks);
+}
+if (process.env.DATE_SAVES) resumeDates();
 if (process.env.TRACE) trial(2, 3, 0.915, +process.env.TRACE, true);
 else {
   for (const i of [0, 1, 2]) assert(trial(i), "first run");

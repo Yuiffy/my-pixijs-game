@@ -148,7 +148,8 @@ const base = process.env.SHOT_DIR || "tmp/echo-v3/profile/";
     });
     assert((await read()).player.z > 52);
     await measure("family", true);
-    await serial(["balanced", "light", "fine"], async (expected) => {
+    assert.equal((await read()).quality, "balanced");
+    await serial(["light", "fine", "balanced"], async (expected) => {
       await page.evaluate(() => {
         window.hold(["Escape"], 25);
         window.clickId("quality");
@@ -156,7 +157,7 @@ const base = process.env.SHOT_DIR || "tmp/echo-v3/profile/";
         window.advanceTime(33);
       });
       assert.equal((await read()).quality, expected);
-      await measure(expected, expected !== "fine");
+      await measure(expected, true);
     });
     await page.evaluate(() => {
       window.go(95, 52.6);

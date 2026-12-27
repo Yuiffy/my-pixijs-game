@@ -28,8 +28,12 @@ targetYaw: facing(at, p) - at.yaw,
     targetPitch: Math.atan2(height - p.eye, distance),
 ...pose });
 }
-export function family() {
-  const guests = Array.from({ length: 12 }, (_, i) => cast("relative", i));
+export function* family() {
+  const guests: ReturnType<typeof cast>[] = [];
+  for (let i = 0; i < 12; i++) {
+    guests.push(cast("relative", i));
+    if (i % 2) yield 0.59 + 0.026 * i;
+  }
   guests.forEach(f => scene.add(f.root));
   return (p:Play) => {
     const s = p.story;
@@ -136,9 +140,17 @@ function umbrella() {
   return cover;
 }
 
-export function meetings() {
-  const girls = [0, 4, 5, flowerGuest].map(i => cast("date", i));
-  const shades = datePlan.ghosts.map((_, i) => cast("wraith", i % 3));
+export function* meetings() {
+  const girls: ReturnType<typeof cast>[] = [];
+  const shades: ReturnType<typeof cast>[] = [];
+  for (const i of [0, 4, 5, flowerGuest]) {
+    girls.push(cast("date", i));
+    yield 0.55 + girls.length * 0.044;
+  }
+  for (let i = 0; i < datePlan.ghosts.length; i++) {
+    shades.push(cast("wraith", i % 3));
+    if (i % 2) yield 0.73 + 0.15 * ((i + 1) / datePlan.ghosts.length);
+  }
   const flight = flightView();
   const red = umbrella();
   const fx = shades.map(() => ribbon());

@@ -26,21 +26,69 @@ function fade(ctx:AudioContext, node:AudioBufferSourceNode, volume:GainNode, sec
 export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) {
   const decoded = new Map<string, AudioBuffer>();
   const requested = new Set<string>();
+  const recent = new Set<string>();
   let failures = 0;
+  let pending = 0;
   const load = (key:string) => {
+    if (recent.delete(key)) recent.add(key);
     if (!requested.has(key)) {
       requested.add(key);
       const data = speechBank[key as Phrase] || scoreBank[key];
       if (!data) { failures++; return undefined }
-      decode(ctx, data).then(buffer => decoded.set(key, buffer)).catch(() => { failures++ });
+      pending++;
+      decode(ctx, data).then(buffer => {
+        decoded.set(key, buffer);
+        // Sources keep their own AudioBuffer while playing. The cache
+        // only holds recent speech, even after a long series of retries.
+        if (speechBank[key as Phrase]) {
+          recent.add(key);
+          if (recent.size > 36) {
+            const oldest = recent.values().next().value!;
+            recent.delete(oldest);
+            decoded.delete(oldest);
+            requested.delete(oldest);
+          }
+        }
+      }).catch(() => { failures++; }).finally(() => { pending--; });
     }
     return decoded.get(key);
   };
-  // Decoded mono speech takes considerably more space than the packed MP3.
-  // Preload the visits on the way home, or directly on a chapter jump.
-  const visits = Object.keys(speechBank).filter(k => k.startsWith("yr"));
-  Object.keys(speechBank).filter(k => !k.startsWith("yr")).forEach(load);
-  let prepared = false;
+  // Start with the next few cues only. Give actual lines and the score
+  // priority over prefetching. In particular, don't queue 171 simultaneous
+  // MP3 decodes when someone opens the game alongside a live broadcast.
+  const near: Record<string, Phrase[]> = {
+    feast: ["dinner", "uncle", "toast", "dad", "aunt", "cousin", "seat", "hurry", "washFace", "firstOmen"],
+    second: ["second", "one", "home", "wholeYear", "benchPhone"],
+    date0: ["one", "wholeYear", "benchPhone", "benchDeal", "benchFace", "benchDone", "benchDown", "benchFine", "benchShiver", "firstRumor", "firstOther", "hiss", "chase"],
+    date1: ["two", "reelHello", "reelHere", "reelLaugh", "reelAsk", "reelNo", "reelQuiet", "secondRumor"],
+    date2: ["three", "flowerHi", "flowerAsk", "flowerPrivate", "flowerNo", "flowerFine", "flowerLeft", "thirdRumor"],
+    shift0: ["deskBoss", "deskAfter", "deskPaper", "deskTake", "deskKeep"],
+    shift1: ["saleMom", "saleDad", "loanWarning", "saleTake", "saleKeep"],
+    shift2: ["hallAunt", "hallPaper", "hallPlea", "hallTake", "hallKeep", "forkMom", "lastFerry"],
+    pier: ["shoreLine", "shoreOpen", "shoreWatch", "shoreAnswer", "shoreBench", "shoreLight"],
+    last: ["lastFree", "stop", "meet", "take", "both", "share", "shoreSoup", "seeYou", "gateBoundary", "gateReply", "myReply"],
+    city: ["lobby", "bulb", "yourSide", "holdDoor", "twin", "floor", "safeNow", "noOnion", "teaTwice", "teaTwo", "teaLaugh", "teaAway", "teaSend", "ourPicture", "station", "signalRide", "platformQuiet", "msg", "laterText", "quiet", "nextMorning"],
+    wedding: ["yrDoorFrame", "yrBoots", "yrHotSoup", "yrRaiseCup", "yrPickFish", "yrOfferHelp", "yrPinned", "yrSavedBoots"],
+    studio: ["studioStart", "studioMum", "studioSit", "studioCrowd", "studioFear", "studioUndo", "studioReady", "studioBye", "studioLast"],
+    coffee: ["coffeeGlass", "coffeeSign", "coffeeThird", "coffeeFound", "coffeeCareful", "coffeeBun", "coffeeHalf", "coffeeOutside", "coffeeHush", "coffeeNext", "coffeeDate"],
+  };
+  let location = "";
+  let cursor = 0;
+  function prepare() {
+    if (pending >= 2) return;
+    if (p.years) {
+      const next = p.years.nextVoice;
+      if (next && !requested.has(next)) load(next);
+      return;
+    }
+    const s = p.story;
+    const place = p.coffee !== null ? "coffee" : p.studio !== null ? "studio" :
+      s.city ? p.stage >= 6 ? "wedding" : "city" : s.last ? "last" : s.wharf.active ? "pier" :
+        s.hours.inside ? `shift${s.round}` : s.indoors ? s.chapter : `date${s.round}`;
+    if (place !== location) { location = place; cursor = 0; }
+    const keys = near[place];
+    if (cursor < keys.length) load(keys[cursor++]);
+  }
   const speak = () => {
     let active:LineState | null = null;
     let voice:AudioBufferSourceNode | null = null;
@@ -136,11 +184,7 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
   let pause = false;
   const update = (muted:boolean) => {
     const s = p.story;
-    if (!prepared && (p.years || p.stage >= 6)) {
-      prepared = true;
-      visits.forEach(load);
-    }
-    const suspended = p.mode === "pause" || document.hidden;
+    const suspended = p.mode === "menu" || p.mode === "pause" || document.hidden;
     if (pause !== suspended) {
       pause = suspended;
       if (pause) {
@@ -152,6 +196,16 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     }
     if (pause) return;
     line(!muted && (p.mode === "play" || p.mode === "end") ? s.line : null);
+    if (!muted) prepare();
+    if (p.lab) {
+      const { light, alarm } = p.lab;
+      const echo = alarm / 3.9;
+      track = light > 0.12 ? "umbrellaScore" : "roomScore";
+      heat = (0.109 + echo * 0.16 + light * 0.084) * (1 - p.focus * 0.57);
+      song(track, heat, 2250 - 1450 * echo + 4890 * light, 0.86 + 0.14 * light);
+      ambient("wetBed", 0.17 + 0.12 * light, 1250 + 2100 * light, 0.85);
+      return;
+    }
     if (p.coffee !== null) {
       const outside = p.z < 0;
       const duck = s.line ? 0.51 : 1;
@@ -294,7 +348,8 @@ level: heat,
 decoded: decoded.size,
 requested: requested.size,
 failures,
-      voiceCount: Object.keys(speechBank).filter(id => decoded.has(id)).length,
+      voiceCount: recent.size,
+      pending,
 paused: pause,
 state: ctx.state }),
   };

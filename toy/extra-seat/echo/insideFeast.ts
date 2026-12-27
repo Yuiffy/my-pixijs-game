@@ -217,8 +217,8 @@ export function weddingRoom() {
   const screen = lattice(prints);
   const side = sideDoor(prints);
   const sign = invitation(prints);
-  // Let the whole invitation pass overhead before the banquet checkpoint.
-  const entrance = 129.29;
+  // A first arrival and a resumed banquet both start inside the door.
+  const entrance = 132.84;
   for (const s of [-1, 1]) {
     const x = 6.49 * s;
     const yaw = -s * half;

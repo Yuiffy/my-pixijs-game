@@ -14,18 +14,22 @@ import { cornerShops } from "./laneShops";
 import { floor, light, line, pool, rnd } from "./art";
 
 const black = 0x1a2526;
-export function street(camera?: Camera) {
+export function* street(camera?: Camera) {
   const sectors = new LaneSectors(camera);
   neighborhood(sectors);
+  yield 0.221;
   const details = new LaneBatch(curb, "南边二巷 · 灯图与电瓶车");
   const signs = sectors.collect("灯路牌", [-1.46, 1.46, -3.6, 0.35, 34.28, 39.72], () => streetSigns(details),);
   const wash = sectors.collect("洗衣角与后巷", [15.33, 26.4, -3.76, 2.4, 28.58, 45.4], laundry);
+  yield 0.254;
   const shops = sectors.collect(
     "棉川与云岸",
     [-13.25, 13.25, -3.76, 0.57, 32.114, 41.886],
     cornerShops,
   );
+  yield 0.31;
   const frontage = sectors.collect("老街住户", [-16.5, 26.49, -3.71, 10.6, 28.61, 45.45], exterior);
+  yield 0.371;
   floor(0, 37, 32, 16, 0x939a97, 1, false);
   for (const s of [-1, 1]) {
     for (let j = 0; j < 7; j++) {
@@ -65,6 +69,7 @@ export function street(camera?: Camera) {
   fuseCards(details.root);
   details.bake();
   sectors.include(details.root, -16.57, 16.57, -3.73, 4.215, 29.3, 44.7);
+  yield 0.404;
   const weather = sectors.collect("二巷雨夜", [-16.7, 26.8, -3.81, 25.1, 28.91, 45.23], streetWeather);
   sectors.seal();
   return (t: number, p?: Play) => {

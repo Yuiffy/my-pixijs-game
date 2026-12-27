@@ -30,7 +30,6 @@ function evenings(light: LightEdge, p: Play) {
   if (!h.started) {
     if (h.round === 0) light.face("printer", aim === "desk", hallX + 0.516, 1.185, 8.352, 0.449, 0.222, back, -0.53, 0.018, 8);
     if (h.round === 1) light.face("model", aim === "desk", hallX, 0.5, 8.17, 1.05, 0.292, back, 0, 0.014, 8);
-    if (h.round === 2) light.face("placecard", aim === "desk", hallX, 1.086, 8.355, 0.417, 0.193, back, -0.156, 0.005, 8);
     return;
   }
   const a = aim === "assign";
@@ -40,7 +39,11 @@ function evenings(light: LightEdge, p: Play) {
     light.face("socket", r, hallX - 4.904, 0.471, stops.release.z, 0.191, 0.191, half, 0, 1);
   } else if (h.round === 1) {
     light.top("deposit", a, stops.assign.x, 1.097, 16.625, 0.315, 0.422, 0, 0.006);
-    light.top("slip", r, hallX + ticket.x, ticket.y + 0.006, ticket.z, 0.284, 0.184, half, 0.005);
+    if (!h.clinic.age && !h.clinic.held) {
+      const lean = h.clinic.lift * 0.28;
+      light.face("slip", r, hallX + ticket.x, ticket.y + 0.006 + 0.089 * Math.sin(lean), ticket.z, 0.284, 0.184, half, -half + lean, 0.005);
+    }
+    if (h.clinic.age || h.clinic.held) light.top("cloth", r, hallX + ticket.x - 0.036, ticket.y + 0.046, ticket.z - 0.336, 0.294, 0.29, 0, 0.007);
     if (h.clinic.calling && h.clinic.age >= 1.16) {
       const near = h.clinic.near(p);
       h.clinic.counters.forEach((q, i) => {

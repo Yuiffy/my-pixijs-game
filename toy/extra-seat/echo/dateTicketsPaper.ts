@@ -58,11 +58,11 @@ function ferry(c: CanvasRenderingContext2D) {
   c.restore();
 }
 
-function print(seat: 8 | 9) {
+function print(seat: 8 | 9, weekend: boolean) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
-  const c = canvas.getContext("2d")!;
+  const c = canvas.getContext("2d", { willReadFrequently: true })!;
   let seed = 1173 + seat;
   const noise = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -108,28 +108,28 @@ function print(seat: 8 | 9) {
   c.textAlign = "center";
   c.fillStyle = "#fff3d9";
   c.font = 'bold 35px "SimSun",serif';
-  c.fillText("汀岸影社      ·      周末重映", 378, 61);
+  c.fillText(weekend ? "西堤放映队     ·     街坊专场" : "汀岸影社      ·      周末重映", 378, 61);
   ferry(c);
   c.fillStyle = ink;
   c.font = 'bold 138px "STSong","SimSun",serif';
   c.fillText("过江", 198, 221);
   c.fillRect(58, 270, 638, 3);
   c.font = 'bold 65px "Microsoft YaHei",sans-serif';
-  c.fillText("下周六", 209, 348);
+  c.fillText(weekend ? "本周六" : "下周六", 209, 348);
   c.font = "bold 84px Georgia,serif";
   c.fillText("19:30", 504, 348);
   c.fillStyle = ink;
   c.font = 'bold 61px "Microsoft YaHei",sans-serif';
-  c.fillText("7 排", 912, 111);
+  c.fillText(weekend ? "留 座" : "7 排", 912, 111);
   c.fillStyle = cinnabar;
   c.font = "bold 169px Georgia,serif";
   c.fillText(`0${seat}`, 912, 268);
   c.fillStyle = ink;
   c.font = '33px "SimSun",serif';
-  c.fillText("对 号 入 座", 916, 336);
+  c.fillText(weekend ? (seat === 8 ? "放 映 员" : "来 宾") : "对 号 入 座", 916, 336);
   c.fillStyle = "#364d49";
   c.font = '30px "SimSun",serif';
-  c.fillText("一 厅     ·     凭 票 入 场", 384, 412);
+  c.fillText(weekend ? "江 边 露 天 场     ·     免 票" : "一 厅     ·     凭 票 入 场", 384, 412);
   c.font = "20px Consolas,monospace";
   c.fillText(`NO.  7 3 6 1 0 ${seat}`, 389, 450);
   let x = 806;
@@ -185,7 +185,7 @@ function print(seat: 8 | 9) {
 
 export const ticketWidth = 0.154;
 export const ticketHeight = 0.07;
-export function printedSeat(seat: 8 | 9) {
+export function printedSeat(seat: 8 | 9, weekend = false) {
   const side = seat === 9 ? 1 : -1;
   const paper = new T.PlaneGeometry(ticketWidth, ticketHeight, 44, 20);
   const { position, uv } = paper.attributes;
@@ -216,7 +216,7 @@ export function printedSeat(seat: 8 | 9) {
   const sheet = new T.Mesh(
     paper,
     new T.MeshBasicMaterial({
-      map: print(seat),
+      map: print(seat, weekend),
       alphaTest: 0.45,
       fog: false,
       vertexColors: true,

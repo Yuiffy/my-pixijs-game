@@ -642,7 +642,7 @@ export function audio(p: Play) {
     if (!ctx) return;
     score.update(muted);
     master.gain.setTargetAtTime(
-      muted || p.mode === "pause" || document.hidden ? 0 : 0.65,
+      muted || p.mode === "pause" || p.mode === "menu" || document.hidden ? 0 : 0.65,
       ctx.currentTime,
       0.08,
     );
@@ -681,7 +681,7 @@ export function audio(p: Play) {
     }
     // Let the knock pattern and the voices carry the visits. The dawn
     // birds belong to the rented room on the other side of this chapter.
-    if (p.years) return;
+    if (p.years || p.lab) return;
     if (p.coffee !== null) {
       if (p.clock > details) {
         details = p.clock + 4.54 + Math.random() * 2.6;

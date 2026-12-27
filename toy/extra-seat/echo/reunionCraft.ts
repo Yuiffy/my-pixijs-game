@@ -6,6 +6,7 @@ import {
   fixed,
   glow,
   half,
+  deferredPaint,
   paint,
   pi,
   plane,
@@ -39,7 +40,8 @@ export const lacquer = 0x5f2c24;
 
 let seed = 932181;
 export function dice() {
-  seed = (1664525 * seed + 1013904223) % 4294967296;
+  seed = Math.imul(1664525, seed) + 1013904223;
+  if (seed < 0) seed += 4294967296;
   return seed / 4294967296;
 }
 export function range(a: number, b: number) {
@@ -254,7 +256,7 @@ export function shadowAt(
   opacity = 0.73,
 ) {
   const m = new T.MeshBasicMaterial({
-    map: shadeMap,
+    map: shadeMap(),
     color: 0x070709,
     transparent: true,
     opacity,
@@ -262,7 +264,7 @@ export function shadowAt(
   });
   return plane(m, x, y, z, w, d, angle, 0, -half);
 }
-const shadeMap = paint(128, 128, (c) => {
+const shadeMap = deferredPaint(128, 128, (c) => {
   const g = c.createRadialGradient(64, 64, 3, 64, 64, 64);
   g.addColorStop(0, "white");
   g.addColorStop(0.44, "#fff9");
@@ -338,6 +340,7 @@ export function gradient(
   c.fillStyle = g;
   c.fillRect(x, y, w, h);
 }
+const paperTiles = new Map<number, HTMLCanvasElement>();
 export function grain(
   c: CanvasRenderingContext2D,
   w: number,
@@ -345,13 +348,35 @@ export function grain(
   n: number,
   amount = 0.16,
 ) {
-  c.save();
-  c.globalAlpha = amount;
-  for (let i = 0; i < n; i++) {
-    c.fillStyle = dice() < 0.49 ? "#0b1619" : "#fff6df";
-    c.fillRect(dice() * w, dice() * h, range(1, 2.1), range(0.4, 2));
+  // The rug alone used to submit 124,000 tiny fillRects. Reuse a sheet
+  // of speckles of similar density, varying its offset on each surface.
+  const density = n / (w * h);
+  const bucket = Math.max(1 / 32, Math.min(0.5, 2 ** Math.ceil(Math.log2(density))));
+  const start = seed;
+  let tile = paperTiles.get(bucket);
+  if (!tile) {
+    tile = document.createElement("canvas");
+    tile.width = 233;
+    tile.height = 191;
+    const pen = tile.getContext("2d", { willReadFrequently: true })!;
+    pen.globalAlpha = 0.42;
+    const dots = Math.round(bucket * tile.width * tile.height);
+    for (let i = 0; i < dots; i++) {
+      pen.fillStyle = dice() < 0.49 ? "#0b1619" : "#fff6df";
+      pen.fillRect(dice() * tile.width, dice() * tile.height, range(1, 2.1), range(0.4, 2));
+    }
+    paperTiles.set(bucket, tile);
+    seed = start;
   }
+  const pattern = c.createPattern(tile, "repeat")!;
+  pattern.setTransform(new DOMMatrix().translate(start % tile.width, start % tile.height));
+  c.save();
+  c.fillStyle = pattern;
+  c.globalAlpha = Math.min(1, (amount * density) / (0.42 * bucket));
+  c.fillRect(0, 0, w, h);
   c.restore();
+  // Keep furniture and lights in exactly the same seeded positions.
+  for (let i = 0; i < n * 5; i++) dice();
 }
 export function haze(
   c: CanvasRenderingContext2D,

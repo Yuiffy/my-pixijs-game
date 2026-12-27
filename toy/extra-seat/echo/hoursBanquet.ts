@@ -318,7 +318,12 @@ export function banquet(k: Room) {
       0.21,
     );
     k.steps.push((h, t) => {
-      slip.visible = i === 0 ? !h.started : i === 1 ? h.choice === false : h.choice === true;
+      slip.visible = i === 0 ? !h.started || (h.carried && h.clock < 0.23) : i === 1 ? h.choice === false : h.choice === true;
+      if (i === 0 && slip.visible) {
+        const rise = h.started ? h.clock / 0.23 : 0;
+        slip.position.set(pos[0], pos[1] + rise * 0.33, pos[2] - rise ** 2 * 0.64);
+        slip.rotation.x = -0.156 + rise * 0.59;
+      }
       if (i !== 0 && slip.visible) {
         const u = h.releaseAt < 0 ? 1 : Math.min(1, (h.age - h.releaseAt) / 0.379);
         slip.position.y = pos[1] + 0.088 * (1 - u) ** 2;

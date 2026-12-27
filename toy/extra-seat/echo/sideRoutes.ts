@@ -118,7 +118,7 @@ export class SideRoutes {
     return this.visit.nearby(g);
   }
   use(g: Play, action: Interaction) {
-    if (action.activity === "badge" || action.activity === "drawing" || action.activity === "cup") {
+    if (action.activity === "badge" || action.activity === "drawing" || action.activity === "cup" || action.activity === "portrait") {
       this.visit.use(g, action);
       return;
     }

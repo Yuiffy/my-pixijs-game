@@ -21,11 +21,22 @@ export function paint(w: number, h: number, draw: Paint) {
   const el = document.createElement("canvas");
   el.width = w;
   el.height = h;
-  draw(el.getContext("2d")!, w, h);
+  // These are one-shot texture sources, many of them tiny handwritten
+  // signs. Keep their rasterisation off the GPU compositor used by video.
+  draw(el.getContext("2d", { willReadFrequently: true })!, w, h);
   const map = new T.CanvasTexture(el);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
   return map;
+}
+// Even a tiny offscreen canvas can start the browser's raster service.
+// Cache shared sprites only once a room actually uses them.
+export function deferredPaint(w: number, h: number, draw: Paint) {
+  let map: T.CanvasTexture | undefined;
+  return () => {
+    map ??= paint(w, h, draw);
+    return map;
+  };
 }
 const loader = new T.TextureLoader();
 const scanNames = [
@@ -34,54 +45,70 @@ const scanNames = [
   "wood_table_001",
 ];
 const scanSet = (suffix:string) => scanNames.map((k) => {
-  const t = loader.load(scans[`${k}_${suffix}_1k.jpg`]);
+  const t = loader.load(scans[`${k}_${suffix}_1k.jpg`], (texture) => {
+    // TextureLoader fires on image load. The JPEG pixels can still be
+    // compressed until the first upload. Decode while the set is built.
+    const image = texture.image as HTMLImageElement;
+    image.decode?.().catch(() => { /* WebGL can still use the normal image path. */ });
+  });
   t.wrapS = T.RepeatWrapping;
   t.wrapT = T.RepeatWrapping;
   t.anisotropy = 4;
   return t;
 });
-const scansList = scanSet("diff");
-const reliefList = scanSet("nor_gl");
-const glossList = scanSet("rough");
-const maps = [
-  ...scansList,
-  paint(512, 512, (c) => {
-    c.fillStyle = "#888";
-    c.fillRect(0, 0, 512, 512);
-    for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) {
-        const col = Math.floor(rnd() * 40 + 180);
-        c.fillStyle = `rgb(${col},${col},${col})`;
-        c.fillRect(x * 64 + 1, y * 64 + 1, 62, 62);
-        c.fillStyle = "#ffffff80";
-        c.fillRect(x * 64 + 1, y * 64 + 1, 61, 1);
-        c.fillStyle = "#16212045";
-        c.fillRect(x * 64 + 2, y * 64 + 62, 61, 1);
+let scansList: T.Texture[];
+let reliefList: T.Texture[];
+let glossList: T.Texture[];
+let materials: T.MeshBasicMaterial[] | undefined;
+// None of the building surfaces are needed by the title, a family visit,
+// the photo studio or the wardrobe. Decode them on first use only.
+export function surfaces() {
+  if (materials) return materials;
+  scansList = scanSet("diff");
+  reliefList = scanSet("nor_gl");
+  glossList = scanSet("rough");
+  const maps = [
+    ...scansList,
+    paint(512, 512, (c) => {
+      c.fillStyle = "#888";
+      c.fillRect(0, 0, 512, 512);
+      for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) {
+          const col = Math.floor(rnd() * 40 + 180);
+          c.fillStyle = `rgb(${col},${col},${col})`;
+          c.fillRect(x * 64 + 1, y * 64 + 1, 62, 62);
+          c.fillStyle = "#ffffff80";
+          c.fillRect(x * 64 + 1, y * 64 + 1, 61, 1);
+          c.fillStyle = "#16212045";
+          c.fillRect(x * 64 + 2, y * 64 + 62, 61, 1);
+        }
+      for (let i = 0; i < 34000; i++) {
+        c.fillStyle = rnd() < 0.62 ? "#2937311b" : "#fff3";
+        c.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 1.7, 1 + rnd() * 1.7);
       }
-    for (let i = 0; i < 34000; i++) {
-      c.fillStyle = rnd() < 0.62 ? "#2937311b" : "#fff3";
-      c.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 1.7, 1 + rnd() * 1.7);
-    }
-  }),
-  paint(512, 512, (c) => {
-    for (let i = 0; i < 32; i++) {
-      const g = c.createLinearGradient(0, 16 * i, 0, 16 * i + 16);
-      g.addColorStop(0, "#434446");
-      g.addColorStop(0.2, "#dddddd");
-      g.addColorStop(0.8, "#999");
-      g.addColorStop(1, "#525252");
-      c.fillStyle = g;
-      c.fillRect(0, 16 * i, 512, 16);
-    }
-    for (let i = 0; i < 1800; i++) {
-      c.fillStyle = "#49393813";
-      c.fillRect(rnd() * 512, rnd() * 512, 1, rnd() ** 5 * 130);
-    }
-  }),
-];
-maps.forEach((m) => {
-  m.wrapS = T.RepeatWrapping;
-  m.wrapT = T.RepeatWrapping;
-});
+    }),
+    paint(512, 512, (c) => {
+      for (let i = 0; i < 32; i++) {
+        const g = c.createLinearGradient(0, 16 * i, 0, 16 * i + 16);
+        g.addColorStop(0, "#434446");
+        g.addColorStop(0.2, "#dddddd");
+        g.addColorStop(0.8, "#999");
+        g.addColorStop(1, "#525252");
+        c.fillStyle = g;
+        c.fillRect(0, 16 * i, 512, 16);
+      }
+      for (let i = 0; i < 1800; i++) {
+        c.fillStyle = "#49393813";
+        c.fillRect(rnd() * 512, rnd() * 512, 1, rnd() ** 5 * 130);
+      }
+    }),
+  ];
+  maps.forEach((m) => {
+    m.wrapS = T.RepeatWrapping;
+    m.wrapT = T.RepeatWrapping;
+  });
+  materials = [...maps, undefined].map(worldMaterial);
+  return materials;
+}
 const lightData = Array.from({ length: 6 }, () => new T.Vector4(0, -40, 0, 0));
 export const realtime = lightData;
 const wetness = { value: 0 };
@@ -90,6 +117,19 @@ export function setMood(chase:number, flash:number, warmth:number) {
   mood.value.set(chase, flash, warmth);
 }
 const shadeMap = { value: null as T.Texture | null };
+// These world textures are bound in onBeforeCompile. They don't appear in
+// Material.map, but still need the same upload and eviction budget as albedo.
+export function surfaceTextures(material: T.Material, visit: (value: unknown) => void) {
+  if (!materials || !(material instanceof T.MeshBasicMaterial)) return;
+  const index = materials.indexOf(material);
+  if (index < 0) return;
+  visit(shadeMap.value);
+  visit(scansList[1]);
+  if (index < 3) {
+    visit(reliefList[index]);
+    visit(glossList[index]);
+  }
+}
 export function setTime(t: number) {
   wetness.value = t;
 }
@@ -189,7 +229,6 @@ function worldMaterial(map: T.Texture | undefined, index: number) {
   m.customProgramCacheKey = () => `wet${index}`;
   return m;
 }
-const materials = [...maps, undefined].map(worldMaterial);
 const batches = new Map<string, { m:T.Material; geo:T.BufferGeometry[]; tag:string }>();
 const byLabel = new Map<string, T.Mesh[]>();
 let currentTag = "";
@@ -242,8 +281,28 @@ export function piece(
   parent.add(item);
   return item;
 }
+type Trim = T.Mesh<T.BufferGeometry, T.MeshBasicMaterial>;
+function combine(parent: T.Object3D, parts: (Trim | T.Sprite)[], geometry: T.BufferGeometry, material: T.Material) {
+  const batch = new T.InstancedMesh(geometry, material, parts.length);
+  parts.forEach((part, index) => {
+    part.updateMatrix();
+    batch.setMatrixAt(index, part.matrix);
+    batch.setColorAt(index, part.material.color);
+    parent.remove(part);
+  });
+  parent.add(batch);
+}
+
+// Only the rigid trim. Never include a door's lettering, dial, bulbs or
+// handles that move independently of its frame.
+export function joinTrim(frame: T.Group) {
+  const pieces = frame.children.filter((part): part is Trim => (
+    part instanceof T.Mesh && part.geometry === cube && part.material instanceof T.MeshBasicMaterial &&
+    !part.material.map && !part.material.transparent));
+  if (pieces.length > 1) combine(frame, pieces, cube, bright(0xffffff));
+}
 export function fixed(g: T.BufferGeometry, color: number, index: number) {
-  const m = materials[index];
+  const m = (materials ?? surfaces())[index];
   const pos = g.getAttribute("position");
   const uv = g.getAttribute("uv");
   const norm = g.getAttribute("normal");
@@ -453,7 +512,7 @@ export function label(
   }
   return plane(signage.get(key)!, x, y, z, w, h, ry, tilt, 0, parent);
 }
-const smear = paint(128, 128, (c) => {
+const smear = deferredPaint(128, 128, (c) => {
   const g = c.createRadialGradient(64, 64, 1, 64, 64, 64);
   g.addColorStop(0, "white");
   g.addColorStop(0.33, "#ffffff53");
@@ -473,7 +532,7 @@ export function glow(
   const sprite = new T.Sprite(
     new T.SpriteMaterial({
       color,
-      map: smear,
+      map: smear(),
       opacity,
       transparent: true,
       depthWrite: false,
@@ -485,15 +544,52 @@ export function glow(
   scene.add(sprite);
   return sprite;
 }
-const dark = new T.MeshBasicMaterial({
-  color: 0x000705,
-  map: smear,
-  transparent: true,
-  opacity: 0.82,
-  depthWrite: false,
-});
+let dark: T.MeshBasicMaterial | undefined;
 export function shadow(x: number, z: number, w: number, h: number) {
+  dark ??= new T.MeshBasicMaterial({
+    color: 0x000705,
+    map: smear(),
+    transparent: true,
+    opacity: 0.82,
+    depthWrite: false,
+  });
   return plane(dark, x, ground(z, x) + 0.014, z, w, h, 0, 0, -half);
+}
+// The ceiling tubes and their halos have no animated properties. Keep
+// each visibility group independent so culling a shop still hides its lights.
+const fixtures = new WeakSet<T.Object3D>();
+export function joinLights(root: T.Group) {
+  const rooms = new Map<T.Object3D, Map<number, { tubes: Trim[]; halos: T.Sprite[] }>>();
+  root.traverse(obj => {
+    const { parent } = obj;
+    if (!parent || !fixtures.has(obj)) return;
+    const rows = rooms.get(parent) ?? new Map<number, { tubes: Trim[]; halos: T.Sprite[] }>();
+    rooms.set(parent, rows);
+    const zone = Math.floor(obj.position.z / 14);
+    const row = rows.get(zone) ?? { tubes: [], halos: [] };
+    rows.set(zone, row);
+    if (obj instanceof T.Sprite) row.halos.push(obj);
+    else if (obj instanceof T.Mesh) row.tubes.push(obj as Trim);
+  });
+  let halo: T.MeshBasicMaterial | undefined;
+  const quad = new T.PlaneGeometry();
+  rooms.forEach((rows, parent) => rows.forEach(({ tubes, halos }) => {
+    if (tubes.length > 1) combine(parent, tubes, cube, bright(0xffffff));
+    if (halos.length <= 1) return;
+    if (!halo) {
+      const { opacity, blending, map } = halos[0].material;
+      halo = new T.MeshBasicMaterial({ map, opacity, transparent: true, depthWrite: false, blending });
+      halo.onBeforeCompile = shader => {
+        // Same camera-facing quad, size and fog as the individual sprites.
+        shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", `
+          vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
+          mvPosition.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+          gl_Position = projectionMatrix * mvPosition;
+        `);
+      };
+    }
+    combine(parent, halos, quad, halo);
+  }));
 }
 export function light(
   x: number,
@@ -505,7 +601,7 @@ export function light(
 ) {
   pool(x, y - 0.15, z, color, power);
   box(x, y + 0.055, z, side ? 0.25 : 1.43, 0.082, side ? 1.43 : 0.25, 0x283131);
-  piece(
+  const bulb = piece(
     scene,
     bright(color),
     x,
@@ -515,7 +611,8 @@ export function light(
     0.052,
     side ? 1.26 : 0.09,
   );
-  glow(x, y - 0.02, z, color, 1.97, 0.56);
+  fixtures.add(bulb);
+  fixtures.add(glow(x, y - 0.02, z, color, 1.97, 0.56));
 }
 export function floor(
   x: number,

@@ -242,7 +242,7 @@ clamp(warmth, -1, 1)
     );
     const opening = dead
       ? 0.18 + 0.45 * rush + 0.32 * stretch + 0.149 * anxious
-      : talking * speech;
+      : clamp(pose.jawOpen ?? (talking * speech));
     jaw.rotation.x = (wraith ? 0.257 : watcher ? 0.183 : 0.045) * opening;
     jaw.position.y =
       jaw.rest.y - (wraith ? 0.019 : watcher ? 0.014 : person ? 0.0045 : 0.003) * opening;

@@ -1,6 +1,9 @@
+import { FilmLab, freshRoll, type FilmSave } from "./filmLab";
 import { setting } from "./lastMeal";
 import { enterYears, type FamilyYears } from "./pressureYears";
-import type { YearSave } from "./pressureBook";
+import type { Visit, YearSave } from "./pressureBook";
+import type { Phrase } from "./lines";
+import { atHome, bankDeparture, restoreHomecoming, rewindHome, settled, type Homecoming } from "./homecoming";
 import { LastTrain } from "./trainStory";
 import { SideRoutes, type SideSave } from "./sideRoutes";
 import { WalkHome, type WalkSave } from "./underOneUmbrella";
@@ -53,6 +56,9 @@ function read(key = slot) {
       walk?: WalkSave;
       side?:SideSave;
       years?: YearSave;
+      lab?: FilmSave;
+      keptPrint?: boolean;
+      homecoming?: Homecoming;
       dryer?:boolean;
       mended?:boolean;
       echoGates?: boolean[];
@@ -69,12 +75,16 @@ function read(key = slot) {
 export type Checkpoint = NonNullable<ReturnType<typeof read>>;
 export class Play {
   years: FamilyYears | null = null;
+  lab: FilmLab | null = null;
+  keptPrint = false;
+  homecoming: Homecoming = { past: [] };
   studio: number | null = null;
   coffee: number | null = null;
   get extra() { return this.coffee !== null || this.studio !== null }
   story = new Dream();
   walk = new WalkHome();
   get pair() { return this.story.city && this.story.met }
+  get goingToLab() { return this.stage === 5 && this.pair; }
   get together() { return this.pair && (this.stage < 3 || (this.stage === 3 && !this.walk.departed)) }
   get canShield() { return !this.walk.sitDown && this.pair && this.stage < 2 && this.z < 45 && !this.walk.alarm }
   side = new SideRoutes();
@@ -93,6 +103,7 @@ export class Play {
   train = 0;
   gaze = [9, 0, -9].map((x) => ({ x, focus: x, until: 0 }));
   clock = 0;
+  enteredStreet = 0;
   elapsed = 0;
   stage = 0;
   lost = 0;
@@ -157,8 +168,11 @@ export class Play {
     }
     const checkpoint:Checkpoint = {
       dream: this.story.snapshot(true),
+      homecoming: this.homecoming,
+      lab: this.lab?.stamp,
+      keptPrint: this.keptPrint || undefined,
       years: this.years?.stamp ?? (this.echoes.meal.reconciled && this.echoes.ending < 0
-        ? { address: this.echoes.arrived, past: this.echoes.meal.history.slice() } : undefined),
+        ? this.echoes.meal.save(this.echoes.arrived) : undefined),
       walk: this.pair ? { ...this.walk.story } : undefined,
       side: this.side.save(),
       dryer: this.dryer,
@@ -240,6 +254,7 @@ export class Play {
     const start = messages.findIndex(id => later.includes(id));
     const seed = {
       ...data,
+      homecoming: round === 0 ? { past: [] } : data.homecoming,
       dream: {
         ...data.dream,
         round,
@@ -274,13 +289,54 @@ export class Play {
     gates.forEach((g, i) => {
       g.open = i < this.stage || !!data?.open?.[i];
     });
-    this.echoes = new Echoes(this.stage);
-    if (data?.echoGates) this.echoes.open = [...data.echoGates];
+    this.echoes = new Echoes(this.stage, data?.echoGates);
+    // A replay at the elevator can keep the real first visit if there was
+    // one, never outcomes from further down the line.
+    this.homecoming = restoreHomecoming(this, data ?? (city ? this.saved : null));
     this.reset();
-    if (this.stage === 7 && this.story.city && data?.years) enterYears(this, data.years);
+    this.keptPrint = !!data?.keptPrint && this.pair && this.stage >= 6;
+    if (this.pair && this.stage === 6 && data?.lab) {
+      this.keptPrint = false;
+      this.lab = new FilmLab(this, data.lab);
+    }
+    if (!this.keptPrint) this.side.visit.excused = false;
+    const visit = data?.years;
+    if (visit && atHome(this, visit)) {
+      if (this.stage !== 7) bankDeparture(this, visit.past.length === 0 ? 0 : 1);
+      enterYears(this, visit);
+    }
+  }
+  homeward(year: 0 | 1, remaining: Phrase[] = []) {
+    if (this.homecoming.past.length !== year) return;
+    bankDeparture(this, year);
+    const tail = this.story.line;
+    enterYears(this, { address: 1, past: this.homecoming.past });
+    this.years?.board(tail, remaining);
+    this.sound("train");
+    this.save();
+  }
+  returnToCity(past: Visit[]) {
+    this.homecoming = { ...this.homecoming, past };
+    if (this.stage === 7) {
+      // Already inside the former epilogue in a pre-interleaving save.
+      // Preserve the old house and inventory. Never replay the whole city
+      // just because its saved dinner used to appear here.
+      if (past.length < 2) this.homecoming.past = [...past, "away"];
+    }
+    this.reset();
+    this.sound("passage");
+    this.save();
+  }
+  retryHoliday(index: number) {
+    const a = this.years;
+    if (!a || !Number.isInteger(index) || index < 0 || index > a.year) return;
+    if (index === a.year) enterYears(this, a.stamp);
+    else this.enter(rewindHome(this, index), false, false);
+    this.save();
   }
   reset(arriving = false) {
     this.years = null;
+    this.lab = null;
     Object.assign(this, spawn[this.stage]);
     this.pitch = this.stage ? 0 : -0.08;
     this.hurt = 0;
@@ -303,9 +359,7 @@ export class Play {
     this.last = this.clock - 1;
     this.rings = [];
     this.hunter = new Watcher();
-    const old = this.echoes.open;
-    this.echoes = new Echoes(this.stage);
-    this.echoes.open = old;
+    this.echoes = new Echoes(this.stage, this.echoes.open);
     this.eye = 1.58;
     this.walking = 0;
     this.sprint = false;
@@ -329,6 +383,7 @@ export class Play {
     if (!this.pair && (this.stage === 1 || this.stage === 2)) this.hunter.wake(this.stage, 2);
     this.side.reset();
     this.story.reset(this, arriving);
+    this.enteredStreet = this.clock;
     this.walk.reset(this);
   }
   flash(s: string, t = 2.8) {
@@ -336,15 +391,16 @@ export class Play {
     this.traceTime = t;
   }
   get region() {
+    if (this.lab || (this.goingToLab && this.z >= 128 && this.z <= 128.5)) return this.stage;
     return this.story.city ? zone(this.z) : -this.story.district;
   }
   get y() {
     if (this.extra) return this.coffee !== null && this.coffee >= 3 ? 1.19 : 1.56;
-    if (this.years) return this.eye;
+    if (this.years || this.lab) return this.eye;
     return ground(this.z, this.x) + this.eye;
   }
   get nearby() {
-    if (this.years) return null;
+    if (this.years || this.lab || this.story.phone) return null;
     if (!this.story.city) return this.story.near(this);
     if (this.echoes.arrived >= 0) return this.echoes.meal.near(this, this.echoes.arrived);
     const letter = this.story.landing.near(this);
@@ -375,7 +431,7 @@ export class Play {
     return null;
   }
   use() {
-    if (this.mode !== "play" || this.walk.alarm) return;
+    if (this.mode !== "play" || this.walk.alarm || this.story.phone) return;
     if (!this.story.city) {
       const action = this.story.near(this);
       if (action) this.story.use(this, action);
@@ -386,6 +442,7 @@ export class Play {
     if (n.kind === "album") { this.lineRide.close(this); return }
     if (n.kind === "apologize" || n.kind === "wave" || n.kind === "keep" || n.kind === "noodles" || n.kind === "borrow") { this.walk.use(this, n.kind); return }
     if (n.kind === "photo") { this.story.landing.use(this); return }
+    if (n.kind === "tickets") { this.echoes.meal.saturday.pickUp(this); return }
     if (n.kind === "lay") { this.echoes.meal.set(this, n.index); return }
     if (n.kind === "call") { this.echoes.meal.call(this, n.index); return }
     if (n.kind === "extra") {
@@ -407,7 +464,8 @@ export class Play {
     }
     if (n.kind === "memory") {
       this.items.add(n.index);
-      this.flash(memories[n.index].clue, 4);
+      const kept = n.index === 5 && settled(this.homecoming.past[1]);
+      this.flash(kept ? "存折里夹着初四的缴费单。背面是爸写的「牙不疼了」。" : memories[n.index].clue, 4);
       this.sound("keepsake");
       this.save();
       return;
@@ -539,6 +597,7 @@ export class Play {
     };
   }
   toss() {
+    if (this.story.phone) return;
     if (this.story.wharf.active) { this.story.wharf.use(this); return; }
     if (this.story.hours.inside) { if (!this.story.phone) this.story.hours.use(this); return; }
     if (this.story.chapter === "date" && this.story.before.active && !this.story.chase) {
@@ -658,9 +717,22 @@ export class Play {
     if (this.mode !== "play") return;
     this.clock += dt;
     this.elapsed += dt;
+    if (this.lab) {
+      this.traceTime -= dt;
+      this.lab.tick(this, dt);
+      return;
+    }
     if (this.years) {
       this.traceTime -= dt;
       this.years.tick(dt);
+      return;
+    }
+    if (this.echoes.meal.saturday.open) {
+      this.walking = 0;
+      this.rush = 0;
+      this.focus = 0;
+      this.story.tick(this, dt);
+      this.echoes.meal.tick(this, dt);
       return;
     }
     if (this.together && this.walk.alarm) {
@@ -787,7 +859,21 @@ export class Play {
       this.z > [0, 0, 0, 0, 89.5, 112.5, 128.5, 146.5][this.region]
     ) {
       this.stage = this.region;
+      this.enteredStreet = this.clock;
       this.hunter = new Watcher();
+      if (this.stage === 4 && this.homecoming.past.length === 1) {
+        this.homeward(1, this.story.platformMessages(this));
+        return;
+      }
+      if (this.stage === 6 && this.pair) {
+        // Preserve the office exit and carry no ghost positions over
+        // the intervening months. A direct wedding replay skips this.
+        this.reset();
+        this.lab = new FilmLab(this, freshRoll());
+        this.sound("shutter");
+        this.save();
+        return;
+      }
       if (this.stage === 7) this.hunter.wake(7, 2.8);
       this.sound("safe");
       this.save();

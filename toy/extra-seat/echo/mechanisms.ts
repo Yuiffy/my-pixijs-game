@@ -3,9 +3,11 @@ import {
   bright,
   glow,
   half,
+  joinTrim,
   label,
   pi,
   piece,
+  plane,
   pool,
   scene,
 } from "./art";
@@ -19,7 +21,42 @@ const ink = [
   0xffb160, 0x56e6ef, 0xff7365, 0x85ebf0, 0xffb657, 0xff7047, 0x84dfe0,
   0xf7bc65,
 ];
+declare const scans: Record<string, string>;
+
+// The open shutter frames the next Saturday like one of Fang Yao's
+// slides. Carry the perforations down both sides of the actual passage.
+function nextFrame(gate: T.Group) {
+  gate.position.set(0, y, panels[5].z);
+  const map = new T.TextureLoader().load(scans["chapters/darkroom.jpg"]);
+  map.colorSpace = T.SRGBColorSpace;
+  const picture = new T.MeshBasicMaterial({ map, color: 0xffebc9 });
+  plane(picture, 0, 1.42, 2.093, 5.038, 2.834, pi, 0, 0, gate);
+  const edge = bright(0x2b1413);
+  const brass = bright(0xaa5428);
+  const light = bright(0xffcc77);
+  piece(gate, edge, 0, 1.531, 2.166, 5.168, 3.095, 0.093);
+  piece(gate, bright(0x853820), 0, 0.016, 1.1, 3.44, 0.022, 2.16);
+  for (const side of [-1, 1]) {
+    const x = 1.676 * side;
+    piece(gate, edge, x, 1.51, 1.132, 0.093, 3.066, 2.15);
+    piece(gate, brass, x - 0.072 * side, 1.466, 0.203, 0.298, 2.92, 0.084);
+    piece(gate, edge, x - 0.076 * side, 1.466, 0.149, 0.271, 2.92, 0.047);
+    for (let i = 0; i < 11; i++) {
+      piece(gate, light, x - 0.11 * side, 0.139 + 0.226 * i, 0.122, 0.124, 0.094, 0.027);
+    }
+    for (const h of [0.072, 2.38]) {
+      piece(gate, brass, x - 0.061 * side, h, 1.113, 0.074, 0.127, 2.04);
+      piece(gate, light, x - 0.107 * side, h, 1.113, 0.024, 0.034, 2.04);
+    }
+  }
+  label(0, 2.362, 0.268, 2.924, 0.323, pi, "西 堤　 ／   五 月   ·   周 六", "", "#441d17", "#ffde96", 0, gate);
+  joinTrim(gate);
+}
+
 export function mechanisms() {
+  // Register the root with the room even when the slide is never seen.
+  const film = new T.Group();
+  scene.add(film);
   const ghosts = employees();
   const entries = exits.map((_, i) => frontDoor(i));
   const sliding = panels.slice(0, panels.length - exits.length).map((p, i) => {
@@ -92,6 +129,8 @@ export function mechanisms() {
     }
     piece(frame, bright(0x1b1a1a), 0, 2.736, 0, width, 0.531, 0.274);
     piece(frame, paint, 0, 0.025, 0, width, 0.036, 0.176);
+    joinTrim(frame);
+    joinTrim(group);
     if (i < 5) pool(p.x, y + 1.38, p.z, hex, 1.68, 3);
     return group;
   });
@@ -155,6 +194,9 @@ export function mechanisms() {
   }
   return (game: Play) => {
     const state = game.echoes;
+    const develop = game.goingToLab && state.open[0];
+    if (develop && !film.children.length) nextFrame(film);
+    film.visible = develop;
     ghosts(game);
     entries.forEach((update) => update(game));
     sliding.forEach((group, i) => {

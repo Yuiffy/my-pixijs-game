@@ -17,6 +17,8 @@ export class Clinic {
   readonly counters;
   private readonly seat;
   private gaze = 0;
+  private rustled = false;
+  private flutter = 0;
   private bell = 0;
   private retry = 0;
   private sinceAnswer = 0;
@@ -31,6 +33,8 @@ export class Clinic {
   }
   reset() {
     this.gaze = 0;
+    this.rustled = false;
+    this.flutter = 0;
     this.bell = 0;
     this.retry = 0;
     this.sinceAnswer = 0;
@@ -46,7 +50,18 @@ export class Clinic {
   pulse(i: number) {
     return i === right && this.calling ? ramp((this.bell - 3.55) / 0.97) : 0;
   }
+  get lift() {
+    const wave = this.flutter > 0 ? Math.sin(this.flutter * Math.PI) ** 2 : 0;
+    return (wave + ramp(this.gaze / 0.54)) * (1 - ramp(this.age / 0.56));
+  }
+  hear(g: Play) {
+    return !this.held && !this.age && !g.story.phone && g.x > this.seat.x + 0.27 &&
+      dist(g, this.seat) < 2.81 && g.pitch < 0.27 && Math.cos(g.yaw - facing(g, this.seat)) > 0.68;
+  }
   private reading(g: Play) {
+    // Listening catches the loose edge of the ticket. Keep the silent
+    // gaze route precise so looking at Dad never chooses for the player.
+    if (g.listening && this.hear(g)) return true;
     const d = dist(g, this.seat);
     if (d > 2.25 || g.x < this.seat.x + 0.33) return false;
     const pitch = Math.atan2(this.seat.y - g.y, d);
@@ -78,6 +93,12 @@ export class Clinic {
       return;
     }
     if (!this.age) {
+      if (!this.rustled && this.hear(g)) {
+        this.rustled = true;
+        this.flutter = 2;
+        g.sound("fabric", this.seat);
+      }
+      this.flutter = Math.max(0, this.flutter - dt * 1.94);
       this.gaze = clamp(this.gaze + dt * (this.reading(g) ? 1 : -3));
       if (this.gaze < 0.54) return;
       g.sound("linen", this.seat);
@@ -93,6 +114,6 @@ export class Clinic {
     }
   }
   state(g: Play) {
-    return { calling: this.calling, held: this.held, target: this.near(g), missed: this.missed };
+    return { calling: this.calling, held: this.held, target: this.near(g), missed: this.missed, lift: this.lift };
   }
 }

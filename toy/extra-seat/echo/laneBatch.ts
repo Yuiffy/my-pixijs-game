@@ -5,32 +5,35 @@ import { paint, realtime, scene, vec } from "./art";
 // Small repeated fittings are grouped by place and primitive. The existing
 // baked walls keep the large light pools, these pieces use a cheap diffuse
 // and metal highlight so a whole cabinet costs only a handful of draws.
-const wear = paint(384, 384, (c, w, h) => {
-  let seed = 1921;
-  const sample = () => {
-    seed = (seed * 1664525 + 1013904223) % 4294967296;
-    return seed / 4294967296;
-  };
-  c.fillStyle = "#888";
-  c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 32000; i++) {
-    c.fillStyle = sample() < 0.52 ? "#20202049" : "#dfdfdf40";
-    const grains = i % 91 === 1;
-    c.fillRect(
-      w * sample(),
-      h * sample(),
-      grains ? 1.7 : 1 + 1.6 * sample(),
-      grains ? 4 + 56 * sample() : 2,
-    );
-  }
-});
-wear.wrapS = T.RepeatWrapping;
-wear.wrapT = T.RepeatWrapping;
-wear.colorSpace = T.NoColorSpace;
+function brushedMetal() {
+  const wear = paint(384, 384, (c, w, h) => {
+    let seed = 1921;
+    const sample = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    c.fillStyle = "#888";
+    c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 32000; i++) {
+      c.fillStyle = sample() < 0.52 ? "#20202049" : "#dfdfdf40";
+      const grains = i % 91 === 1;
+      c.fillRect(
+        w * sample(),
+        h * sample(),
+        grains ? 1.7 : 1 + 1.6 * sample(),
+        grains ? 4 + 56 * sample() : 2,
+      );
+    }
+  });
+  wear.wrapS = T.RepeatWrapping;
+  wear.wrapT = T.RepeatWrapping;
+  wear.colorSpace = T.NoColorSpace;
+  return wear;
+}
 const material = new T.ShaderMaterial({
   uniforms: {
     ...T.UniformsUtils.clone(T.UniformsLib.fog),
-    grit: { value: wear },
+    grit: { value: null as T.Texture | null },
     sources: { value: realtime },
   },
   fog: true,
@@ -141,6 +144,7 @@ export class LaneBatch {
   private shapes = new Map<T.BufferGeometry, Stamp[]>();
   root = new T.Group();
   constructor(y: number, name: string) {
+    material.uniforms.grit.value ??= brushedMetal();
     this.root.name = name;
     this.root.position.y = y;
     scene.add(this.root);

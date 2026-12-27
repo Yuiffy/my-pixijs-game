@@ -268,6 +268,11 @@ export class AfterHours {
   private speak(g: Play) {
     if (this.queue.length && !g.story.line && !g.story.phone) g.story.say(g, this.queue.shift()!);
   }
+  // Leaving the room retires its instructions, but not Zhou's response.
+  // A quick exit can come before he has even finished talking to his boss.
+  departure() {
+    return this.queue.filter(id => ["deskKeep", "deskTake", "saleKeep", "saleTake", "hallKeep", "hallTake", "keepFilm", "lastFerry"].includes(id));
+  }
   private start(g: Play) {
     this.started = true;
     this.clock = 0;
@@ -302,13 +307,13 @@ export class AfterHours {
       this.trigger = false;
       g.keys.delete("KeyA");
       g.keys.delete("KeyD");
-      this.line(g, "saleCount", "loanWarning");
+      this.line(g, "loanWarning");
       g.sound("reelStop");
     }
   }
   aim(g: Play): Mark | null {
     if (this.end || g.story.phone) return null;
-    if (!this.started && clearTo(g, stops.desk, 2.74)) return "desk";
+    if (this.round < 2 && !this.started && clearTo(g, stops.desk, 2.74)) return "desk";
     if (this.done) {
       if (this.round !== 2 || g.z < 19.34) return null;
       if (clearTo(g, stops.home, 2.54)) return "home";
@@ -368,8 +373,10 @@ export class AfterHours {
     this.end = home ? "rest" : this.kept[1] === false ? "loan" : "loop";
     this.film = 0;
     this.phase = 0;
+    this.swish = 0;
+    // The kitchen shot can start under the last words from the corridor.
+    // playEnd waits for the recording to finish before the next phone call.
     this.queue = [];
-    g.story.line = null;
     g.story.phone = false;
     g.keys.clear();
     g.listening = false;
@@ -484,6 +491,14 @@ export class AfterHours {
       if (this.countdown > 2.55) g.mode = "end";
     }
   }
+  skip(g: Play) {
+    if (!this.end) return;
+    this.film = Math.max(this.film, 23);
+    this.phase = 3;
+    this.queue = [];
+    g.story.line = null;
+    g.mode = "end";
+  }
   rerun(g: Play) {
     if (!this.end) return;
     g.mode = "play";
@@ -503,6 +518,9 @@ export class AfterHours {
       this.told = true;
       this.line(g, (["deskBoss", "saleMom", "hallAunt"] as const)[this.round]);
     }
+    // At the third desk someone has already signed for him. Crossing
+    // either aisle delivers the card, never the decision to insert it.
+    if (this.round === 2 && !this.started && g.z >= 5.31 && !g.story.phone) this.start(g);
     if (this.started && !this.done) {
       this.clock += dt;
       this.noise -= dt;
@@ -549,6 +567,8 @@ export class AfterHours {
       return g.listening ? "脚步能退回去" : "";
     }
     if (this.carried && this.stamped) return "";
+    if (this.round === 1 && this.started && this.confirmed && !this.readout && !this.done &&
+        !this.held && this.clinic.hear(g) && !g.story.line) return g.listening ? "椅子上有张号纸" : this.clinic.lift > 0.06 ? "纸角动了一下" : "";
     const aim = this.aim(g);
     if (aim && aim !== "desk" && aim !== "next" && this.needsRelease) return "先松手，再按住";
     if (aim === "release" && this.round === 0) {

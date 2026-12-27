@@ -1,4 +1,8 @@
 import { clamp } from "./plan";
+import { bankDeparture, validVisit, settled as dealtWith } from "./homecoming";
+import { lines, type Phrase } from "./lines";
+import type { LineState } from "./dream";
+import { pictureAtHome, witness } from "./weddingKin";
 import type { Play } from "./play";
 import type { PressureFrame } from "./pressureFrame";
 import {
@@ -7,8 +11,6 @@ import {
 } from "./pressureBook";
 import { actions, closest, moveInRoom, onLine, props, type ObjectId } from "./pressurePlan";
 
-const isVisit = (v: Visit) => v === "work" || v === "left" || v === "sat" || v === "spoke";
-const dealtWith = (v: Visit) => v === "sat" || v === "spoke";
 const bellLength = 3.82;
 const invitation = say("dad", "yrSeventhA");
 const question = say("dad", "yrSeventhB");
@@ -18,9 +20,7 @@ const askAt = pickUp + invitation.length + 0.26;
 // A checkpoint belongs to the start of a visit. Walking out, pausing,
 // loading and replaying a film can never credit the same action twice.
 export function enterYears(p: Play, data: YearSave) {
-  if (!Number.isInteger(data.address) || data.address < 0 || data.address > 2 ||
-      !Array.isArray(data.past) || data.past.length > 3 || !data.past.every(isVisit)) return;
-  if (data.past.length === 3 && !data.past.every(dealtWith)) return;
+  if (!validVisit(data)) return;
   p.echoes.arrived = data.address;
   p.echoes.ending = -1;
   p.echoes.doors.fill(0);
@@ -44,8 +44,7 @@ export function enterYears(p: Play, data: YearSave) {
   p.yaw = 0;
   if (data.past.length === 3) {
     p.years = null;
-    p.echoes.meal.history = [...data.past];
-    p.echoes.meal.returned = p.clock;
+    p.echoes.meal.restore(p, data);
     p.x = (data.address - 1) * 12;
     p.z = 170.32;
     p.pitch = -0.065;
@@ -54,6 +53,9 @@ export function enterYears(p: Play, data: YearSave) {
     p.z = -2.12;
     p.pitch = -0.167;
     p.years = new FamilyYears(p, data.address, data.past);
+    if (p.stage !== 7 && Array.isArray(data.train) && data.train.length <= 3 && data.train.every(id => Object.hasOwn(lines, id))) {
+      p.years.board(null, data.train.slice(0, 3));
+    }
   }
 }
 
@@ -61,7 +63,8 @@ export class FamilyYears {
   readonly year: Year;
   readonly past: Visit[];
   readonly address: number;
-  readonly backed: boolean;
+  readonly contact: ReturnType<typeof witness>;
+  get backed() { return this.contact !== "同事"; }
   readonly savedPay: boolean;
   readonly reserved: boolean;
   time = 0;
@@ -92,6 +95,9 @@ export class FamilyYears {
   speaking = 0;
   cue: Cue | null = null;
   private queue: Cue[] = [];
+  get nextVoice() { return this.carry[0] ?? this.queue[0]?.id; }
+  private heard = new Set<Cue["id"]>();
+  finished(id: Cue["id"]) { return this.heard.has(id); }
   private ringAt = -1;
   private visual = 0;
   private delay = 0.4;
@@ -113,12 +119,31 @@ export class FamilyYears {
     this.past = past.slice();
     this.year = past.length as Year;
     this.reserved = p.story.hours.clinic.held;
-    this.backed = p.side.visit.helper >= 0;
-    this.savedPay = p.items.has(6);
+    this.contact = witness(p.side.visit.helper);
+    this.savedPay = p.items.has(6) || p.items.has(3);
     this.queue = openVisit(p, this.year, past);
     this.heat = this.year * 0.23;
   }
-  get stamp() { return { address: this.address, past: [...this.past] }; }
+  // The trip uses the same clock as the conversation left at the exit.
+  // Don't let either the first ring or the first remark at home get ahead.
+  travel = 0;
+  travelDuration = 0;
+  private carry: Phrase[] = [];
+  board(last: LineState | null, remaining: Phrase[]) {
+    this.travel = 0.001;
+    const brief = last ? Math.max(0, lines[last.id].seconds + 0.25 - (this.p.clock - last.start)) : 0;
+    this.travelDuration = Math.max(3.64, brief + remaining.reduce((n, id) => n + lines[id].seconds + 0.27, 0) + 0.61);
+    this.p.story.line = last ? { ...last, source: undefined, person: -1 } : null;
+    this.carry = remaining.slice();
+  }
+  get stamp(): YearSave {
+    const { line } = this.p.story;
+    return {
+      address: this.address,
+      past: [...this.past],
+      train: this.travel ? [...(line ? [line.id] : []), ...this.carry] : undefined,
+    };
+  }
   get rolling() { return !!this.ending && this.film < endLength; }
   get busy() { return !!this.closing || this.time < 0.87 || !!this.ending; }
   get near() { return closest(this.p, actions(this)); }
@@ -183,6 +208,7 @@ export class FamilyYears {
       film: this.film,
       door: this.ending ? 0 : this.door,
       cleared: this.cleared,
+      picture: this.year === 2 ? pictureAtHome(this.p.side.visit) : undefined,
     };
   }
   private line(cue: Cue | null) {
@@ -201,7 +227,7 @@ export class FamilyYears {
   private respond(first: Cue, ...later: Cue[]) {
     // Fast hands shouldn't cut off a voice, or skip the discovery that
     // makes the next call necessary. Drop directions that no longer apply.
-    const discoveries = this.queue.filter(cue => ["yrMe07", "yrMe08", "yrMe11", "yrMe15"].includes(cue.id));
+    const discoveries = this.queue.filter(cue => ["yrMe07", "yrMe08", "yrMe11", "yrMe15", "yrMe09", "yrCaller03", "yrPinned", "yrSavedBoots"].includes(cue.id));
     this.queue = [...discoveries, first, ...later];
     if (this.cue) {
       this.delay = 0.14;
@@ -213,7 +239,10 @@ export class FamilyYears {
   private talk(dt: number) {
     if (this.cue) {
       this.speaking = this.p.clock - this.cueAt;
-      if (this.speaking >= this.cue.length) this.line(null);
+      if (this.speaking >= this.cue.length) {
+        this.heard.add(this.cue.id);
+        this.line(null);
+      }
     } else if (this.queue.length) {
       this.delay -= dt;
       if (this.delay <= 0) {
@@ -258,6 +287,8 @@ export class FamilyYears {
   }
   putAway() {
     this.ledger = null;
+    this.p.keys.clear();
+    this.p.listening = false;
     this.p.sound("fabric");
     this.p.traceTime = 0;
   }
@@ -269,6 +300,8 @@ export class FamilyYears {
       return;
     }
     this.ledger = null;
+    this.p.keys.clear();
+    this.p.listening = false;
     this.p.sound("stamp");
     this.accounted = true;
     this.visit = this.reserved;
@@ -326,6 +359,8 @@ export class FamilyYears {
     } else if (id === "pay") {
       p.sound("reelTooth");
       this.ledger = { index: this.savedPay ? 2 : 0, target: 4 };
+      p.keys.clear();
+      p.listening = false;
     } else if (id === "form") {
       if (!this.read) {
         this.read = true;
@@ -365,7 +400,7 @@ export class FamilyYears {
         this.sendAway = say("mom", this.past.every(dealtWith) ? "yrMom13" : "yrMom14");
         this.respond(
           say("me", "yrMe19"),
-          say("friend", this.backed ? "yrFriend01" : "yrFriend02"),
+          say("friend", this.contact === "表弟" ? "yrBrother" : this.backed ? "yrFriend01" : "yrFriend02"),
           this.sendAway,
         );
       }
@@ -382,8 +417,8 @@ export class FamilyYears {
       const words = this.interludeTime < askAt ? invitation.text.replace("姑娘", "姑娘\n") : question.text.replace("。", "。\n");
       return `「${words}」`;
     }
-    if (this.resolved) return this.year ? "陪爸看牙那天，妈在车上听了一路二姨发的家长课。" : "隔天，二姨又发来一张名片。";
-    return this.year ? "你换了两次号码。妈开始上二姨介绍的家长课。" : "两年里，每次都吵到挂电话。";
+    if (this.resolved) return this.year ? "陪爸看完牙，他把那张售楼广告折起来，垫在了桌脚下。" : "初一早上，她发来一句「谢谢」。\n这回，是她自己打的。";
+    return this.year ? "我把存折留在了桌上。\n下楼时，手机收到了看房的地址。" : "走到楼下，手机还在响。\n妈替我约的那个人，已经在路上了。";
   }
   private close(action: Visit) {
     this.closing = action;
@@ -406,7 +441,7 @@ export class FamilyYears {
       } else {
         const last = this.past.includes("work") ? "yrDad16" :
           this.past[1] === "left" ? "yrDad17" :
-            "yrDad18";
+            this.past[0] === "left" ? "yrDad18" : "yrDad11";
         this.queue.push(say("dad", last));
       }
     }
@@ -418,6 +453,9 @@ export class FamilyYears {
   }
   get interludeTime() {
     return this.closing ? this.elapsed - Math.max(1.84, this.lastWords) : -1;
+  }
+  get trainBack() {
+    return this.p.stage !== 7 && this.year < 2 && !!this.closing && this.interludeTime >= 0;
   }
   get callLog() {
     const t = this.interludeTime;
@@ -434,9 +472,11 @@ export class FamilyYears {
     const { p } = this;
     if (!this.closing) return;
     const past = [...this.past, this.closing];
-    if (past.length < 3 || past.every(dealtWith)) {
+    if (past.length < 3) {
+      p.returnToCity(past);
+    } else if (past.every(dealtWith)) {
       enterYears(p, { address: this.address, past });
-      p.sound(past.length === 3 ? "bird" : "chair");
+      p.sound("bird");
       p.save();
     } else {
       // The school is a deliberate handover followed by a physical exit.
@@ -481,6 +521,22 @@ export class FamilyYears {
   }
   tick(dt: number) {
     const { p } = this;
+    if (this.travel) {
+      const { story } = p;
+      this.travel += dt;
+      if (story.line && p.clock - story.line.start > lines[story.line.id].seconds + 0.24) story.line = null;
+      if (!story.line && this.carry.length) story.say(p, this.carry.shift()!);
+      if (!story.line && this.travel > this.travelDuration) {
+        this.travel = 0;
+        p.keys.clear();
+        p.listening = false;
+        p.sound("chair");
+        // Rewinding this dinner should keep the texts heard on board.
+        if (this.year < 2) bankDeparture(p, this.year === 0 ? 0 : 1);
+        p.save();
+      }
+      return;
+    }
     this.time += dt;
     this.flash = Math.max(0, this.flash - dt);
     this.talk(dt);
@@ -490,6 +546,7 @@ export class FamilyYears {
       const previous = this.callLog;
       const before = this.interludeTime;
       this.elapsed += dt;
+      if (before < 0 && this.trainBack) p.sound("train");
       if (previous !== this.callLog) {
         p.sound(["fabric", "phone", "phoneTap"][this.callLog]);
         if (this.callLog === 2) this.line(invitation);
@@ -577,6 +634,8 @@ export class FamilyYears {
       time: this.time,
       age: age[this.year],
       history: this.past,
+      travel: this.travel,
+      travelDuration: this.travelDuration,
       door: this.address,
       busy: this.busy,
       near: focus?.id ?? null,
@@ -605,6 +664,7 @@ export class FamilyYears {
       closing: this.closing,
       callLog: this.callLog,
       interlude: this.interludeTime,
+      trainBack: this.trainBack,
       bridge: this.closing ? this.bridge : null,
     };
   }

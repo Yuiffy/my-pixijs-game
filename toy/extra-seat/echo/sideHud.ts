@@ -112,6 +112,12 @@ function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[
     }
     return false;
   }
+  // Let a held listen recognise the photograph before it is within reach.
+  // The photo on the line stays private. The one on the easel came back.
+  if (room === 1 && p.guided && !p.story.line && visit.facingPortrait(p, 4.6)) {
+    help.textContent = "这张婚照……我明明看着它在药水里褪掉了。";
+    return true;
+  }
   if (p.echoes.open[room] || p.nearby) return false;
   if (room === 0 && p.guided) {
     help.textContent = visit.office ? "工牌挂好了，去「家里」" : "读卡器还亮着";
@@ -131,7 +137,7 @@ function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[
     return true;
   }
   if (p.guided) {
-    help.textContent = visit.place > 0 ? visit.overtime ? "脚印还缺一人" : "「上班」的读卡器还亮着"
+    help.textContent = visit.place > 0 || visit.excused ? visit.overtime ? "脚印还缺一人" : "「上班」的读卡器还亮着"
       : "踩亮脚印，再回头看看有谁来了";
   }
   return false;

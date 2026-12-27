@@ -37,19 +37,21 @@
         pointer-events: none;
       }
       #veil {
-        background: radial-gradient(
-          ellipse at 50% 47%,
-          transparent 31%,
-          #010c1230 68%,
-          #02060b9c
-        );
-        box-shadow: inset 0 0 13vh var(--danger, #0000);
+        background:url("veil-shade.png") center / 100% 100%;
+      }
+      #veil:before {
+        content:"";
+        position:absolute;
+        inset:0;
+        background:url("pulse-shade.png") center / 100% 100%;
+        opacity:var(--danger,0);
+        will-change:opacity;
       }
       #veil:after {
         content: "";
         position: absolute;
         inset: 0;
-        background: repeating-linear-gradient(#0000 0 3px, #01070910 3px 4px);
+        background:url("scan-shade.png");
       }
       #overlay {
         display: flex;
@@ -57,11 +59,15 @@
         align-items: flex-start;
         justify-content: center;
         padding-left: 9vw;
-        background:
-          linear-gradient(90deg, #020d11eb, #06181ab5 30%, transparent 78%),
-          linear-gradient(0deg, #09131786, transparent 26%);
+        background:url("pause-shade.png") center / 100% 100%;
         text-shadow: 0 2px 14px #011;
       }
+      #first-view:not([hidden]) ~ #veil {display:none}
+      #first-view:not([hidden]) ~ #overlay {
+        background:url("title-shade.png") center / 100% 100%;
+        text-shadow:none;
+      }
+      #first-view:not([hidden]) ~ #overlay nav button {box-shadow:none;text-shadow:none}
       #kicker {
         font: 13px "Microsoft YaHei";
         color: #c9dedb;
@@ -120,6 +126,12 @@
         padding: 13px 0;
         border-bottom: 1px solid #c4d3c47a;
       }
+      #overlay:has(#replay-film) {
+        background:
+          linear-gradient(90deg, #010c10ed, #06181abb 35%, transparent 80%),
+          linear-gradient(0deg, #091317b8, #0a151938 33%, transparent 57%);
+      }
+      #overlay nav button:not(:first-child) { text-shadow: 0 1px 3px #001111, 0 0 9px #010808 }
       button:first-child {
         background: #ce693f;
         color: #140d07;
@@ -230,6 +242,7 @@
         letter-spacing: 0.10em;
       }
       #trace:not(:empty) + #help { visibility:hidden }
+      #game:has(#phone:not([hidden])) :is(#help,#cmd,#aimer,#info,#money) { display:none }
       #game:has(#phone:not([hidden])) #trace {
         left:3vw;
         width:calc(90vw - clamp(272px,23vw,394px));
@@ -304,7 +317,11 @@
         position: fixed;
         inset: 0;
         pointer-events: none;
-        background-image: radial-gradient(ellipse 120% var(--eye) at center, #0000 70%, #040709 109%);
+        --cap: max(0px, 50% - var(--eye) * 0.5 + 1px);
+        background:
+          url("lid-shade.png") top / 100% var(--cap) no-repeat,
+          url("lid-shade.png") bottom / 100% var(--cap) no-repeat,
+          url("eye-shade.png") center / 100% var(--eye) no-repeat;
       }
       #subtitle {
         position:absolute;
@@ -318,7 +335,7 @@
         letter-spacing:.07em;
         color:#fff6df;
         text-shadow:0 2px 4px #050504,0 0 10px #000,0 0 22px #0f0706;
-        background:radial-gradient(ellipse,#120e0a59,transparent 73%);
+        background:url("voice-shade.png") center / 100% 100%;
         padding:.36em 2.2em;
       }
       #subtitle.distant {
@@ -343,7 +360,7 @@
         border:1px solid #dceac926;
         box-shadow:0 .6em 3em #030e0f42;
         border-radius:1em;
-        backdrop-filter:blur(13px);
+        background-color:#0a1719f5;
         color:#e7ece6;
         letter-spacing:.04em;
       }
@@ -394,6 +411,12 @@
         transition:opacity .35s;
       }
       #phone header{justify-content:space-between;padding-bottom:.63em;border-bottom:1px solid #dae7db26}
+      #family-text {
+        font-size:.88em;line-height:1.61;margin-bottom:.24em;
+        padding:0 .4em .65em;color:#e6e3cc;border-bottom:1px solid #dae7db26;
+      }
+      #family-text small {display:block;margin-bottom:.21em;color:#c9b585;letter-spacing:.075em}
+      @media(max-height:560px){#family-text{font-size:.79em;line-height:1.46}}
       #messages{position:relative;overflow:hidden;flex:1;margin:.3em 0 1em;}
       #messages div{
         width:97%;
@@ -426,7 +449,7 @@
       #threshold {
         pointer-events:none;
         position:fixed; inset:0; display:grid; justify-content:center; align-content:center;
-        background:radial-gradient(ellipse at 50% 51%,#172426 0%,#071218 43%,#030707 88%);
+        background:#071218 url("platform-shade.png") center / 100% 100%;
         color:#edd9aa;
         text-align:center;
       }
@@ -434,7 +457,7 @@
         font: 200 clamp(52px,9vh,106px) "Consolas",monospace;
         color: #ffc790;
         letter-spacing:.06em;
-        text-shadow:0 0 1.1em #ff62246b;
+        text-shadow:0 0 .24em #ff62245c;
       }
       #destination{
         letter-spacing:.45em; text-indent:.45em; margin:1em 0 2.9em; color:#d5e4df;
@@ -548,7 +571,9 @@
       #film { position:fixed; inset:0; pointer-events:none; z-index:11; }
       #film-sub { position:absolute; bottom:11vh; left:50%; max-width:90vw; transform:translateX(-50%);
         color:#fff9e4; font:500 clamp(15px,1.48vw,24px)/1.68 "Microsoft YaHei",sans-serif;
-        text-shadow:0 1px 5px #090606,0 1px 20px #110d0b; text-align:center; white-space:pre-line; }
+        text-shadow:0 1px 4px #090606,0 1px 16px #110d0b; text-align:center; white-space:pre-line; }
+      #film-sub:not(:empty) {padding:.2em 1.3em; width:max-content; box-sizing:border-box;
+        background:linear-gradient(90deg,transparent,#08131373 12% 88%,transparent)}
       #skip-film { position:absolute; bottom:3vh; right:3vw; padding:.55em .85em; color:#e4ddcf; pointer-events:auto;
         font-size:clamp(12px,1vw,16px); background:#11191a8c; border:1px solid #eadac344; }
       #skip-film:hover,#skip-film:focus-visible { background:#342619d9; border-color:#ffe2bd; }
@@ -760,7 +785,7 @@
         #chapter-desk h2 span {display:none}
         #chapter-desk #chapter-go {padding-inline:1em}
       }
-      #warm-cut{position:absolute;inset:0;z-index:23;background:radial-gradient(ellipse at 50% 40%,#f5d7aa,#663626 125%);pointer-events:none}
+      #warm-cut{position:absolute;inset:0;z-index:23;background:url("wash-shade.png") center / 100% 100%;pointer-events:none}
       #hours {position:absolute;inset:0;pointer-events:none;color:#f1e7ce;text-shadow:0 2px 6px #000}
       #hour-tally{position:absolute;left:4.3vw;top:7.6vh;letter-spacing:.13em}
       #hour-number{font:clamp(18px,1.8vw,32px) SimSun,serif;letter-spacing:.21em}
@@ -788,10 +813,10 @@
       #game:has(#hours[data-view="film"]:not([hidden])) #subtitle{bottom:13%}
       #game:has(#hours[data-view="film"]:not([hidden])) #message{top:14%}
       #dates {position:absolute;inset:0;pointer-events:none;color:#f8efdb;overflow:hidden;letter-spacing:.09em}
-      #season {position:absolute;top:7.6vh;left:4.8vw;text-shadow:0 1px 5px #100d0b}
-      #season-number {font:clamp(20px,2.1vw,36px) SimSun,serif;letter-spacing:.18em}
-      #season-set {display:block;margin-top:.7em;font:clamp(11px,.92vw,16px) "Microsoft YaHei";color:#dedcc9;letter-spacing:.18em}
-      #season-set:before {content:"";display:inline-block;width:2.5em;height:1px;margin-right:.8em;background:#e4bb83;vertical-align:.36em}
+      #season, #street-season {position:absolute;top:7.6vh;left:4.8vw;text-shadow:0 1px 5px #100d0b}
+      #season-number, #street-age {font:clamp(20px,2.1vw,36px) SimSun,serif;letter-spacing:.18em}
+      #season-set, #street-location {display:block;margin-top:.7em;font:clamp(11px,.92vw,16px) "Microsoft YaHei";color:#dedcc9;letter-spacing:.18em}
+      #season-set:before, #street-location:before {content:"";display:inline-block;width:2.5em;height:1px;margin-right:.8em;background:#e4bb83;vertical-align:.36em}
       #two-cups {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(87vw,83.4vh);height:37.4vh;box-shadow:0 0 0 165vmax #02090b8c;
         border:1px solid #ffe8b959;color:#f5dbb3}
       #two-cups.clear {color:#aeffdb;border-color:#bbffde88}
@@ -868,6 +893,21 @@
       }
       #game:has(#walk:not([hidden])):has(#cmd .key-strip) #money {display:none}
       #game:has(#walk:not([hidden])):has(#cmd .key-strip) #trace:not(:empty) {bottom:max(76px,13vh)}
+      #saturday {position:absolute;inset:0;text-align:center;color:#fff5d8;
+        background:linear-gradient(#081211ac,transparent 34%,transparent 55%,#081312ad 89%)}
+      #sat-voice {position:absolute;top:7%;width:100%;color:#d2f1e5;font-size:clamp(14px,1.4vw,22px);letter-spacing:.065em}
+      #sat-plan {position:absolute;top:24%;left:50%;transform:translate(-50%,-50%);width:90%;
+        font:normal clamp(16px,2vw,31px)/1.6 SimSun,serif;letter-spacing:.095em;
+        background:linear-gradient(90deg,transparent,#0b101175 26% 74%,transparent);
+        text-shadow:0 1px 3px #090704,0 0 12px #080603}
+      #saturday footer {position:absolute;left:50%;transform:translateX(-50%);width:98%;bottom:4%}
+      #sat-help {display:block;margin-top:.65em;font-size:clamp(12px,.97vw,17px);letter-spacing:.08em;color:#e6e5d2}
+      #sat-bar {width:14em;height:3px;margin:0 auto .61em;background:#b39d7f63}
+      #sat-progress {display:block;height:100%;background:#ffe8a9;transform-origin:left}
+      #game:has(#saturday:not([hidden])) :is(#aimer,#cmd,#info,#trace,#help,#marks,#money) {display:none}
+      #game:has(#saturday:not([hidden])) #subtitle {top:3%;bottom:auto;font-size:clamp(14px,1.29vw,21px);padding-inline:.2em}
+      #game:has(#saturday:not([hidden])) #message {top:2%;width:min(88vw,33em);padding-block:.52em}
+      #game:has(#saturday:not([hidden])) #message header {margin-bottom:0}
       #date-action {max-width:95vw}
       #date-motion:has(.key-strip),#hour-main:has(.key-strip),#st-command:has(.key-strip) {background:none;padding:0;border:none}
       #date-spare:not(:empty) {margin-top:.5em;font-size:.93em;letter-spacing:.085em;color:#fff7ed}
@@ -894,6 +934,22 @@
         #game:has(#dates:not([hidden])[data-act="hello"]) #subtitle,
         #game:has(#walk:not([hidden]) #table-commands:not([hidden])) #subtitle {bottom:max(104px,24vh)}
       }
+      #lab {position:fixed;inset:0;pointer-events:none;color:#fff8e8;text-shadow:0 2px 6px #050901,0 0 12px #1b1108;
+        font-size:clamp(14px,1.16vw,20px)}
+      #lab[hidden],#lab [hidden]{display:none}
+      #lab-time{position:absolute;left:5vw;top:6vh;letter-spacing:.21em;font:1.46em/1.65 SimSun,serif}
+      #lab-time small{display:block;font:500 .54em "Microsoft YaHei";color:#ffdbb3;letter-spacing:.16em}
+      #lab-dot{position:absolute;top:50%;left:50%;width:5px;height:5px;transform:translate(-50%,-50%);
+        background:#fff0d3;border-radius:50%;box-shadow:0 1px 4px #010707}
+      #lab-dot.close{width:12px;height:12px;border:1px solid #ffe8a7;background:#ffe0a254}
+      #lab-action,#lab-line{position:absolute;left:50%;transform:translateX(-50%);text-align:center;width:max-content;max-width:96vw}
+      #lab-action{bottom:5.4vh}
+      #lab-line{bottom:max(14vh,76px);letter-spacing:.088em;background:linear-gradient(90deg,transparent,#110907b3 13% 87%,transparent);padding:.39em 2.9em}
+      #lab-light{position:absolute;inset:0;background:radial-gradient(ellipse at 54% 60%,#ffecbd,#dc9469 34%,#632a21 100%)}
+      @media(max-width:620px){
+        #lab-line{padding-inline:.81em;bottom:max(16vh,108px)}
+        #lab-action{bottom:4vh}
+      }
       #years {position:fixed; inset:0; pointer-events:none; color:#fff7e5; overflow:hidden;
         text-shadow:0 2px 8px #061114; font-size:clamp(13px,1.16vw,20px)}
       #years[hidden], #years [hidden] {display:none}
@@ -909,6 +965,7 @@
       #year-hold div {height:100%;background:#ffddb2;transform-origin:left}
       #year-line {bottom:max(17vh,calc(6.4vh + 61px));width:max-content;max-width:87vw;padding:.49em .9em;background:linear-gradient(90deg,#080e0e4a,#0d1819c9 17%,#0d1819c9 83%,#080e0e4a);
         font:500 clamp(15px,1.39vw,23px)/1.69 "Microsoft YaHei";letter-spacing:.095em}
+      #years.riding #year-line {top:54%;bottom:auto;transform:translate(-50%,-50%);max-width:82vw}
       #year-line b {color:#ffd490;font-size:.92em;white-space:nowrap;font-weight:500;margin-right:1.1em}
       #year-echo {bottom:2.3vh;width:94%;font-size:.9em;text-shadow:1px 1px 3px black,0 0 4px black;color:#ffefce}
       #year-guide {top:13vh;width:max-content;max-width:82vw;line-height:1.7;color:#faf0cb;
@@ -920,9 +977,13 @@
         padding:.85em 1.15em;font-size:.94em;line-height:1.8;box-shadow:0 8px 40px #230b0c26}
       #year-receipt small {display:block;color:#eac287;letter-spacing:.17em;margin-bottom:.14em}
       #year-receipt i {display:block;color:#b9ebcd;font-style:normal;font-weight:700;letter-spacing:.43em}
-      #year-fade {position:absolute;inset:0;background:radial-gradient(ellipse at 52% 39%,#f4d8aa,#6d3f24 137%)}
+      #year-fade {position:absolute;inset:0;background:url("wash-shade.png") center / 100% 100%}
       #year-fade.memory {background:linear-gradient(0deg,#17140fef 0%,#17140f86 34%,#17140f16 75%)}
-      #year-fade.memory:after {content:"";position:absolute;inset:0;opacity:var(--wash);background:radial-gradient(ellipse at 52% 39%,#f4d8aa,#6d3f24 137%)}
+      #year-fade.memory:after {content:"";position:absolute;inset:0;opacity:var(--wash);background:url("wash-shade.png") center / 100% 100%}
+      #year-fade.back {background:url("return-shade.png") center / 100% 100%}
+      #year-fade.back #year-words-box {top:23%;opacity:calc(1 - var(--wash))}
+      #year-fade.back #year-month {margin-bottom:.66em}
+      #year-fade.back #year-wait {line-height:1.63; font-size:clamp(15px,min(4.1vh,2.2vw),32px)}
       #year-fade.calls {background:linear-gradient(90deg,#131f1eeb,#131b1be5 23%,#121b1b94 47%,transparent 71%)}
       #year-words-box {position:absolute;left:50%;top:77%;transform:translate(-50%,-50%);width:86%;text-align:center}
       #year-month {display:block;color:#efbb7e;letter-spacing:.21em;font-size:1em;margin-bottom:1.22em}
@@ -972,6 +1033,14 @@
         #year-ledger {font-size:11.5px;padding:.85em 1.19em}
         #years:has(#year-pages:not([hidden])) #year-line {font-size:12px;letter-spacing:.03em}
       }
+      @media(max-width:640px), (max-height:430px) {
+        #saturday footer {bottom:1.8%}
+        #sat-keys .key-strip {flex-direction:row;font-size:clamp(10px,2.55vw,13px);padding:.38em .68em;max-width:98vw}
+        #sat-keys .key-strip>*+* {margin:0 0 0 .78em;padding:0 0 0 .78em;border:0;border-left:1px solid #eed9a980}
+        #sat-help {margin-top:.24em}
+        #sat-bar {margin-bottom:.38em}
+        #sat-plan {letter-spacing:.03em}
+      }
       @media(max-width:640px){
         #year-receipt {font-size:12px;max-width:48vw}
         #year-guide {top:34vh}
@@ -1001,6 +1070,13 @@
   <body>
     <img id="first-view" alt="" src="panoramas/rental.jpg" />
     <div id="veil"></div>
+    <div id="lab" hidden>
+      <div id="lab-time"><small>32 岁　·　五月　　周六  19:30</small>西堤暗房　/　留底</div>
+      <div id="lab-dot"></div>
+      <div id="lab-line" hidden></div>
+      <div id="lab-action"></div>
+      <div id="lab-light"></div>
+    </div>
     <div id="years" hidden>
       <div id="year-finder" hidden></div>
       <div id="year-shot" hidden></div>
@@ -1042,12 +1118,22 @@
         <div id="hour-tally"><div id="hour-number"></div><span id="hour-title"></span><span id="hour-record" hidden><span>剪片</span><span>放映</span><span hidden>留空</span></span></div>
         <div id="hour-foot"><div id="hour-main"></div><div id="hour-hold" hidden><i></i></div><span id="hour-help"></span></div>
       </div>
+      <div id="street-season" hidden><div id="street-age"></div><small id="street-location"></small></div>
       <div id="dates" hidden>
         <div id="season"><div id="season-number"></div><small id="season-set"></small></div>
         <div id="two-cups" hidden><i></i><b></b><span id="lens-note"></span></div>
         <div id="dates-flash" hidden></div>
         <div id="date-action" hidden><span id="date-motion"></span><div id="date-response" hidden></div><small id="date-spare"></small></div>
       </div>
+      <section id="saturday" hidden>
+        <div id="sat-voice"></div>
+        <strong id="sat-plan"></strong>
+        <footer>
+          <div id="sat-bar"><i id="sat-progress"></i></div>
+          <div id="sat-keys"></div>
+          <small id="sat-help"></small>
+        </footer>
+      </section>
       <div id="info"></div>
       <div id="aimer"></div>
       <div id="cmd"></div>
@@ -1062,6 +1148,7 @@
       </aside>
       <aside id="phone" hidden>
         <header><span>微信</span><strong id="contact"></strong><span id="current"></span></header>
+        <section id="family-text" hidden><small id="family-from"></small><div id="family-words"></div></section>
         <div id="messages"></div>
         <section id="phone-album" hidden>
           <time id="picture-date"></time>

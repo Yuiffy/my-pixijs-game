@@ -267,7 +267,7 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
       {
         title: '添双筷子 · 又一年',
         href: '/game/extra-seat-echo',
-        description: '一年里相了三次亲，每次散场，雨廊里都多了一串追你的脚步声。你只想给自己留两个晚上，去江边放一场电影。',
+        description: '三年，三次相亲。每次散场，雨廊里都多了一串追你的脚步声。你只想给自己留两个晚上，去江边放一场电影。',
         image: '/games/extra-seat-echo/cover.png',
         meta: '相亲噩梦 · 第一人称恐怖追逐 · 键鼠',
         releaseDate: '2026-12-20',

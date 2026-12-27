@@ -126,9 +126,14 @@ export function thirdCup() {
   return (p: Play) => {
     const s = p.story;
     const b = s.before;
-    group.visible = s.chapter === "date" && !s.hours.inside && !s.round && b.showThird && b.flash < 0.239;
+    group.visible = s.chapter === "date" && !s.hours.inside && !s.round && b.showThird;
     if (!group.visible) return;
-    group.scale.setScalar(0.896 + 0.146 * Math.sin(3.14159 * ramp((0.24 - b.flash) / 0.24)));
+    // Still in the phone, then a small ceramic wobble as the saucer
+    // touches the wood. The cup stays the same size between views.
+    const impact = b.photoCup ? 0 : Math.sin(29 * b.cupAge) * Math.exp(-8.9 * b.cupAge);
+    group.scale.setScalar(0.896);
+    group.rotation.z = impact * 0.071;
+    group.position.y = 0.81 + 0.01 * Math.abs(impact);
     steam.forEach((q, i) => {
       const t = (p.clock * 0.68 + 0.199 * i) % 1;
       q.position.set(
@@ -137,7 +142,7 @@ export function thirdCup() {
         0.024 * Math.sin(p.clock * 2.68 + 4 * t + i),
       );
       q.scale.set(0.07 + 0.058 * t, 0.18 + 0.073 * t, 1);
-      q.material.opacity = (1 - t) * 0.381;
+      q.material.opacity = (1 - t) * (b.photoCup ? 0.127 : ramp(b.cupAge / 0.28) * 0.381);
     });
   };
 }

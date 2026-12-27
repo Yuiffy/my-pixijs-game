@@ -154,7 +154,14 @@ function reminder(k: Room, x: number, y: number, z: number) {
     c.fillRect(0, 176, w, 3);
   });
   k.box(x + 0.008, y + 0.002, z - 0.005, 0.18, 0.004, 0.28, 0x958776, 0, 0);
-  k.sheet(x, y + 0.006, z, 0.279, 0.178, slip, half, -half);
+  const note = k.sheet(x, y + 0.006, z, 0.279, 0.178, slip, half, -half);
+  k.steps.push(({ clinic }) => {
+    const lean = clinic.lift * 0.28;
+    note.rotation.x = -half + lean;
+    note.position.y = y + 0.006 + 0.089 * Math.sin(lean);
+    note.position.x = x + 0.089 * (1 - Math.cos(lean));
+    note.visible = clinic.age < 0.33 && !clinic.held;
+  });
   // A faded checked handkerchief, folded to keep one edge clean.
   const u = x - 0.036;
   const v = z - 0.336;

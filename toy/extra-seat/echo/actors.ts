@@ -7,6 +7,7 @@ import {
   bright,
   glow,
   half,
+  joinTrim,
   label,
   pi,
   piece,
@@ -123,6 +124,7 @@ export function actors() {
     }
     piece(a, bright(i ? 0x3a5254 : 0x424440), 0, 1.13, 0, w, 2.26, 0.09);
     box(d.x, y + 2.26, d.z, w + 0.1, 0.085, 0.211, 0x263334);
+    joinTrim(a);
     return a;
   });
   const gates3d = gates.map((g, i) => {
@@ -142,6 +144,7 @@ export function actors() {
         0.085,
       );
     for (const height of [0.12, 1.19, 2.28]) piece(door, black, 0, height, 0, w, 0.095, 0.09);
+    joinTrim(door);
     const lock = label(
       0,
       1.33,

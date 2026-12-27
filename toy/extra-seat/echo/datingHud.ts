@@ -1,5 +1,5 @@
 import { controls, keyAction, holdAction, type Hint } from "./controls";
-import { memories } from "./beforeLin";
+import { meetingAge, memories } from "./beforeLin";
 import type { Play } from "./play";
 import { dist } from "./plan";
 import { ramp } from "./walker";
@@ -22,7 +22,7 @@ export function datingHud(p: Play) {
   const when = el("season");
   when.hidden = first > 7.6 && !p.listening;
   when.style.opacity = String(p.listening ? 1 : ramp(first / 0.62) * ramp((7.6 - first) / 1.68));
-  word("season-number", m.when);
+  word("season-number", `${meetingAge[index]} 岁\u3000·\u3000${m.when}`);
   word("season-set", m.where);
   el("two-cups").hidden = !active || b.lens === 0;
   el("date-action").hidden = !active;
@@ -40,6 +40,8 @@ export function datingHud(p: Play) {
   word("info", "");
   const frame = el("two-cups");
   frame.style.opacity = String(ramp(b.lens));
+  el("lens-note").hidden = b.phase !== "lens";
+  if (b.phase !== "lens") frame.classList.remove("clear");
   if (b.flash > 0) el("dates-flash").style.opacity = String(0.9 * ramp(b.flash / 0.31));
   let main: Hint = "";
   let secondary: Hint = "";

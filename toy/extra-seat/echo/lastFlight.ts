@@ -154,7 +154,7 @@ export class LastFlight {
       w.idle(dt, g);
       return false;
     }
-    if (s.once("chase")) s.say(g, "chase", w);
+    if (!s.line && s.once("chase")) s.say(g, "chase", w);
     if (
       this.crouch === 0 &&
       (dist(w, this.dropped) > 0.516 || !visible(w, this.dropped, 0.06, 0.18))
@@ -176,7 +176,7 @@ export class LastFlight {
     this.release += dt;
     const speed = 2.59 + 4.68 * ramp((this.release - 1.45) / 8.72);
     if (w.approach(target || g, dt, speed, target ? 0.18 : 1.09, 0.14, 0.31)) g.sound("pursuit", w);
-    if (!this.called && this.release > 3.64 && dist(w, g) > 3.23 && !s.line) {
+    if (!this.called && this.release > 2.54 && dist(w, g) > 5.8 && !s.line) {
       s.say(g, "running", w);
       this.called = true;
     }

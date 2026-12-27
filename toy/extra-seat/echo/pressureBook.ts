@@ -1,12 +1,19 @@
 import { lines, type Phrase } from "./lines";
+import { pictureAtHome } from "./weddingKin";
 import mouths from "./score/year-mouths.json";
 import type { Play } from "./play";
 import type { PressureFrame } from "./pressureFrame";
 
 export type Year = PressureFrame["year"];
 export type Break = "fight" | "school" | "low";
-export type Visit = "work" | "left" | "spoke" | "sat";
-export type YearSave = { address: number; past: Visit[] };
+export type Visit = "work" | "left" | "spoke" | "sat" | "away";
+export type MorningAction = "table" | "call" | "solo" | "guest";
+export type YearSave = {
+  address: number;
+  past: Visit[];
+  train?: Phrase[];
+  morning?: { actions: MorningAction[]; delivered: number };
+};
 export const age = [28, 30, 32];
 export const holiday = ["除夕", "正月初三", "除夕"];
 export const familyDoor = 168.82;
@@ -52,10 +59,12 @@ export function say(by: Voice, id: Phrase, minimum = 1.72): Cue {
 // It shares the dialogue clock with the subtitles and survives muting.
 const atTable: Partial<Record<Phrase, string>> = mouths;
 export function mouth(cue: Cue | null, elapsed: number) {
-  if (!cue) return 0;
-  const curve = atTable[cue.id];
-  if (!curve) return 0;
-  const time = (elapsed - (lines[cue.id].message ? 0.17 : 0)) * 25;
+  return cue ? jawLevel(cue.id, elapsed) ?? 0 : 0;
+}
+export function jawLevel(id: Phrase, elapsed: number) {
+  const curve = atTable[id];
+  if (!curve) return undefined;
+  const time = (elapsed - (lines[id].message ? 0.17 : 0)) * 25;
   if (time < 0 || time >= curve.length) return 0;
   const i = Math.floor(time);
   const a = parseInt(curve[i], 16);
@@ -67,22 +76,23 @@ export function mouth(cue: Cue | null, elapsed: number) {
 // received messages or as evidence the player has already made peace.
 export function openVisit(g: Play, year: Year, past: Visit[]): Cue[] {
   const first = g.story.before.record[0];
+  const shownTo = pictureAtHome(g.side.visit);
   if (year === 0) return [
-    say("mom", "forkMom"),
-    say("mom", first === "proof" ? "yrMom01" : "yrMom02"),
+    say("mom", first === "proof" ? "yrMom01" : "forkMom"),
+    say("mom", "yrMom02"),
     say("me", "yrMe01"),
     say("dad", "yrDad01"),
   ];
   if (year === 1) return [
     say("dad", past[0] === "work" ? "yrDad02" :
-      past[0] === "left" ? "yrDad03" :
-        "yrDad04"),
+      past[0] === "left" ? "yrDad03" : past[0] === "away" ? "yrDad11" : "yrDad04"),
     say("dad", "savings"),
     say("mom", "yrMom03"),
     say("dad", g.story.hours.clinic.held ? "yrDad05" : "yrDad06"),
   ];
   const nights = past.filter(v => v === "work").length;
   return [
+    ...(shownTo === "爸" ? [say("dad", "yrPinned")] : shownTo === "妈" ? [say("mom", "yrSavedBoots")] : []),
     say("mom", "yrMom04"),
     say("dad", nights ? "yrDad07" : "yrDad08"),
     say("mom", "yrMom05"),

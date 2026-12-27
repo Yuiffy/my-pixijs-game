@@ -3,6 +3,7 @@ import { bright, paint, piece, plane, pi } from "./art";
 import { furnishing } from "./reunionFurniture";
 import { prop } from "./dawnHands";
 import { penumbra } from "./dawnLight";
+import { cropRiver, labTexture, negative } from "./filmPaper";
 import { familyPage } from "./insideCrayon";
 import type { Play } from "./play";
 
@@ -120,6 +121,18 @@ export function printOnSill(root: T.Group, index: number, photo: T.MeshBasicMate
     piece(ribbon, bright(0xa13123), side * 0.009, -0.015, 0, 0.011, 0.038, 0.005).rotation.z = side * 0.346;
   }
   piece(ribbon, bright(0xd3a755), 0, 0, -0.0052, 0.015, 0.016, 0.013, 1);
+  const stamp = paint(518, 47, (c, w, h) => {
+    c.fillStyle = "#eddfbf";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#653b28";
+    c.font = "bold 27px KaiTi, SimSun";
+    c.fillText("西堤  ·  五月　   只洗这一张", 14, 33);
+    c.fillStyle = "#af4524";
+    c.font = "bold 25px monospace";
+    c.fillText("1 / 1", w - 91, 34);
+  });
+  const imprint = plane(new T.MeshBasicMaterial({ map: stamp }), 0, -0.134, -0.0073, 0.383, 0.034, pi, 0, 0, frame);
+  let river: ReturnType<typeof plane> | undefined;
   const papers = new Map<number, T.MeshBasicMaterial>();
   return (p: Play) => {
     childhood.visible = p.side.visit.drawing;
@@ -128,7 +141,15 @@ export function printOnSill(root: T.Group, index: number, photo: T.MeshBasicMate
     const { heard } = p.echoes.meal;
     const key = Number(heard) + 2 * Number(album.supper);
     let page = photo;
-    if (!album.photo) {
+    imprint.visible = p.keptPrint;
+    const water = !album.photo && p.keptPrint;
+    if (water && !river) {
+      river = plane(new T.MeshBasicMaterial({ map: labTexture(negative(p)) }), 0, 0.016, -0.007, 0.386, 0.257, pi, 0, 0, frame);
+      cropRiver(river.geometry);
+    }
+    if (river) river.visible = water;
+    image.visible = !water;
+    if (!album.photo && !water) {
       if (!papers.has(key)) papers.set(key, letter(index, heard, album.supper));
       page = papers.get(key)!;
     }

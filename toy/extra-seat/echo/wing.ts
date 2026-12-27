@@ -300,10 +300,10 @@ function shell(index: number) {
   signDoor(index * 2 + 1);
   return windowBay(x1, z, d, index);
 }
-export function wings(camera: T.Camera) {
+export function* wings(camera: T.Camera) {
   // Keep each extra room as its own draw group, including the custom shaders.
   fuse(false);
-  const rooms = annexes.map((rect, i) => {
+  const buildRoom = (rect: (typeof annexes)[number], i: number) => {
     const skip = scene.children.length;
     const view = shell(i);
     const action = [balcony, kitchen, bedtime][i](camera);
@@ -313,7 +313,12 @@ export function wings(camera: T.Camera) {
     room.visible = false;
     scene.add(room);
     return { room, action, view, rect };
-  });
+  };
+  const rooms: ReturnType<typeof buildRoom>[] = [];
+  for (const [i, rect] of annexes.entries()) {
+    rooms.push(buildRoom(rect, i));
+    yield 0.78 + 0.066 * i;
+  }
   return (p: Play) => {
     for (const { room, action, view, rect } of rooms) {
       const [x0, x1, z0, z1] = rect;

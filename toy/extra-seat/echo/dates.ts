@@ -36,7 +36,9 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
   tablesAndGarden(kit);
   yield 0.226;
   shops(kit);
+  yield 0.24;
   visitors(kit, camera);
+  yield 0.264;
   newYearEve(kit);
   afterRain(kit);
   riverFireworks(kit, camera);
@@ -56,7 +58,7 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
   }
   const inward = camera && renderer ? loopView(camera, renderer, { x: riverX, z: loopGate }) : null;
   const outward = camera && renderer ? loopView(camera, renderer, { x: hallX, z: exitZ }, 3.41) : null;
-  const dock = wharfView();
+  const dock = yield* wharfView();
   const afterMovie = camera && renderer ? loopView(camera, renderer, { x: shore, z: exitZ }, 3.41) : null;
   yield 0.536;
   let last = -1;

@@ -81,7 +81,23 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       }
     }
     await go(100, 4.23);
-    await door();
+    if (process.env.PHONE_INPUT) {
+      assert.equal((await state()).nearby?.kind, "portal");
+      await press("Tab");
+      await press("e");
+      await step(395);
+      assert((await story()).phone);
+      assert(!(await story()).doors[0].open, "E opened the apartment door through the phone");
+      assert.equal((await state()).nearby, null);
+      await press("Tab");
+      assert.equal((await state()).nearby?.kind, "portal");
+    }
+    if (process.env.PHONE_INPUT && second) {
+      // With the lock stubbed, click(x,y) would also turn the camera.
+      await page.mouse.down();
+      await page.mouse.up();
+      await step(380);
+    } else await door();
     assert((await story()).doors[0].open);
     if (second) assert((await story()).packed);
     await go(100, 8.7);
@@ -209,7 +225,15 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
           "",
         );
     }
-    await meetAtTable(round, { page, state, toward, step, shot, press, go });
+    const resume = async () => {
+      await page.reload();
+      await start("load");
+      assert.equal((await story()).round, round);
+      const { player, story: { meetingAt, appointment } } = await state();
+      assert(Math.hypot(player.x - meetingAt.x, player.z - meetingAt.z) < 3.5);
+      assert(!appointment.inPhoto && !appointment.lens);
+    };
+    await meetAtTable(round, { page, state, toward, step, shot, press, go, resume });
     assert((await story()).chase);
     const intro = await story();
     assert.equal(intro.pursuers.length, round + 1 + (process.env.REPEAT && !process.env.DATES && !round && !intro.retry ? 1 : 0));
@@ -220,6 +244,9 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
   await shot("title");
   assert.equal((await state()).river, false);
   assert.equal(await page.locator("#chapter-btn").count(), 0);
+  if (!(await page.evaluate(() => document.body.dataset.preview))) {
+    assert.equal(await page.locator("nav button").first().getAttribute("id"), "start-btn");
+  }
   assert(!(await page.locator("#coffee-btn").isVisible()));
   assert(!(await page.locator("#walk-btn").isVisible()));
   if (process.env.DATES) {

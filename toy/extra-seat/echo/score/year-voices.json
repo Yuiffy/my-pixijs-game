@@ -432,6 +432,110 @@
         "yrMe27"
       ],
       "max_new_tokens": 153
+    },
+    {
+      "model": "custom",
+      "seed": 87122,
+      "ids": [
+        "yrSolo"
+      ],
+      "max_new_tokens": 194
+    },
+    {
+      "model": "custom",
+      "seed": 87171,
+      "ids": [
+        "yrGuest"
+      ],
+      "max_new_tokens": 194
+    },
+    {
+      "model": "custom",
+      "seed": 87220,
+      "ids": [
+        "yrDadSolo"
+      ],
+      "max_new_tokens": 194
+    },
+    {
+      "model": "custom",
+      "seed": 87269,
+      "ids": [
+        "yrDadGuest"
+      ],
+      "max_new_tokens": 194
+    },
+    {
+      "model": "base",
+      "seed": 97125,
+      "ids": [
+        "yrBoots"
+      ],
+      "max_new_tokens": 224
+    },
+    {
+      "model": "custom",
+      "seed": 97178,
+      "ids": [
+        "yrDoorFrame"
+      ],
+      "max_new_tokens": 224
+    },
+    {
+      "model": "base",
+      "seed": 97231,
+      "ids": [
+        "yrHotSoup"
+      ],
+      "max_new_tokens": 224
+    },
+    {
+      "model": "custom",
+      "seed": 97284,
+      "ids": [
+        "yrPickFish"
+      ],
+      "max_new_tokens": 224
+    },
+    {
+      "model": "custom",
+      "seed": 118342,
+      "ids": [
+        "yrRaiseCup"
+      ],
+      "max_new_tokens": 224
+    },
+    {
+      "model": "custom",
+      "seed": 97390,
+      "ids": [
+        "yrOfferHelp"
+      ],
+      "max_new_tokens": 224
+    },
+    {
+      "model": "custom",
+      "seed": 97443,
+      "ids": [
+        "yrBrother"
+      ],
+      "max_new_tokens": 224
+    },
+    {
+      "model": "custom",
+      "seed": 97496,
+      "ids": [
+        "yrPinned"
+      ],
+      "max_new_tokens": 224
+    },
+    {
+      "model": "base",
+      "seed": 97549,
+      "ids": [
+        "yrSavedBoots"
+      ],
+      "max_new_tokens": 224
     }
   ],
   "cues": {
@@ -856,6 +960,84 @@
       "message": true,
       "wav": "2bf98381eb5b3ca201801618024736d7b021dc7c228302fe303aaf95e2193144",
       "pause": 0.48
+    },
+    "yrSolo": {
+      "speaker": "周宁",
+      "message": false,
+      "pause": 0.47,
+      "wav": "ae5400040cc4367e02b34be80c5075013fc185f35f9611e290a71f06ab02bc50"
+    },
+    "yrGuest": {
+      "speaker": "周宁",
+      "message": false,
+      "pause": 0.47,
+      "wav": "e6034f9448099f3ab149e75d526f67c5d38b9e012a13426d2eafe13fbabc135e"
+    },
+    "yrDadSolo": {
+      "speaker": "爸",
+      "message": true,
+      "pause": 0.47,
+      "wav": "bd348eb48af1f583e0e04629c1802853b7721da8ade94c5fdfe5456f44fe3290"
+    },
+    "yrDadGuest": {
+      "speaker": "爸",
+      "message": true,
+      "pause": 0.47,
+      "wav": "dce0d346e8ba9fe0ded57bbab46a1905e01f01ba35360b0c4dae363fe92125cf"
+    },
+    "yrBoots": {
+      "speaker": "妈",
+      "message": false,
+      "pause": 0.51,
+      "wav": "64e88d9cc5f94d0c5c19cdeac9c29820f6e459ce4348e18001e0937b7947262d"
+    },
+    "yrDoorFrame": {
+      "speaker": "爸",
+      "message": false,
+      "pause": 0.51,
+      "wav": "a6dd6e13e7f8a8ffeebbecba7f51a1eba0d2cff7d764210e554edcda35dd89ad"
+    },
+    "yrHotSoup": {
+      "speaker": "妈",
+      "message": false,
+      "pause": 0.51,
+      "wav": "d4ed23814daec6c040898401fb978fb456553be04b3bc6e946ca84a715598c53"
+    },
+    "yrPickFish": {
+      "speaker": "爸",
+      "message": false,
+      "pause": 0.51,
+      "wav": "48f88b35ea626e2a29bba3a398e11b80a67750814f38c08a5d9d0edb235dc462"
+    },
+    "yrRaiseCup": {
+      "speaker": "表妹",
+      "message": false,
+      "pause": 0.51,
+      "wav": "28e9261db91c00f079832e7a924872c560fa0f5551d89647ab3c673f68ae3976"
+    },
+    "yrOfferHelp": {
+      "speaker": "表弟",
+      "message": false,
+      "pause": 0.51,
+      "wav": "f0c91e77e08b301043b04439f080673b533517d16aa4373d171f1b35d1c20e2a"
+    },
+    "yrBrother": {
+      "speaker": "电话里",
+      "message": true,
+      "pause": 0.51,
+      "wav": "0d46b2853f409c4357cf27c5501e8c850a59475b137dfd6178ba9e65540d44ba"
+    },
+    "yrPinned": {
+      "speaker": "爸",
+      "message": false,
+      "pause": 0.51,
+      "wav": "66cadcc8c01deacc02ad99019d7a0000c0ad21043c387231132a5a737ca19217"
+    },
+    "yrSavedBoots": {
+      "speaker": "妈",
+      "message": false,
+      "pause": 0.51,
+      "wav": "499bb1db97e497aa95412bfd7da9731aa915441c98d4609225313e6340a96738"
     }
   }
 }

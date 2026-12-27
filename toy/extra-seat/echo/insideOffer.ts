@@ -117,9 +117,14 @@ export function serveGuest(family: Person[]) {
     cup.visible = shown && visit.place === 1 && t < 1.08;
     steam.time(p.clock);
     if (page.visible) {
-      page.position.set(-0.018, -0.087, 0.012);
-      helper.leftHand.localToWorld(page.position);
-      page.position.add(direction.set(-0.077, 0.093, 0.016).applyQuaternion(helper.root.quaternion));
+      if (seats[visit.helper].x > 0) {
+        helper.device.getWorldPosition(page.position);
+        page.position.add(direction.set(0.072, 0.091, 0.018).applyQuaternion(helper.root.quaternion));
+      } else {
+        page.position.set(-0.018, -0.087, 0.012);
+        helper.leftHand.localToWorld(page.position);
+        page.position.add(direction.set(-0.077, 0.093, 0.016).applyQuaternion(helper.root.quaternion));
+      }
       const face = Math.atan2(p.x - page.position.x, p.z - page.position.z);
       const lean = helper.root.rotation.y - face;
       page.rotation.set(-0.25, face + Math.sin(lean) * 0.37, -0.11 + 0.051 * visit.toast, "YXZ");
