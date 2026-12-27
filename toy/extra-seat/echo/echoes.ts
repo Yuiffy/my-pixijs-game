@@ -53,11 +53,17 @@ export class Echoes {
   guests = seats.map(() => ({ here: false, turn: 0, toast: 0, warmth: 0 }));
   distraction: (Point & { until: number }) | null = null;
   arrived = -1;
-  constructor(stage: number) {
-    this.open = [stage > 5, stage > 6];
+  constructor(stage: number, gates?: boolean[]) {
+    // Later checkpoints stand on the far side of the 148 door. Its bell
+    // is on the showroom side, so restore the same route that led out.
+    if (stage >= 5) {
+      this.phase = 2;
+      this.previous = 1;
+    }
+    this.open = [stage > 5 || !!gates?.[0], stage > 6 || !!gates?.[1]];
     for (const panel of panels) {
       const passage =
-        panel.phase === 0 ||
+        panel.phase === this.phase ||
         (panel.phase >= 3 && panel.phase < 5 && this.open[panel.phase - 3]);
       panel.slide = Number(!!passage);
       panel.box.h = passage ? 0 : 3;
@@ -232,7 +238,7 @@ export class Echoes {
       this.doors = [0, 0, 0];
     }
     if (this.arrived >= 0 && !this.meal.reconciled && game.z > familyDoor) {
-      enterYears(game, { address: this.arrived, past: [] });
+      enterYears(game, { address: this.arrived, past: game.homecoming.past });
       game.sound("feast");
       game.save();
       return;
@@ -241,6 +247,7 @@ export class Echoes {
     else if (game.region === 7) this.meal.listen(game, dt);
     if (game.z > 179.35 && this.meal.reconciled) {
       this.ending = this.arrived;
+      this.meal.beginFilm(game);
       game.mode = "end";
       game.sound("keepsake");
       game.save();

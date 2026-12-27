@@ -1,5 +1,6 @@
 import { controls, keyAction } from "./controls";
 import { hoursHud } from "./hoursHud";
+import { familyText } from "./homecoming";
 import { datingHud } from "./datingHud";
 import { shutters } from "./lastFlight";
 import { dateGates, datePlan, gateIsOpen } from "./datePlan";
@@ -14,6 +15,24 @@ const set = (id:string, text:string) => {
   const node = el(id);
   if (node.textContent !== text)node.textContent = text;
 };
+// Let the player walk straight through the changes in time. The calendar
+// on the wall, the night-shift terminal and the wedding agree with this.
+const later = [
+  ["31 岁　·　回南天", "云岸里　/　1804"],
+  ["31 岁　·　除夕", "广州　/　夜班 23:51"],
+  ["32 岁　·　腊月", "喜宴　/　亲友席"],
+] as const;
+export function streetSeason(p: Play) {
+  const card = el("street-season");
+  const time = p.clock - p.enteredStreet;
+  const next = later[p.stage - 4];
+  const show = p.story.city && next && time < 6.2 && !p.story.phone && !p.listening;
+  if (card.hidden === !!show) card.hidden = !show;
+  if (!show) return;
+  set("street-age", next[0]);
+  set("street-location", next[1]);
+  card.style.opacity = String(ramp(time / 0.62) * ramp((6.2 - time) / 1.35));
+}
 export function placeName(p:Play) {
   const s = p.story;
   if (s.wharf.active) return "西堤码头";
@@ -90,6 +109,12 @@ export function subtitles(p:Play) {
   const viewing = s.phone && p.pair && p.walk.album > 0;
   el("phone-album").hidden = !viewing;
   el("messages").hidden = viewing;
+  const family = s.phone && !viewing ? familyText(p) : null;
+  el("family-text").hidden = !family;
+  if (family) {
+    set("family-from", `${family[0]}\u3000·\u3000${family[1]}`);
+    set("family-words", family[2]);
+  }
   if (viewing) {
     const ours = p.walk.album === 2;
     const picture = el("picture-print") as HTMLImageElement;
@@ -110,9 +135,9 @@ export function subtitles(p:Play) {
     if (p.pair && p.walk.pictures) set("phone-use", "滚轮 照片和语音　·　R 重听　·　Tab 收起");
     const index = s.messages.length - 1 - s.phoneScroll;
     set("current", index < 0 ? "暂无新消息" : `${index + 1} / ${s.messages.length}`);
-    set("contact", index < 0 ? "微信" : lines[s.messages[index]].speaker);
+    set("contact", family ? "最近消息" : index < 0 ? "微信" : lines[s.messages[index]].speaker);
     const log = el("messages");
-    const key = `${s.messages.join(".")}.${index}`;
+    const key = `${s.messages.join(".")}.${index}.${family?.[1] ?? ""}`;
     if (log.dataset.key !== key) {
       log.dataset.key = key;
       log.replaceChildren();
@@ -157,7 +182,7 @@ export function dreamHUD(p:Play, mark:Pin) {
   set("info", p.listening ? location : "");
   controls(el("cmd"), nearby && !s.phone && s.clink <= 0 ? keyAction(nearby.label, "E") : "");
   set("trace", p.traceTime > 0 ? p.trace : "");
-  el("veil").style.setProperty("--danger", `rgba(132,7,3,${s.shade * 0.21 + p.warning * 0.61})`);
+  el("veil").style.setProperty("--danger", String(s.shade * 0.21 + p.warning * 0.61));
   el("veil").classList.remove("dim");
   let hint = "";
   const point = (i:number, q:Point, title:string, name:string) => mark(i, q, 1.51, title, `${name}  ${Math.round(dist(p, q))} m`, "#b2ffe6");
@@ -181,7 +206,8 @@ export function dreamHUD(p:Play, mark:Pin) {
           if (gateIsOpen(i, s))point(i, q, "↓", i === 2 ? "水幕" : i < 2 ? "花店" : "咖啡馆");
         });
         else point(0, datePlan.exit, "门", "楼梯间");
-        s.visibleThreats.forEach((q, i) => mark(i + 6, q, 1.84, "!", `${Math.round(dist(p, q))} m`, "#ff8062"));
+        s.visibleThreats.sort((a, b) => dist(p, a) - dist(p, b))
+          .forEach((q, i) => mark(i + 6, q, 1.84, "!", `${Math.round(dist(p, q))} m`, "#ff8062"));
       }
     } else {
       const spot = ["露台 · 圆桌", "未晚咖啡 · 吧台", "木棉花房 · 花墙"][s.round];
@@ -214,7 +240,9 @@ export function eyelids(p:Play) {
   const lid = el("lids");
   lid.hidden = (wake + fade + closing === 0) || p.mode !== "play";
   if (!lid.hidden) {
-    lid.style.setProperty("--eye", `${Math.round((1 - clamp(wake + closing)) * 79)}%`);
+    // The baked iris extends 1.1 radii on either side of the opening.
+    const aperture = (1 - clamp(wake + closing)) * 79 * 2.2;
+    lid.style.setProperty("--eye", `${aperture.toFixed(2)}%`);
     lid.style.backgroundColor = `rgba(3,7,10,${fade})`;
   }
 }

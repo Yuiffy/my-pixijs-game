@@ -91,11 +91,17 @@ async function clinicTest(tools) {
   await toward(294.807, 13.028, -0.36);
   await step(1255);
   assert(!(await current()).calling);
-  await toward(294.807, 13.028, -0.55);
+  const listen = process.env.CLINIC === "hear";
+  if (listen) {
+    await toward(294.807, 13.028, 0.02);
+    await page.keyboard.down("q");
+  } else await toward(294.807, 13.028, -0.55);
   await step(223);
   assert(!(await current()).calling);
+  assert((await current()).lift > 0.1);
   await shot("theTicket");
   await step(1453);
+  if (listen) await page.keyboard.up("q");
   assert((await current()).calling);
   await shot("theStub");
   if (process.env.CLINIC === "leave") return;

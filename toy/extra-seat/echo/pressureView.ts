@@ -67,9 +67,11 @@ export function pressureView(optics: ReturnType<typeof lens>) {
   scene.fog = new T.FogExp2(0x29201c, 0.046);
   scene.add(home, daylight, lamp, camera);
   const set = pressureSet(home);
-  const parents = pressureCast(home);
-  const detail = pressureProps(home);
-  return (p: Play, a: FamilyYears, light: LightEdge) => {
+  let parents: ReturnType<typeof pressureCast> | undefined;
+  let detail: ReturnType<typeof pressureProps> | undefined;
+  let upload: (() => number) | undefined;
+  let warm = false;
+  function position(p: Play, a: FamilyYears) {
     const frame = a.frame();
     const cold = frame.scene === "school" || frame.scene === "clinic" || frame.scene === "flat";
     daylight.color.setHex(cold || a.callLog >= 0 ? 0xc7eeff : 0xffeedc);
@@ -77,12 +79,34 @@ export function pressureView(optics: ReturnType<typeof lens>) {
     (scene.fog as T.FogExp2).density = cold ? 0.047 : 0.031 + clamp(a.heat) * 0.036;
     direct(camera, p, a);
     set(frame);
+    parents ??= pressureCast(home);
+    detail ??= pressureProps(home);
     parents(frame.scene === "home" ? { ...frame, x: camera.position.x, z: camera.position.z, eye: camera.position.y } : frame);
     detail(a);
+  }
+  // The train has its own scene. Prepare one part of the household per
+  // tick without advancing the family clock or starting a single cue.
+  function prepare(p: Play, a: FamilyYears) {
+    if (warm) return;
+    if (!parents) parents = pressureCast(home);
+    else if (!detail) detail = pressureProps(home);
+    else if (!upload) {
+      position(p, a);
+      upload = optics.prepare(scene, camera);
+    } else if (upload() >= 1) {
+      warm = true;
+      upload = undefined;
+    }
+  }
+  function draw(p: Play, a: FamilyYears, light: LightEdge) {
+    warm = true;
+    upload = undefined;
+    position(p, a);
     if (p.mode === "play" && light.begin(camera, p, scene)) {
       pressureGlints(light, a);
       light.finish();
     }
     optics.paint(p, scene, camera);
-  };
+  }
+  return { prepare, draw };
 }

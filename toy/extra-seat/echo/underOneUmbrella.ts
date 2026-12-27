@@ -325,7 +325,7 @@ export class WalkHome {
       this.story.misses++;
       g.lost++;
       this.alarm = 2.07;
-      g.story.line = null;
+      g.story.interruptWalk();
       g.story.phone = false;
       g.save();
     }

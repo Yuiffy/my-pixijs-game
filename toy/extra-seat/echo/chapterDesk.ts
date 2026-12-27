@@ -1,3 +1,4 @@
+import { freshRoll } from "./filmLab";
 import type { Checkpoint } from "./play";
 import type { Chapter } from "./dream";
 
@@ -27,7 +28,7 @@ const route: Stop[] = [
     chapter: "date",
     stage: 0,
     line: "“这个女孩，你见一下。人家在露台等你呢。”",
-    note: "从四月的露台开始。听她说完，也可以先走。",
+    note: "从四月的露台开始。下班出连廊，赶回棉川过年。",
   },
   {
     name: "最后一位",
@@ -67,7 +68,7 @@ const route: Stop[] = [
     chapter: "city",
     stage: 3,
     line: "车门关上了。通往下一站的玻璃里，还有人在等你。",
-    note: "林雨去了对面站台。你们拍过合照，也约好了两声暗号。",
+    note: "林雨去了对面站台。这趟车转棉川，初三吃完饭再去看房。",
   },
   {
     name: "样板房",
@@ -86,6 +87,14 @@ const route: Stop[] = [
     note: "口袋里有从样板房带出来的蜡笔画。",
   },
   {
+    name: "留底",
+    still: "darkroom",
+    chapter: "city",
+    stage: 6,
+    line: "好不容易空出一个周六。晾在那儿的婚照，我什么时候拍过？",
+    note: "五月的一个傍晚。晃晃显影盘，或者顺着楼梯声下楼。",
+  },
+  {
     name: "婚宴",
     still: "banquet",
     chapter: "city",
@@ -99,15 +108,17 @@ const route: Stop[] = [
     chapter: "city",
     stage: 7,
     line: "门里的人说，回来吃顿饭而已。你已经听了好几年。",
-    note: "听听门后的动静。走进去，还要过三次年。",
+    note: "听听门后的动静。三十二岁，爸妈说这回只吃饭。",
   },
 ];
+
+export const darkroomStop = route.findIndex(row => row.still === "darkroom");
 
 export function sectionName(chapter: Chapter = "city", stage = 0, met = true) {
   if (chapter === "second") return "又醒了";
   if (chapter === "together") return "同一把伞";
   if (chapter === "city" && !met && stage < 3) return ["旧街", "南边二巷", "棠下站"][stage];
-  return route.find((row) => row.chapter === chapter && row.stage === stage)?.name ?? "广州";
+  return route.find((row) => row.still !== "darkroom" && row.chapter === chapter && row.stage === stage)?.name ?? "广州";
 }
 
 // Recreate only the choices a later interaction depends on. Don't
@@ -140,6 +151,7 @@ export function nightAt(index: number): Checkpoint {
             misses: 0,
           }
         : undefined,
+    lab: route[index].still === "darkroom" ? freshRoll() : undefined,
     side: stage >= 5 ? { visit: { drawing: true } } : undefined,
     stage,
     items: [],

@@ -30,7 +30,7 @@ function paper(c: Page, w: number, h: number, shade: string) {
   c.fillRect(0, 0, w, h);
 }
 
-function card(pair: boolean) {
+export function invitationCover(pair: boolean, banquet = false) {
   const page = paint(576, 768, (c, w, h) => {
     paper(c, w, h, "#9f201d");
     c.strokeStyle = silk;
@@ -52,12 +52,12 @@ function card(pair: boolean) {
     c.textAlign = "center";
     c.fillStyle = silk;
     c.font = `bold 34px ${serif}`;
-    c.fillText("谨   订   于   正   月", 288, 113);
+    c.fillText(banquet ? "谨   订   于   腊   月" : "谨   订   于   正   月", 288, 113);
     c.font = `bold 169px ${serif}`;
     c.fillText("囍", 288, 308);
     c.font = `bold 73px ${serif}`;
     c.fillStyle = "#fff3bf";
-    c.fillText(pair ? "周宁  ·  林雨" : "周 宁", 288, 439);
+    c.fillText(banquet ? "周 宁 先 生" : pair ? "周宁  ·  林雨" : "周 宁", 288, 439);
     c.strokeStyle = "#fdc57c";
     c.lineWidth = 1;
     c.beginPath();
@@ -66,9 +66,9 @@ function card(pair: boolean) {
     c.stroke();
     c.font = `bold 34px ${serif}`;
     c.fillStyle = silk;
-    c.fillText("云 岸 里   ·   1804", 288, 573);
+    c.fillText(banquet ? "上 班  ·  赴 宴  ·  带 娃" : "云 岸 里   ·   1804", 288, 573);
     c.font = `30px ${serif}`;
-    c.fillText("敬 备 喜 筵     恭 请 光 临", 288, 674);
+    c.fillText(banquet ? "请 务 必 同 时 到 场" : "敬 备 喜 筵     恭 请 光 临", 288, 674);
   });
   return new T.MeshBasicMaterial({ map: page });
 }
@@ -155,7 +155,7 @@ function proof() {
 
 export type Pages = ReturnType<typeof trainPages>;
 export function trainPages() {
-  return { names: [card(false), card(true)], photo: proof(), house: drawing() };
+  return { names: [invitationCover(false), invitationCover(true)], photo: proof(), house: drawing() };
 }
 
 function luggage(b: LaneBatch) {

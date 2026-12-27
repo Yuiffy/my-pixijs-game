@@ -177,7 +177,7 @@ function gateHouse(k: Room) {
     board.visible = a.open < 0.03;
   };
 }
-export function wharfView() {
+export function* wharfView() {
   wharfBounds();
   const k = new Room(0, shore);
   k.root.name = "西堤码头 · 放映";
@@ -186,9 +186,13 @@ export function wharfView() {
   const horizon = wharfWater(k);
   runner(k);
   const gate = gateHouse(k);
+  yield 0.531;
   const update = wharfScreen(k);
+  yield 0.532;
   const machine = wharfMachine(k);
+  yield 0.533;
   const people = wharfSeats(k);
+  yield 0.534;
   k.bake();
   return {
     root: k.root,

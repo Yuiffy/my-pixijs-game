@@ -65,8 +65,9 @@ function wallsFor(zone: "street" | "stairs" | "hall") {
     }
   }
 }
-export function build() {
+export function* build() {
   const room = olderRoom();
+  yield 0.063;
   const wayfinding:ReturnType<typeof label>[] = [];
   const first = scene.children.length;
   // A continuous outer skin keeps the room's jambs and the mortar above
@@ -232,12 +233,14 @@ export function build() {
     }
   }
   const hall = section("棠下 · 南边二巷", first);
+  yield 0.128;
   const landing = scene.children.length;
   floor(0, 25.5, 10, 7, 0xc3b6a5, 1);
   wallsFor("stairs");
   depot(press.put);
   press.print();
   const parcels = section("一楼 · 驿站", landing);
+  yield 0.163;
   const branches = alley();
   // Keep exterior walls in the later street batch. Its shop lighting has
   // yet to be registered when the apartment is built.

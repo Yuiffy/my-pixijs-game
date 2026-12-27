@@ -54,7 +54,7 @@ export function directMorning(g: Play, camera: PerspectiveCamera, t: number) {
     const enlarge = Math.min(1.63, Math.max(1, 1.44 / camera.aspect));
     camera.fov = (360 / Math.PI) * Math.atan(Math.tan(n(6) * (Math.PI / 360)) * enlarge);
   }
-  // The little print on the sill only appears if the player took the photo.
+  // The sill holds the player's own print, a river still, or a letter.
   if (t < 3.58) {
     if (g.side.visit.drawing) {
       glide(

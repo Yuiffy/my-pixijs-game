@@ -15,6 +15,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
         `chopsticks.echo.${key}`,
         JSON.stringify({
           stage: 3,
+          homecoming: { past: ["sat"] },
           open: [true, true, true],
           items: [],
           time: 50,

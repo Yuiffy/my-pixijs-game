@@ -13,8 +13,8 @@ const routes = {
   school: ["left", "left", "pouch"],
 };
 
-// Walk in from the chosen doorway, never jump directly to a later year.
-// DAWN=all YEARS=bad covers each cut. YEARS_RETRY tries the same door again.
+// Each call follows ONE real homecoming, then hands control back to the
+// rest of the route. The only entrance on foot is the last set of doors.
 module.exports = async function throughYears(tools, door, path = "home") {
   const { page, go, step, state, start, press, shot, look, toward } = tools;
   const route = { late: "fight", missed: "fight", spoke: "home" }[path] || path;
@@ -75,7 +75,7 @@ module.exports = async function throughYears(tools, door, path = "home") {
   async function inRoom(year) {
     const s = await wait(`year ${year}`, (v) => v.mode === "play" && v.years?.year === year && !v.years.busy);
     assert.equal(s.years.age, 28 + year * 2);
-    assert.equal(s.years.door, door);
+    assert.equal(s.years.door, year === 2 ? door : 1);
     assert.equal(s.years.ending, null);
     assert(!s.years.resolved);
     assert(!s.supper.reconciled);
@@ -132,7 +132,7 @@ module.exports = async function throughYears(tools, door, path = "home") {
       await use("pay", "paySlip");
       const { years } = await wait("ledger", (s) => s.years.ledger);
       const { index, target } = years.ledger;
-      assert.equal(index, (await state()).items.includes(6) ? 2 : 0);
+      assert.equal(index, (await state()).items.some(i => i === 6 || i === 3) ? 2 : 0);
       assert.equal(target, 4);
       await checkKeys(page, "#year-hint", ["A", "D", "左键", "E"], true, false, overlaps);
       await shot("ledger");
@@ -218,13 +218,13 @@ module.exports = async function throughYears(tools, door, path = "home") {
     if (year !== 1) await go(0, -0.74);
     await use("bowl", `stayed${year}`);
   }
-  async function playYears(attempt, from = 0) {
+  async function playYear(attempt, from) {
     const plan = resumeLast && attempt === "school" ? ["sat", "sat", "pouch"] : routes[attempt];
-    await serial([0, 1, 2].slice(from), async (year) => {
+    await serial([from], async (year) => {
       const action = plan[year];
       const before = await inRoom(year);
       assert.deepEqual(before.years.history, plan.slice(0, year));
-      if (reload && year > 0) {
+      if (reload) {
         // Only finished visits survive. Don't silently keep a half-finished deal.
         await go(0, -0.74);
         await use(year === 1 ? "book" : "phone");
@@ -237,6 +237,18 @@ module.exports = async function throughYears(tools, door, path = "home") {
         assert.deepEqual(after.items, before.items);
       }
       await shot(`${attempt}Age${before.years.age}`);
+      if (process.env.KIN_YEARS && year === 2) {
+        const { helper, drawing } = entry.side.visit;
+        if (drawing && (helper === 2 || helper === 5)) {
+          const expected = helper === 2 ? "yrPinned" : "yrSavedBoots";
+          await wait("parents remember the drawing", (s) => s.story.phrase === expected);
+          await shot("childhoodAgain");
+        }
+        await go(-1.897, -1.01);
+        await toward(-3.22, -0.62, -0.18);
+        await shot("behindPhone");
+        await go(0, -1.01);
+      }
       if (process.env.YEARS_EDGE && year === 0) await tryDoor();
       if (action === "sat" || action === "spoke") await settle(year, action === "spoke");
       else if (action === "work") {
@@ -257,13 +269,30 @@ module.exports = async function throughYears(tools, door, path = "home") {
           await wait("parents reply", (s) => response.test(s.years?.line));
           await shot(year === 0 ? "nextYear" : "dentalVisit");
         }
-        await step(3700);
+        if ((process.env.YEARS_RETURN || process.env.YEARS_LIVE) && before.stage !== 7) {
+          await wait("return ticket", (s) => s.years?.trainBack && s.years.interlude >= 1);
+          assert(await page.locator("#year-fade.back").isVisible());
+          assert.match(await page.locator("#year-month").innerText(), year ? /初四/ : /初一/);
+          await shot(`rideBack${year}`);
+          if (process.env.YEARS_LIVE) {
+            const timing = await page.evaluate(() => window.finishTrip());
+            console.log("Return", year, timing);
+            assert.equal(timing.card, 0);
+            assert(timing.coasting >= timing.waiting * 0.85);
+          }
+        } else await step(3700);
       } else if (action === "sat" || action === "spoke") {
         // Leaving or taking the bowl immediately after the call must still
         // let Mom send the car away before Dad answers.
         const warm = attempt === "home" || attempt === "spoke";
         const sendAway = warm ? /^妈.*让他们先走/ : /^妈.*车先回去/;
         await wait("witness picks up", (s) => /^电话里.*(上来|路上)/.test(s.years?.line));
+        if (process.env.KIN_YEARS) {
+          const seat = entry.side.visit.helper;
+          const voice = seat === 1 ? "yrFriend01" : seat === 4 ? "yrBrother" : "yrFriend02";
+          assert.equal((await state()).story.phrase, voice);
+          assert.equal((await visit()).contact, seat === 1 || seat === 4);
+        }
         await shot("witness");
         await wait("mom sends the car away", (s) => sendAway.test(s.years?.line));
         assert.match(await page.locator("#year-line").innerText(), sendAway);
@@ -292,9 +321,61 @@ module.exports = async function throughYears(tools, door, path = "home") {
     assert.equal(overlaps.length, 0, JSON.stringify(overlaps));
   }
   assert(["home", "fight", "low", "school"].includes(route), route);
+  if (entry.years && entry.years.year < 2) {
+    const { year } = entry.years;
+    if (entry.years.travel) {
+      assert(entry.years.busy);
+      await step(1510);
+      await shot(`rail${year}`);
+      if (process.env.YEARS_EDGE) {
+        await press("p");
+        const t = (await visit()).travel;
+        await step(1800);
+        assert.equal((await visit()).travel, t);
+        await start("resume");
+      }
+    }
+    await playYear(path, year);
+    const after = await wait("return to the city", s => !s.years && s.mode === "play");
+    assert.deepEqual(after.homecomings, routes[path].slice(0, year + 1));
+    assert.equal(after.story.chapter, year ? "city" : "date");
+    assert.equal(after.stage, year ? 4 : 0);
+    assert.equal(after.arrived, -1);
+    if (!year) assert.equal(after.story.round, 1);
+    if (reload) {
+      await page.reload();
+      await start("load");
+      const resumed = await state();
+      assert.equal(resumed.years, null);
+      assert.deepEqual(resumed.homecomings, after.homecomings);
+      assert.deepEqual(resumed.story.meetings, after.story.meetings);
+      assert.deepEqual(resumed.items, after.items);
+    }
+    if (process.env.YEARS_MAIL) {
+      await step(870);
+      const card = year ? "#street-age" : "#season-number";
+      assert.match(await page.locator(card).innerText(), year ? /31 岁/ : /29 岁/);
+      await shot(`townDate${year}`);
+      await press("Tab");
+      const words = page.locator("#family-words");
+      await serial([0, 1], async () => {
+        if (await words.isVisible()) return;
+        await page.evaluate(() => window.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 })));
+        await step(70);
+      });
+      assert(await words.isVisible(), "The family note must be accessible without losing the album");
+      const expected = routes[path][year];
+      assert.match(await words.innerText(), expected === "work" ? /锅里有粥|四点还在线/ :
+        expected === "left" ? /赔不是|号过了/ : /睡个懒觉|单位扣钱/);
+      await shot(`familyMail${year}`);
+      await press("Tab");
+    }
+    await shot(`backToTown${year}`);
+    return true;
+  }
   await look(0);
   await hold("w", 937);
-  await playYears(path);
+  await playYear(path, 2);
   if (route !== "home") {
     const end = await wait(route, (s) => s.mode === "end");
     assert.equal(end.years.ending, route, report(end));
@@ -333,7 +414,14 @@ module.exports = async function throughYears(tools, door, path = "home") {
     if (!process.env.YEARS_RETRY) return false;
     const from = process.env.YEARS_RETRY === "visit" ? retry : 0;
     await start(from ? "retry-visit" : "retry-years");
-    await playYears("home", from);
+    await playYear("home", from);
+    if (from < 2) {
+      const resumed = await wait("retry rejoins the story", s => !s.years && s.mode === "play");
+      assert.equal(resumed.stage, from ? 4 : 0);
+      assert.deepEqual(resumed.homecomings, Array(from + 1).fill("sat"));
+      assert(!resumed.supper.reconciled);
+      return false;
+    }
   }
   const morning = await wait("morning", (s) => !s.years && s.mode === "play");
   assert.equal(morning.arrived, door);
@@ -354,6 +442,11 @@ module.exports = async function throughYears(tools, door, path = "home") {
   return true;
 };
 
+module.exports.history = (path = "home", door = 0) => {
+  const route = path === "bad" ? ["fight", "school", "low"][Number(door) || 0] : path;
+  return ((route === "school" && process.env.YEARS_RETRY === "visit" ? routes.home : routes[route]) || routes.home).slice(0, 2);
+};
+
 // The trial-only shortcut must work from a clean profile, and from a
 // browser with an existing night. Test the real controls, including Space
 // held over the threshold and released part-way through skipping.
@@ -364,10 +457,12 @@ module.exports.preview = async ({ page, step, state, start, go, toward, look, pr
   const before = await saved();
   assert(await page.locator("#years-btn").isVisible());
   await start("years-btn");
-  await step(1130);
-  assert.equal((await state()).replay, 10);
+  await step(2020);
+  assert.equal((await state()).replay, 1);
+  await shot("headingHome");
+  await step(3910);
   assert.equal((await state()).items.length, 0);
-  await serial([0, 1, 2], async (year) => {
+  await serial([0], async (year) => {
     const s = await state();
     assert.equal(s.years.year, year);
     assert.deepEqual(s.years.history, Array(year).fill("left"));
@@ -390,18 +485,28 @@ module.exports.preview = async ({ page, step, state, start, go, toward, look, pr
     await page.keyboard.up("Space");
     await step(274);
     assert.equal((await state()).years.year, year);
+    if (process.env.YEARS_LIVE) {
+      const timing = await page.evaluate(() => window.finishTrip("years"));
+      console.log("First homecoming", timing);
+      assert.equal(timing.card, 0);
+      assert.deepEqual(timing.resumed, { stopped: true, muted: true, resumed: true, visible: true });
+      return;
+    }
     await page.keyboard.down("Space");
     await step(1050);
     await page.keyboard.up("Space");
     await step(920);
   });
-  assert.equal((await state()).years.ending, "fight");
-  assert((await state()).years.rolling);
-  await press("Space");
-  assert(!(await state()).years.rolling);
-  await start("retry-years");
-  await step(1230);
+  const returned = await state();
+  assert.equal(returned.years, null);
+  assert.equal(returned.story.chapter, "date");
+  assert.equal(returned.story.round, 1);
+  assert.deepEqual(returned.homecomings, ["left"]);
+  await shot("august");
+  await press("p");
+  await start("restart-chapter");
   assert.deepEqual((await state()).years.history, []);
+  await step(5300);
   await press("p");
   await start("to-title");
   assert.deepEqual(await saved(), before);

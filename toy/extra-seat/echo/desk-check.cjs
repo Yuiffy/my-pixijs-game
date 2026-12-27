@@ -16,6 +16,19 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
     });
     await step(350);
   };
+  if (!(await state()).river) {
+    // On a genuinely fresh title these are still locked. Check that opening
+    // the catalog cannot set either the badge or a checkpoint on its own.
+    assert.equal(await page.locator("#chapter-btn,#walk-btn,#city-btn").count(), 0);
+    assert.equal((await state()).quality, null);
+    assert.deepEqual(await stored(), [null, null]);
+    await page.evaluate((trial) => {
+      const slot = trial ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
+      localStorage.setItem(`${slot}.river`, "1");
+    }, preview);
+    await reload();
+    assert((await state()).river);
+  }
   if (!preview) {
     assert.equal(await page.locator("#chapter-btn").count(), 0);
     assert.equal(
@@ -64,11 +77,11 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
   await press("Escape");
   assert.equal((await state()).desk, null);
   assert.equal((await state()).mode, "menu");
-  const stops = Array.from({ length: 11 }, (_, i) => i);
+  const stops = Array.from({ length: 12 }, (_, i) => i);
   await serial(stops, async (i) => {
     await open();
     if (!i) await press("Home");
-    else if (i === 10) await press("End");
+    else if (i === 11) await press("End");
     else await page
         .locator("#chapters button")
         .nth(i)
@@ -84,7 +97,8 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
     assert.equal(s.ready, true);
     assert.equal(s.desk, null);
     assert.equal(s.replay, i);
-    assert.equal(s.stage, Math.max(0, i - 3));
+    assert.equal(s.stage, Math.max(0, i - (i > 9 ? 4 : 3)));
+    assert.equal(!!s.lab, i === 9);
     assert.equal(s.story.chapter, ["feast", "date", "last"][i] || "city");
     assert.equal(!!s.walk?.signal, i >= 5);
     assert.equal(!!s.side.visit.drawing, i >= 8);
@@ -114,5 +128,5 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
   assert.equal(s.story.chapter, save.dream.chapter);
   assert.equal(s.story.met, true);
   assert.equal(s.replay, -1);
-  console.log("11 chapter starts and original save verified", preview ? "preview" : "release");
+  console.log("12 chapter starts and original save verified", preview ? "preview" : "release");
 };

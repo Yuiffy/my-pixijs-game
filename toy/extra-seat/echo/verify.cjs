@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
 
 const { silentBrowser } = require("./browser-check.cjs");
+const throughLab = require("./film-check.cjs");
 const deskTest = require("./desk-check.cjs");
 const stationTest = require("./station-check.cjs");
 const coffeeTest = require("./coffee-check.cjs");
@@ -16,6 +17,7 @@ const runPursuit = require("./pursuit.cjs");
 const explore = require("./explore.cjs");
 const sunrise = require("./sunrise.cjs");
 const throughYears = require("./years-check.cjs");
+const morningTest = require("./morning-check.cjs");
 const sideWalk = require("./sideWalk.cjs");
 
 (async () => {
@@ -33,7 +35,7 @@ const sideWalk = require("./sideWalk.cjs");
       console.error(e);
       errors.push(String(e));
     });
-    await page.addInitScript(() => {
+    await page.addInitScript(liveReturn => {
       let locked = null;
       Object.defineProperty(document, "pointerLockElement", {
         get: () => locked,
@@ -75,8 +77,77 @@ const sideWalk = require("./sideWalk.cjs");
           }
           liveFrame(frame);
         });
-      window.requestAnimationFrame = () => 0;
-    });
+      if (!liveReturn) {
+        window.requestAnimationFrame = () => 0;
+        return;
+      }
+      // Keep the normal fixed clock for navigation. Run only the return
+      // journey on the real display clock, including shader preparation.
+      const pending = new Map();
+      let next = 0;
+      window.requestAnimationFrame = fn => {
+        next++;
+        pending.set(next, fn);
+        return next;
+      };
+      window.cancelAnimationFrame = id => pending.delete(id);
+      window.finishTrip = (interrupt = "") => new Promise((resolve, reject) => {
+        let resumed = null;
+        const start = performance.now();
+        let card = 0;
+        let offTrain = 0;
+        let firstFrame = 0;
+        let coasting = 0;
+        let waiting = 0;
+        const tick = now => {
+          const batch = Array.from(pending.values());
+          pending.clear();
+          batch.forEach(fn => fn(now));
+          const s = JSON.parse(window.render_game_to_text());
+          if (!document.getElementById("threshold").hidden) card++;
+          if (!s.years && !s.lab) {
+            offTrain ||= now;
+            if (!s.ready) {
+              waiting++;
+              // Lose focus on the exact frame that belongs to neither the
+              // previous room nor the new one. Use only the simulated lock.
+              if (interrupt && !resumed) {
+                const current = () => JSON.parse(window.render_game_to_text());
+                const key = () => {
+                  for (const type of ["keydown", "keyup"]) {
+                    window.dispatchEvent(new KeyboardEvent(type, { code: "KeyM", key: "m", bubbles: true }));
+                  }
+                };
+                key();
+                window.dispatchEvent(new Event("blur"));
+                const stopped = current();
+                window.dispatchEvent(new Event("focus"));
+                document.getElementById("resume")?.click();
+                const back = current();
+                key();
+                resumed = {
+                  stopped: stopped.mode === "pause" && !stopped.performance.scheduled,
+                  muted: stopped.muted !== s.muted && back.muted === stopped.muted && current().muted === s.muted,
+                  resumed: back.mode === "play" && back.time === s.time,
+                  visible: !document.getElementById(interrupt).hidden && document.getElementById("threshold").hidden,
+                };
+              }
+              const fading = document.getElementById("year-fade");
+              if (fading.classList.contains("back") && !document.getElementById("years").hidden &&
+                Number(fading.style.getPropertyValue("--wash")) < 0.99) coasting++;
+            }
+            if (s.ready) firstFrame ||= now;
+            if (s.ready && document.getElementById("warm-cut").hidden) {
+              resolve({ card, waiting, coasting, resumed, wait: Math.round(firstFrame - offTrain), total: Math.round(now - start) });
+              return;
+            }
+          }
+          if (now - start > 30000) reject(new Error("Return to city timed out"));
+          else liveFrame(tick);
+        };
+        liveFrame(tick);
+      });
+    }, !!(process.env.YEARS_LIVE || process.env.LAB_LIVE));
     // Standalone regression tests exercise chapters the player already
     // visited. Full runs and all route tests always start without the badge.
     if (!process.env.FULL && !process.env.DREAM) await page.addInitScript(() => {
@@ -84,7 +155,7 @@ const sideWalk = require("./sideWalk.cjs");
     });
     const base = process.env.SHOT_DIR || (process.env.DREAM ? "tmp/echo-v3/tour/" : "tmp/echo/");
     fs.mkdirSync(base, { recursive: true });
-    if (process.env.DAWN) await page.addInitScript(({ story, clinic }) => {
+    if (process.env.DAWN) await page.addInitScript(({ story, clinic, history }) => {
         // A reload must read the game's most recent checkpoint. Init scripts
         // also run on reload, so seed this disposable session only once.
         if (window.location.protocol !== "file:" || sessionStorage.getItem("dawn-seeded")) return;
@@ -93,6 +164,7 @@ const sideWalk = require("./sideWalk.cjs");
             slot,
             JSON.stringify({
               stage: 7,
+              homecoming: { past: history },
               time: 1124,
               lost: 2,
               open: [true, true, true],
@@ -116,7 +188,11 @@ const sideWalk = require("./sideWalk.cjs");
                 : undefined,
             }),
           );
-      }, { story: !!(process.env.ALL_ITEMS || process.env.CLINIC), clinic: !!process.env.CLINIC });
+      }, {
+        story: !!(process.env.ALL_ITEMS || process.env.CLINIC),
+        clinic: !!process.env.CLINIC,
+        history: throughYears.history(process.env.YEARS, process.env.DAWN),
+      });
     await page.goto(pathToFileURL(process.env.ECHO_FILE || "output/extra-seat/echo/play.html").href);
     await page.waitForFunction(() => window.render_game_to_text !== undefined, undefined, {
       polling: 100,
@@ -141,7 +217,7 @@ const sideWalk = require("./sideWalk.cjs");
       const s = await state();
       if (process.env.POSTCARDS?.split(",").includes(id)) {
         // Capture original in-game stills without prompts for the chapter selector.
-        const css = await page.addStyleTag({ content: "#game,#lids,#film {visibility:hidden!important}" });
+        const css = await page.addStyleTag({ content: "#game,#lids,#film,#years,#lab {visibility:hidden!important}" });
         await page.screenshot({ path: `${base + id}.jpg`, type: "jpeg", quality: 84 });
         await css.evaluate((node) => node.remove());
       }
@@ -183,7 +259,11 @@ const sideWalk = require("./sideWalk.cjs");
           min = Math.min(min, v);
           max = Math.max(max, v);
         }
-        return max - min > 42 && count > 175 && (!paper || sheet > 12) && document.querySelector("canvas").width >= 940;
+        const poster = document.querySelector("#first-view");
+        const surface = poster && !poster.hidden
+          ? poster.complete && poster.naturalWidth >= 940 && !JSON.parse(window.render_game_to_text()).performance.scheduled
+          : document.querySelector("canvas").width >= 940;
+        return max - min > 42 && count > 175 && (!paper || sheet > 12) && surface;
       }, { data: png.toString("base64"), paper: id === "keepTerm" || id === "keepProof" });
       assert(ok, id);
       assert.deepEqual(errors, []);
@@ -228,6 +308,17 @@ const sideWalk = require("./sideWalk.cjs");
       await page.keyboard.up("w");
       if (how) await page.keyboard.up(how);
       const r = await state();
+      if (!s.lab && r.lab) {
+        await throughLab(tools);
+        await go(x, z, how);
+        return;
+      }
+      if (!s.years && s.stage === 3 && z === 92 && r.stage === 4) {
+        assert.equal(r.years?.year, 1, "The last train must lead to the second homecoming");
+        await throughYears(tools, 1, process.env.FAMILY || "home");
+        await go(x, z, how);
+        return;
+      }
       if (Math.hypot(r.player.x - x, r.player.z - z) > 0.23) throw Error(`blocked ${x},${z} ${JSON.stringify(r.player)} ${r.mode}`);
     };
     const door = async () => {
@@ -242,6 +333,18 @@ const sideWalk = require("./sideWalk.cjs");
     };
     await step(360);
     const tools = { page, go, step, state, start, press, shot, look, toward, door, coin };
+    if (process.env.LAB && !process.env.FULL && !process.env.DREAM && !process.env.EXPLORE) {
+      await throughLab(tools, true);
+      assert.deepEqual(errors, []);
+      console.log("Darkroom playback passed");
+      return;
+    }
+    if (process.env.MORNING_MATRIX) {
+      await morningTest(tools);
+      assert.deepEqual(errors, []);
+      console.log(process.env.PHONE_FIRST ? "All 6 phone-first mornings passed" : "All 18 mornings passed");
+      return;
+    }
     if (process.env.VISITS) {
       await throughYears.preview(tools);
       assert.deepEqual(errors, []);
@@ -312,8 +415,23 @@ const sideWalk = require("./sideWalk.cjs");
       await journey(tools);
       await followWalk(tools);
     } else {
+      // This older standalone route begins in the street. Supply only
+      // the first meal that a real save at this point would have seen.
+      await page.evaluate((first) => {
+        const slot = document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
+        localStorage.setItem(slot, JSON.stringify({
+          stage: 0, items: [], time: 0, lost: 0, homecoming: { past: [first] },
+        }));
+      }, throughYears.history(process.env.FAMILY)[0]);
+      await page.reload();
+      await page.waitForFunction(() => !!window.render_game_to_text, undefined, { polling: 60 });
       await shot("start");
-      await start();
+      // The collection route tests reloading persisted items. With a
+      // checkpoint present, the city shortcut starts a disposable replay.
+      if (process.env.EXPLORE) {
+        await start("load");
+        assert.equal((await state()).shortcut, null);
+      } else await start();
       assert((await state()).mouse.locked);
       await look(0.8, 0.36);
       assert(Math.abs((await state()).player.yaw - 0.8) < 0.003);
@@ -508,7 +626,8 @@ const sideWalk = require("./sideWalk.cjs");
     const finish = async (x, index) => {
       await go(x, 166.74, "Shift");
       assert.equal((await state()).arrived, index);
-      await throughYears(tools, index);
+      const ok = await throughYears(tools, index, process.env.FAMILY || "home");
+      if (!ok) return false;
       await go(x, 172.35);
       await look(0, -0.08);
       await shot(`dawn${index}`);
@@ -537,8 +656,13 @@ const sideWalk = require("./sideWalk.cjs");
       await shot(`finish${index}`);
       assert.equal((await state()).mode, "end");
       assert.equal((await state()).ending, index);
+      return true;
     };
-    await finish(-12, 0);
+    if (!await finish(-12, 0)) {
+      assert.deepEqual(errors, []);
+      console.log(`Completed the family route ${process.env.FAMILY}`);
+      return;
+    }
     await start("again");
     await go(-2.63, 149.6);
     await go(-2.63, 158.67);

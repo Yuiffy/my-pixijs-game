@@ -9,7 +9,7 @@ export const gameShareContent: Record<string, { title: string; description: stri
   },
   '/game/extra-seat-echo': {
     title: '添双筷子 · 又一年',
-    description: '一年里相了三次亲，每次散场，雨廊里都多了一串追你的脚步声。你只想给自己留两个晚上，去江边放一场电影。',
+    description: '三年，三次相亲。每次散场，雨廊里都多了一串追你的脚步声。你只想给自己留两个晚上，去江边放一场电影。',
   },
   '/game/extra-seat': {
     title: '添双筷子 · 广州来电',

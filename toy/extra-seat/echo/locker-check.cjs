@@ -101,7 +101,10 @@ module.exports = async function checkLockers({ page, state, step, toward, look, 
   assert(!(await state()).walk.alarm);
   assert.equal((await state()).stage, 1);
   if (process.env.RELOAD_LOOK) {
-    const slot = await page.evaluate(() => JSON.parse(localStorage.getItem("chopsticks.echo.saturday")));
+    const slot = await page.evaluate(() => {
+      const key = document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
+      return JSON.parse(localStorage.getItem(key));
+    });
     assert(slot.walk.looked && slot.stage === 1);
     await page.reload();
     await page.waitForFunction(() => typeof window.render_game_to_text === "function", undefined, {

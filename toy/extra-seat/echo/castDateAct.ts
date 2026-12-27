@@ -55,7 +55,7 @@ export function atTable(g: Play): Partial<CastPose> {
       : returned
         ? 1 - smooth((age - 0.85) / 0.98)
         : 0;
-  const pass = film && offered ? smooth((age - lines.reelAsk.seconds - 0.9) / 1.31) : ask ? 1 - b.push : 0;
+  const pass = film && offered ? smooth((b.answerAge - lines.reelAsk.seconds - 0.9) / 1.31) : ask ? 1 - b.push : 0;
   const point = terrace
     ? id === "benchDeal"
       ? gauss(lineAge, 2.86, 0.61)
@@ -84,22 +84,23 @@ export function atTable(g: Play): Partial<CastPose> {
   const toPlayer = Math.atan2(Math.sin(yaw), Math.cos(yaw));
   const range = Math.hypot(g.x - s.seat.x, g.z - s.seat.z);
   const reaction = film ? (phase === "found" ? smooth(age / 0.38) : phase === "offer" ? 1 : 0) : 0;
-  const relief = terrace && ticket && result !== "left" ? smooth(age / 0.53) : 0;
+  const notice = terrace && b.cupAge >= 0 ? smooth(b.cupAge / 0.36) * (1 - smooth((b.cupAge - 1.34) / 0.92)) : 0;
+  const relief = terrace && ticket && result !== "left" ? smooth(age / 0.53) * (b.cupAge < 0 ? 1 : 0.22) : 0;
   const smile = terrace
     ? 0.065 + relief * 0.77 + 0.13 * speaking - 0.22 * call - 0.18 * camera
     : film
       ? 0.25 + 0.49 * reaction + 0.17 * speaking - (id === "reelNo" ? smooth(lineAge / 3.5) * 0.55 : 0)
-      : 0.34 + 0.22 * speaking - 0.66 * (returned ? 1 - smooth((age - 6.17) / 2.6) : b.push);
+      : 0.34 + 0.22 * speaking - 0.66 * (returned ? 1 - smooth((b.answerAge - 6.17) / 2.6) : b.push);
   const avert = returned ? 0.17 * gauss(age, 0.59, 0.37) : 0;
   return {
     seated: 1,
     targetYaw: mix(
-      clamp(toPlayer, -1.32, 1.32) * (1 - 0.7 * reading - 0.79 * call) + shake - 0.29 * call + avert,
+      mix(clamp(toPlayer, -1.32, 1.32) * (1 - 0.7 * reading - 0.79 * call) + shake - 0.29 * call + avert, 0.246, notice),
       1.55 * turn,
       startled,
     ),
     targetPitch: mix(
-      mix(Math.atan2(1.23 - g.eye, Math.max(0.53, range)), 0.338, glance) +
+      mix(Math.atan2(1.23 - g.eye, Math.max(0.53, range)), 0.338, glance) + 0.42 * notice +
         nod +
         0.027 * Math.sin(g.clock * 1.31) +
         avert,
@@ -107,7 +108,7 @@ export function atTable(g: Play): Partial<CastPose> {
       startled,
     ),
     tilt: (terrace ? -0.046 : film ? 0.053 : -0.025) + 0.105 * call + 0.062 * pier + sign * flinch * 0.148,
-    smile: mix(smile, -0.85, startled),
+    smile: mix(smile - 0.37 * notice, -0.85, startled),
     speak: Math.max(speaking, 0.55 * flinch),
     alarm: flinch * 0.135,
     light: (film || terrace ? 1.14 : 1.015) - 0.245 * startled + 0.16 * b.flash,

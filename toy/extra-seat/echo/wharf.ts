@@ -174,7 +174,8 @@ export class Wharf {
     if (at(10.66)) g.sound("teaFall", projection);
     if (at(13.6) || at(17.79)) g.sound("porcelain", projection);
     if (at(19.63)) g.sound("dockAir");
-    if (at(20.82) && !this.stayed) this.say.push("shoreBench");
+    // Only someone still sitting with the audience would say this.
+    if (at(20.82) && !this.stayed && this.close(g)) this.say.push("shoreBench");
     if (at(8.22) && !this.shown) {
       this.shown = true;
       g.sound("gate", pierExit);

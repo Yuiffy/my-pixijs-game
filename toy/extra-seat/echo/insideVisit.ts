@@ -1,4 +1,5 @@
 import { seats } from "./echoes";
+import { dinnerReply } from "./weddingKin";
 import { dist, shifts, visible } from "./plan";
 import type { Play } from "./play";
 
@@ -8,6 +9,10 @@ export const drawings = [
   { x: -14.99, z: 94.71 },
   { x: -3.52, z: 104.73 },
 ];
+
+// The portfolio stands just off the carpet. It has its own collision
+// footprint and never occupies the path used by the six-second echo.
+export const easel = { x: -1.89, z: 132.51, yaw: Math.PI - 0.59 };
 
 // The pressure mat and the physical reader both accept the same badge.
 // Share the reader's position with the model so the slot stays reachable.
@@ -32,12 +37,14 @@ export type VisitSave = {
   drawing?: boolean;
   office?: boolean;
   overtime?: boolean;
+  excused?: boolean;
   helper?: number;
+  pending?: boolean;
 };
 
 export type VisitAction = {
   kind: "extra";
-  activity: "drawing" | "badge" | "cup";
+  activity: "drawing" | "badge" | "cup" | "portrait";
   label: string;
   index: number;
 };
@@ -49,9 +56,15 @@ export class FamilyVisit {
   drawing = false;
   office = false;
   overtime = false;
+  excused = false;
+  turning = 0;
   helper = -1;
   toast = 0;
   reply = false;
+  private talking = false;
+  get response() {
+    return dinnerReply(this.helper, this.drawing);
+  }
   shadow = 0;
   signedAt = -100;
   hand = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
@@ -70,16 +83,21 @@ export class FamilyVisit {
       drawing: this.drawing,
       office: this.office,
       overtime: this.overtime,
+      excused: this.excused || undefined,
       helper: this.helper,
+      pending: this.reply || undefined,
     };
   }
   restore(data?: VisitSave) {
     this.drawing = !!data?.drawing;
     this.office = !!data?.office;
     this.overtime = !!data?.overtime;
+    this.excused = !!data?.excused;
+    this.turning = 0;
     const index = data?.helper ?? -1;
     this.helper = Number.isInteger(index) && seats[index]?.pad > 0 ? index : -1;
-    this.reply = false;
+    this.reply = !!(data?.pending && this.response);
+    this.talking = false;
     this.shadow = 0;
     this.signedAt = -100;
     this.stamp = 0;
@@ -92,11 +110,19 @@ export class FamilyVisit {
   }
   covers(room: number, i: number) {
     if (i === 0) return room === 0 ? this.office : this.overtime;
-    return room === 1 && this.place === i;
+    return room === 1 && (this.place === i || (i === 1 && this.excused));
+  }
+  mayTurn(g: Play) {
+    return g.keptPrint && !this.covers(1, 1) && !g.echoes.open[1] && !g.side.carried;
+  }
+  facingPortrait(g: Play, reach: number) {
+    return this.mayTurn(g) && dist(g, easel) < reach && g.pitch > -0.94 && g.pitch < 0.59 &&
+      Math.cos(Math.atan2(easel.x - g.x, easel.z - g.z) - g.yaw) > 0.8 &&
+      (g.x - easel.x) * Math.sin(easel.yaw) + (g.z - easel.z) * Math.cos(easel.yaw) > 0.22;
   }
   offered(g: Play, i: number) {
     const { pad } = seats[i];
-    return this.helper < 0 && pad > 0 && g.echoes.guests[i].here && !(pad === 2 && g.side.rested);
+    return this.helper < 0 && pad > 0 && !this.covers(1, pad) && g.echoes.guests[i].here && !(pad === 2 && g.side.rested);
   }
   nearby(g: Play): VisitAction | null {
     if (g.region === 4 && !this.drawing) {
@@ -111,6 +137,9 @@ export class FamilyVisit {
     const k = g.region - 5;
     if (k < 0 || k > 1) return null;
     if (!g.echoes.open[k] && !this.covers(k, 0) && canCheckIn(g, k)) return { kind: "extra", activity: "badge", index: k, label: "刷工牌" };
+    if (k === 1 && this.facingPortrait(g, 2.57)) {
+      return { kind: "extra", activity: "portrait", index: 1, label: "把迎宾照翻面" };
+    }
     if (k === 1 && this.helper < 0 && !g.side.carried) {
       const index = seats.findIndex(
         (seat, i) => this.offered(g, i) &&
@@ -141,6 +170,10 @@ export class FamilyVisit {
       this.fold = 1;
       g.sound("envelope", drawings[index]);
       g.flash("背面有一行铅笔字。小宁，一年级。", 2.9);
+    } else if (activity === "portrait") {
+      this.excused = true;
+      this.turning = 1;
+      g.sound("envelope", easel);
     } else if (activity === "badge") {
       if (index === 0) this.office = true;
       else this.overtime = true;
@@ -150,9 +183,9 @@ export class FamilyVisit {
     } else {
       this.helper = index;
       this.toast = 1;
-      this.reply = this.place === 2;
+      this.reply = true;
+      this.talking = false;
       g.sound(this.place === 1 ? "clink" : this.drawing ? "envelope" : "porcelain", seats[index]);
-      if (this.place === 1) g.flash("这桌我来招呼，你去吧。", 2.34);
     }
     g.save();
   }
@@ -201,19 +234,29 @@ export class FamilyVisit {
       g.sound("softStep", { x: Math.sign(g.x) * 14.61, z: 99.63 });
     }
     this.fold = Math.max(0, this.fold - dt * 0.91);
+    if (this.turning > 0) {
+      this.turning = Math.max(0, this.turning - dt * 1.04);
+      if (!this.turning) {
+        g.sound("reelStop", easel);
+        g.sound("clink", shifts[1][1]);
+        g.flash("礼到了。今晚我去放电影。", 3.1);
+      }
+    }
     const last = this.stamp;
     this.stamp = Math.max(0, this.stamp - dt * 1.3);
-    const before = this.toast;
     this.toast = Math.max(0, this.toast - dt * 0.38);
-    const cue = this.drawing ? 0.624 : 0.396;
-    if (this.reply && before > cue && this.toast <= cue) {
-      const reply = this.helper === 5 ? "这双红雨鞋，晴天你都非要穿。" : "爸笑了。你把我画得比门还高。";
-      g.flash(this.drawing ? reply : "别站着了，先喝口热的。", this.drawing ? 1.96 : 1.39);
-    }
-    if (g.region !== 6) this.reply = false;
-    if (this.reply && this.toast === 0 && !g.story.line && g.mode === "play") {
-      this.reply = false;
-      g.story.say(g, "seatHome", seats[5]);
+    // Let the hand-off and the uncle's toast finish first. In particular
+    // Dad should never answer from Mom's chair across the room.
+    if (this.reply && this.response && g.mode === "play") {
+      if (this.talking && g.story.line?.id !== this.response) {
+        this.talking = false;
+        this.reply = false;
+        g.save();
+      } else if (!this.talking && this.toast < (this.drawing && this.place === 2 ? 0.64 : 0.73) &&
+          g.region === 6 && !g.story.line && !g.story.phone) {
+        this.talking = true;
+        g.story.say(g, this.response, seats[this.helper]);
+      }
     }
     const room = g.region - 5;
     const active = (room === 0 || room === 1) && this.covers(room, 0);

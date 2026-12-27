@@ -57,11 +57,20 @@ const fs = require("node:fs");
         [x, y],
       );
     const level = () => page.evaluate(() => window.level());
+    const title = await status();
+    assert.equal(title.performance.cap, 60);
+    assert.equal(title.performance.scheduled, false);
+    assert.equal(title.quality, null);
+    await page.locator("#fps-limit").click();
+    assert.equal((await status()).performance.cap, 30);
+    assert.equal((await status()).quality, null);
+    await page.locator("#fps-limit").click();
     await page.locator("#dates-btn").click();
     await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).ready, undefined, {
       polling: 70,
       timeout: 30000,
     });
+    await page.locator("#threshold").waitFor({ state: "hidden" });
     const first = await status();
     assert.equal(first.mode, "play");
     assert.equal(first.mouse.locked, false);
@@ -100,7 +109,12 @@ const fs = require("node:fs");
     await page.evaluate(() => {
       window.times = [];
     });
+    const tally = () => page.evaluate(() => ({ ...JSON.parse(window.render_game_to_text()).performance, t: performance.now() }));
+    const rate = (a, b) => ((b.count - a.count) * 1000) / (b.t - a.t);
+    const from = await tally();
     await page.waitForTimeout(2310);
+    const capped = rate(from, await tally());
+    assert(capped > 0 && capped < 61.5, `60 fps limit was exceeded, got ${capped}`);
     const sample = await page.evaluate(() => {
       const { times } = window;
       const dt = times
@@ -109,14 +123,14 @@ const fs = require("node:fs");
         .sort((a, b) => a - b);
       const canvas = document.querySelector("canvas");
       return {
-        fps: Math.round((dt.length * 1000) / (times.at(-1) - times[0])),
+        displayHz: Math.round((dt.length * 1000) / (times.at(-1) - times[0])),
         median: dt[Math.floor(dt.length * 0.5)],
         p95: dt[Math.floor(dt.length * 0.95)],
         size: [canvas.width, canvas.height],
       };
     });
-    assert(sample.fps > 0);
-    console.log({ sample, playing });
+    assert(sample.displayHz > 0);
+    console.log({ sample, playing, capped });
     await page.keyboard.press("Escape");
     const paused = await status();
     assert.equal(paused.mode, "pause");
@@ -130,6 +144,8 @@ const fs = require("node:fs");
     assert.equal(frozen.focusLight.mode, "自然");
     await page.locator("#edge-mode").click();
     assert.equal((await status()).focusLight.mode, "明亮");
+    assert(!frozen.performance.scheduled);
+    assert.equal(frozen.performance.count, paused.performance.count);
     assert.equal(frozen.time, paused.time);
     assert.equal(frozen.player.yaw, paused.player.yaw);
     fs.mkdirSync("tmp/echo", { recursive: true });
@@ -137,12 +153,18 @@ const fs = require("node:fs");
     await page.locator("#mouse-number").fill("1.50");
     await page.locator("#mouse-number").press("Enter");
     assert.equal(await page.locator("#mouse-range").inputValue(), "1.5");
+    await page.locator("#fps-limit").click();
+    assert.equal((await status()).performance.cap, 30);
     await page.locator("#resume").click();
     const resumed = await status();
     assert.equal(resumed.mouse.sensitivity, 1.5);
     await move(100, 0);
     assert(Math.abs((await status()).player.yaw - resumed.player.yaw + 0.3825) < 0.003);
-    await page.waitForTimeout(375);
+    const slow = await tally();
+    await page.waitForTimeout(1120);
+    const saving = rate(slow, await tally());
+    assert(saving > 0 && saving < 32, `30 fps limit was exceeded, got ${saving}`);
+    console.log({ saving });
     assert((await level()) > 0.001);
     await page.keyboard.press("m");
     await page.waitForTimeout(840);
@@ -152,11 +174,46 @@ const fs = require("node:fs");
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await page.keyboard.up("w");
     assert.equal((await status()).mode, "pause");
+    const blur = await tally();
+    assert(!blur.scheduled);
+    await page.waitForTimeout(310);
+    assert.equal((await tally()).count, blur.count);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.locator("#resume").click();
+    await page.waitForTimeout(210);
+    assert((await tally()).count > blur.count);
+    await page.keyboard.press("Escape");
+    const live = await tally();
+    await page.locator("#to-title").click();
+    assert.equal((await status()).mode, "menu");
+    assert.equal(await page.locator("#first-view").isVisible(), true);
+    const asleep = await tally();
+    assert(!asleep.scheduled);
+    assert(asleep.textures < live.textures && asleep.geometries < live.geometries);
+    // Re-enter through the real loader, without window.advanceTime(). A
+    // released scene must upload again without duplicating its colliders.
+    await page.locator("#dates-btn").click();
+    await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).ready, undefined, {
+      polling: 75,
+      timeout: 30000,
+    });
+    await page.locator("#threshold").waitFor({ state: "hidden" });
+    const replay = await status();
+    assert.equal(replay.mode, "play");
+    assert(replay.performance.textures > asleep.textures && replay.performance.geometries > asleep.geometries);
+    assert(replay.draws > 0 && replay.triangles > 0);
+    await page.keyboard.down("w");
+    await page.waitForTimeout(340);
+    await page.keyboard.up("w");
+    const walked = await status();
+    assert(Math.hypot(replay.player.x - walked.player.x, replay.player.z - walked.player.z) > 0.05);
+    console.log({ textures: [live.textures, asleep.textures, replay.performance.textures] });
     await page.reload();
     await page.waitForFunction(() => typeof window.render_game_to_text === "function", undefined, {
       polling: 80,
       timeout: 45000,
     });
+    assert.equal((await status()).performance.cap, 30);
     assert.equal((await status()).mouse.sensitivity, 1.5);
     assert.equal((await status()).focusLight.mode, "明亮");
     assert.deepEqual(errors, []);

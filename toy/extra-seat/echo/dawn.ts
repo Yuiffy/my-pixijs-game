@@ -1,4 +1,5 @@
 import { supper } from "./dawnSupper";
+import { projectionCase } from "./saturdayCase";
 import { measure } from "./dawnMeasure";
 import { laundry } from "./dawnLaundry";
 import { morningDust } from "./dawnLight";
@@ -12,7 +13,7 @@ import {
   ball,
   box,
   floor,
-  paint,
+  deferredPaint,
   plane,
   label,
   light,
@@ -32,7 +33,7 @@ const y = -7.2;
 const wood = 0x77523b;
 const iron = 0x293436;
 const linen = 0xf2d7b4;
-const haze = paint(128, 128, (c) => {
+const haze = deferredPaint(128, 128, (c) => {
   const glow = c.createRadialGradient(64, 64, 1, 64, 64, 64);
   glow.addColorStop(0, "white");
   glow.addColorStop(0.33, "#ffffff54");
@@ -50,7 +51,7 @@ function morningView(x: number, index: number) {
   // A billboard clips across the glass on oblique shots. Keep the flare
   // parallel to the pane and let the muntins occlude it.
   const reflection = new T.MeshBasicMaterial({
-    map: haze,
+    map: haze(),
     color: 0xffdea3,
     transparent: true,
     opacity: [0.24, 0.39, 0.46][index],
@@ -137,6 +138,7 @@ export function dawn() {
         for (const u of [-3.25, -2.1]) ball(u, y + 0.949, 176.49, 1.07, 0.234, 0.614, 0xffefcf);
       }
       const supperTick = supper(i);
+      const tickets = projectionCase(i);
       const drape = drapes(x, i);
       const rotor = fan(x, 174.828, [0, 0.786, 1.04][i]);
       const room = roomDetails(x, i);
@@ -171,6 +173,7 @@ export function dawn() {
           model.visible = p.items.has(j);
         });
         supperTick(p);
+        tickets(p);
         drape(p.clock);
         rotor(p.clock);
         room(p);

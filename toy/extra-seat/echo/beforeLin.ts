@@ -24,14 +24,39 @@ type Phase =
   | "farewell"
   | "report"
   | "run";
+export const meetingAge = [28, 29, 30, 30] as const;
 export const memories = [
   { name: "何晴", when: "四月 · 谷雨前", where: "汀岸里  /  露台", title: "拍给谁看" },
   { name: "方遥", when: "八月 · 台风天", where: "未晚咖啡  /  吧台", title: "绿豆沙" },
   { name: "陈敏", when: "腊月廿六", where: "木棉花房  /  花墙", title: "又是下周六" },
-  { name: "", when: "今天 · 除夕", where: "汀岸里  /  电梯厅", title: "只到地铁站" },
+  { name: "", when: "除夕", where: "汀岸里  /  电梯厅", title: "只到地铁站" },
 ];
 export const reports: Phrase[] = ["firstRumor", "firstOther", "secondRumor", "thirdRumor"];
 export const filmMark = 0.694;
+
+// The phone call deliberately contradicts what just happened at the table.
+// Keep the real answer and the family's version together across a save.
+// A handoff (or walking away) may overlap the introduction. On reload
+// keep just the line that was playing, never an unrelated phone recording.
+function goodbye(round: number, choice: Result, lead?: Phrase) {
+  const reply: Phrase[] = [];
+  if (choice === "proof") reply.push("benchDone", "benchShiver");
+  else if (choice === "declined") reply.push("benchDown", "benchFine");
+  else if (choice === "offered") reply.push("reelAsk", "reelNo");
+  else if (choice === "returned") reply.push("flowerNo", "flowerFine");
+  else if (round === 1) reply.push("reelQuiet");
+  else if (round === 2) reply.push("flowerLeft");
+  const left = choice === "left";
+  const stillTalking =
+    (round === 0 && (lead === "benchDeal" || (left ? lead === "benchPhone" : lead === "benchFace"))) ||
+    (round === 1 && (lead === "reelLaugh" || (left && (lead === "reelHello" || lead === "reelHere")))) ||
+    (round === 2 && (lead === "flowerPrivate" || (left && (lead === "flowerHi" || lead === "flowerAsk"))));
+  if (lead && stillTalking) reply.unshift(lead);
+  const report: Phrase = round === 0 ? choice === "proof" ? "firstRumor" : "firstOther"
+    : round === 1 ? "secondRumor" : "thirdRumor";
+  return { reply, report };
+}
+
 export class BeforeLin {
   record: Meetings = [];
   phase: Phase = "outside";
@@ -40,6 +65,8 @@ export class BeforeLin {
   focus = 0;
   push = 0;
   flash = 0;
+  private justShot = false;
+  cupAge = -1;
   lens = 0;
   viewer = 0;
   slip = 0;
@@ -50,8 +77,13 @@ export class BeforeLin {
   private count = 0;
   private queue: Phrase[] = [];
   private report: Phrase = "firstRumor";
+  pending?: Phrase;
   private held = false;
   private quiet = 0;
+  private overlap = 0;
+  // The arm can extend straight away. Withdrawal still belongs to
+  // the reply, regardless of how early Zhou held out the ticket.
+  get answerAge() { return this.age - this.overlap; }
   get played() {
     return this.record.some(Boolean);
   }
@@ -73,7 +105,8 @@ export class BeforeLin {
   get gathering() {
     return this.phase === "hello" || this.phase === "offer" || this.phase === "receive" || this.looking;
   }
-  restore(earlier?: Meetings) {
+  restore(earlier?: Meetings, pending?: Phrase) {
+    this.pending = pending;
     this.record = outcomes.map((allowed, i) => {
       const value = earlier?.[i];
       return value && allowed.some((a) => a === value) ? value : null;
@@ -83,7 +116,16 @@ export class BeforeLin {
     this.set("outside");
     this.queue = [];
     this.result = this.record[round] ?? null;
+    if (!this.result || typeof this.pending !== "string") this.pending = undefined;
+    else {
+      const { reply, report } = goodbye(round, this.result, this.pending);
+      if (this.pending !== report && !reply.includes(this.pending)) this.pending = undefined;
+    }
+    this.justShot = false;
+    this.cupAge = this.result === "proof" && (!this.pending || this.pending === "benchShiver" ||
+      this.pending === "firstRumor") ? 3 : -1;
     this.entered = false;
+    this.overlap = 0;
     this.offered = false;
     this.held = false;
     this.spool = 0.038;
@@ -104,40 +146,62 @@ export class BeforeLin {
   private next(g: Play) {
     const s = g.story;
     if (s.line || !this.queue.length || s.phone) return;
+    // It existed in the viewfinder only. Let her finish the ordinary
+    // exchange before the same cup lands on the real table, in silence.
+    if (this.queue[0] === "benchShiver") {
+      if (this.cupAge < 0) {
+        this.cupAge = 0;
+        this.pending = "benchShiver";
+        g.sound("glass", datePlan.table);
+        g.save();
+      }
+      if (this.cupAge < 0.49) return;
+    }
     const id = this.queue.shift()!;
     s.say(g, id, lines[id].speaker === memories[s.round].name ? s.seat : undefined);
+    if (this.phase === "farewell" && this.pending !== id) {
+      this.pending = id;
+      g.save();
+    }
   }
   private add(g: Play, ...words: Phrase[]) {
     this.queue.push(...words);
     this.next(g);
   }
-  private end(g: Play, choice: Result, ...answer: Phrase[]) {
-    const s = g.story;
+  private end(g: Play, choice: Result, resume?: Phrase) {
+    const { round } = g.story;
+    const current = g.story.line?.id;
+    const { reply, report } = goodbye(round, choice, resume ?? current);
+    this.overlap = 0;
     this.set("farewell");
     this.result = choice;
-    this.record[s.round] = choice;
-    this.report =
-      s.round === 0
-        ? choice === "proof"
-          ? "firstRumor"
-          : "firstOther"
-        : s.round === 1
-          ? "secondRumor"
-          : "thirdRumor";
-    this.queue = [];
-    this.add(g, ...answer);
+    this.record[round] = choice;
+    this.report = report;
+    this.offered = choice === "offered";
+    this.pending = resume ?? reply[0] ?? report;
+    const offset = reply.indexOf(this.pending);
+    this.queue = this.pending === report ? [] : reply.slice(offset + Number(!!current && current === this.pending));
+    // If she is already answering, the player has already offered the ticket.
+    if (resume === "reelNo") this.age = lines.reelAsk.seconds + 0.9;
+    if (resume && choice === "returned") {
+      this.push = 1;
+      if (resume === "flowerFine") this.age = lines.flowerNo.seconds;
+    }
+    this.next(g);
     g.save();
   }
   private leave(g: Play) {
-    const s = g.story;
-    if (s.round === 0) {
-      if (this.phase === "lens") this.end(g, "declined", "benchDown", "benchFine");
-      else this.end(g, "left", "benchFine");
-    } else if (s.round === 1) this.end(g, this.phase === "offer" ? "kept" : "left", "reelQuiet");
-    else this.end(g, "left", "flowerLeft");
+    if (this.phase === "lens") this.end(g, "declined");
+    else if (this.phase === "offer") this.end(g, "kept");
+    else this.end(g, "left");
   }
-  private get ready() {
-    return this.quiet > 0.06;
+  private ready(g: Play) {
+    if (this.quiet > 0.06) return true;
+    const { line } = g.story;
+    if (!line || this.queue.length) return false;
+    const time = g.clock - line.start;
+    return (this.phase === "found" && line.id === "reelLaugh" && time > 1.13) ||
+      (this.phase === "receive" && line.id === "flowerPrivate" && time > 1.54);
   }
   private close(g: Play) {
     const q = g.story.seat;
@@ -151,7 +215,7 @@ export class BeforeLin {
     if (!this.gathering || g.story.phone) return "";
     if (this.phase === "lens") return "放下手机，不拍了";
     if (this.phase === "reel") return "收起看片器";
-    if (this.phase === "receive") return this.ready && this.across(g) ? "把票推回去" : "";
+    if (this.phase === "receive") return this.ready(g) && this.across(g) ? "把票推回去" : "";
     if (this.phase === "offer") return this.across(g) ? "递给她一张" : "";
     if (this.phase !== "hello" || !this.close(g) || !this.entered) return "";
     return ["举起手机", "接过手摇看片器", "看看她递来的票"][g.story.round];
@@ -215,8 +279,7 @@ export class BeforeLin {
       this.set("hello");
       g.sound("linen");
     } else if (this.phase === "offer") {
-      this.offered = true;
-      this.end(g, "offered", "reelAsk", "reelNo");
+      this.end(g, "offered");
       g.sound("linen");
     } else if (this.phase === "hello") {
       if (s.round === 0) this.set("lens");
@@ -235,8 +298,9 @@ export class BeforeLin {
       const frame = this.frame(g);
       if (frame.ok && this.lens > 0.55) {
         this.flash = 0.31;
+        this.justShot = true;
         g.sound("shutter");
-        this.end(g, "proof", "benchDone", "benchShiver");
+        this.end(g, "proof");
       } else if (frame.seen && !g.story.line && g.story.once("lensWarning")) this.add(g, "benchFace");
     } else if (this.phase === "offer") this.use(g);
     else if (this.turning) this.wind(0.048);
@@ -248,7 +312,7 @@ export class BeforeLin {
   get rightTicket() {
     if (this.result === "offered") {
       const out = ramp(this.age / 1.35);
-      const back = ramp((this.age - lines.reelAsk.seconds - 0.9) / 1.64);
+      const back = ramp((this.answerAge - lines.reelAsk.seconds - 0.9) / 1.64);
       return out * (1 - back);
     }
     return this.push;
@@ -261,8 +325,11 @@ export class BeforeLin {
         (this.result === "offered" || this.result === "returned" || this.result === "kept"))
     );
   }
+  get photoCup() {
+    return this.justShot && this.flash < 0.239 && this.lens > 0.44;
+  }
   get showThird() {
-    return this.result === "proof" && this.complete;
+    return this.result === "proof" && this.complete && (this.photoCup || this.cupAge >= 0);
   }
   private turn(g: Play, dt: number) {
     const axis = Number(g.keys.has("KeyD")) - Number(g.keys.has("KeyA"));
@@ -287,7 +354,7 @@ export class BeforeLin {
   private returnTicket(g: Play, dt: number) {
     const holding = g.keys.has("KeyE") || g.keys.has("Space") || g.keys.has("MouseLeft");
     if (!holding) this.held = true;
-    if (!this.ready || !this.across(g)) {
+    if (!this.ready(g) || !this.across(g)) {
       if (holding) this.held = false;
       return;
     }
@@ -297,7 +364,7 @@ export class BeforeLin {
     if (old === 0 && this.push > 0) g.sound("linen");
     if (this.push >= 1) {
       g.sound("linen", g.story.seat);
-      this.end(g, "returned", "flowerNo", "flowerFine");
+      this.end(g, "returned");
     }
   }
   private open(g: Play) {
@@ -319,9 +386,11 @@ export class BeforeLin {
     const d = dist(g, who);
     const seen = d < 3.86 && visible(g, who, 0.03, 1.22);
     this.age += dt;
+    if (this.phase === "farewell" && (s.line?.id === "reelLaugh" || s.line?.id === "flowerPrivate")) this.overlap += dt;
+    if (this.cupAge >= 0) this.cupAge += dt;
     this.flash = Math.max(0, this.flash - dt);
     const framing =
-      this.phase === "lens" || (this.showThird && this.phase === "farewell" && this.age < 1.5);
+      this.phase === "lens" || (this.justShot && this.phase === "farewell" && this.age < 1.5);
     this.lens = clamp(this.lens + dt * (framing ? 3.4 : -3.4));
     this.viewer = clamp(
       this.viewer +
@@ -333,11 +402,13 @@ export class BeforeLin {
     // Let the hands carry the unspoken alternative. A glance away lowers
     // the tickets. Only actually walking away changes the encounter.
     const passing = this.phase === "offer" || this.phase === "receive";
-    const height = !this.keepsake ? 0 : passing && !this.across(g) ? 0.47 : 1;
+    const height = !this.keepsake ? 0 : this.across(g) ? 1 : passing ? 0.47 : 0;
     this.slip += clamp(height - this.slip, -2.04 * dt, 2.33 * dt);
     if (this.phase === "outside") {
       if (this.result) {
-        if (touched) {
+        if (this.pending) {
+          if (seen || touched) this.end(g, this.result, this.pending);
+        } else if (touched) {
           this.set("run");
           return true;
         }
@@ -358,15 +429,13 @@ export class BeforeLin {
     if (!this.complete && d > 4.78 && this.age > 0.22) {
       this.leave(g);
     } else if (this.turning) this.turn(g, dt);
-    else if (this.phase === "found" && this.ready) {
+    else if (this.phase === "found" && this.ready(g)) {
       this.set("offer");
       g.sound("linen");
     } else if (this.phase === "receive") this.returnTicket(g, dt);
-    if (this.phase === "farewell" && this.showThird && this.age > 0.43 && s.once("thirdCup")) {
-      g.sound("glass", datePlan.table);
-    }
-    if (this.phase === "farewell" && ((!s.line && !this.queue.length && this.age > 0.65) || d > 9)) {
-      this.queue = [];
+    // Walking away never cuts the reply or turns a rejection into a yes.
+    if (this.phase === "farewell" && !s.line && !this.queue.length && this.age > 0.65) {
+      this.pending = this.report;
       this.set("report");
       this.slip = 0;
       this.viewer = 0;
@@ -376,6 +445,8 @@ export class BeforeLin {
     }
     if (this.phase === "report" && this.age > Math.max(2.2, lines[this.report].seconds - 0.68)) {
       this.set("run");
+      this.pending = undefined;
+      g.save();
       this.flash = 0;
       return true;
     }
@@ -388,7 +459,7 @@ export class BeforeLin {
       guest: memories[g.story.round].name,
       result: this.result,
       offered: this.offered,
-      ready: this.ready,
+      ready: this.ready(g),
       input: this.near(g),
       spool: this.spool,
       focus: this.focus,
@@ -396,6 +467,8 @@ export class BeforeLin {
       tickets: this.slip,
       lens: this.phase === "lens" ? this.frame(g) : null,
       thirdCup: this.showThird,
+      inPhoto: this.photoCup,
+      cupAge: this.cupAge,
     };
   }
 }

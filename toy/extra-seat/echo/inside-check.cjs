@@ -1,14 +1,18 @@
 const assert = require("node:assert/strict");
+const throughYears = require("./years-check.cjs");
 
-// VISIT_HOME=1 takes the drawing to Mum. "dad", "soup", "cup", "coin" exercise the
+// VISIT_HOME=1 takes the drawing to Mum. "dad", "soup", "fish", "cup", "sister" or "coin" exercise the
 // other places. "reader" approaches each terminal from both sides.
 // The caller owns the muted, pointer-lock-stubbed Chrome page.
-module.exports = async ({ page, go, step, state, start, press, shot, look, toward }) => {
+module.exports = async (tools) => {
+  const { page, go, step, state, start, press, shot, look, toward } = tools;
   const path = process.env.VISIT_HOME;
   const coin = path === "coin";
-  const drawing = !coin && path !== "soup" && path !== "cup";
-  const cup = path === "cup";
-  const side = path === "dad" ? 1 : -1;
+  const cup = path === "cup" || path === "sister";
+  const drawing = !coin && path !== "soup" && path !== "fish" && !cup;
+  const side = ["sister", "dad", "fish"].includes(path) ? 1 : -1;
+  const voice = cup ? side > 0 ? "yrRaiseCup" : "yrOfferHelp" :
+    side > 0 ? drawing ? "yrDoorFrame" : "yrPickFish" : drawing ? "yrBoots" : "yrHotSoup";
   const load = async () => {
     await page.reload();
     await page.waitForFunction(() => typeof window.advanceTime === "function", undefined, {
@@ -25,6 +29,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       slot,
       JSON.stringify({
         stage: 4,
+        homecoming: { past: ["sat", "sat"] },
         items: [],
         time: 129,
         lost: 0,
@@ -119,10 +124,17 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
   await checkIn(10, 135, "overtime");
   await step(760);
   if (cup) {
+    // Both cousins appear after the player visits 赴宴, on the left of the aisle.
     await go(-10, 135);
-    await go(-8.44, 135);
-    await go(-8.44, 138.1);
-    await toward(-6.71, 139.1, -0.213);
+    if (side > 0) {
+      await look(Math.PI);
+      await step(130);
+      await go(10, 135);
+    }
+    assert((await state()).guests[side > 0 ? 1 : 4].here);
+    await go(side * 8.44, 135);
+    await go(side * 8.44, 138.1);
+    await toward(side * 6.71, 139.1, -0.213);
   } else {
     await go(0, 135);
     await go(0, coin ? 140.27 : 142);
@@ -138,6 +150,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
   await step(958);
   await shot("handed");
   const { visit } = (await state()).side;
+  assert.equal((await state()).story.phrase, voice);
   assert.equal(visit.helper, nearby.index);
   assert.equal(visit.drawing, drawing);
   assert(visit.office && visit.overtime);
@@ -149,6 +162,10 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     resumed.guests.map((_, i) => i === visit.helper),
   );
   await shot("stillHere");
+  assert.equal(resumed.story.phrase, voice);
+  await step(5750);
+  assert(!(await state()).side.visit.pending);
+  assert.equal((await state()).story.phrase, null);
   await go(0, 135);
   if (cup) await go(0, 142);
   else await go(-10, 135);
@@ -157,4 +174,16 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
   if (!cup) await go(0, 135);
   await go(0, 147);
   assert.equal((await state()).stage, 7);
+  if (process.env.KIN_YEARS) {
+    await go(0, 148);
+    await go(-12, 148);
+    await go(-12, 155.5);
+    await toward(-12, 165);
+    await press("Space");
+    await step(1330);
+    await go(-12, 166.74, "Shift");
+    await throughYears(tools, 0);
+    assert((await state()).supper.reconciled);
+    console.log("Wedding to morning", voice, (await state()).side.visit.helper);
+  }
 };

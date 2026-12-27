@@ -3,7 +3,7 @@ import { half, paint, pi } from "./art";
 import { familyPhoto } from "./insideAlbum";
 import { familyPage } from "./insideCrayon";
 import { furnishing, type Furnishing } from "./reunionFurniture";
-import { pool, sheet, type Palette } from "./pressureSetKit";
+import { pool, sheet, type Palette, type SetTick } from "./pressureSetKit";
 
 // The drawing, school and station are the ones inside the old cassette.
 // Years of phone repairs pass below them without the family taking them down.
@@ -53,6 +53,39 @@ function award() {
   });
 }
 
+// She still has the child's wellies from the show flat. He recognises
+// the same sun-yellow trim when he picks up the receiver again.
+function wellies(p: Palette) {
+  const box = new T.Group();
+  p.root.add(box);
+  box.position.set(-3.027, 0.862, -0.683);
+  box.rotation.y = -1.38;
+  const k = furnishing(1.67);
+  const red = 0xac291d;
+  const yellow = 0xffca67;
+  k.cuboid(0, 0.005, 0, 0.323, 0.01, 0.306, 0xc99e66);
+  for (const side of [-1, 1]) {
+    k.cuboid(side * 0.158, 0.023, 0, 0.007, 0.046, 0.306, 0x965330);
+    k.cuboid(0, 0.023, side * 0.15, 0.318, 0.046, 0.006, 0xb46839);
+    k.cuboid(0, 0.041, side * 0.15, 0.319, 0.004, 0.007, 0xd69b51);
+    const x = side * 0.073;
+    const z = side * 0.014;
+    pool(box, x, 0.011, z, 0.201, 0.331, 0.64);
+    k.shape(x, 0.037, z, 0.125, 0.055, 0.227, 0xe4c286, side * 0.14);
+    k.shape(x, 0.068, z, 0.116, 0.077, 0.223, red, side * 0.14);
+    k.vessel(x, 0, z + 0.047, [
+      [0.049, 0.056], [0.055, 0.09], [0.048, 0.18], [0.055, 0.21],
+      [0.048, 0.21], [0.042, 0.063],
+    ], red, 16);
+    k.circlet(x, 0.192, z + 0.047, 0.052, 0.005, yellow);
+    k.shape(x, 0.098, z + 0.047, 0.087, 0.014, 0.087, 0x291919);
+    k.shape(x, 0.166, z - 0.004, 0.023, 0.026, 0.011, yellow);
+  }
+  p.mount(k, false, box);
+  pool(box, 0, 0.001, 0, 0.461, 0.422, 0.72);
+  return box;
+}
+
 function childhood(p: Palette, trim: Furnishing, k: Furnishing) {
   const frame = (map: T.Texture, y: number, z: number, w: number, h: number) => {
     trim.cuboid(-3.353, y, z, 0.042, h + 0.081, w + 0.083, 0x694028, 0.008);
@@ -61,7 +94,14 @@ function childhood(p: Palette, trim: Furnishing, k: Furnishing) {
     sheet(p.root, map, -3.309, y, z, w, h, half).color.setHex(0xc6af97);
   };
   frame(award(), 1.708, -1.007, 0.519, 0.371);
-  frame(familyPage(), 1.704, -0.361, 0.558, 0.372);
+  const picture = new T.Group();
+  p.root.add(picture);
+  const border = furnishing(1.51);
+  border.cuboid(-3.353, 1.704, -0.361, 0.042, 0.453, 0.641, 0x694028, 0.008);
+  border.cuboid(-3.327, 1.704, -0.361, 0.018, 0.426, 0.612, 0xb68342);
+  border.cuboid(-3.315, 1.704, -0.361, 0.009, 0.415, 0.599, 0xe4d1aa);
+  p.mount(border, true, picture);
+  sheet(picture, familyPage(), -3.309, 1.704, -0.361, 0.558, 0.372, half).color.setHex(0xdfcbb1);
   const snapshots = paint(1500, 480, (c, w, h) => {
     c.fillStyle = "#ad865c";
     c.fillRect(0, 0, w, h);
@@ -110,6 +150,7 @@ function childhood(p: Palette, trim: Furnishing, k: Furnishing) {
   }
   for (let i = 0; i < 6; i++) k.cuboid(-3.137, 0.484 + i * 0.012, 1.927, 0.204, 0.011, 0.277, i % 2 ? 0xad976d : 0xe2cca3, 0, 0.14 * Math.sin(i * 4.51));
   pool(p.root, -3.163, 0.004, 1.488, 0.84, 2.309, 0.71);
+  return picture;
 }
 
 function bookcase(p: Palette, wood: Furnishing, k: Furnishing) {
@@ -163,11 +204,16 @@ function bookcase(p: Palette, wood: Furnishing, k: Furnishing) {
   pool(p.root, x, 0.004, z, 0.914, 2.286, 0.71);
 }
 
-export function familyWalls(p: Palette) {
+export function familyWalls(p: Palette): SetTick {
   const trim = furnishing(1.38);
   const detail = furnishing(1.48);
-  childhood(p, trim, detail);
+  const picture = childhood(p, trim, detail);
+  const boots = wellies(p);
   bookcase(p, trim, detail);
   p.mount(trim, true);
   p.mount(detail);
+  return s => {
+    picture.visible = !!s.picture;
+    boots.visible = s.picture === "妈";
+  };
 }

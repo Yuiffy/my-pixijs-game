@@ -49,7 +49,7 @@ function mirrorRoom() {
   return { scene, camera, scale, lin };
 }
 
-export function mirror(renderer: T.WebGLRenderer, leave: (chosen?:number) => void) {
+export function mirror(display: () => T.WebGLRenderer, leave: (chosen?:number) => void) {
   const sheet = el("mirror");
   const view = el("turn-lin");
   let room: ReturnType<typeof mirrorRoom> | undefined;
@@ -106,6 +106,7 @@ export function mirror(renderer: T.WebGLRenderer, leave: (chosen?:number) => voi
       targetPitch: key(0.047, 0.029, -0.036),
       reach: shoulder * 0.29,
     });
+    const renderer = display();
     renderer.info.reset();
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
@@ -157,7 +158,7 @@ export function mirror(renderer: T.WebGLRenderer, leave: (chosen?:number) => voi
     if (!turning || pointer !== e.pointerId) return;
     angle += clamp((e.clientX - prev) * 0.011, -0.54, 0.54);
     prev = e.clientX;
-    paint();
+    // The scheduled frame paints the latest angle even on high-polling mice.
   };
   view.onlostpointercapture = resetDrag;
   view.onpointerup = resetDrag;

@@ -1,5 +1,5 @@
 import * as T from "three";
-import { paint, pi } from "./art";
+import { deferredPaint, paint, pi } from "./art";
 import { hallX, sweep, type AfterHours } from "./afterHours";
 
 declare const scans: Record<string, string>;
@@ -150,7 +150,7 @@ const positions = `
     gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
   }
 `;
-const halo = paint(120, 120, (c) => {
+const halo = deferredPaint(120, 120, (c) => {
   const g = c.createRadialGradient(60, 60, 0, 60, 60, 60);
   g.addColorStop(0, "white");
   g.addColorStop(0.2, "#ffffff8a");
@@ -267,7 +267,7 @@ export class Room {
   glow(x: number, y: number, z: number, w: number, h: number, color: number, opacity = 0.29) {
     const s = new T.Sprite(
       new T.SpriteMaterial({
-        map: halo,
+        map: halo(),
         color,
         opacity,
         transparent: true,

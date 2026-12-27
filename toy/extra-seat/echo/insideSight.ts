@@ -125,7 +125,7 @@ export class InsideSectors {
       throughDoors(eye, min.x, max.x, min.z, max.z)
     );
   }
-  update(player: Point) {
+  update(player: Point, stop = Infinity) {
     const eye = this.camera?.position ?? player;
     if (this.camera) {
       this.clip.multiplyMatrices(
@@ -136,7 +136,7 @@ export class InsideSectors {
     }
     let active = false;
     for (const sector of this.groups) {
-      const show = this.inSight(eye, sector.bounds);
+      const show = sector.bounds.min.z < stop && this.inSight(eye, sector.bounds);
       sector.root.visible = show;
       active = active || show;
       // Meshes from fixed() appear later, once the scene-wide light bake

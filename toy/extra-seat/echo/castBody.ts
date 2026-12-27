@@ -23,6 +23,7 @@ export interface CastPose {
   shoes?: number;
   toast?: number;
   speak?: number;
+  jawOpen?: number;
   /** Date only. Omission uses Lin's current outfit. */
   look?: number;
   smile?: number;

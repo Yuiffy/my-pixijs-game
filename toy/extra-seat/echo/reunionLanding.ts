@@ -8,7 +8,7 @@ function scatter(i: number) {
   const h = Math.sin(i * 73.37 + 0.315) * 17291.512;
   return h - Math.floor(h);
 }
-const pebbled = paint(320, 128, (c, w, h) => {
+const transom = () => paint(320, 128, (c, w, h) => {
   gradient(c, 0, 0, w, h, [
     "#797979",
     "#c9c9c9",
@@ -32,7 +32,9 @@ const pebbled = paint(320, 128, (c, w, h) => {
     c.fillRect(x, y, 1.53 + Math.sin(i), 1.42 + Math.cos(i * 4));
   }
 });
+let pebbled: T.CanvasTexture | undefined;
 export function frostedPane(x: number, z: number, yaw: number, room: number) {
+  pebbled ??= transom();
   const amber = room === 202 || room === 207;
   const bulb = amber ? 0xffb66a : 0x64969d;
   const m = new T.MeshBasicMaterial({ map: pebbled, color: bulb });

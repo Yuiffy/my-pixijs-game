@@ -127,7 +127,10 @@ export function familyPage() {
       }
       for (const s of [-1, 1]) {
         stroke(black, 5.6, x + s * 11, 335, x + s * (small ? 12 : 22), 379);
-        stroke(small ? red : black, 10, x + s * 17, 382, x + s * 31, 382);
+        if (small) {
+          stroke(red, 15, x + s * 13, 361, x + s * 14, 380, x + s * 30, 380);
+          stroke(yellow, 4, x + s * 6, 364, x + s * 19, 364);
+        } else stroke(black, 10, x + s * 17, 382, x + s * 31, 382);
       }
     };
     person(293, 202, 42, blue, false);

@@ -2,6 +2,7 @@ import type { Camera } from "three";
 import { InsideSectors } from "./insideSight";
 import { livedIn, heirloomStand } from "./insideHearth";
 import { oldApartment } from "./insideHome";
+import { guestPortrait } from "./guestPortrait";
 import { weddingRoom } from "./insideFeast";
 import { lanterns } from "./insideLantern";
 import { tableService } from "./insideTable";
@@ -147,6 +148,7 @@ function family(steam: Steam, sectors: InsideSectors) {
       reader(p);
     };
   });
+  const poster = sectors.collect("portrait", [-2.63, -1.2, 131.9, 133.16], guestPortrait);
   const silk = sectors.collect("lanterns", [-14, 14, 129.29, 157.42], lanterns);
   floor(0, 137, 30, 18, 0x92392d, 0);
   floor(0, 155.5, 30, 19, 0x987c60, 2);
@@ -195,11 +197,14 @@ function family(steam: Steam, sectors: InsideSectors) {
     signs(p);
     notice(p);
     service(p);
+    poster(p);
     silk(p);
     home(p);
   };
 }
-export function interiors(camera?: Camera) {
+// The end of the platform looks straight into the sales office. Its floor,
+// walls and windows have to be present before the train doors open.
+export function* salesFloor(camera?: Camera) {
   const sectors = new InsideSectors(camera);
   for (const w of walls) {
     if (w.s < 89.02 || w.kind === "hall" || w.kind === "dawn") continue;
@@ -241,19 +246,32 @@ export function interiors(camera?: Camera) {
     );
     box(x, y + 0.096, z, width + 0.066, 0.192, d + 0.066, dark);
   }
+  yield 0.817;
   const windows = sectors.collect(
     "windows",
     [-18.16, 18.16, 95.109, 127.861],
     cityWindows,
   );
+  yield 0.859;
   const sales = sectors.collect("sales", [-18.4, 18.4, 88.4, 112.47], showroom);
+  sectors.collect("sales.shadows", [-18.4, 18.4, 88.4, 112.47], mountShadows);
+  return (p: Play) => {
+    if (!sectors.update(p)) return;
+    windows(p);
+    sales(p);
+  };
+}
+export function* interiors(camera?: Camera) {
+  const sectors = new InsideSectors(camera);
   const steam = new Steam();
   const office = sectors.collect(
     "office",
     [-15.21, 15.21, 111.87, 128.12],
     () => work(steam),
   );
+  yield 0.105;
   const dinners = family(steam, sectors);
+  yield 0.264;
   for (const item of memories.slice(5)) {
     heirloomStand(item.x, item.z);
     block(item.x - 0.66, item.x + 0.66, item.z - 0.41, item.z + 0.41, 0.93);
@@ -263,9 +281,10 @@ export function interiors(camera?: Camera) {
     mountShadows();
   });
   return (p: Play) => {
-    if (!sectors.update(p)) return;
-    windows(p);
-    sales(p);
+    // Neither the closed shutter nor the illuminated film lets us see
+    // the tables, invitation or place settings in the next room.
+    const stop = p.stage < 6 && (!p.echoes.open[0] || p.goingToLab) ? 128.12 : Infinity;
+    if (!sectors.update(p, stop)) return;
     office(p);
     dinners(p);
     steam.time(p.clock);

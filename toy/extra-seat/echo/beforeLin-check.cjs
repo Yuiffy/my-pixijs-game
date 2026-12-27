@@ -1,14 +1,15 @@
 const checkKeys = require("./controls-check.cjs");
 const assert = require("node:assert/strict");
 
-module.exports = async function meetAtTable(round, { page, state, toward, step, shot, press, go }) {
+module.exports = async function meetAtTable(round, { page, state, toward, step, shot, press, go, resume }) {
   const appointment = async () => (await state()).story.appointment;
-  const waitFor = async (test, left = 38) => {
-    const a = await appointment();
-    if (test(a)) return a;
+  const waitFor = async (test, left = 38, interval = 622) => {
+    const { story } = await state();
+    const { appointment: a } = story;
+    if (test(a, story)) return a;
     assert(left > 0, JSON.stringify(a));
-    await step(622);
-    return waitFor(test, left - 1);
+    await step(interval);
+    return waitFor(test, left - 1, interval);
   };
   const s = (await state()).story;
   if (s.chase) {
@@ -17,6 +18,27 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
   }
   const alt = process.env.DECLINE;
   const pos = s.meetingAt;
+  // A player can keep moving during the answer. Walk well beyond the
+  // table and turn around so the old nine-metre cutoff is exercised.
+  const stepOut = async () => {
+    if (!process.env.DATE_STEP_OUT) return;
+    if (round === 0) await go(220, 2.08, "Shift");
+    else if (round === 1) {
+      await go(231.5, 14, "Shift");
+      await go(222.2, 14, "Shift");
+    } else await go(216.52, 23.5, "Shift");
+    await shot(`leftTable${round}`);
+    const now = await state();
+    assert(Math.hypot(now.player.x - pos.x, now.player.z - pos.z) > 9);
+    assert.equal(now.story.appointment.phase, "farewell", now.story.phrase);
+    assert.equal(now.story.appointment.tickets, 0);
+    if (round === 0) await go(220, 10.95, "Shift");
+    else if (round === 1) {
+      await go(231.5, 14, "Shift");
+      await go(231.5, 18.8, "Shift");
+    } else await go(207.46, 23.5, "Shift");
+    await toward(pos.x, pos.z, -0.22);
+  };
   const hesitate = async () => {
     if (!process.env.TICKET_TURN) return;
     const { x, z } = (await state()).player;
@@ -46,9 +68,31 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
   assert.equal(s.appointment.phase, "hello");
   await step(500);
   await shot(`chat${round}`);
-  await waitFor((a) => a.input);
-  await shot(`greet${round}`);
-  if (round === 0) {
+  // Walk out during the greeting, before the phone or tickets have
+  // even been touched. The live save must keep the interrupted speaker.
+  const leaveEarly = !!process.env.DATE_WALK_OUT;
+  if (leaveEarly) {
+    const greeting = ["benchPhone", "reelHello", "flowerHi"][round];
+    await waitFor((a, story) => story.phrase === greeting && a.phase === "hello", 65, 217);
+    if (round === 0) await go(220, 6.54, "Shift");
+    else if (round === 1) await go(231.5, 14, "Shift");
+    else await go(212.51, 23.5, "Shift");
+    const left = (await state()).story;
+    assert.equal(left.appointment.phase, "farewell");
+    assert.equal(left.appointment.result, "left");
+    assert.equal(left.phrase, greeting);
+    assert(!left.appointment.thirdCup && !left.appointment.offered);
+    await shot(`walkOut${round}`);
+    if (process.env.DATE_RELOAD !== "answer") {
+      if (round === 0) await go(220, 10.95, "Shift");
+      else if (round === 1) await go(231.5, 18.8, "Shift");
+      else await go(207.46, 23.5, "Shift");
+    }
+  } else {
+    await waitFor((a) => a.input);
+    await shot(`greet${round}`);
+  }
+  if (!leaveEarly && round === 0) {
     await press("e");
     await step(495);
     const frame = await appointment();
@@ -61,6 +105,7 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     if (alt) {
       await press("e");
       assert.equal((await appointment()).result, "declined");
+      assert(!(await appointment()).thirdCup);
     } else {
       await toward(222.15, 11, -0.421);
       await step(393);
@@ -68,13 +113,32 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       const both = await appointment();
       assert(both.lens.ok, JSON.stringify(both));
       await page.mouse.click(470, 271);
-      await step(740);
-      assert((await appointment()).thirdCup);
-      await shot("another");
-      await step(2263);
+      if (process.env.DATE_STEP_OUT) await stepOut();
+      else {
+        await step(740);
+        assert((await appointment()).inPhoto);
+        assert.equal(await page.locator("#lens-note").isVisible(), false);
+        await shot("another");
+        await step(1368);
+        assert(!(await appointment()).thirdCup, "the cup is still only in the photo");
+        await shot("twoAgain");
+      }
+      const landed = await waitFor((a) => a.cupAge >= 0, 60, 95);
+      assert(landed.thirdCup && !landed.inPhoto && landed.cupAge >= 0);
+      if (!process.env.DATE_STEP_OUT) {
+        assert(!(await state()).story.phrase);
+        await step(258);
+        await shot("saucer");
+        if (process.env.DATE_RELOAD === "saucer") {
+          await resume();
+          await waitFor((a) => a.phase === "farewell");
+          assert.equal((await state()).story.phrase, "benchShiver");
+          assert((await appointment()).thirdCup && !(await appointment()).inPhoto);
+        } else await step(383);
+      } else if (landed.cupAge < 0.51) await step(580);
       await shot("threeCups");
     }
-  } else if (round === 1) {
+  } else if (!leaveEarly && round === 1) {
     await press("e");
     await step(720);
     assert.equal((await appointment()).phase, "reel");
@@ -118,12 +182,15 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       await go(231.5, 18.8);
     } else {
       await press("e");
-      await step(1482);
-      await shot("movieInvite");
-      await step(6790);
+      if (process.env.DATE_STEP_OUT) await stepOut();
+      else {
+        await step(1482);
+        await shot("movieInvite");
+        await step(6790);
+      }
       await shot("movieNo");
     }
-  } else {
+  } else if (!leaveEarly) {
     await press("e");
     await step(1120);
     await shot("flowerAsk");
@@ -134,6 +201,21 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       assert.equal((await appointment()).result, "left");
       await go(207.46, 23.5);
     } else {
+      if (process.env.PHONE_INPUT) {
+        await press("Tab");
+        assert((await state()).story.phone);
+        await page.keyboard.down("e");
+        await page.mouse.down();
+        await step(830);
+        await shot("phoneOverTicket");
+        assert.equal((await appointment()).push, 0);
+        await press("Tab");
+        await step(680);
+        assert.equal((await appointment()).push, 0);
+        await page.keyboard.up("e");
+        await page.mouse.up();
+        await step(96);
+      }
       const key = process.env.MOUSE_TICKET;
       if (key) await page.mouse.down();
       else await page.keyboard.down("e");
@@ -155,9 +237,31 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       await page.keyboard.up("e");
       await shot("flowerNo");
       assert.equal((await appointment()).result, "returned");
+      await stepOut();
     }
   }
+  const reload = async (phase) => {
+    const before = (await state()).story;
+    const reply = before.phrase;
+    assert.equal(before.appointment.phase, phase);
+    assert(reply);
+    await resume();
+    await waitFor((a) => a.phase === phase);
+    const after = (await state()).story;
+    assert.equal(after.phrase, reply);
+    assert.deepEqual(after.meetings, before.meetings);
+    assert.deepEqual(after.messages, before.messages);
+    await shot(`resumeDate${round}`);
+  };
+  if (process.env.DATE_RELOAD === "answer") await reload("farewell");
   await waitFor((a) => a.phase === "report");
+  if (process.env.DATE_RELOAD === "call") await reload("report");
+  if (leaveEarly) {
+    const fromHome = (await state()).story;
+    assert.equal(fromHome.phrase, ["firstOther", "secondRumor", "thirdRumor"][round]);
+    assert.equal(fromHome.meetings[round], "left");
+    assert(!fromHome.appointment.thirdCup && !fromHome.appointment.offered);
+  }
   await shot(`rumor${round}`);
   await waitFor((a) => a.phase === "run");
   await shot(`separate${round}`);

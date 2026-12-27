@@ -246,7 +246,7 @@ export function traces(p: Palette): SetTick {
   const car = waiting(p);
   doorPapers(p);
   keepsakes(p);
-  familyWalls(p);
+  const wall = familyWalls(p);
   const k = furnishing(1.65);
   k.cuboid(1.087, 1.295, -3.302, 0.176, 0.09, 0.047, 0xf5e4bd, 0.008);
   k.cuboid(1.089, 1.292, -3.271, 0.066, 0.063, 0.019, 0xcfc7aa, 0.006);
@@ -275,6 +275,7 @@ export function traces(p: Palette): SetTick {
   });
   sheet(p.root, ink, 3.283, 1.756, -0.674, 0.492, 0.705, -half).color.setHex(0xd3c1a5);
   return s => {
+    wall(s);
     date(s.year);
     tick(s.time, s.year);
     car(s.year, s.clock, s.door, s.cleared);

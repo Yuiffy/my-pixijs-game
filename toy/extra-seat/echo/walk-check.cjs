@@ -27,7 +27,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     const jumpTo = Number(process.env.JUMP);
     await page.evaluate((stage) => {
       localStorage.setItem(
-        "chopsticks.echo.saturday",
+        document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion",
         JSON.stringify({
           stage,
           items: [],

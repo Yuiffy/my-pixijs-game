@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const coffeeTest = require("./coffee-check.cjs");
 const checkKeys = require("./controls-check.cjs");
 const throughYears = require("./years-check.cjs");
+const saturday = require("./saturday-check.cjs");
 
 // All captures operate on one clock, and all replays on one save.
 const sequential = (entries, visit) => entries.reduce((chain, value, index) => chain.then(() => visit(value, index)), Promise.resolve());
@@ -11,9 +12,21 @@ module.exports = async (tools) => {
   const { page, go, step, state, start, press, shot, look, toward } = tools;
   const endings = process.env.DAWN === "all" ? [0, 1, 2] : [Number(process.env.DAWN)];
   let returned = true;
+  const slot = await page.evaluate(() => (document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion"));
+  const original = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), slot);
   await sequential(endings, async (i, pass) => {
     const x = [-12, 0, 12][i];
-    if (returned) await start(pass ? "again" : "load");
+    if (pass && process.env.YEARS === "bad") {
+      // These routes now diverge years before the common doorway. Reset
+      // only the disposable fixture instead of reusing a different history.
+      const history = throughYears.history("bad", i);
+      await page.evaluate(
+([key, seed]) => localStorage.setItem(key, JSON.stringify(seed)),
+        [slot, { ...original, homecoming: { past: history } }]
+);
+      await page.reload();
+      await start("load");
+    } else if (returned) await start(pass ? "again" : "load");
     else {
       // A failed visit leaves its own checkpoint, not a bypass to morning.
       // Select from this ending. A first failed run has not unlocked
@@ -22,7 +35,7 @@ module.exports = async (tools) => {
       await start("chapter-btn");
       await press("End");
       await press("Enter");
-      assert.equal((await state()).replay, 10);
+      assert.equal((await state()).replay, 11);
     }
     await shot(`entry${i}`);
     const entry = await state();
@@ -130,6 +143,10 @@ module.exports = async (tools) => {
       assert.deepEqual(await marker(), []);
     };
     await listenFor("碗筷");
+    if (process.env.SATURDAY) {
+      await listenFor("放映票");
+      await saturday(tools, i);
+    }
     await go(x, 176.48);
     await toward(x + 2.51, 176.83, -0.31);
     await shot(`place${i}`);
@@ -190,10 +207,12 @@ module.exports = async (tools) => {
     const frames = [1.84, 3.49, 4.7, 5.8, 7.2, 8.31, 9.87, 11.78, 13.8];
     if (i === 2) frames.splice(7, 0, 10.442, 10.58, 10.741, 10.89, 11.14);
     await sequential(frames, async (seconds, j) => {
-      await step(Math.floor((seconds - (await state()).supper.film.time) * 1000));
+      const current = (await state()).supper.film;
+      const fraction = (seconds - current.time) / (current.duration - current.time);
+      await step(Math.floor(fraction * current.remaining * 1000));
       await shot(`morning${i}-${j}`);
     });
-    await step(520);
+    await step(Math.max(520, (await state()).supper.film.remaining * 1000 + 30));
     await shot(`finish${i}`);
     const s = await state();
     assert(!s.supper.film.rolling);
@@ -203,7 +222,11 @@ module.exports = async (tools) => {
     await start("replay-film");
     assert((await state()).supper.film.rolling);
     await step(380);
-    if (process.env.SUPPER) {
+    const seats = s.supper.saturday.sent;
+    if (seats) {
+      assert.equal((await state()).story.phrase, seats === 1 ? "yrSolo" : "yrGuest");
+      assert((await page.locator("#film-sub").textContent()).includes("爸"));
+    } else if (process.env.SUPPER) {
       assert.equal((await state()).story.phrase, "choice");
       assert((await page.locator("#film-sub").textContent()).includes("结婚的事"));
     } else assert.equal((await state()).story.phrase, null);
@@ -212,19 +235,34 @@ module.exports = async (tools) => {
     assert(!(await state()).supper.film.rolling);
     assert.equal((await state()).supper.film.time, film.duration);
     assert.equal((await state()).story.phrase, null);
-    if (process.env.SUPPER) {
+    if (process.env.SUPPER || seats) {
       await start("replay-film");
+      if (seats) {
+        await step(5910);
+        assert.equal((await state()).story.phrase, seats === 1 ? "yrDadSolo" : "yrDadGuest");
+        await shot(`dadAgain${i}`);
+        await step(seats === 1 ? 4790 : 3690);
+      }
+    }
+    if (process.env.SUPPER) {
       await step(1600);
       assert.equal((await state()).story.phrase, "choice");
       await step(5800);
       assert.equal((await state()).story.phrase, "understand");
       assert((await page.locator("#film-sub").textContent()).includes("好好吃"));
       await shot(`answerAgain${i}`);
-      await step(6930);
+      await step((await state()).supper.film.remaining * 1000 + 100);
       const { story } = await state();
       assert.equal(story.phrase, null);
       assert.equal(story.messages.filter(id => id === "understand").length, 1);
       assert(!(await state()).supper.film.rolling);
+    }
+    if (seats) {
+      await step((await state()).supper.film.remaining * 1000 + 100);
+      const end = await state();
+      assert(!end.supper.film.rolling && !end.story.phrase);
+      assert.equal(end.story.messages.filter(id => id === (seats === 1 ? "yrDadSolo" : "yrDadGuest")).length, 1);
+      assert.equal(end.supper.heard, !!process.env.SUPPER);
     }
     assert.equal(s.mode, "end");
     assert.equal(s.ending, i);

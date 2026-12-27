@@ -9,17 +9,50 @@ const { clamp, lerp } = T.MathUtils;
 const ease = (x: number, start: number, end: number) => T.MathUtils.smoothstep(x, start, end);
 const paperRatio = ticketHeight / ticketWidth;
 
-function props(root: T.Group) {
+function props(root: T.Group, weekend = false) {
   const hand = ticketHands();
   function pair(side: -1 | 1) {
     const grip = new T.Group();
-    const { sheet, press } = printedSeat(side < 0 ? 8 : 9);
+    const { sheet, press } = printedSeat(side < 0 ? 8 : 9, weekend);
     const { palm, hinge } = hand(side);
     grip.add(sheet, palm);
     root.add(grip);
     return { grip, sheet, palm, side, hinge, press };
   }
   return [pair(-1), pair(1)];
+}
+
+// The same gesture as the flower shop, several years later. Keep the
+// projectionist's ticket, and either offer the guest ticket or set it down.
+function atHome(camera: T.Camera, p: Play, hands: ReturnType<typeof props>) {
+  const choice = p.echoes.meal.saturday;
+  const projection = camera.projectionMatrix.elements;
+  const focal = 0.5 * projection[5];
+  const fit = Math.min(1, projection[5] / projection[0] / 1.1);
+  const lift = ease(choice.lift, 0, 1);
+  const second = ease(choice.second, 0, 1);
+  for (const { grip, sheet, palm, hinge, side, press } of hands) {
+    const right = side === 1;
+    const { held } = choice;
+    const drop = 1 - lift + (right ? lift * (1 - second) * 0.94 : 0);
+    const breathe = 0.003 * Math.sin(1.8 * p.clock + side);
+    const width = fit * (0.474 - (right ? 0 : 0.012 * second) + held * 0.016);
+    const depth = (ticketWidth * focal) / width;
+    const x = fit * (right ? 0.26 + 0.072 * drop : -0.26 * second - 0.012);
+    const y = 0.489 + 0.71 * drop + breathe + side * 0.017 - 0.035 * held;
+    grip.position.set((x * depth) / focal, ((0.5 - y) * depth) / focal, -depth);
+    grip.rotation.set(
+      -0.12 - drop * 0.55,
+      -Math.atan(x / focal) + side * 0.067,
+      side * (-0.062 - drop * 0.21 + breathe + held * 0.036),
+      "YXZ",
+    );
+    sheet.morphTargetInfluences![0] = 0.18 + 0.39 * drop + held * 0.27;
+    press(1, held * 0.56);
+    palm.position.set(side * 0.056, right ? -0.028 : -0.0328, 0.001);
+    palm.rotation.set(-0.032, side * 0.033, -side * 0.025);
+    hinge.rotation.y = held * 0.084;
+  }
 }
 
 // Work in fractions of the frame height to hold the same composition from
@@ -32,6 +65,10 @@ export function dateTickets(camera: T.Camera) {
   root.scale.setScalar(0.46);
   camera.add(root);
   let hands: ReturnType<typeof props> | undefined;
+  const morning = new T.Group();
+  morning.scale.setScalar(0.46);
+  camera.add(morning);
+  let again: ReturnType<typeof props> | undefined;
   const face = new T.Vector3();
   const guest = new T.Vector3();
   let pausedAt = -1;
@@ -40,6 +77,8 @@ export function dateTickets(camera: T.Camera) {
   return (p: Play) => {
     const s = p.story;
     const b = s.before;
+    morning.visible = p.echoes.meal.saturday.lift > 0 && p.mode === "play";
+    if (morning.visible) atHome(camera, p, again ??= props(morning, true));
     root.visible =
       s.chapter === "date" && (s.round === 1 || s.round === 2) && !s.chase && !s.phone && b.slip > 0;
     if (!root.visible) return;
@@ -48,7 +87,7 @@ export function dateTickets(camera: T.Camera) {
     const taking = chen && b.phase === "receive";
     const returned = b.result === "returned";
     const offered = b.result === "offered";
-    const { age } = b;
+    const age = offered ? b.answerAge : b.age;
     const away =
       b.result === "kept"
         ? ease(age, 0.15, 0.94)

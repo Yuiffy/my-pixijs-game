@@ -15,4 +15,5 @@ export type PressureFrame = {
   film: number;
   door: number;
   cleared: number;
+  picture?: "爸" | "妈";
 };

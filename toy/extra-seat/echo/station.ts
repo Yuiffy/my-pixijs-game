@@ -22,7 +22,7 @@ function strip(x: number, z: number, w: number, d: number) {
     box(x + u, base + 0.016, z + v, w > d ? w : 0.027, 0.014, w > d ? 0.027 : d, 0xffcc4d);
   }
 }
-export function station(camera?: Camera) {
+export function* station(camera?: Camera) {
   const sectors = new LaneSectors(camera);
   for (const w of walls) {
     if (w.s <= 45.3 || w.s > 89) continue;
@@ -76,14 +76,20 @@ export function station(camera?: Camera) {
       box(7.45 * s, base + 2.94, z, 14.88, 0.092, 0.49, dark);
     }
   }
+  yield 0.612;
   const signs = platformPrint();
   sectors.collect("B 口", [-2.56, 2.56, -7.46, 0.71, 43.33, 51.67], () => stairwell(signs));
+  yield 0.645;
   const hall = sectors.collect("站厅", [-15.57, 15.57, -7.55, -3.84, 50.68, 67.51], () => concourse(signs),);
+  yield 0.678;
   const glass = platformGlass();
   sectors.collect("进站站台", [-18.27, 18.27, -7.49, -3.972, 67.042, 73.147], () => nearPlatform(signs, glass),);
+  yield 0.707;
   const letter = sectors.collect("出站站台", [-18.27, 18.27, -7.49, -3.972, 76.544, 89.39], () => farPlatform(signs, glass),);
+  yield 0.733;
   const pages = trainPages();
   const proof = sectors.collect("看房凭证", [-12.92, -12.22, -7.41, -5.31, 88.1, 88.78], () => flatProof(pages));
+  yield 0.751;
   const train = sectors.collect("列车车厢", [-18.61, 18.61, -7.7, -3.9, 72.415, 77.57], () => blackOut(pages));
   sectors.seal();
   return (p: Play) => {
