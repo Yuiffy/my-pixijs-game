@@ -1454,10 +1454,11 @@ export class Game {
           a.act = 'idle';
           a.immune = 0.8;
           a.posture = 0;
-          // A rival can get up several times in a raid. Don't leave her
-          // locked into the same losing fight at a den until one side dies.
+          // The night patrol king is a boss without a wildlife profile.
+          // Give its victims the same chance to disengage after a knockdown
+          // as at a den, without changing the fight or capture window.
           const predator = this.actors[a.downBy];
-          if (predator?.wild && live(predator) && this.doors.length && range(a, predator) < 24) {
+          if ((predator?.wild || predator?.boss) && live(predator) && this.doors.length && range(a, predator) < 24) {
             a.escaping = 5.6;
             a.alert = 0;
             a.heard = 0;
