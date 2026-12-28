@@ -1,4 +1,5 @@
 import * as T from "three";
+import { releaseRoom } from "./firstFrame";
 import { lines, type Phrase } from "./lines";
 import { clamp, dist } from "./plan";
 import type { Play } from "./play";
@@ -23,7 +24,9 @@ import type { LightEdge } from "./lightEdge";
 import { PaperBath, smooth } from "./studioBath";
 
 const access = "chopsticks.echo.lin.photo";
+let granted = false;
 export function hasStudio() {
+  if (granted) return true;
   try {
     return !!localStorage.getItem(access);
   } catch {
@@ -31,6 +34,7 @@ export function hasStudio() {
   }
 }
 export function unlockStudio() {
+  granted = true;
   try {
     localStorage.setItem(access, "open");
   } catch {
@@ -74,6 +78,7 @@ export class StudioChapter {
   private readonly room = studioPlace(this.scene);
   private readonly props = new StudioBuild(this.scene);
   private readonly rig;
+  private readonly set: T.Object3D[];
   private readonly phone = studioPhone(this.scene);
   private raised = false;
   delivered = false;
@@ -110,6 +115,8 @@ export class StudioChapter {
     this.scene.background = new T.Color(0x172122);
     this.rig = studioCameraView(this.scene, renderer);
     this.props.finish("自助冲印");
+    // The shared interaction glint joins the scene later, during play.
+    this.set = this.scene.children.slice();
     this.main = remember(p);
     this.line = p.story.line;
   }
@@ -209,8 +216,7 @@ export class StudioChapter {
     this.wish = -1;
     this.portrait = new SelfPortrait();
     this.reshooting = false;
-    this.original = undefined;
-    this.reprints.clear();
+    this.clearPrints();
     this.spoken.clear();
     this.time = 0;
     this.step = 0;
@@ -228,6 +234,13 @@ export class StudioChapter {
     Object.assign(p, this.main);
     p.story.line = this.line;
     this.renderer.shadowMap.needsUpdate = true;
+    this.clearPrints();
+    releaseRoom(...this.set);
+  }
+  private clearPrints() {
+    this.original = undefined;
+    this.reprints.clear();
+    this.rig.clearPrints();
   }
   print(solo: boolean) {
     if (!solo) return this.rig.print(false);

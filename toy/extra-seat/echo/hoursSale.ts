@@ -1,4 +1,5 @@
 import { paint, pi } from "./art";
+import { ownResources } from "./firstFrame";
 import { hallX, stops } from "./afterHours";
 import { cloth, half, oak, on, shell, steel, velvet, type Room } from "./hoursKit";
 import { scaleModel } from "./hoursSaleModel";
@@ -84,6 +85,7 @@ function collection(k: Room) {
   const blank = contract(false);
   const paid = contract(true);
   const paper = k.sheet(x, 1.092, z - 0.155, 0.309, 0.416, blank, pi, -half);
+  ownResources(paper, blank, paid);
   k.box(x, 1.101, z + 0.049, 0.14, 0.012, 0.041, brass, steel);
   // Rubber stamp on its pad. The paper changes only once the player decides.
   k.box(x + 0.313, 1.077, z - 0.119, 0.142, 0.028, 0.121, 0x321f1e, shell);

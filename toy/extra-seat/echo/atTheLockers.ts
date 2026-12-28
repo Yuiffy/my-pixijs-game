@@ -1,4 +1,4 @@
-import { clamp, dist, ground, visible, type Point } from "./plan";
+import { clamp, dist, gates, ground, visible, type Point } from "./plan";
 import { angleDelta, facing } from "./walker";
 import { Resident } from "./resident";
 import type { Play } from "./play";
@@ -20,6 +20,7 @@ function watching(g: Play, woman: Point, blocker: Point) {
 }
 
 type Exchange = "passing" | "asked" | "waiting" | "sorry" | "friends" | "silence" | "done";
+const byLockers = (g: Play) => g.z >= 21.94 && g.z <= 29.22 && !g.walk.sitDown && !g.walk.filming;
 export class AtTheLockers {
   resident = new Resident();
   phase: Exchange = "passing";
@@ -40,8 +41,8 @@ export class AtTheLockers {
   get engaged() {
     return this.phase !== "passing" && this.phase !== "done";
   }
-  get pause() {
-    return this.engaged && this.phase !== "silence" && (this.phase !== "friends" || this.age < 1.44);
+  pause(g: Play) {
+    return byLockers(g) && this.engaged && this.phase !== "silence" && (this.phase !== "friends" || this.age < 1.44);
   }
   get waiting() {
     return this.phase === "waiting" && this.age > 0.63 && !this.wantsReply;
@@ -58,7 +59,10 @@ export class AtTheLockers {
     );
   }
   answer(g: Play) {
-    if (this.canAnswer(g)) this.wantsReply = true;
+    if (!this.canAnswer(g)) return;
+    this.wantsReply = true;
+    g.walk.story.reply = "passSorry";
+    g.save();
   }
   private observe(g: Play, dt: number) {
     const a = this.resident.person;
@@ -95,11 +99,13 @@ export class AtTheLockers {
     const w = g.walk;
     const s = g.story;
     if (this.phase === "done") return;
-    if (w.sitDown || w.filming || g.z > 29.22 || g.z < 21.94) {
+    // Walking away without answering is still silence. An apology already
+    // offered can finish as they walk together, past the locker doors.
+    if (!byLockers(g) && !this.wantsReply) {
       this.set("done");
       return;
     }
-    if (s.phone || w.photo || w.alarm) {
+    if (s.phone || w.photo || w.alarm || w.filming || w.finale) {
       this.looking = 0;
       this.attention = 0;
       this.looks = 0;
@@ -125,6 +131,10 @@ export class AtTheLockers {
       return;
     }
     if (s.line) return;
+    // A sprint down the middle can put the next line right over Lin's
+    // call to cover the gate. Keep the opening clear through that dash.
+    if (this.wantsReply && !gates[1].open && g.z > 34.45 && Math.abs(g.x) < 4 &&
+      (w.sheltered > 0 || (g.sprint && g.walking > 0.12) || dist(g, gates[1]) < 3.6)) return;
     if (this.phase === "waiting") {
       if (this.wantsReply) {
         this.set("sorry");
@@ -142,7 +152,11 @@ export class AtTheLockers {
     if (g.stage !== 1) return;
     if (g.z < 39) this.resident.tick(g, dt);
     const w = g.walk;
-    if (this.phase === "passing" && (w.story.looked || w.story.supper)) this.set("done");
+    if (this.phase === "passing" && (w.story.looked || w.story.supper)) {
+      const { reply } = w.story;
+      this.wantsReply = reply === "passSorry" || reply === "passBack";
+      this.set(reply === "passSorry" ? "waiting" : reply === "passBack" ? "sorry" : "done");
+    }
     this.talk(g, dt);
     const sulk =
       this.phase === "waiting" || this.phase === "silence" || (this.phase === "asked" && this.upset);

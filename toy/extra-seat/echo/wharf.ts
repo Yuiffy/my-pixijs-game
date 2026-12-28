@@ -1,6 +1,6 @@
 import type { Play } from "./play";
 import { block, clamp, dist, type Point } from "./plan";
-import { ramp } from "./walker";
+import { facing, ramp } from "./walker";
 import { exitZ } from "./afterHours";
 import type { Phrase } from "./lines";
 
@@ -32,6 +32,8 @@ export function wharfBounds() {
   wall(0, 8.2, 1.92, 1.18, 1.725);
   wall(0, 17.346, 10.02, 0.523, 7.17);
 }
+// Position in the cone of the projector. None of this belongs in a save.
+export type WharfShadow = { x: number; top: number; zoom: number; seat: number; light: number };
 export type WharfSave = { joined: number; shown: boolean; stayed: boolean };
 export class Wharf {
   active = false;
@@ -47,6 +49,9 @@ export class Wharf {
   beat = 0;
   tries = 0;
   glint = 0;
+  readonly shadow: WharfShadow = { x: 0, top: 1, zoom: 0, seat: 0, light: 0 };
+  private still = 0;
+  private benchSpoken = false;
   private soundAt = 0;
   private say: Phrase[] = [];
   aim = { x: 0.5, y: 0.37 };
@@ -80,6 +85,7 @@ export class Wharf {
     this.mode = this.shown ? "after" : this.joined === 2 ? "running" : this.joined ? "repair" : "wait";
     this.age = 0;
     this.reel = 0;
+    this.resetAudience();
     this.speed = 0;
     this.beat = 0;
     this.tries = 0;
@@ -145,6 +151,7 @@ export class Wharf {
   private run(g: Play) {
     this.mode = "running";
     this.reel = 0;
+    this.resetAudience();
     this.beat = 0;
     this.say = [];
     g.sound("relay", lamp);
@@ -165,17 +172,55 @@ export class Wharf {
           : undefined;
     g.story.say(g, id, listener);
   }
+  private resetAudience() {
+    this.still = 0;
+    this.benchSpoken = false;
+    this.shadow.seat = 0;
+    this.shadow.light = 0;
+    this.shadow.zoom = 0;
+  }
+  private audience(g: Play, dt: number) {
+    const view = this.shadow;
+    const inRows = g.z >= 9.32 && g.z < 14.75 && Math.abs(g.x - shore) < 5.28;
+    const elevation = Math.atan2(projection.y - g.eye, dist(g, projection));
+    const watching = !g.story.phone && g.walking < 0.22 && Math.abs(g.pitch - elevation) < 0.87 &&
+      Math.cos(facing(g, projection) - g.yaw) > 0.46;
+    this.still = watching && (this.close(g) || inRows) ? this.still + dt : 0;
+
+    // Project the top of the player's head from the actual lens. Ducking
+    // under the beam or passing the outside of the seats clears the screen.
+    const zoom = (projection.z - lamp.z) / Math.max(1.85, g.z - lamp.z);
+    view.x = 0.5 - (lamp.x - shore + (g.x - lamp.x) * zoom) / projection.w;
+    view.top = 0.5 + (projection.y - 1.26 - (g.eye + 0.12 - 1.26) * zoom) / projection.h;
+    view.zoom = g.z > 9.04 && g.z < 15.8 ? zoom : 0;
+    view.light = clamp(view.light + (inRows ? 3.5 : -2.5) * dt);
+
+    // The empty stool is in the last shot. Once the shadow takes a seat,
+    // let it finish the gesture even if the player has started moving again.
+    if (view.seat > 0 || (this.reel > 18.87 && inRows && this.still >= 0.55 &&
+        view.top < 0.985 && view.x > -0.06 && view.x < 1.06)) view.seat = clamp(view.seat + dt / 1.69);
+
+    // Never carry this thought out to the exit in a queue behind the phone.
+    if (!this.stayed && !this.benchSpoken && this.reel >= 20.82 && this.reel < lengthOfFilm &&
+        this.still >= 0.38 && !g.story.line && !this.say.length) {
+      this.say.push("shoreBench");
+      this.benchSpoken = true;
+    }
+  }
   private watch(g: Play, dt: number) {
     const last = this.reel;
     this.reel += dt;
     const at = (t: number) => last < t && this.reel >= t;
     if (at(0.56)) g.sound("dockHorn", projection);
     if (at(2.39) && !this.stayed) this.say.push("shoreWatch", "shoreAnswer");
+    // A phone opened during the harbour shot may hide the whole scene.
+    // Finish an exchange already in progress, but don't start it over supper.
+    if (at(8.67) && this.say[0] === "shoreWatch") this.say.length = 0;
+    if (at(12.5) && this.say[0] === "shoreAnswer") this.say.shift();
     if (at(10.66)) g.sound("teaFall", projection);
     if (at(13.6) || at(17.79)) g.sound("porcelain", projection);
     if (at(19.63)) g.sound("dockAir");
-    // Only someone still sitting with the audience would say this.
-    if (at(20.82) && !this.stayed && this.close(g)) this.say.push("shoreBench");
+    this.audience(g, dt);
     if (at(8.22) && !this.shown) {
       this.shown = true;
       g.sound("gate", pierExit);

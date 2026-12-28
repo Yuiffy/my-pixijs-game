@@ -4,6 +4,28 @@ type Key = "Q" | "E" | "左键" | "空格" | "A" | "D" | "滚轮" | "Tab" | "C";
 type Action = { text: string; keys: Key[]; hold: boolean; lead?: string };
 export type Hint = string | Action;
 
+// Resolve the walk, props and listening prompts together. Replacing a key
+// strip only to hide it again in the same frame needlessly rebuilds the DOM.
+export type StreetHints = {
+  help: string;
+  info: string;
+  watching: boolean;
+  trace: string;
+  hideCommand: boolean;
+  hideMoney: boolean;
+  hideAimer: boolean;
+};
+
+export function setText(node: HTMLElement, text: string) {
+  if (node.textContent !== text) node.textContent = text;
+}
+
+// Writing hidden = true again still mutates the attribute. Keep idle
+// frames quiet, especially on screens with many conditional key hints.
+export function setHidden(node: HTMLElement, hidden: boolean) {
+  if (node.hidden !== hidden) node.hidden = hidden;
+}
+
 export function keyAction(text: string, ...keys: Key[]): Action {
   return { text, keys, hold: false };
 }

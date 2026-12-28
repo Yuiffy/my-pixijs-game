@@ -93,21 +93,26 @@ export class FilmLab {
     if (Math.abs(x) >= 3 && this.mouse * x < 0) this.mouse = 0;
     this.mouse = clamp(this.mouse + x / 56, -1.2, 1.2);
   }
-  back(g: Play) {
-    if (!this.seated) return;
+  private stand(g: Play) {
+    // The last sweep belongs to the tray. A key held through the zoom
+    // must not become an immediate sidestep or turn on the way back out.
+    for (const key of ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"]) g.keys.delete(key);
     this.seated = false;
     this.dwell = 0;
     this.mouse = 0;
     this.away = 0;
+  }
+  back(g: Play) {
+    if (!this.seated) return;
+    this.stand(g);
     g.sound("porcelain", tray);
   }
   use(g: Play) {
     if (this.seated) {
       if (!this.developed || this.zoom < 0.95) return;
-      this.seated = false;
+      this.stand(g);
       this.sheet = "held";
       this.pickedUp = 0;
-      this.away = 0;
       g.sound("linen", tray);
       g.save();
       return;

@@ -1,4 +1,4 @@
-import { controls, keyAction, holdAction, type Hint } from "./controls";
+import { controls, setHidden, keyAction, holdAction, type Hint } from "./controls";
 import { bench, pierExit } from "./wharf";
 import { stops } from "./afterHours";
 import { dist, type Point } from "./plan";
@@ -17,11 +17,11 @@ function pierHud(p: Play, mark: Pin) {
   const end = w.mode === "after";
   const path = end || p.listening || (w.shown && p.z > 10.5);
   el("hours").dataset.view = "pier";
-  el("aimer").hidden = !w.fixing;
+  setHidden(el("aimer"), !w.fixing);
   word("trace", "");
-  el("hour-hold").hidden = true;
-  el("hour-record").hidden = true;
-  el("hour-tally").hidden = !intro;
+  setHidden(el("hour-hold"), true);
+  setHidden(el("hour-record"), true);
+  setHidden(el("hour-tally"), !intro);
   el("hour-tally").style.opacity = String(ramp(w.age / 0.74));
   word("hour-number", "西堤码头　 /　 周六 19:30");
   word("hour-title", "街坊放映　·　过江");
@@ -43,17 +43,17 @@ function pierHud(p: Play, mark: Pin) {
   }
   controls(el("hour-main"), action);
   word("hour-help", hint);
-  el("hour-foot").hidden = !action && !hint;
+  setHidden(el("hour-foot"), !action && !hint);
 }
 export function hoursHud(p: Play, mark: Pin) {
   const s = p.story;
   const h = s.hours;
   const node = el("hours");
-  node.hidden = (!h.inside && !s.wharf.active) || s.phone;
+  setHidden(node, (!h.inside && !s.wharf.active) || s.phone);
   if (node.hidden) return;
-  el("money").hidden = true;
-  el("dates").hidden = true;
-  el("aimer").hidden = !!h.end || h.credit || h.readout > 0;
+  setHidden(el("money"), true);
+  setHidden(el("dates"), true);
+  if (!s.wharf.active) setHidden(el("aimer"), !!h.end || h.credit || h.readout > 0 || h.schedule.walking);
   word("cmd", "");
   word("info", "");
   word("help", "");
@@ -67,13 +67,12 @@ export function hoursHud(p: Play, mark: Pin) {
     return;
   }
   if (h.schedule.walking) {
-    el("aimer").hidden = true;
-    el("hour-tally").hidden = true;
-    el("hour-hold").hidden = true;
+    setHidden(el("hour-tally"), true);
+    setHidden(el("hour-hold"), true);
     const note = h.cue(p);
     word("hour-main", "");
     word("hour-help", note);
-    el("hour-foot").hidden = !note;
+    setHidden(el("hour-foot"), !note);
     if (p.guided) mark(0, stops.scheduled, 1.54, "◇", "连廊", "#94d9c7");
     return;
   }
@@ -83,7 +82,7 @@ export function hoursHud(p: Play, mark: Pin) {
   // A tap catches the sheen. Keep listening to separate distant sounds.
   const listen = p.guided;
   const show = listen || intro || (open && h.releaseAt >= 0 && h.age - h.releaseAt < 4.5);
-  el("hour-tally").hidden = !show;
+  setHidden(el("hour-tally"), !show);
   word(
     "hour-number",
     path
@@ -107,7 +106,7 @@ export function hoursHud(p: Play, mark: Pin) {
         : "西堤　·　旧片放映组",
   );
   const record = el("hour-record");
-  record.hidden = !listen || (!h.round && !h.started);
+  setHidden(record, !listen || (!h.round && !h.started));
   if (!record.hidden) {
     Array.from(record.children).forEach((stub, i) => {
       stub.toggleAttribute("hidden", i === 2 && h.count < 3);
@@ -116,7 +115,7 @@ export function hoursHud(p: Play, mark: Pin) {
     record.setAttribute("aria-label", `留给自己的晚上 ${h.count}，剪片与放映各需一晚`);
   }
   const scale = h.held || h.smudge;
-  el("hour-hold").hidden = !scale;
+  setHidden(el("hour-hold"), !scale);
   el("hour-hold").style.setProperty("--degree", `${(scale * 100).toFixed(2)}%`);
   el("hour-hold").classList.toggle("seal", !!h.smudge || (which === "release" && !h.round && !h.quiet));
   const label = h.hint(p);
@@ -138,7 +137,7 @@ export function hoursHud(p: Play, mark: Pin) {
   const hint = h.cue(p);
   controls(el("hour-main"), action);
   word("hour-help", hint);
-  el("hour-foot").hidden = !hint && !action;
+  setHidden(el("hour-foot"), !hint && !action);
   el("hour-tally").style.opacity = String(ramp(h.age / 0.6));
   if (!listen || h.credit || h.readout > 0 || h.stamped) return;
   let i = 0;

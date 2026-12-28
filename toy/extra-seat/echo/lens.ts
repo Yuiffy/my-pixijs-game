@@ -1,5 +1,5 @@
 import * as T from "three";
-import { firstFrame } from "./firstFrame";
+import { firstFrame, releaseRoom } from "./firstFrame";
 import type { Play } from "./play";
 import { clamp } from "./plan";
 
@@ -229,7 +229,11 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     const samples = quality === "fine" ? Math.min(4, renderer.capabilities.maxSamples) : 0;
     if (main.samples !== samples) { main.dispose(); main.samples = samples }
     main.setSize(w, h);
-    ao.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+    // A quality change need not alter the drawing buffer on small screens.
+    // Retire the fine-only pass even when width and height stay unchanged.
+    const fine = quality === "fine";
+    ao.setSize(fine ? Math.ceil(w / 2) : 1, fine ? Math.ceil(h / 2) : 1);
+    uniforms.contactTex.value = fine ? ao.texture : main.texture;
     uniforms.px.value.set(1 / w, 1 / h);
     blooms.forEach((v, i) => {
       const k = [3, 7, 15][i];
@@ -240,7 +244,32 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     uniforms.fine.value = Number(quality === "fine");
   }
   let filtersReady = false;
+  let live: "scene" | "passes" | undefined;
+  let retirement: number | undefined;
+  function cancelRetirement() {
+    if (retirement === undefined) return;
+    window.clearTimeout(retirement);
+    retirement = undefined;
+  }
+  function wake() {
+    cancelRetirement();
+    live = quality === "light" ? "scene" : "passes";
+  }
+  function releasePasses() {
+    if (live !== "passes") return;
+    live = "scene";
+    main.dispose();
+    if (quality === "fine") ao.dispose();
+    for (const bloom of blooms) bloom.dispose();
+  }
+  function stillEnding(p: Play) {
+    // The early film reaches "end" only after its last shot. The other
+    // two films enter "end" while their cameras are still moving.
+    return p.mode === "end" && !p.extra &&
+      (!!p.story.hours.end || !(p.years ? p.years.rolling : p.echoes.meal.rolling));
+  }
   function prepare(set = scene, viewCamera = camera) {
+    wake();
     const previous = renderer.getRenderTarget();
     const jobs: Promise<unknown>[] = [];
     try {
@@ -270,6 +299,7 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     return () => 0.84 * upload() + (compiled ? 0.16 : 0);
   }
   function paint(p:Play, set = scene, viewCamera = camera) {
+    wake();
     renderer.info.reset();
     if (quality === "light") {
       renderer.setRenderTarget(null);
@@ -289,8 +319,31 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     if (quality === "fine")render(shade, ao);
     blur.forEach((mat, i) => render(mat, blooms[i]));
     render(blend, null);
+    // The canvas already holds the final composite. Leave a grace period
+    // for quick replays, then shed only the private intermediate buffers.
+    if (stillEnding(p)) {
+      const timer = window.setTimeout(() => {
+        if (retirement !== timer) return;
+        retirement = undefined;
+        // Bonus scenes render directly, leaving these buffers idle too.
+        if (p.extra || stillEnding(p)) releasePasses();
+      }, 10_000);
+      retirement = timer;
+    }
   }
   return {
+    // Returning to the title stops all passes. Three recreates the
+    // framebuffer on setRenderTarget even if its dimensions are unchanged.
+    rest() {
+      if (!live) return;
+      cancelRetirement();
+      releasePasses();
+      live = undefined;
+      // The first-person props travel between districts on this camera.
+      // Rest them only at the title, never during a transfer or a pause.
+      releaseRoom(camera);
+      renderer.renderLists.dispose();
+    },
     get quality() { return quality },
     get supported() { return supported },
     get label() { return quality === "fine" ? "精细" : quality === "balanced" ? "均衡" : "轻量" },

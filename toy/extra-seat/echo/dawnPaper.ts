@@ -1,10 +1,12 @@
 import * as T from "three";
 import { bright, paint, piece, plane, pi } from "./art";
 import { furnishing } from "./reunionFurniture";
+import { ownResources } from "./firstFrame";
 import { prop } from "./dawnHands";
 import { penumbra } from "./dawnLight";
 import { cropRiver, labTexture, negative } from "./filmPaper";
 import { familyPage } from "./insideCrayon";
+import { pictureAtHome } from "./weddingKin";
 import type { Play } from "./play";
 
 function letter(index: number, answered: boolean, soup: boolean) {
@@ -133,13 +135,15 @@ export function printOnSill(root: T.Group, index: number, photo: T.MeshBasicMate
   });
   const imprint = plane(new T.MeshBasicMaterial({ map: stamp }), 0, -0.134, -0.0073, 0.383, 0.034, pi, 0, 0, frame);
   let river: ReturnType<typeof plane> | undefined;
-  const papers = new Map<number, T.MeshBasicMaterial>();
+  // A room walk sees only the current page. Keep the hidden alternatives
+  // with the frame, including the station photo shared by all three rooms.
+  if (photo.map) ownResources(frame, photo.map);
+  const papers = new Map<boolean, T.MeshBasicMaterial>();
   return (p: Play) => {
     childhood.visible = p.side.visit.drawing;
-    ribbon.visible = p.side.visit.place === 2;
+    // A drawing picked up after accepting soup stays in its plain frame.
+    ribbon.visible = !!pictureAtHome(p.side.visit);
     const album = p.walk.story;
-    const { heard } = p.echoes.meal;
-    const key = Number(heard) + 2 * Number(album.supper);
     let page = photo;
     imprint.visible = p.keptPrint;
     const water = !album.photo && p.keptPrint;
@@ -150,8 +154,15 @@ export function printOnSill(root: T.Group, index: number, photo: T.MeshBasicMate
     if (river) river.visible = water;
     image.visible = !water;
     if (!album.photo && !water) {
-      if (!papers.has(key)) papers.set(key, letter(index, heard, album.supper));
-      page = papers.get(key)!;
+      const { heard } = p.echoes.meal;
+      const key = Boolean((index === 1 && heard) || (index === 2 && album.supper));
+      let paper = papers.get(key);
+      if (!paper) {
+        paper = letter(index, heard, album.supper);
+        ownResources(frame, paper.map!);
+        papers.set(key, paper);
+      }
+      page = paper;
     }
     image.material = page;
     const t = p.clock;

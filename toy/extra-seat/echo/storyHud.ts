@@ -1,4 +1,4 @@
-import { controls, keyAction } from "./controls";
+import { controls, setHidden, keyAction } from "./controls";
 import { hoursHud } from "./hoursHud";
 import { familyText } from "./homecoming";
 import { datingHud } from "./datingHud";
@@ -9,6 +9,8 @@ import { lines } from "./lines";
 import { clamp, dist, type Point } from "./plan";
 import { ramp } from "./walker";
 import type { Play } from "./play";
+
+declare const scans: Record<string, string>;
 
 const el = (id:string) => document.getElementById(id)!;
 const set = (id:string, text:string) => {
@@ -105,13 +107,24 @@ export function subtitles(p:Play) {
   const phrase = s.line && lines[s.line.id];
   const chat = !!phrase?.message;
   const panel = el("phone");
-  panel.hidden = !s.phone;
+  setHidden(panel, !s.phone);
   const viewing = s.phone && p.pair && p.walk.album > 0;
-  el("phone-album").hidden = !viewing;
-  el("messages").hidden = viewing;
-  const family = s.phone && !viewing ? familyText(p) : null;
-  el("family-text").hidden = !family;
-  if (family) {
+  setHidden(el("phone-album"), !viewing);
+  const log = el("messages");
+  const reopening = log.hidden;
+  setHidden(log, !s.phone || viewing);
+  const family = s.phone ? familyText(p) : null;
+  const inbox = family && p.pair && p.walk.pictures > 0;
+  const letter = el("album-note");
+  setHidden(letter, !viewing || !inbox);
+  if (viewing && family && inbox) {
+    const fresh = s.lastTextSeen !== family[2];
+    if (letter.classList.contains("fresh") !== fresh) letter.classList.toggle("fresh", fresh);
+    set("note-sender", fresh ? `${family[0]} · 新消息` : family[0]);
+    set("note-time", family[1]);
+  }
+  setHidden(el("family-text"), viewing || !family);
+  if (family && !viewing) {
     set("family-from", `${family[0]}\u3000·\u3000${family[1]}`);
     set("family-words", family[2]);
   }
@@ -127,34 +140,58 @@ export function subtitles(p:Play) {
     }
     set("contact", ours ? "林雨" : "一家人  (28)");
     set("current", `照片\u3000${p.walk.album} / ${p.walk.pictures}`);
-    set("picture-date", ours ? "除夕　23:51" : "除夕　南边二巷");
+    const when = ours ? "除夕　23:51" : "除夕　南边二巷";
+    set("picture-date", p.stage >= 4 ? `30 岁 · ${when}` : when);
     set("picture-text", ours ? p.stage < 3 ? "这张就咱们俩看。" : "发给你啦。就咱们俩有。" : "二姨　刚碰到的！你们看，多般配。");
-    set("phone-use", ours ? "G 保存这张　·　滚轮切换　·　Tab 收起" : s.messages.length ? "滚轮 翻看照片和语音　·　Tab 收起" : p.walk.pictures > 1 ? "滚轮 切换照片　·　Tab 收起" : "Tab 收起");
+    set("phone-use", ours ? "G 保存这张　·　滚轮切换　·　Tab 收起" : s.messages.length || inbox ? "滚轮 翻看消息和照片　·　Tab 收起" : p.walk.pictures > 1 ? "滚轮 切换照片　·　Tab 收起" : "Tab 收起");
   } else if (s.phone) {
-    set("phone-use", s.canEcho ? s.extraCalls < 3 ? "R 外放，会多一串脚步　·　Tab 收起" : "R 外放引开她们　·　Tab 收起" : "滚轮 选语音　·　R 重听　·　Tab 收起");
-    if (p.pair && p.walk.pictures) set("phone-use", "滚轮 照片和语音　·　R 重听　·　Tab 收起");
     const index = s.messages.length - 1 - s.phoneScroll;
-    set("current", index < 0 ? "暂无新消息" : `${index + 1} / ${s.messages.length}`);
+    const history = inbox ? "T 回照片" : p.pair && p.walk.pictures ? "滚轮 照片和语音" : "滚轮 选语音";
+    set("phone-use", s.canEcho ? s.extraCalls < 3 ? "R 外放，会多一串脚步　·　Tab 收起" : "R 外放引开她们　·　Tab 收起" :
+      index < 0 ? inbox ? "T 回照片　·　Tab 收起" : "Tab 收起" : `${history}\u3000·\u3000R 重听\u3000·\u3000Tab 收起`);
+    set("current", index < 0 ? family ? "短信" : "暂无新消息" : `${index + 1} / ${s.messages.length}`);
     set("contact", family ? "最近消息" : index < 0 ? "微信" : lines[s.messages[index]].speaker);
-    const log = el("messages");
-    const key = `${s.messages.join(".")}.${index}.${family?.[1] ?? ""}`;
-    if (log.dataset.key !== key) {
-      log.dataset.key = key;
+    // The old message changes only after the saucer lands. Keep it in
+    // Mom's voice row, so replay, scrolling and old saves share one index.
+    const proof = s.before.record[0] === "proof" &&
+      (s.chapter !== "date" || s.round > 0 || s.hours.inside || s.before.showThird);
+    const list = s.messages.join(".") + (proof ? ".cup" : "");
+    const changed = log.dataset.key !== list;
+    if (changed) {
+      log.dataset.key = list;
       log.replaceChildren();
-      s.messages.forEach((id, i) => {
+      s.messages.forEach(id => {
         const row = document.createElement("div");
-        if (i === index)row.className = "focus";
         const name = document.createElement("b");
         name.textContent = `${lines[id].speaker}  ${Math.ceil(lines[id].seconds)}″`;
         row.append(name, document.createTextNode(lines[id].text));
+        if (id === "home") {
+          const print = document.createElement("img");
+          print.width = 432;
+          print.height = 324;
+          print.alt = proof ? "她回过头来。两杯咖啡之间，多了一只红色的喜杯。" : "露台上，一个短发女孩正在接电话。桌上有两杯咖啡。";
+          print.src = scans[proof ? "terrace-late.webp" : "terrace.webp"];
+          row.appendChild(print);
+        }
         log.appendChild(row);
       });
+    }
+    // Hidden scroll containers lose their scroll position on resize. Only
+    // move the selection, so a wheel tick never replays every message.
+    const focus = `${index}.${family?.[1] ?? ""}.${window.innerWidth}.${window.innerHeight}`;
+    if (changed || reopening || log.dataset.focus !== focus) {
+      if (log.dataset.focus !== focus) log.dataset.focus = focus;
       const row = log.children[index] as HTMLElement;
-      if (row)log.scrollTop = row.offsetTop - log.clientHeight * 0.5 + row.offsetHeight * 0.5;
+      const before = log.querySelector(".focus");
+      if (before !== row) {
+        before?.classList.remove("focus");
+        row?.classList.add("focus");
+      }
+      if (row) log.scrollTop = row.offsetTop - Math.max(0, (log.clientHeight - row.offsetHeight) * 0.5);
     }
   }
-  el("subtitle").hidden = !phrase || chat;
-  el("message").hidden = !chat || s.phone;
+  setHidden(el("subtitle"), !phrase || chat);
+  setHidden(el("message"), !chat || s.phone);
   if (!phrase || !s.line) return;
   if (chat) {
     const pos = clamp((p.clock - s.line.start) / phrase.seconds);
@@ -176,9 +213,12 @@ export function dreamHUD(p:Play, mark:Pin) {
   const mutedHelp = !!s.line || s.phone || s.frozen || p.traceTime > 0;
   const location = placeName(p);
   el("aimer").classList.remove("lock");
-  el("aimer").hidden = s.frozen || s.rising > 0.36 || s.kind || s.clink > 0 ||
-    (s.indoors && p.z > 51.5 && p.z < 65 && !p.listening);
-  el("money").hidden = !s.carrying;
+  const appointment = s.chapter === "date" && s.before.active && !s.chase && !s.phone;
+  if (!s.hours.inside && !s.wharf.active) {
+    setHidden(el("aimer"), appointment || s.frozen || s.rising > 0.36 || s.kind || s.clink > 0 ||
+      (s.indoors && p.z > 51.5 && p.z < 65 && !p.listening));
+    setHidden(el("money"), appointment || !s.carrying);
+  }
   set("info", p.listening ? location : "");
   controls(el("cmd"), nearby && !s.phone && s.clink <= 0 ? keyAction(nearby.label, "E") : "");
   set("trace", p.traceTime > 0 ? p.trace : "");
@@ -196,7 +236,21 @@ export function dreamHUD(p:Play, mark:Pin) {
     if (p.z > 6 && p.z < 15 && s.time < 35)hint = "Shift  奔跑  ·  按住右键或 Q 侧耳";
     if (p.guided && p.z < 66.8) {
       const i = p.z < 5.5 ? 0 : p.z < 46 ? 1 : 2;
-      point(0, reunionDoors[i], "门", i === 0 ? "203" : i === 1 ? s.second ? "雨声" : "碰杯声" : "离席");
+      const door = reunionDoors[i];
+      const name = i === 0 ? "203" : i === 1 ? s.second ? "雨声" : "碰杯声" : "离席";
+      // The lift is sealed. Follow the side the player chose, or the wet
+      // footprints on the second visit. Distance still refers to the sound.
+      let turn: Point | undefined;
+      if (p.z >= 15.5 && p.z < 26.1) {
+        const dx = p.x - door.x;
+        if (p.z < 23.97) {
+          const side = Math.abs(dx) > 0.25 ? Math.sign(dx) : s.second ? 1 : -1;
+          const z = p.x < 96.5 ? 19.76 : p.z < 17.32 && Math.abs(dx) < 1.92 ? 16.27 : 24.85;
+          turn = { x: door.x + side * 2.46, z };
+        } else if (Math.abs(dx) > 0.86) turn = { x: door.x, z: Math.max(24.94, p.z) };
+      }
+      if (turn) mark(0, turn, 1.51, "↓", `${name}  ${Math.round(dist(p, door))} m`, "#b2ffe6");
+      else point(0, door, "门", name);
     }
   } else if (!s.last) {
     if (s.chase) {
@@ -211,14 +265,24 @@ export function dreamHUD(p:Play, mark:Pin) {
       }
     } else {
       const spot = ["露台 · 圆桌", "未晚咖啡 · 吧台", "木棉花房 · 花墙"][s.round];
-      if (p.guided && !s.before.near(p) && !s.before.looking && !s.before.result) point(0, s.seat, "灯", spot);
-      if (s.time > 9 && p.z < 10 && !s.retry && !p.listening) hint = "轻点 Q 看反光  ·  按住听方向";
-      if (s.round && s.time > 12 && dist(p, s.seat) > 4 && s.time < 16) hint = "按住 Q 侧耳";
-      if (s.retry)hint = "左键把硬币扔向别处  ·  C 轻步绕开追兵";
+      // A retry starts at the lift. The far exit is still shut until
+      // the player returns to this table, even if Mom's note was skipped.
+      const returning = s.before.phase === "outside" && !!s.before.result && !s.before.pending;
+      if (p.guided && !s.before.near(p) && !s.before.looking && (!s.before.result || returning)) point(0, s.seat, "灯", spot);
+      if (returning) {
+        if (!p.listening && s.time > 6.18 && s.time < 11.18) hint = "按住 Q 侧耳";
+      } else if (!s.retry) {
+        if (s.time > 9 && p.z < 10 && !p.listening) hint = "轻点 Q 看反光  ·  按住听方向";
+        if (s.round && s.time > 12 && dist(p, s.seat) > 4 && s.time < 16) hint = "按住 Q 侧耳";
+      }
     }
   } else if (p.guided) {
-    if (s.kind)point(0, datePlan.leave, "门", "一起走");
-    else if (s.chase) {
+    if (s.kind) {
+      // Lin can catch up before any of the three alternating walls.
+      // Aim inside the opening until both feet clear it, including the lift.
+      const door = shutters.find(q => q.z > p.z - 0.5) ?? datePlan.leave;
+      point(0, { x: door.x, z: door.z + 0.91 }, "门", "一起走");
+    } else if (s.chase) {
       mark(0, s.woman, 1.7, "!", `${Math.round(dist(p, s.woman))} m`, "#ff8665");
       point(1, shutters.find(q => q.z > p.z - 0.15) || datePlan.leave, "↓", "电梯");
     } else point(0, datePlan.finalSeat, "灯", "咖啡桌");
@@ -238,7 +302,7 @@ export function eyelids(p:Play) {
   const closing = droop + ramp((s.falling - 1.38) / 0.54);
   const fade = Math.max(ramp(s.arrival / 0.6), ramp(s.transition / 0.38));
   const lid = el("lids");
-  lid.hidden = (wake + fade + closing === 0) || p.mode !== "play";
+  setHidden(lid, (wake + fade + closing === 0) || p.mode !== "play");
   if (!lid.hidden) {
     // The baked iris extends 1.1 radii on either side of the opening.
     const aperture = (1 - clamp(wake + closing)) * 79 * 2.2;

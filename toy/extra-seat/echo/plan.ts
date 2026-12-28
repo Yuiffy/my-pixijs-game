@@ -276,6 +276,26 @@ export const bells = [
   { x: 2.44, z: 104.5 },
 ];
 export const prices = ["178", "162", "148"];
+// Leave both diagonal walks to the middle of the aisle clear of chairs.
+// Guests, places, voices and coins all use the same table centres.
+export const banquetTables = { x: 5.34, front: 132.02, rear: 142.18 };
+function tableAt(x: number, z: number, radius: number, chairs: number) {
+  // Register these while loading the floor plan so a headless walk and
+  // a rendered walk encounter exactly the same chairs.
+  const edge = radius + 0.39;
+  block(x - edge, x + edge, z - edge, z + edge, 1.1);
+  return { x, z, radius, chairs };
+}
+export const weddingTables = [-1, 1].flatMap(s => [
+  tableAt(s * banquetTables.x, banquetTables.front, 1.32, 6),
+  tableAt(s * banquetTables.x, banquetTables.rear, 1.29, 6),
+  tableAt(s > 0 ? 11.46 : -12.35, 131.07, 1.22, 5),
+]);
+export const supperTable = tableAt(0, 155.4, 1.55, 3);
+
+// When looking at the exit the left pad is on +x. Keep object IDs for
+// the guests and save data, but read every sign from left to right.
+export const shiftDisplay = [[0, 1], [0, 2, 1]];
 export const shifts = [
   [
     { x: 9, z: 121, name: "公司" },
@@ -396,8 +416,15 @@ export function clear(x: number, z: number, r = 0.25) {
 export function visible(a: Point, b: Point, r = 0.03, height = 1.35) {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
+  // Most pathfinding steps miss the entire wall. Leave room for the tiny
+  // positive direction used below when a ray runs parallel to an axis.
+  const padding = r + 1e-8;
+  const minX = Math.min(a.x, b.x) - padding;
+  const maxX = Math.max(a.x, b.x) + padding;
+  const minZ = Math.min(a.z, b.z) - padding;
+  const maxZ = Math.max(a.z, b.z) + padding;
   for (const w of Math.abs(dz) < 0.78 ? nearBlocks(a.z, a.x) : districts[district(a.x)]) {
-    if (w.h < height) continue;
+    if (w.h < height || w.r < minX || w.l > maxX || w.s < minZ || w.n > maxZ) continue;
     const x1 = (w.l - r - a.x) / (dx || 1e-9);
     const x2 = (w.r + r - a.x) / (dx || 1e-9);
     const z1 = (w.n - r - a.z) / (dz || 1e-9);

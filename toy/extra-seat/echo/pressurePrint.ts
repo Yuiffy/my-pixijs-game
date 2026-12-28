@@ -39,7 +39,7 @@ export function laptop(late: boolean) {
     c.fillStyle = "#0b1b27";
     c.fillRect(0, 0, w, 54);
     write(c, 29, 36, "设计部   /   送印  ·  第 09 版", 22, "#b0cdd2");
-    write(c, 578, 36, late ? "03:14" : "21:47", 21, "#d4bca5");
+    write(c, 578, 36, late ? "03:14" : "待回复", 21, "#d4bca5");
     c.fillStyle = "#147174";
     c.fillRect(32, 82, 46, 46);
     write(c, 40, 115, "梁", 29, "#fff");

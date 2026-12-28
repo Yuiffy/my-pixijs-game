@@ -2,6 +2,7 @@ import * as T from "three";
 import { clamp } from "./plan";
 import { bright, paint, pi, scene } from "./art";
 import { seats } from "./echoes";
+import { drawingAtDinner } from "./weddingKin";
 import { Steam } from "./insideSteam";
 import { familyPage } from "./insideCrayon";
 import { handOver } from "./insideBadge";
@@ -113,7 +114,8 @@ export function serveGuest(family: Person[]) {
     const helper = family[visit.helper];
     const shown = p.region === 6 && !!helper?.root.visible;
     const t = (1 - visit.toast) / 0.38;
-    page.visible = shown && visit.place === 2 && visit.drawing;
+    const drawing = drawingAtDinner(visit);
+    page.visible = shown && visit.place === 2 && drawing;
     cup.visible = shown && visit.place === 1 && t < 1.08;
     steam.time(p.clock);
     if (page.visible) {
@@ -133,7 +135,7 @@ export function serveGuest(family: Person[]) {
     for (const { bowl, i } of bowls) {
       const taken = visit.helper === i;
       const parent = family[i];
-      bowl.visible = !visit.drawing && parent.root.visible && (!taken || t < 1.55);
+      bowl.visible = !drawing && parent.root.visible && (!taken || t < 1.55);
       if (!bowl.visible) continue;
       parent.device.getWorldPosition(bowl.position);
       bowl.position.y += 0.072;

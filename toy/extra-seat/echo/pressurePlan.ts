@@ -55,7 +55,7 @@ export function actions(a: FamilyYears) {
   if (!a.packed) add("work", a.past.includes("work") ? "再接一晚夜班" : "接下夜班", 1.14);
   if (a.year === 0) {
     if (!a.mobile) add("phone", "拿回手机");
-    else add("dial", "接起来");
+    else if (!a.awaitingCall) add("dial", "接起来");
   } else if (a.year === 1) {
     if (!a.bank) add("book", "翻开存折");
     else if (!a.accounted) add("pay", "对一下到手的钱");
@@ -65,7 +65,7 @@ export function actions(a: FamilyYears) {
     if (!a.read) add("form", "翻到签名页");
     if (a.packed) add("pouch", "取回手机", 0.42);
     else if (a.mobile) {
-      if (!a.sent) add("pouch", "把手机交给接送员", 1.11);
+      if (!a.sent) add("pouch", "把手机放进保管袋", 1.11);
       if (a.read && !a.sent) all.push({
         id: "form", ...proofSpot(a.proof), label: a.proof ? "拍清代签栏" : "拍清封闭期限", hold: 0.72,
       });
@@ -81,6 +81,8 @@ export function closest(p: Play, items: Target[]) {
   let best: Target | null = null;
   let weight = 0;
   const c = Math.cos(p.pitch);
+  const across = Math.sin(p.yaw);
+  const forward = Math.cos(p.yaw);
   for (const obj of items) {
     const dx = obj.x - p.x;
     const dy = obj.y - p.eye;
@@ -88,8 +90,16 @@ export function closest(p: Play, items: Target[]) {
     const d = Math.hypot(dx, dz);
     const door = obj.id === "door";
     if (d > (door ? 1.63 : 1.68)) continue;
+    // Walking straight into the door puts its low handle out of view.
+    // Accept the panel under the reticle, keeping the old handle reach.
+    if (door && forward < -0.55) {
+      const length = (-3.35 - p.z) / forward;
+      const x = p.x + across * length;
+      const y = p.eye + Math.tan(p.pitch) * length;
+      if (length > 0 && Math.abs(x) < 0.525 && y > 0.17 && y < 2.15) return obj;
+    }
     if (Math.abs(obj.x) < 1 && !door && p.z > 0.84) continue;
-    const horizontal = Math.sin(p.yaw) * dx + Math.cos(p.yaw) * dz;
+    const horizontal = across * dx + forward * dz;
     if (horizontal < 0.31 * d && d > 0.27) continue;
     const score = (c * horizontal + dy * Math.sin(p.pitch)) / Math.hypot(d, dy);
     const threshold = door ? 0.57 : 0.74 - clamp((0.76 - d) * 0.74);

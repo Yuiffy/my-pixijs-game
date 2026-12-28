@@ -8,12 +8,22 @@ export class Tea {
   poured = 0;
   echoed = 0;
   turned = 0;
+  private thanks = 0;
   sent = false;
   pressed = false;
   private first = -8;
-  private spoke = false;
   touch = 0;
   together = 0;
+  constructor(private readonly returning = false) {
+    if (!returning) return;
+    // The cup stayed upside down. Lin can repeat her two taps without
+    // pouring again, moving the empty chair or replaying the conversation.
+    this.poured = 5;
+    this.turned = 1.25;
+    this.thanks = 1.86;
+    this.pressed = true;
+    this.sent = true;
+  }
   get replyHand() {
     return ramp((this.together - 0.147) * 3.1) * (1 - ramp((this.together - 1.64) * 2.05));
   }
@@ -21,7 +31,7 @@ export class Tea {
     return ramp((this.together - 0.142) * 3.06) * (1 - ramp((this.together - 2.46) * 0.82));
   }
   get responding() {
-    return this.turned > 1.44 && !this.together;
+    return this.turned > 1.44 && this.thanks > 3.38 && !this.together;
   }
   get beat() {
     return Math.max(
@@ -34,10 +44,11 @@ export class Tea {
     return ramp((this.echoed - 0.23) * 1.9) * (1 - ramp(this.turned * 1.21));
   }
   get reply() {
-    return this.replyHand + ramp((this.poured - 1.86) * 3.25) * (1 - ramp((this.poured - 3.93) * 2.16));
+    const raised = ramp((this.thanks - 1.86) * 3.25) * (1 - ramp((this.thanks - 3.93) * 2.16));
+    return Math.max(this.replyHand, raised);
   }
   get tap() {
-    const t = this.poured;
+    const t = this.thanks;
     return Math.max(this.beat, 1 - Math.abs(t - 2.77) * 6.8, 1 - Math.abs(t - 3.08) * 6.8);
   }
   get waiting() {
@@ -50,9 +61,10 @@ export class Tea {
     return Math.cos(target - g.yaw) > 0.914 && g.pitch < -0.142 && g.pitch > -1.088;
   }
   hint(g: Play) {
-    if (g.story.phone) return "";
+    if (g.story.phone || !g.walk.sitDown) return "";
     const w = g.walk;
     if (this.responding) return this.poured - this.first < 1.65 ? "左键　再叩一下" : "左键　回叩两下";
+    if (this.returning && this.thanks >= 2.77 && this.thanks <= 3.38) return this.thanks < 3.08 ? "笃" : "笃　笃";
     if (this.together > 0.676 && this.together < 1.55) return this.together < 1.143 ? "笃" : "笃　笃";
     if (w.story.tea) return "";
     if (this.waiting) return this.aim(g) ? "左键　把第三只杯子倒扣" : "看向空位上那只动了的茶杯";
@@ -62,7 +74,7 @@ export class Tea {
     return "";
   }
   act(g: Play) {
-    if (g.story.phone || g.walk.seatedGirl < 0.76) return;
+    if (g.story.phone || !g.walk.sitDown || g.walk.seatedGirl < 0.76) return;
     if (this.responding) {
       const interval = this.poured - this.first;
       if (interval < 0.092) return;
@@ -72,6 +84,7 @@ export class Tea {
       if (interval <= 1.65) {
         this.together = 0.001;
         g.walk.story.signal = true;
+        g.walk.story.reply = "signalTwo";
         g.save();
       }
       return;
@@ -79,6 +92,7 @@ export class Tea {
     if (g.walk.story.tea) return;
     if (!this.poured) {
       this.poured = 0.001;
+      this.thanks = this.poured;
       g.sound("porcelain", g.walk.chair);
     } else if (this.waiting && this.aim(g)) {
       this.turned = 0.001;
@@ -90,12 +104,14 @@ export class Tea {
   tick(g: Play, dt: number) {
     const w = g.walk;
     if (!w.sitDown || g.story.phone || !this.poured) return;
-    const before = this.poured;
+    if (this.returning && w.seatedGirl < 0.76) return;
+    const before = this.thanks;
     this.poured += dt;
-    const crossed = (t: number) => before < t && this.poured >= t;
+    this.thanks += dt;
+    const crossed = (t: number) => before < t && this.thanks >= t;
     if (crossed(0.91)) g.sound("pourTea", w.chair);
     if (crossed(2.77) || crossed(3.08)) g.sound("teaTable", w.opposite);
-    if (this.poured > 3.82 && !this.echoed && g.story.eventFlags.has("onion")) {
+    if (!this.turned && this.poured > 3.82 && !this.echoed && g.story.eventFlags.has("onion")) {
       this.echoed = 0.001;
       g.sound("chair", { x: 10.36, z: 39.34 - w.seatSide });
     }
@@ -120,8 +136,7 @@ export class Tea {
       if (this.turned > 0.58 && !g.story.line && !this.pressed) {
         this.pressed = true;
         g.story.say(g, "teaTwo");
-      } else if (this.pressed && !this.spoke && this.together > 1.23 && !g.story.line) {
-        this.spoke = true;
+      } else if (this.pressed && w.story.reply === "signalTwo" && this.together > 1.23 && !g.story.line) {
         this.sent = true;
         g.story.say(g, "signalTwo", w.opposite);
       } else if (this.pressed && !this.sent && !this.together && !g.story.line) {

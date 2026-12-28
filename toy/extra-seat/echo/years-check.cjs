@@ -99,6 +99,8 @@ module.exports = async function throughYears(tools, door, path = "home") {
     await press("p");
     assert.equal((await state()).mode, "pause");
     const paused = await visit();
+    assert.equal(await page.locator("#retry-years").innerText(), "重过这顿饭");
+    assert.equal(await page.locator("#retry-tonight").count(), 0);
     await step(3400);
     assert.equal((await visit()).time, paused.time);
     await start("resume");
@@ -118,12 +120,41 @@ module.exports = async function throughYears(tools, door, path = "home") {
       await go(-2.19, -1.08);
       await aim("dial");
       if (process.env.YEARS_EDGE) {
+        await wait("first ring", (s) => s.years.ring === 3 && s.years.count === 1, 15000, 145);
         await wait("three rings", (s) => s.years.ring === 3 && s.years.ringReady, 15000, 145);
+        assert.equal(await page.locator("#year-ring").textContent(), "●●●　·");
         await shot("threeRings");
         await press("e");
-        assert(!(await visit()).resolved);
+        await press("Space");
+        await press("e");
+        const hungUp = await visit();
+        assert(!hungUp.resolved && !hungUp.ringReady && !hungUp.ring);
+        assert(!hungUp.targets.some((target) => target.id === "dial"));
+        assert.equal(await page.locator("#year-words").textContent(), "二姨");
+        await shot("lateAunt");
+        await wait("new call", (s) => s.years.ring === 2 && s.years.count === 1, 5000, 85);
+        assert.equal((await visit()).near, "dial");
+        assert.notEqual(await page.locator("#year-who").textContent(), "二姨");
+        const hint = page.locator("#year-hint");
+        const readyDot = page.locator("#year-dot.ready");
+        assert.equal((await hint.textContent()).trim(), "●");
+        assert.equal(await hint.locator("kbd").count() + await readyDot.count(), 0);
+        await shot("beforeSecondBell");
+        await page.keyboard.down("e");
+        await step(1150);
+        const early = await visit();
+        assert(early.ringReady && !early.resolved);
+        assert.equal(await readyDot.count(), 0);
+        assert.equal(await hint.textContent(), "松开，再接");
+        await shot("releaseBell");
+        await page.keyboard.up("e");
+        await step(50);
+        assert.equal(await readyDot.count(), 1);
+        await checkKeys(page, "#year-hint", ["左键", "E"], false, false, overlaps);
+        assert.match(await hint.textContent(), /接起来/);
       }
       await wait("two rings", (s) => s.years.ring === 2 && s.years.ringReady, 12000, 135);
+      assert.equal(await page.locator("#year-ring").textContent(), "●●　·");
       await shot("twoRings");
       await press("e");
     } else if (year === 1) {
@@ -210,8 +241,17 @@ module.exports = async function throughYears(tools, door, path = "home") {
       await use("form", "keepProof");
       assert((await visit()).copy);
       assert.equal((await visit()).proof, 2);
+      if (process.env.KIN_YEARS) {
+        const seat = entry.side.visit.helper;
+        const contact = seat === 1 ? "表妹" : seat === 4 ? "表弟" : "同事";
+        assert.equal(await page.locator("#year-source").textContent(), `已送达\u3000/\u3000${contact}`);
+      }
       await go(-2.19, -1.08);
       await use("dial", "reachOut");
+      if (process.env.KIN_YEARS) {
+        assert(await page.locator("#year-receipt").isVisible());
+        assert.match(await page.locator("#year-words").innerText(), /^电话接通了/);
+      }
     }
     await wait(`resolved ${year}`, (s) => s.years.resolved && !s.years.busy);
     if (leave) return outside(year);
@@ -292,10 +332,16 @@ module.exports = async function throughYears(tools, door, path = "home") {
           const voice = seat === 1 ? "yrFriend01" : seat === 4 ? "yrBrother" : "yrFriend02";
           assert.equal((await state()).story.phrase, voice);
           assert.equal((await visit()).contact, seat === 1 || seat === 4);
+          assert.match(await page.locator("#year-words").textContent(), /^电话接通了/);
         }
         await shot("witness");
         await wait("mom sends the car away", (s) => sendAway.test(s.years?.line));
         assert.match(await page.locator("#year-line").innerText(), sendAway);
+        if (process.env.KIN_YEARS) {
+          const seat = entry.side.visit.helper;
+          const update = seat === 1 ? /表妹正上楼/ : seat === 4 ? /表弟到楼下/ : /同事在路上/;
+          assert.match(await page.locator("#year-words").textContent(), update);
+        }
         await shot("sendAway");
         if (!warm) return;
         await wait("my answer", (s) => s.years?.line.startsWith("周宁"));
@@ -330,6 +376,8 @@ module.exports = async function throughYears(tools, door, path = "home") {
       if (process.env.YEARS_EDGE) {
         await press("p");
         const t = (await visit()).travel;
+        assert.equal(await page.locator(year ? "#retry-visit" : "#retry-years").innerText(), "重新上车");
+        assert.match(await page.locator("#desc").innerText(), /列车/);
         await step(1800);
         assert.equal((await visit()).travel, t);
         await start("resume");
@@ -398,11 +446,21 @@ module.exports = async function throughYears(tools, door, path = "home") {
     assert(!(await page.locator("#coffee-btn").isVisible()));
     assert(!(await page.locator("#studio-btn").isVisible()));
     assert(await page.locator("#retry-years").isVisible());
-    const firstMissed = end.years.history.findIndex((id) => id === "left" || id === "work");
+    const firstMissed = end.years.history.findIndex((id) => id === "left" || id === "work" || id === "away");
     const retry = firstMissed < 0 ? 2 : firstMissed;
     const visitButton = page.locator("#retry-visit");
     assert.equal(await visitButton.isVisible(), retry > 0);
     if (retry > 0) assert((await visitButton.innerText()).includes(String(28 + retry * 2)));
+    const tonight = retry === 2 ? "retry-visit" : "retry-tonight";
+    assert.equal(await page.locator("#retry-tonight").count(), Number(retry !== 2));
+    assert.equal(await page.locator("#overlay nav button").first().getAttribute("id"), tonight);
+    const note = await page.locator("#save-note").innerText();
+    assert.match(note, end.replay >= 0 || end.shortcut ? /重温.*不影响主线/ : /回到往年会(覆盖|重置)/);
+    if (firstMissed >= 0) {
+      assert(note.includes(String(28 + 2 * firstMissed)));
+      const missed = end.years.history[firstMissed];
+      assert.match(note, missed === "away" ? /没有/ : missed === "work" ? /夜班/ : firstMissed ? /复诊/ : /道了歉/);
+    }
     assert(await page.locator("#replay-film").isVisible());
     await start("replay-film");
     await step(400);
@@ -411,7 +469,17 @@ module.exports = async function throughYears(tools, door, path = "home") {
     await press("Escape");
     assert.equal(await page.locator("h1").innerText(), title);
     assert(await page.locator("#retry-years").isVisible());
+    assert.equal(await page.locator("#save-note").innerText(), note);
     if (!process.env.YEARS_RETRY) return false;
+    if (process.env.YEARS_RETRY === "tonight") {
+      await start(tonight);
+      const again = await inRoom(2);
+      assert.deepEqual(again.years.history, end.years.history);
+      assert(!again.years.packed && !again.years.read && !again.years.proof);
+      assert.equal(again.keptPrint, end.keptPrint);
+      assert.equal(again.walk?.print, end.walk?.print);
+      return false;
+    }
     const from = process.env.YEARS_RETRY === "visit" ? retry : 0;
     await start(from ? "retry-visit" : "retry-years");
     await playYear("home", from);

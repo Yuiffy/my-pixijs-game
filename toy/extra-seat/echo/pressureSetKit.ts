@@ -1,5 +1,6 @@
 import * as T from "three";
 import { half, paint, pi, plane } from "./art";
+import { ownResources } from "./firstFrame";
 import { furnishing, type Furnishing } from "./reunionFurniture";
 import type { PressureFrame } from "./pressureFrame";
 
@@ -84,6 +85,7 @@ export function palette(root: T.Group) {
   const fill = new T.Color().setRGB(0.37, 0.47, 0.56);
   const dry = surface(key, tint, fill, false);
   const wood = surface(key, tint, fill, true);
+  ownResources(root, noiseMap);
   function mount(k: Furnishing, grain = false, parent: T.Object3D = root) {
     const mesh = new T.Mesh(k.finish(), grain ? wood : dry);
     parent.add(mesh);

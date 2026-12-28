@@ -1,4 +1,5 @@
 import * as T from "three";
+import { carryOnTerrace } from "./firstFrame";
 import type { Play } from "./play";
 import { grasp } from "./palms";
 import { ramp } from "./walker";
@@ -40,7 +41,7 @@ export function dateReel(camera: T.Camera) {
     }
     if (!prop) {
       prop = instrument();
-      camera.add(prop.root);
+      carryOnTerrace(camera, prop.root);
     }
     const { root } = prop;
     root.visible = true;

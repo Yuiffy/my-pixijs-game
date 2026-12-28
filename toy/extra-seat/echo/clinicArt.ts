@@ -1,4 +1,5 @@
 import { paint } from "./art";
+import { ownResources } from "./firstFrame";
 import { queues, screenY } from "./clinic";
 import { on, steel, type Room } from "./hoursKit";
 
@@ -77,6 +78,7 @@ export function queueScreens(k: Room) {
     const queue = display("口腔科", number, "请到诊", "#acf3e2");
     const retry = display("口腔科", number, "号码不符", "#ffab8c");
     const panel = k.sheet(x, y, z, 0.79, 0.358, normal, front === 1 ? 0 : Math.PI);
+    ownResources(panel, normal, queue, retry, wait, settled);
     const glow = k.glow(x, y, z + front * 0.04, 1.9, 1.21, 0x70ffd9, 0);
     k.steps.push(({ clinic }) => {
       const lit = clinic.age > 0 && clinic.light > 0.02;

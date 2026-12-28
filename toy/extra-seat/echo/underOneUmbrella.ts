@@ -7,14 +7,22 @@ import type { Phrase } from "./lines";
 import { Tea } from "./tea";
 
 export interface WalkSave {
+  atGate?: true;
   looked?: boolean;
   tea?: boolean;
   signal?: boolean;
+  reply?: "passSorry" | "passBack" | "signalTwo";
   seen: boolean;
   supper: boolean;
   photo: boolean;
   print?: string;
   misses: number;
+}
+
+export function stationPhoto(save?: WalkSave) {
+  const photo = save?.print;
+  return save?.photo && typeof photo === "string" && photo.length <= 700000 &&
+    photo.startsWith("data:image/jpeg;base64,/9j/") ? photo : undefined;
 }
 
 export const cameraSpots = [
@@ -43,6 +51,7 @@ export const sheets = [
 const stageOf = (point: Point) => Number(point.z > 22);
 const shutter = (i: number) => ({ x: i ? 1.38 : -1.14, z: gates[i].z - 0.64 });
 export const snapPoint = { x: 0.75, z: 64.32 };
+const pastGate = { x: 1.24, z: 69.27 };
 export const supperPoint = { x: 10.36, z: 39.34 };
 export const supperReach = 2.85;
 export const inShop = (g: Play) => Math.abs(g.x) > 4.16 && Math.abs(g.x) < 11.84 && g.z > 33.4 && g.z < 40.61;
@@ -93,6 +102,8 @@ export class WalkHome {
   responded = false;
   farewell = 0;
   departed = false;
+  private photoReply = false;
+  private boarded = false;
   holdCalled = false;
   // Hold the failed print across the reset, so it conceals the change of place.
   get rewind() {
@@ -145,6 +156,21 @@ export class WalkHome {
   get pictures() {
     return this.story.photo ? 2 : this.story.seen ? 1 : 0;
   }
+  // The checkpoint is just past the turnstiles. Let a runner turn back
+  // there without rolling the chapter back or recalling Lin from her train.
+  private atTurnstiles(g: Play, margin = 0) {
+    if ((g.stage !== 2 && g.stage !== 3) || !gates[2].open || this.story.photo ||
+        this.departed || this.responded || this.goodbye > 0) return false;
+    const past = g.z - gates[2].z;
+    return g.z > plates[0].z - 1.3 - margin && past < 2.6 + margin &&
+      Math.abs(g.x) < (past > 0 ? 3.3 : 6.3) + margin;
+  }
+  snapshot(g: Play): WalkSave {
+    const data = { ...this.story };
+    if (g.stage !== 1) delete data.reply;
+    if (g.stage === 3 && this.atTurnstiles(g)) data.atGate = true;
+    return data;
+  }
   photo: Picture = "";
   photoTime = 0;
   intro = -1;
@@ -153,18 +179,25 @@ export class WalkHome {
   constructor(saved?: WalkSave) {
     if (!saved) return;
     this.story = { ...saved };
-    const photo = saved.print;
-    if (!saved.photo || typeof photo !== "string" || photo.length > 700000 || !photo.startsWith("data:image/jpeg;base64,/9j/")) {
-      delete this.story.print;
-    }
+    if (!stationPhoto(saved)) delete this.story.print;
   }
   reset(p: Play) {
     const prior = this.story;
     Object.assign(this, new WalkHome(prior));
+    // Only a fresh checkpoint taken with Lin still by the gate can bring
+    // her back. The old train checkpoint and chapter shortcuts stay solo.
+    delete this.story.atGate;
+    const { reply, signal, looked } = this.story;
+    const teaReply = signal && reply === "signalTwo";
+    const lockerReply = looked && (reply === "passSorry" || reply === "passBack");
+    if (p.stage !== 1 || !(teaReply || lockerReply)) delete this.story.reply;
     if (p.stage > 0 && p.pair) this.story.seen = true;
     if (p.stage === 1) this.lin.place({ x: 0.86, z: 24.92, yaw: -2.86 });
     if (p.stage === 2) this.lin.place({ x: 0.91, z: 53.72, yaw: -2.61 });
-    if (p.stage >= 3) this.departed = true;
+    if (p.stage === 3 && p.pair && prior.atGate === true && this.atTurnstiles(p)) {
+      this.lin.place({ ...pastGate, yaw: facing(pastGate, p) });
+      p.story.once("invite");
+    } else if (p.stage >= 3) this.departed = true;
     if (this.story.seen) this.sheltered = 2.1;
   }
   get raised() {
@@ -190,6 +223,19 @@ export class WalkHome {
       id === "closer" ? this.cameras[0] : id === "twoShoes" || id === "duckIn" ? undefined : this.lin,
     );
   }
+  private facingLin(g: Play) {
+    return Math.abs(g.pitch) < 0.73 && dist(g, this.lin) < 16 &&
+      Math.cos(facing(g, this.lin) - g.yaw) > 0.88 && visible(g, this.lin);
+  }
+  // The PA can wait for the reply to a real shutter. Her first wave is
+  // short; after that only answer someone who turned back and waved too.
+  stationReply(g: Play) {
+    if (this.departed || this.boarded || g.z >= 72.9) return false;
+    if (this.photoReply) return true;
+    if (!this.goodbye || g.story.eventFlags.has("otherWay")) return false;
+    const waving = this.goodbye < 3.7;
+    return (waving && dist(g, this.lin) < 5.6) || ((waving || this.responded) && this.facingLin(g));
+  }
   near(g: Play) {
     if (g.stage === 1 && this.lockers.canAnswer(g)) {
       return { kind: "apologize", index: 0, label: "道歉，接上刚才的话" } as const;
@@ -203,27 +249,19 @@ export class WalkHome {
     ) return { kind: "borrow", index: 0, label: "接过红伞" } as const;
     if (
       g.stage === 3 && this.goodbye > 0.34 && !this.responded && !g.story.phone &&
-      g.z < 72.9 && Math.abs(g.pitch) < 0.73 && dist(g, this.lin) < 16 &&
-      Math.cos(facing(g, this.lin) - g.yaw) > 0.88 && visible(g, this.lin)
+      g.z < 72.9 && this.facingLin(g)
     ) return { kind: "wave", index: 0, label: "挥挥手" } as const;
     if (this.sitDown) return { kind: "noodles", index: 0, label: "起身" } as const;
     if (this.framing) return { kind: "keep", index: 0, label: "收起手机" } as const;
     if (
       g.stage === 1 &&
-      !this.story.tea &&
+      !this.story.signal &&
       dist(g, supperPoint) < supperReach &&
       Math.cos(facing(g, supperPoint) - g.yaw) > 0.65 &&
       g.pitch < 0.4 &&
       seesTable(g)
-    ) return { kind: "noodles", index: 0, label: this.story.supper ? "坐回窗边" : "坐一会儿，点两碗云吞面" } as const;
-    if (
-      g.stage === 2 &&
-      gates[2].open &&
-      !this.story.photo &&
-      g.z < 65.85 &&
-      dist(g, snapPoint) < 3.1 &&
-      dist(g, this.lin) < 2.6
-    ) return { kind: "keep", index: 0, label: "一起拍张照" } as const;
+    ) return { kind: "noodles", index: 0, label: this.story.supper || this.story.tea ? "坐回窗边" : "坐一会儿，点两碗云吞面" } as const;
+    if (this.atTurnstiles(g)) return { kind: "keep", index: 0, label: "一起拍张照" } as const;
     return null;
   }
   use(g: Play, action: "noodles" | "keep" | "borrow" | "wave" | "apologize") {
@@ -250,14 +288,16 @@ export class WalkHome {
         return;
       }
       this.sitDown = true;
-      this.tea = new Tea();
+      this.tea = new Tea(this.story.tea);
       this.mealStart = g.pos();
       this.seatSide = g.x > supperPoint.x ? 1 : -1;
       this.story.supper = true;
       g.sound("chair", supperPoint);
       this.dinner = 0.01;
-      if (!g.story.line && g.story.once("order")) this.line(g, "duckIn");
-      g.sound("glass", supperPoint);
+      if (!this.story.tea) {
+        if (!g.story.line && g.story.once("order")) this.line(g, "duckIn");
+        g.sound("glass", supperPoint);
+      }
     } else {
       this.framing = !this.framing;
       this.shutterMiss = 0;
@@ -270,6 +310,9 @@ export class WalkHome {
   }
   private stand(g: Play) {
     this.sitDown = false;
+    // A second tap paced like Lin's (310 ms) can arrive just after the
+    // normal 290 ms throw cooldown if the player stands on the first.
+    g.last = g.clock + (this.tea.touch > 0 && this.tea.touch < 0.1 ? 0.1 : 0);
     g.sound("chair", supperPoint);
     this.lin.decision = 0;
   }
@@ -283,6 +326,7 @@ export class WalkHome {
     this.story.print = print;
     this.framing = false;
     this.story.photo = true;
+    this.photoReply = true;
     this.picture(g, "ours", 5.85);
     g.save();
   }
@@ -457,7 +501,7 @@ export class WalkHome {
       dist(g, { x: -5.43, z: 3.04 }) > 0.72
     ) return { x: -5.43, z: 3.04 };
     if (g.stage === 0 && g.z > 4 && g.z < 6.96 && g.x > -7 && g.x < 1 && !this.story.seen) return { x: -1.43, z: 5.47 };
-    if (g.stage === 1 && this.lockers.pause) {
+    if (g.stage === 1 && this.lockers.pause(g)) {
       if (dist(g, this.lin) > 2.12) {
         const beside = { x: g.x + 0.91, z: Math.min(g.z + 1.14, 28.14) };
         if (clear(beside.x, beside.z, 0.38) && visible(g, beside, 0.21)) return beside;
@@ -466,8 +510,9 @@ export class WalkHome {
     }
     if (g.stage === 1 && g.z > 23 && g.z < 28.94 && dist(g, { x: 0.96, z: 28.1 }) > 0.65) return { x: 0.96, z: 28.1 };
     if (g.stage === 1 && this.sitDown) return this.placeAtTable;
+    if (this.framing && this.roomForTwo(g)) return this.pose(g);
+    if (g.stage === 3 && !this.goodbye) return g.z < gates[2].z ? snapPoint : pastGate;
     if (g.stage === 2 && g.z > 54) {
-      if (this.framing && this.roomForTwo(g)) return this.pose(g);
       if (gates[2].open) return snapPoint;
       if (this.pad >= 0) return plates[this.pad];
       return { x: 0.4, z: 59.91 };
@@ -481,7 +526,11 @@ export class WalkHome {
     // She notices you watching at the lift and pauses. Either of you
     // moving away, or the end of her short joke, releases her immediately.
     const pauseForYou = g.stage === 0 && this.glance > 0.052 && this.glance < 5.31 && d < 2.8;
-    if (this.farewell > 0 || pauseForYou) {
+    // A quick wave can overlap both the invitation and Zhou's answer.
+    // Wait for the last word only while he's still looking back.
+    const listening = this.responded && !this.boarded && !g.story.phone &&
+      (this.photoReply || g.story.line?.id === "twoShoes") && this.facingLin(g);
+    if (this.farewell > 0 || pauseForYou || listening) {
       w.idle(dt, g);
       w.decision = 0;
       return;
@@ -572,6 +621,12 @@ export class WalkHome {
       this.together(g, dt);
     } else if (g.stage === 1) {
       this.lockers.tick(g, dt);
+      // The answer to the two taps can outlast the meal. Leave the cups
+      // behind and pick up only the promise, away from the cameras.
+      if (this.story.reply === "signalTwo" && !this.sitDown && !this.seated && !s.line && !s.phone &&
+        !this.filming && !this.finale && !this.photo && s.time > 0.6 && (inShop(g) || g.z < 29.22 || gates[1].open)) {
+        this.line(g, "signalTwo");
+      }
       if (!s.umbrella && g.z > 28.12) {
         this.use(g, "borrow");
         g.flash("林雨把伞递了过来。", 1.72);
@@ -580,6 +635,7 @@ export class WalkHome {
         !this.finale &&
         g.z > 34.45 &&
         g.z < 40.2 &&
+        !this.story.reply &&
         !s.line &&
         visible(g, { x: 0, z: 44.8 }, 0, 1.5) &&
         s.once("street")
@@ -591,35 +647,43 @@ export class WalkHome {
       if (this.dinner) {
         this.dinner += dt;
         this.tea.tick(g, dt);
-        if (!s.line && inShop(g) && this.sitDown) {
+        if (!this.story.tea && !s.line && inShop(g) && this.sitDown) {
           if (s.once("order")) this.line(g, "duckIn");
           else if (s.once("onion")) this.line(g, "noOnion");
         }
       }
       this.together(g, dt);
     } else if (g.stage === 2) {
-      if (this.framing && (s.phone || dist(g, snapPoint) > 3.2 || g.z > 66.27)) this.framing = false;
       if (!gates[2].open && g.z >= 55 && !s.line && s.once("other")) this.line(g, "yourSide");
       if (this.pad < 0 && Math.abs(g.x) > 1.64 && g.z >= 55) this.pad = g.x > 0 ? 0 : 1;
       // If the player changes their mind, Lin takes the remaining pad.
       if (this.pad >= 0 && dist(plates[this.pad], g) < 1.6) this.pad = 1 - this.pad;
-      if (
-        gates[2].open &&
-        !this.story.photo &&
-        dist(this.lin, snapPoint) < 2.25 &&
-        dist(g, snapPoint) < 5 &&
-        !s.line &&
-        s.once("invite")
-      ) {
-        this.line(g, "ourPicture");
-      }
     }
-    if (this.photo === "ours" && this.photoTime < 5.2 && !s.line && s.once("twoShoes")) this.line(g, "twoShoes");
+    // Ask when both plates light. She can walk over while the phone comes
+    // up. Leave an extra stride before putting it away if W is still down.
+    if (this.framing && (s.phone || !this.atTurnstiles(g, 1.8))) this.framing = false;
+    if (!s.line && !s.phone && this.atTurnstiles(g) && s.once("invite")) this.line(g, "ourPicture");
+    // The picture can fade while Lin is speaking. Neither loading a print
+    // from an album nor crossing into the carriage starts a new exchange.
+    if (g.stage === 3 && g.z >= 72.9) {
+      this.boarded = true;
+      this.photoReply = false;
+    }
+    if (this.photoReply && this.photoTime < 5.2 && !s.line && !s.phone) {
+      this.photoReply = false;
+      this.line(g, "twoShoes");
+    }
     if (g.stage === 3) {
-      this.framing = false;
+      // If they stepped back for the picture, let them cross again before
+      // waving goodbye. The checkpoint stays on the far side throughout.
+      if (this.framing || this.atTurnstiles(g) || (!this.goodbye && g.z < gates[2].z)) return;
+      const leaving = !this.goodbye && !this.story.photo;
       this.goodbye += dt;
+      if (leaving) g.save();
       this.farewell = Math.max(0, this.farewell - dt);
-      if (!s.line && s.once("otherWay")) this.line(g, s.before.played ? "platformGoodbye" : "otherWay");
+      if (!s.line && !s.phone && !this.photoReply && this.stationReply(g) && s.once("otherWay")) {
+        this.line(g, s.before.played ? "platformGoodbye" : "otherWay");
+      }
       // Stay on the platform if the player lingers or walks alongside her.
       if (!this.farewell && this.goodbye > 10 && g.z > 73 && Math.cos(facing(g, this.lin) - g.yaw) < 0) this.departed = true;
     }

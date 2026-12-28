@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { paint, pi } from "./art";
 import type { Room } from "./hoursKit";
 
@@ -103,6 +104,7 @@ export function monitors(k: Room) {
         c.fillRect(x + 238, y + 6, 10, 5);
       }
     });
+    ownResources(k.root, repeated, ...faces);
     const plane = new T.PlaneGeometry(0.669, 0.389);
     stations.forEach((rows, index) => {
       const material = new T.MeshBasicMaterial({ map: faces[index] });

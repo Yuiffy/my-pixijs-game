@@ -1,5 +1,7 @@
 import * as T from "three";
 import { privateSupper } from "./hoursSupper";
+import { bedside } from "./bedside";
+import { awakeAt, lastBuzz } from "./wakeTime";
 import { missedCall } from "./hoursCall";
 import { introduceSomeone } from "./hoursEcho";
 import { bright, paint, pi, piece, scene } from "./art";
@@ -47,12 +49,25 @@ export function hoursCamera(p: Play, cam: T.PerspectiveCamera) {
     cam.fov =
       lerp(a[6], b[6], alpha) + Math.max(0, 1.34 - cam.aspect) * 13 + Math.max(0, 0.58 - cam.aspect) * 120;
   }
-  if (h.end === "rest") {
+  if (h.end === "rest" && h.bedside >= 0) {
+    const moment = h.bedside;
+    const watch: Frame = [0.012, 1.259, 7.522, 0, 0.808, 7.65, 36];
+    if (moment <= lastBuzz) {
+      between([0.089, 1.326, 7.448, 0.024, 0.807, 7.654, 42], watch, smooth(moment, 0.15, lastBuzz - 0.57));
+    } else {
+      // Leave room to the left of the handset for the ending title.
+      const offset = Math.min(0.226, 0.126 * cam.aspect);
+      const end: Frame = cam.aspect <= 1
+        ? [0.015, 1.369, 7.306, 0, 0.81, 7.478, 43]
+        : [offset + 0.009, 1.35, 7.476, offset, 0.81, 7.65, 43];
+      between(watch, end, smooth(moment, lastBuzz + 0.61, awakeAt));
+    }
+  } else if (h.end === "rest") {
     const supper: Frame = [0.122, 1.34, 6.862, 0, 0.86, 7.65, 44];
     const plate: Frame = [-0.089, 1.228, 6.775, 0.024, 0.925, 7.731, 43];
     if (t < 4.59) between([0.274, 1.41, 6.632, 0.025, 0.903, 7.723, 47], supper, smooth(t, 1.11, 4.59));
-    else if (t < 8.5) between(supper, plate, smooth(t, 4.59, 8.5));
-    else between(plate, [0.32, 1.32, 5.36, 0.264, 1.445, 8.65, 53], smooth(t, 8.5, 16.98));
+    else if (t < 7.95) between(supper, plate, smooth(t, 4.59, 7.95));
+    else between(plate, [0.32, 1.32, 5.36, 0.264, 1.445, 8.65, 53], smooth(t, 7.95, 12.9));
   } else if (h.end === "loan") {
     const clock: Frame = [0.807, 1.365, 6.959, 0.813, 1.121, 7.843, 31.5];
     // Read the old 017 first when the player answered for Dad. The phone
@@ -387,7 +402,7 @@ function moreTables(k: Room) {
       k.glow(x, 2.413, z, 1.764, 1.21, 0xff652c, 0.23);
     }
 }
-type Shot = { room: Room; move: (time: number) => void };
+type Shot = { room: Room; move: (time: number, p: Play) => void };
 function set(end: Outcome): Shot {
   const k = new Room(end === "rest" ? 0 : end === "loan" ? 1 : 2);
   k.root.name = `散场 / ${end}`;
@@ -398,25 +413,39 @@ function set(end: Outcome): Shot {
   if (end === "loop") moreTables(k);
   const move = end === "loan" ? missedCall(k) : end === "loop" ? introduceSomeone(k) : privateSupper(k);
   k.bake();
-  k.root.visible = false;
-  scene.add(k.root);
   return { room: k, move };
 }
 export function hoursFilm() {
-  const shots = new Map<Outcome, Shot>();
+  // Attach the lazy sets to the date district before it leaves the scene.
+  // The chapter's texture and geometry cleanup will then include these shots.
+  const film = new T.Group();
+  film.name = "散场";
+  scene.add(film);
+  const shots = new Map<Outcome | "wake", Shot>();
+  let current: Shot | undefined;
   return (p: Play) => {
-    for (const a of shots.values()) a.room.root.visible = false;
     const h = p.story.hours;
-    if (!h.end || !h.inside || h.film < cutAt) return;
-    const shot = shots.get(h.end) ?? set(h.end);
-    shots.set(h.end, shot);
-    shot.room.root.visible = true;
+    film.visible = !!h.end && h.inside && h.film >= cutAt;
+    if (!film.visible || !h.end) return;
+    const id = h.bedside >= 0 ? "wake" : h.end;
+    let shot = shots.get(id);
+    if (!shot) {
+      shot = id === "wake" ? bedside() : set(id);
+      shots.set(id, shot);
+      film.add(shot.room.root);
+    }
+    if (current !== shot) {
+      if (current) current.room.root.visible = false;
+      current = shot;
+      shot.room.root.visible = true;
+    }
     shot.room.draw(h, p.clock);
-    shot.move(h.film);
+    shot.move(id === "wake" ? h.bedside : h.film, p);
   };
 }
 export function cutStrength(p: Play) {
   const h = p.story.hours;
   if (!h.end) return 0;
-  return 1 - smooth(Math.abs(h.film - cutAt), 0.036, 0.513);
+  const doorway = 1 - smooth(Math.abs(h.film - cutAt), 0.036, 0.513);
+  return Math.max(doorway, 1 - smooth(Math.abs(h.bedside), 0.045, 0.62));
 }

@@ -1,5 +1,6 @@
 import { readPrint } from "./photograph";
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { cast } from "./cast";
 import type { PortraitPose } from "./studioPortrait";
 import { currentLook } from "./linWardrobe";
@@ -49,6 +50,9 @@ export function studioCameraView(scene: T.Scene, renderer: T.WebGLRenderer) {
   clearStudio();
   const mistake = printTarget("双人");
   const portrait = printTarget("林雨");
+  // The album owns its canvas copies. Only the two GPU exposures belong
+  // to the rig, and a new visit always takes them again.
+  ownResources(cloth.roll, mistake, portrait);
   let look = currentLook();
   let framing: PortraitPose | undefined;
   let idleAtLens = 0;
@@ -210,6 +214,7 @@ export function studioCameraView(scene: T.Scene, renderer: T.WebGLRenderer) {
     preview,
     draw,
     print,
+    clearPrints: () => proofs.clear(),
     photo: (retake: boolean) => (retake ? portrait : mistake).texture,
     duration,
     shutter,

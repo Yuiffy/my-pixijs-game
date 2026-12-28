@@ -1,5 +1,6 @@
 import * as T from "three";
 import { deferredPaint, paint, pi } from "./art";
+import { sliceInstances } from "./laneCells";
 import { hallX, sweep, type AfterHours } from "./afterHours";
 
 declare const scans: Record<string, string>;
@@ -26,14 +27,32 @@ const wire = new T.CylinderGeometry(0.5, 0.5, 1, 7);
 const axis = new T.Vector3(0, 1, 0);
 const sheet = new T.PlaneGeometry(1, 1);
 const turns = (yaw = 0, tilt = 0, lean = 0) => new T.Quaternion().setFromEuler(new T.Euler(tilt, yaw, lean, "YXZ"));
-function scan(key: string) {
-  if (maps.has(key)) return maps.get(key)!;
-  const map = new T.TextureLoader().load(scans[key]);
+// The terrace and its connecting floors share linear, repeating scans.
+// Their materials all leave together, so releaseRoom can retire each map once.
+export function terraceScan(key: string) {
+  const cached = maps.get(key);
+  if (cached) return cached;
+  const map = new T.Texture();
   map.wrapS = T.RepeatWrapping;
   map.wrapT = T.RepeatWrapping;
   map.anisotropy = 4;
   map.colorSpace = T.NoColorSpace;
   maps.set(key, map);
+  function ready(image: HTMLImageElement | HTMLCanvasElement) {
+    map.image = image;
+    map.needsUpdate = true;
+  }
+  function fallback() {
+    const pixel = document.createElement("canvas");
+    pixel.width = 1;
+    pixel.height = 1;
+    const ctx = pixel.getContext("2d")!;
+    ctx.fillStyle = key.includes("_nor_") ? "#8080ff" : "#808080";
+    ctx.fillRect(0, 0, 1, 1);
+    ready(pixel);
+  }
+  if (scans[key]) new T.ImageLoader().load(scans[key], ready, undefined, fallback);
+  else fallback();
   return map;
 }
 type Press = { mesh: T.BufferGeometry; attr: number[]; tint: T.Color[]; matrices: T.Matrix4[] };
@@ -391,9 +410,9 @@ export class Room {
         luma: { value: layer(false) },
         contacts: { value: layer(false, true) },
         glints: { value: layer(true) },
-        grain: { value: scan("wood_table_001_diff_1k.jpg") },
-        stone: { value: scan("concrete_floor_02_diff_1k.jpg") },
-        wall: { value: scan("rough_plaster_03_diff_1k.jpg") },
+        grain: { value: terraceScan("wood_table_001_diff_1k.jpg") },
+        stone: { value: terraceScan("concrete_floor_02_diff_1k.jpg") },
+        wall: { value: terraceScan("rough_plaster_03_diff_1k.jpg") },
       },
     });
     for (const { mesh, attr, matrices, tint } of this.batch.values()) {
@@ -410,6 +429,28 @@ export class Room {
     this.lamps.length = 0;
     this.contacts.length = 0;
     return this;
+  }
+  // The banquet shares its plates and chair trim across six tables. Cull
+  // cells of the large static batches without splitting them into more draws.
+  detailView() {
+    const slices: ReturnType<typeof sliceInstances>[] = [];
+    this.root.updateWorldMatrix(true, true);
+    for (const mesh of this.root.children) {
+      if (!(mesh instanceof T.InstancedMesh) || !mesh.geometry.hasAttribute("kind")) continue;
+      const triangles = (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) / 3;
+      if (triangles * mesh.count > 40000) slices.push(sliceInstances(mesh, ["kind"], 2.36));
+    }
+    const clip = new T.Matrix4();
+    const view = new T.Frustum();
+    return (camera?: T.Camera) => {
+      if (camera) {
+        view.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+        // The vertex shader lowers the ceiling. Include the entire sweep
+        // between the baked position and the current displaced position.
+        for (const plane of view.planes) plane.constant += Math.max(0, -plane.normal.y * this.mood.drop.value);
+      }
+      for (const update of slices) update(camera ? view : null);
+    };
   }
   draw(h: AfterHours, t: number) {
     const shift = h.inside && !h.end && this.origin === hallX;

@@ -3,7 +3,7 @@ import { shore } from "./wharf";
 import { workFloor, hoursBounds } from "./hoursFloor";
 import { exitZ, hallX } from "./afterHours";
 import { loopGate } from "./datePlan";
-import { loopView } from "./loopView";
+import { loopBuffer, loopView } from "./loopView";
 import type { Camera, WebGLRenderer } from "three";
 import { dateCollisions, setDateGates, type DateSceneState, riverX } from "./datePlan";
 import { Kit } from "./dateKit";
@@ -56,22 +56,31 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
     floors.push(workFloor(n));
     yield 0.497 + 0.014 * n;
   }
-  const inward = camera && renderer ? loopView(camera, renderer, { x: riverX, z: loopGate }) : null;
-  const outward = camera && renderer ? loopView(camera, renderer, { x: hallX, z: exitZ }, 3.41) : null;
+  const banquetView = camera && floors[2].detailView();
+  const buffer = camera && renderer ? loopBuffer() : undefined;
+  function door(x: number, z: number, width?: number) {
+    return camera && renderer ? loopView(camera, renderer, { x, z }, width, buffer) : null;
+  }
+  const inward = door(riverX, loopGate);
+  const outward = door(hallX, exitZ, 3.41);
   const dock = yield* wharfView();
-  const afterMovie = camera && renderer ? loopView(camera, renderer, { x: shore, z: exitZ }, 3.41) : null;
+  const afterMovie = door(shore, exitZ, 3.41);
   yield 0.536;
   let last = -1;
   return (clock, state, viewer) => {
     kit.root.visible = !viewer || Math.abs(viewer.x - riverX) < 40;
+    // Hide every sampler before drawing the destination into their shared texture.
     inward?.();
     outward?.();
     afterMovie?.();
     const h = state.hours;
     const w = state.wharf;
+    const onTerrace = !h?.inside && !w?.active;
+    const inFilm = h?.end && h.film >= 1.41;
     dock.root.visible = !!w?.active;
-    floors.forEach((k, i) => { k.root.visible = !!h?.inside && (!h.end || h.film < 1.41) && i === state.round; });
-    if (h?.end && h.film >= 1.41) return;
+    floors.forEach((k, i) => { k.root.visible = !!h?.inside && !inFilm && i === state.round; });
+    if (inFilm || (onTerrace && !state.open)) buffer?.dispose();
+    if (inFilm) return;
     const floor = floors[state.round];
     const previewStreet = (next:number, round:number) => () => {
       show(next, false);
@@ -81,9 +90,9 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
     if (w?.active && h) {
       dock.draw(h, w, clock);
       if (w.open > 0.67 && viewer && viewer.z > 19) afterMovie?.(kit.root, riverX, 50.35, previewStreet(50.35, 2));
-    }
-    if (h?.inside) {
+    } else if (h?.inside) {
       floor.draw(h, clock);
+      if (state.round === 2) banquetView?.(camera);
       if (h.open > 0.67 && h.unlocked && viewer && viewer.z > 15.46) {
         if (state.round === 2 && w)outward?.(dock.root, shore, 0.5, () => dock.draw(h, w, clock));
         else outward?.(kit.root, riverX, 0.5, previewStreet(0.5, Math.min(2, state.round + 1)));
@@ -98,7 +107,12 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
     show(viewer?.z ?? 25, state.open);
     setDateGates(state);
     moveMood(kit.mood, clock, state, dt);
-    if (state.open && h)inward?.(floor.root, hallX, 0.5, () => floor.draw(h, clock));
+    if (onTerrace && state.open && h) inward?.(floor.root, hallX, 0.5, () => {
+      // The doorway uses a separate oblique projection, not the last
+      // camera from inside the hall. Restore the full set on a replay.
+      if (state.round === 2) banquetView?.();
+      floor.draw(h, clock);
+    });
     for (const update of kit.actions)update(clock, dt, state.round, state.chase, state.kind, state.open, state.canLeave);
   };
 }

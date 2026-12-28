@@ -1,6 +1,8 @@
 import { brush, random, type Page } from "./dateReelPaint";
 import { glide, type Water } from "./wharfFilmHarbour";
 import { enamel } from "./wharfFilmBowl";
+import { seatedShadow } from "./wharfFilmShadow";
+import type { WharfShadow } from "./wharf";
 
 function seat(c: Page, x: number, y: number, s: number) {
   const { box, line, oval, gradient, polygon } = brush(c);
@@ -265,7 +267,7 @@ function shade(c: Page, t: number) {
   c.restore();
 }
 
-export function evening(c: Page, t: number, river: Water) {
+export function evening(c: Page, t: number, river: Water, shadow?: WharfShadow) {
   const out = glide(t, 0.18, 6.62);
   const zoom = 2.08 - 1.08 * out;
   c.save();
@@ -284,6 +286,7 @@ export function evening(c: Page, t: number, river: Water) {
   line("#532e3c", 7, 0, 391, 1280, 391);
   line("#e29d6a", 2, 0, 388, 1280, 388);
   seat(c, 352, 484, 1.046);
+  if (shadow?.seat) seatedShadow(c, shadow, t);
   shade(c, t);
   worker(c, t);
   woman(c, t);

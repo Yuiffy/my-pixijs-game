@@ -1,5 +1,6 @@
 import { InsideSectors } from "./insideSight";
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import {
   box,
   fixed,
@@ -85,6 +86,8 @@ function coach(pages: Pages) {
       }
     }
   }
+  // All of the route cards share the same set of four strips.
+  ownResources(cards[0], ...maps.map(material => material.map!));
   const sway = straps(grips);
   for (const x of seats) light(x, base + 2.81, 75, 0xd7e7f2, 2.45);
   const screens = trainScreens(pages);
@@ -97,8 +100,7 @@ function coach(pages: Pages) {
     if (!active) return;
     passage(p);
     folio(p);
-    screens(p);
-    const stage = p.lineRide.fold > 0.655 ? 0 : p.lineRide.chapter;
+    const stage = screens(p);
     if (stage !== showing) {
       showing = stage;
       for (const sign of cards) sign.material = maps[stage];

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { half, paint, pi } from "./art";
 import { hand } from "./dawnHands";
+import { ownResources } from "./firstFrame";
 import { furnishing } from "./reunionFurniture";
 import { ease, flare, pool, sheet, type Palette, type SetTick } from "./pressureSetKit";
 
@@ -87,6 +88,7 @@ function hall(p: Palette) {
       c.font = "bold 48px Microsoft YaHei";
       c.fillText(`请  ${number}  号  就诊`, w / 2, 71);
     }));
+  ownResources(p.root, ...display);
   const sign = sheet(p.root, display[0], 0.13, 1.78, 1.803, 1.212, 0.271, pi);
   return (t: number) => {
     sign.map = display[Number(t >= 10.585)];

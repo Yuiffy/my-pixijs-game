@@ -201,6 +201,21 @@ module.exports = async function takeEvening(i, tools) {
     await shot(`${target}Title`);
     const expected = { loan: "第三百六十期", loop: "这个男孩，你见一下", rest: "自然醒" };
     assert.equal((await page.locator("h1").textContent()).trim(), expected[target]);
+    const { kept } = s.story.hours;
+    const missed = kept.indexOf(false);
+    const earliest = missed < 0 ? 2 : missed;
+    const replay = s.replay >= 0 || !!s.shortcut;
+    const controls = await page.locator("nav button").allTextContents();
+    const rewindLabel = earliest === 2 ? "重回春茗阁" : `从${["设计部", "样板间"][earliest]}${replay ? "重温" : "重走"}`;
+    assert.equal(await page.locator("#restart-night").textContent(), rewindLabel);
+    assert.equal(controls.filter(text => text === "重回春茗阁").length, 1);
+    assert.equal(await page.locator("#retry-tonight").count(), Number(earliest < 2));
+    if (earliest < 2) {
+      assert.deepEqual(controls.slice(0, 3), ["回到连廊", "重回春茗阁", rewindLabel]);
+      const notice = await page.locator("#save-note").textContent();
+      assert.match(notice, replay ? /不影响主线存档/ : /覆盖后续进度|重置本页后续进度/);
+      assert.equal(notice.includes("剪片、放映各要一晚"), !kept[0] && !kept[1]);
+    }
     if (target === "loan") {
       const note = await page.locator("#desc").textContent();
       assert.match(note, s.story.hours.reserved ? /小宁陪我来的/ : /没去复诊/);
@@ -244,19 +259,22 @@ module.exports = async function takeEvening(i, tools) {
       await step(31700);
       assert.equal((await state()).mode, "end");
       assert.equal((await shift()).ending, "rest");
-      await page.locator("#restart-night").click();
+      // CHECK_RETURN=tonight changes just the seat card, even when a prior
+      // evening can be revisited. The original button still rewinds further.
+      const tonight = process.env.CHECK_RETURN === "tonight" && earliest < 2;
+      const from = tonight ? 2 : earliest;
+      await page.locator(tonight ? "#retry-tonight" : "#restart-night").click();
       await step(97);
       const rewind = (await state()).story;
-      let from = s.story.hours.kept.indexOf(false);
-      if (from < 0) from = 2;
       assert.equal(rewind.round, from);
       assert.equal(rewind.shift.stage, "entry");
       if (from < 2) assert(!rewind.hours.reserved);
+      else assert.equal(rewind.hours.reserved, s.story.hours.reserved);
       assert.deepEqual(
         rewind.hours.kept,
         s.story.hours.kept.map((r, j) => (j < from ? r : null)),
       );
-      assert.deepEqual(rewind.meetings, s.story.meetings);
+      assert.deepEqual(rewind.meetings, s.story.meetings.map((answer, index) => (index <= from ? answer : null)));
       assert(!rewind.messages.includes("forkMom"));
       assert(!rewind.messages.includes("quietMom"));
       if (from < 2) assert(!rewind.messages.includes("three"));

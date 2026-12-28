@@ -1,6 +1,7 @@
 import type * as T from "three";
 import { clamp, gauss, mix, smooth } from "./castBody";
 import { dinnerRig } from "./pressureCastRig";
+import { setCastGeometry } from "./firstFrame";
 import type { PressureFrame } from "./pressureFrame";
 
 const between = (t: number, start: number, stop: number, edge: number) => smooth((t - start) / edge) * smooth((stop - t) / edge);
@@ -157,7 +158,7 @@ function atTable(root: T.Group, mother: boolean) {
     }
     r.sync();
     contact();
-    view.mesh.geometry = levels[range > 4.3 ? 1 : 0];
+    setCastGeometry(view.mesh, levels[range > 4.3 ? 1 : 0]);
     view.act.set(t, 0, 0.024 * intensity, 1);
     view.lamp.set(1.08 - 0.15 * age, 0.89 - 0.14 * age, 0.765 - 0.082 * age);
   };

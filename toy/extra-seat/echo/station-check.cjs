@@ -67,6 +67,18 @@ module.exports = async ({ page, state, step, start, press, look, go, toward, sho
   const prior = await stored();
   assert(first !== stock && JSON.parse(prior).walk.print === first);
   await openAlbum(first);
+  await press("PageUp");
+  assert.equal((await state()).walk.album, 1);
+  await shot("firstPage");
+  await press("PageDown");
+  assert.equal((await state()).walk.album, 2);
+  assert((await image("picture-print")) === first);
+  await shot("secondPage");
+  await press("p");
+  assert.match(await page.locator("#desc").innerText(), /PgUp.*PgDn/);
+  await press("PageUp");
+  assert.equal((await state()).walk.album, 2);
+  await start("resume");
   await press("Tab");
 
   await press("Escape");

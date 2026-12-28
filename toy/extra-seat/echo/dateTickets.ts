@@ -1,4 +1,5 @@
 import * as T from "three";
+import { carryOnTerrace } from "./firstFrame";
 import { ticketTip, ticketReady } from "./castDateAct";
 import { printedSeat, ticketHeight, ticketWidth } from "./dateTicketsPaper";
 import { ticketHands } from "./dateTicketsHand";
@@ -63,7 +64,7 @@ export function dateTickets(camera: T.Camera) {
   root.visible = false;
   // Keep the foreground clear of the real counter and nearby flower wall.
   root.scale.setScalar(0.46);
-  camera.add(root);
+  carryOnTerrace(camera, root);
   let hands: ReturnType<typeof props> | undefined;
   const morning = new T.Group();
   morning.scale.setScalar(0.46);
@@ -71,6 +72,10 @@ export function dateTickets(camera: T.Camera) {
   let again: ReturnType<typeof props> | undefined;
   const face = new T.Vector3();
   const guest = new T.Vector3();
+  const corner = new T.Vector3();
+  const wrist = new T.Quaternion();
+  const angle = new T.Euler();
+  const inverse = new T.Quaternion();
   let pausedAt = -1;
   let scaleAtPause = 0;
   let chinAtPause = 0;
@@ -79,9 +84,8 @@ export function dateTickets(camera: T.Camera) {
     const b = s.before;
     morning.visible = p.echoes.meal.saturday.lift > 0 && p.mode === "play";
     if (morning.visible) atHome(camera, p, again ??= props(morning, true));
-    root.visible =
-      s.chapter === "date" && (s.round === 1 || s.round === 2) && !s.chase && !s.phone && b.slip > 0;
-    if (!root.visible) return;
+    root.visible = false;
+    if (s.chapter !== "date" || !s.carrying || s.round === 0 || s.chase || (s.round === 1 && !b.slip)) return;
 
     const chen = s.round === 2;
     const taking = chen && b.phase === "receive";
@@ -96,11 +100,17 @@ export function dateTickets(camera: T.Camera) {
           : returned
             ? ease(age, 0.89, 1.82)
             : 0;
-    const down = 1 - ease(b.slip, 0, 1) * (1 - away);
-    if (down >= 0.9999) {
-      root.visible = false;
-      return;
-    }
+    // Before Zhou takes the ticket the invitation is already in Chen's
+    // fingers. Use the same two pieces of paper on the way back to her lap.
+    const anchored = chen && ticketReady() && Math.hypot(p.x - s.seat.x, p.z - s.seat.z) < 8;
+    const handoff = taking ? 1 - ease(age, 0.037, 0.56)
+      : returned && b.phase === "farewell" ? away : Number(!b.slip);
+    const inHand = anchored ? handoff : 0;
+    if (s.phone && inHand < 1) return;
+    const down = (1 - ease(b.slip, 0, 1) * (1 - away)) * (1 - inHand);
+    if (down >= 0.9999) return;
+    root.visible = true;
+    if (inHand) inverse.setFromRotationMatrix(camera.matrixWorldInverse);
     hands ??= props(root);
 
     const projection = camera.projectionMatrix.elements;
@@ -161,8 +171,10 @@ export function dateTickets(camera: T.Camera) {
       const depth = (ticketWidth * focal) / width;
       const nearX = (0.222 + (left ? 0.038 * right : 0) - close * 0.158) * side * fit;
       const nearY = 0.713 + lag * 0.32 + 0.024 * afterNo;
-      const toward = atX + side * (left ? 0.108 : 0.099) * fit;
-      const farY = atY + width * paperRatio * 0.387 + lag * 0.28;
+      // Chen's thumb stays on 08. Its near corner overlaps her fingertip
+      // even as the wrist moves and the paper turns towards the viewer.
+      const toward = atX + side * (other ? 0.094 : 0.099) * fit;
+      const farY = atY + width * paperRatio * 0.387 + lag * 0.22;
       const x = lerp(nearX, toward, send) + side * (0.019 * arc + 0.041 * withdraw) * fit + wobble;
       const y =
         Math.max(0.496 + low + 0.098, lerp(nearY, farY, send) - arc * 0.018 + low) +
@@ -181,7 +193,19 @@ export function dateTickets(camera: T.Camera) {
           3 * wobble,
         "YXZ",
       );
-      sheet.morphTargetInfluences![0] = 0.13 + 0.45 * arc + 0.29 * withdraw + 0.12 * afterNo;
+      grip.scale.setScalar(1);
+      if (inHand) {
+        // The two depths can be metres apart. Blend the screen position
+        // uniformly while keeping the far end fixed to her moving fingertip.
+        wrist.setFromEuler(angle.set(-1.29, s.seat.yaw, -side * 0.154, "YXZ")).premultiply(inverse);
+        corner.set(side * 0.061, -0.018, left ? -0.004 : 0.001).applyQuaternion(wrist).add(guest);
+        const near = distance * root.scale.x;
+        const mix = (inHand * near) / lerp(Math.max(0.05, -corner.z), near, inHand);
+        grip.position.lerp(corner.multiplyScalar(1 / root.scale.x), mix);
+        grip.quaternion.slerp(wrist, inHand);
+        grip.scale.setScalar(lerp(1, 1 / root.scale.x, mix));
+      }
+      sheet.morphTargetInfluences![0] = lerp(0.13 + 0.45 * arc + 0.29 * withdraw + 0.12 * afterNo, 0.23, inHand);
       // Push progress is the sole clock while Zhou hesitates. Releasing
       // E stops both the sheet and the fingers, including the small bend.
       const letGo = left ? 0 : taking ? 1 - ease(age, 0.31, 0.96) : returned ? ease(age, 0.13, 0.76) : 0;
@@ -192,9 +216,9 @@ export function dateTickets(camera: T.Camera) {
           : returned
             ? ease(age, 0, 0.32)
             : send * 0.12;
-      const shine = !left && p.glint && b.slip > 0.97 && b.near(p) ? p.glint : 0;
-      press(other ? 0 : 1 - release, shine);
-      palm.visible = !other && letGo < 0.997;
+      const shine = !left && p.glint && (b.slip > 0.97 || inHand === 1) && b.near(p) ? p.glint : 0;
+      press(other ? 0 : (1 - release) * (1 - inHand), shine);
+      palm.visible = !other && letGo < 0.997 && inHand < 1;
       if (palm.visible) {
         palm.position.set(
           side * ((left ? 0.056 : 0.053) + 0.039 * letGo),

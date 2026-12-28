@@ -13,10 +13,26 @@ export type DateSceneState = {
   wharf?:import("./wharf").Wharf;
   round: number;
   chase: boolean;
+  posterEntrance?: boolean;
+  backEntrance?: boolean;
   kind: boolean;
   open: boolean;
   canLeave?: boolean;
 };
+
+// The first table faces the "双人套餐" sign across the terrace. Its back
+// hides the figure until she steps out into the open, beside the café.
+export const posterEntrance = {
+  behind: face(19.5, 10.68, 0),
+  clear: at(19.5, 12.62),
+  tableSide: at(1.05, 12.68),
+};
+const entrances = [face(0, 30), face(11.5, 43.45), face(-11.5, 35.86)];
+const backEntrance = face(0, 5, 0);
+export function chargeOrigin(state: DateSceneState) {
+  if (state.backEntrance) return backEntrance;
+  return state.posterEntrance ? posterEntrance.behind : entrances[state.round] ?? entrances[0];
+}
 
 function promenade(side: number, outer = false) {
   const lane = side * (outer ? 19.5 : 11.5);
@@ -40,10 +56,10 @@ export const datePlan = {
   seat: face(2.15, 11.9),
   girl: face(0, 30),
   ghosts: [
-    face(0, 30),
+    entrances[0],
     face(-11.5, 32.8),
     face(11.5, 32.8),
-    face(0, 5, 0),
+    backEntrance,
     face(-19.5, 18, 0),
     face(19.5, 18, 0),
   ],
@@ -217,9 +233,10 @@ prop(-5.64, 75.7, 2.59, 2.5, 1.1, "party");
 prop(5.64, 75.7, 2.59, 2.5, 1.1, "party");
 
 export function dateCollisions() {
-  for (const seat of rendezvous.slice(1)) block(seat.x - 0.31, seat.x + 0.31, seat.z - 0.32, seat.z + 0.32, 0.887, "dateProp");
+  // The pursuer can pass behind the seated women, never through them.
+  for (const seat of rendezvous) block(seat.x - 0.31, seat.x + 0.31, seat.z - 0.32, seat.z + 0.32, 0.887, "dateProp");
   block(riverX - 14.431, riverX - 13.831, 24.841, 25.441, 0.741, "dateProp");
-  // Keep the occupied chair clear so the woman can stand up and lead the way.
+  // Leave Lin Yu's chair at the final table clear so she can stand up.
   for (const z of [10.1, 55.1]) block(riverX + 1.892, riverX + 2.408, z - 0.291, z + 0.249, 0.875, "dateProp");
   for (const s of [-1, 1]) for (const z of [6.02, 14.56]) block(
         riverX + s * 3.17 - 0.085,

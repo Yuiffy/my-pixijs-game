@@ -1,5 +1,6 @@
 import * as T from "three";
 import { paint, pi } from "./art";
+import { ownResources } from "./firstFrame";
 import { type Room, steel, cloth, oak } from "./hoursKit";
 import { projection, type Wharf } from "./wharf";
 import { wharfFilm } from "./wharfFilm";
@@ -86,7 +87,9 @@ function welcome() {
   });
 }
 export function wharfScreen(k: Room) {
-  const film = wharfFilm();
+  const title = welcome();
+  let develop = wharfFilm();
+  let film: ReturnType<typeof develop.next> | undefined;
   const { w, h, y, z } = projection;
   const uniforms = {
     t: { value: 0 },
@@ -95,11 +98,21 @@ export function wharfScreen(k: Room) {
     dust: { value: 0 },
     glint: { value: 0 },
     draw: { value: 0 },
-    title: { value: welcome() },
-    strip: { value: film.map },
+    title: { value: title },
+    strip: { value: title },
     target: { value: new T.Vector2() },
     miss: { value: new T.Vector2() },
   };
+  ownResources(k.root, {
+    dispose() {
+      // The room releases both textures. Drop the backing sheets too,
+      // even if the player left halfway through preparing the harbour.
+      if (!film) return;
+      uniforms.strip.value = title;
+      film = undefined;
+      develop = wharfFilm();
+    },
+  });
   const panel = new T.Mesh(
     new T.PlaneGeometry(w, h, 32, 4),
     new T.ShaderMaterial({
@@ -161,9 +174,17 @@ export function wharfScreen(k: Room) {
     uniforms.turn.value = Math.min(a.joined, 1);
     uniforms.glint.value = a.glint;
     const screen = a.fixing ? 1 : a.running ? 2 : 0;
+    // The first doorway preview and the walk to the projector give us
+    // several frames. A save inside the splice or film needs its shot now.
+    if (!film?.done) {
+      do {
+        film = develop.next();
+      } while (screen && !film.done);
+      if (film.done) uniforms.strip.value = film.value.map;
+    }
     uniforms.draw.value = screen;
-    if (screen) {
-      film.frame(a.fixing ? (a.joined ? 0.745 : 0.154) : a.progress, t);
+    if (screen && film.done) {
+      film.value.frame(a.fixing ? (a.joined ? 0.745 : 0.154) : a.progress, t, a.running ? a.shadow : undefined);
       uniforms.target.value.set(a.target.x, a.target.y);
       uniforms.miss.value.set(a.aim.x - a.target.x, a.aim.y - a.target.y);
       uniforms.dust.value = a.ready ? 1 : 0;

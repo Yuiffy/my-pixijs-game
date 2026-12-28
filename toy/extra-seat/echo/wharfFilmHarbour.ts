@@ -9,7 +9,7 @@ export type Water = (c: Page, t: number, evening?: number) => void;
 
 // The skyline, bridge and warehouse lights stay registered across the cut.
 // Only the colour of the sky and the channels in the water change.
-function waterfront(late: boolean) {
+function* waterfront(late: boolean) {
   const c = sheet(1380, 758);
   const { box, line, oval, gradient, glow, polygon } = brush(c);
   const r = random(1987);
@@ -90,7 +90,10 @@ function waterfront(late: boolean) {
   box(ink, 0, 320, 1380, 19);
   for (let i = 0; i < 96; i++) box(late ? "#ffc06fd4" : "#ffd979a1", r() * 1380, 311 + r() * 13, 1 + r() * 5, 2);
   box(gradient(0, 335, 0, 752, ...water), 0, 334, 1380, 424);
+  // Keep the random stream and brush order intact across the two passes.
+  yield;
   for (let i = 0; i < 6400; i++) {
+    if (i === 3200) yield;
     const x = r() * 1380;
     const q = r() ** 1.77;
     box(
@@ -358,11 +361,14 @@ function quay() {
   return c.canvas;
 }
 
-export function harbour() {
-  const early = waterfront(false);
-  const late = waterfront(true);
+export function* harbour() {
+  const early = yield* waterfront(false);
+  yield;
+  const late = yield* waterfront(true);
+  yield;
   const folds = cloud();
   const ship = vessel();
+  yield;
   const deck = quay();
   const river: Water = (c, t, evening = 0) => {
     c.save();

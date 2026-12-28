@@ -1,4 +1,5 @@
 import * as T from "three";
+import { releaseRoom } from "./firstFrame";
 import type { LightEdge } from "./lightEdge";
 import { cafeOrder, cafeRack, coffeeTables } from "./coffeePlan";
 import { coffeeRoom } from "./coffeeRoom";
@@ -89,7 +90,10 @@ export function coffeeView(renderer: T.WebGLRenderer) {
   const guests = coffeeCast(scene);
   const show = coffeeTray(scene);
   const glass = coffeeGlass(scene, camera);
-  return (g: CoffeeChapter, light: LightEdge) => {
+  // Only the set belongs to this chapter. LightEdge attaches its shared
+  // mesh after construction, when the first interaction appears.
+  const set = scene.children.slice();
+  function draw(g: CoffeeChapter, light: LightEdge) {
     const { stage, time, warmth, door, scare, taken, served, clink, sway } = g;
     const seat = stage > 0 ? g.seat : -1;
     frameCamera(camera, g);
@@ -113,5 +117,6 @@ export function coffeeView(renderer: T.WebGLRenderer) {
     renderer.info.reset();
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
-  };
+  }
+  return Object.assign(draw, { rest: () => releaseRoom(...set) });
 }

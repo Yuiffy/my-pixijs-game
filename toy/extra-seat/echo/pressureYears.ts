@@ -6,12 +6,13 @@ import { pictureAtHome, witness } from "./weddingKin";
 import type { Play } from "./play";
 import type { PressureFrame } from "./pressureFrame";
 import {
-  age, atDoor, endLength, endLines, filmSounds, mouth, names, openVisit, say,
+  age, atDoor, endLength, endLines, familyDoor, filmSounds, mouth, names, openVisit, say,
   type Break, type Cue, type Visit, type Year, type YearSave,
 } from "./pressureBook";
 import { actions, closest, moveInRoom, onLine, props, type ObjectId } from "./pressurePlan";
 
 const bellLength = 3.82;
+const listenFor = 1.03;
 const invitation = say("dad", "yrSeventhA");
 const question = say("dad", "yrSeventhB");
 const pickUp = 5;
@@ -28,7 +29,10 @@ export function enterYears(p: Play, data: YearSave) {
   p.keys.clear();
   p.listening = false;
   p.story.phone = false;
-  p.story.line = null;
+  // A runner can catch the tail of Mom's call at the door. Keep the
+  // original audio object on this crossing only, never on a visit retry.
+  const entering = p.stage === 7 && p.z > familyDoor && !p.years && data.past.length < 3;
+  if (!entering || p.story.line?.id !== "dinner") p.story.line = null;
   p.hunter.state = "idle";
   p.focus = 0;
   p.rings = [];
@@ -95,10 +99,12 @@ export class FamilyYears {
   speaking = 0;
   cue: Cue | null = null;
   private queue: Cue[] = [];
+  private readonly firstAtTable?: Cue;
   get nextVoice() { return this.carry[0] ?? this.queue[0]?.id; }
   private heard = new Set<Cue["id"]>();
   finished(id: Cue["id"]) { return this.heard.has(id); }
   private ringAt = -1;
+  private answeredCall = -1;
   private visual = 0;
   private delay = 0.4;
   private cueAt = 0;
@@ -122,6 +128,14 @@ export class FamilyYears {
     this.contact = witness(p.side.visit.helper);
     this.savedPay = p.items.has(6) || p.items.has(3);
     this.queue = openVisit(p, this.year, past);
+    if (p.story.line?.id === "dinner") {
+      // The first remark would normally be playing before E is available.
+      // An early interaction still works and gets its reply just after it.
+      [this.firstAtTable] = this.queue;
+      this.cue = say("mom", "dinner");
+      this.cueAt = p.story.line.start;
+      this.speaking = p.clock - this.cueAt;
+    }
     this.heat = this.year * 0.23;
   }
   // The trip uses the same clock as the conversation left at the exit.
@@ -148,10 +162,11 @@ export class FamilyYears {
   get busy() { return !!this.closing || this.time < 0.87 || !!this.ending; }
   get near() { return closest(this.p, actions(this)); }
   get fromOutside() { return this.time < 1.14 && !this.ending; }
+  private get callIndex() { return Math.floor((this.time - this.ringAt) / bellLength); }
+  get awaitingCall() { return this.ringAt >= 0 && this.callIndex === this.answeredCall; }
   get ring(): number {
-    if (this.ringAt < 0 || this.resolved || this.busy) return 0;
-    const index = Math.floor((this.time - this.ringAt) / bellLength);
-    return index % 2 === 0 && this.missed < 2 ? 3 : 2;
+    if (this.ringAt < 0 || this.resolved || this.busy || this.awaitingCall) return 0;
+    return this.callIndex % 2 === 0 && this.missed < 2 ? 3 : 2;
   }
   get burst() { return (this.time - this.ringAt) % bellLength; }
   get count() {
@@ -165,7 +180,7 @@ export class FamilyYears {
     return this.year === 2 && this.agreedAt >= 0 ? clamp((this.time - this.agreedAt - 1.94) / 1.36) : 0;
   }
   get ringReady() {
-    return this.ring > 0 && this.burst > 1.03 && this.burst < bellLength - 0.03;
+    return this.ring > 0 && this.burst > listenFor && this.burst < bellLength - 0.03;
   }
   get task(): ObjectId | "" {
     if (this.busy || this.ledger) return "";
@@ -213,6 +228,12 @@ export class FamilyYears {
   }
   private line(cue: Cue | null) {
     const { p } = this;
+    if (cue?.id === "yrAunt01") {
+      // A family exchange can outlast this call. Only a reply that
+      // actually starts needs time to finish before the next ring.
+      if (!this.awaitingCall) return;
+      this.ringAt += Math.max(0, this.burst + cue.length + 0.15 - bellLength);
+    }
     if (cue && cue === this.sendAway) {
       this.agreedAt = this.time;
       this.sendAway = null;
@@ -227,8 +248,16 @@ export class FamilyYears {
   private respond(first: Cue, ...later: Cue[]) {
     // Fast hands shouldn't cut off a voice, or skip the discovery that
     // makes the next call necessary. Drop directions that no longer apply.
-    const discoveries = this.queue.filter(cue => ["yrMe07", "yrMe08", "yrMe11", "yrMe15", "yrMe09", "yrCaller03", "yrPinned", "yrSavedBoots"].includes(cue.id));
+    const discoveries = this.queue.filter(cue => cue === this.firstAtTable ||
+      ["yrMe07", "yrMe08", "yrMe11", "yrMe15", "yrMe09", "yrCaller03", "yrPinned", "yrSavedBoots"].includes(cue.id));
+    const reply = this.queue.find(cue => cue.id === "yrDad07" || cue.id === "yrDad08");
     this.queue = [...discoveries, first, ...later];
+    if (reply && !this.resolved) {
+      // Let Dad answer the question about his signature. A line already
+      // playing is out of the queue, and a call for help takes precedence.
+      const signature = this.queue.findIndex(cue => cue.id === "yrMe15");
+      this.queue.splice(this.read ? signature + 1 : this.queue.length, 0, reply);
+    }
     if (this.cue) {
       this.delay = 0.14;
       return;
@@ -262,12 +291,19 @@ export class FamilyYears {
     this.p.sound("porcelain", { x: 0, z: 0.18 });
   }
   private answer() {
-    if (this.ring !== 2 || !this.ringReady) {
-      if (this.ringReady) {
-        this.missed++;
-        this.p.sound("cafeStrike");
-        this.respond(say("aunt", "yrAunt01"));
-      } else this.p.flash("先让它响完。", 1.42);
+    if (!this.ringReady) {
+      if (this.burst < listenFor) this.p.flash("先让它响完。", listenFor - this.burst);
+      return;
+    }
+    // Picking up the landline stops only the message on the mobile.
+    if (this.cue?.id === "yrCaller02") this.line(null);
+    if (this.ring !== 2) {
+      // Only a new call can count as a second mistake or a different caller.
+      this.answeredCall = this.callIndex;
+      this.visual = 0;
+      this.missed++;
+      this.p.sound("cafeStrike");
+      this.respond(say("aunt", "yrAunt01"));
       return;
     }
     this.p.sound("phoneTap");
@@ -491,7 +527,7 @@ export class FamilyYears {
   private phone(dt: number) {
     this.visual = Math.max(0, this.visual - dt * 4.73);
     if (!this.ring) return;
-    const pick = Math.floor((this.time - this.ringAt) / bellLength) * 4 + this.count;
+    const pick = this.callIndex * 4 + this.count;
     if (pick === this.times) return;
     this.times = pick;
     this.visual = 1;
@@ -524,7 +560,8 @@ export class FamilyYears {
     if (this.travel) {
       const { story } = p;
       this.travel += dt;
-      if (story.line && p.clock - story.line.start > lines[story.line.id].seconds + 0.24) story.line = null;
+      const finished = story.line && p.clock - story.line.start > lines[story.line.id].seconds + 0.24;
+      if (finished) story.line = null;
       if (!story.line && this.carry.length) story.say(p, this.carry.shift()!);
       if (!story.line && this.travel > this.travelDuration) {
         this.travel = 0;
@@ -534,7 +571,7 @@ export class FamilyYears {
         // Rewinding this dinner should keep the texts heard on board.
         if (this.year < 2) bankDeparture(p, this.year === 0 ? 0 : 1);
         p.save();
-      }
+      } else if (finished) p.save();
       return;
     }
     this.time += dt;
@@ -621,10 +658,13 @@ export class FamilyYears {
     }
     if (!this.rolling) this.line(null);
   }
-  get caption() {
+  get speaker() {
     if (!this.cue) return "";
-    const speaker = this.ending === "school" && this.cue.by === "coach" ? "教官" : names[this.cue.by];
-    return `${speaker}\u3000${this.cue.text}`;
+    if (this.cue.id === "yrCaller02") return "手机语音";
+    return this.ending === "school" && this.cue.by === "coach" ? "教官" : names[this.cue.by];
+  }
+  get caption() {
+    return this.cue ? `${this.speaker}\u3000${this.cue.text}` : "";
   }
   snapshot() {
     const targets = actions(this);

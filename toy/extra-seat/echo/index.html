@@ -68,6 +68,14 @@
         text-shadow:none;
       }
       #first-view:not([hidden]) ~ #overlay nav button {box-shadow:none;text-shadow:none}
+      #save-note {
+        margin-top:.68rem;
+        color:#ffd3a3;
+        font:clamp(12px,1vw,15px)/1.55 "Microsoft YaHei",sans-serif;
+        max-width:min(83vw,42em);
+        text-shadow:0 1px 3px #171007;
+      }
+      #overlay:has(#save-note:not([hidden])) {overflow-y:auto;justify-content:safe center}
       #kicker {
         font: 13px "Microsoft YaHei";
         color: #c9dedb;
@@ -179,6 +187,7 @@
           monospace;
       }
       #game {
+        --phone-width:clamp(272px,23vw,394px);
         text-shadow:
           0 2px 4px #000,
           0 0 12px #000;
@@ -243,10 +252,43 @@
       }
       #trace:not(:empty) + #help { visibility:hidden }
       #game:has(#phone:not([hidden])) :is(#help,#cmd,#aimer,#info,#money) { display:none }
-      #game:has(#phone:not([hidden])) #trace {
+      #captions {display:contents}
+      /* Stack field dialogue and object feedback clear of the raised phone. */
+      #game:has(#phone:not([hidden])) #captions {
+        display:flex;
+        flex-direction:column-reverse;
+        align-items:center;
+        gap:.56em;
+        position:absolute;
         left:3vw;
-        width:calc(90vw - clamp(272px,23vw,394px));
-        transform:translateY(-50%);
+        width:calc(90vw - var(--phone-width));
+        bottom:6vh;
+      }
+      #game:has(#phone:not([hidden])) #captions :is(#subtitle,#trace) {
+        position:static;
+        transform:none;
+        max-width:100%;
+        width:fit-content;
+        padding-inline:.62em;
+        text-wrap:balance;
+        overflow-wrap:anywhere;
+      }
+      #game:has(#phone:not([hidden])) #trace:empty {display:none}
+      @media(max-width:680px){
+        #game:has(#phone:not([hidden])) #captions :is(#subtitle,#trace) {
+          font-size:14px;
+          line-height:1.55;
+          letter-spacing:.035em;
+          padding-inline:0;
+        }
+      }
+      @media(max-width:460px){
+        #game:has(#phone:not([hidden])) #captions {
+          top:2.2vh;
+          bottom:auto;
+          width:94vw;
+        }
+        #game:has(#subtitle:not([hidden]),#trace:not(:empty)) #phone {max-height:64vh}
       }
       #info {
         top: 6%;
@@ -334,7 +376,7 @@
         text-align:center;
         letter-spacing:.07em;
         color:#fff6df;
-        text-shadow:0 2px 4px #050504,0 0 10px #000,0 0 22px #0f0706;
+        text-shadow:0 1px 2px #050504,0 0 5px #000,0 0 14px #0f0706;
         background:url("voice-shade.png") center / 100% 100%;
         padding:.36em 2.2em;
       }
@@ -351,7 +393,7 @@
       #message,#phone{
         position:absolute;
         right:3.2vw;
-        width:clamp(272px,23vw,394px);
+        width:var(--phone-width);
         background:#0a1719e8;
         text-shadow:none;
         font-size:clamp(13px,1vw,17px);
@@ -411,6 +453,24 @@
         transition:opacity .35s;
       }
       #phone header{justify-content:space-between;padding-bottom:.63em;border-bottom:1px solid #dae7db26}
+      #album-note {
+        display:flex;align-items:center;gap:.76em;padding:.56em .68em;margin:.66em 0 .34em;
+        background:#273739;border-radius:.48em;font-size:.82em;letter-spacing:.055em;color:#d7e5dd;
+      }
+      #album-note b{font:inherit;white-space:nowrap}
+      #album-note time{margin-left:auto;color:#adc2bd;font-size:.92em;letter-spacing:.04em}
+      #album-note kbd{font:inherit;line-height:1.3;border:1px solid #badaff56;border-radius:.23em;padding:0 .35em}
+      #album-note.fresh b{color:#ffe2b1}
+      #album-note.fresh b::before{content:"";display:inline-block;vertical-align:.14em;
+        width:.48em;height:.48em;border-radius:100%;background:#fd9668;margin-right:.5em}
+      @media(max-height:480px){
+        #phone{padding:.7em 1.1em;height:90vh}
+        #phone header{padding-bottom:.2em}
+        #album-note{margin:.32em 0 .2em;padding:.22em .5em}
+        #phone #phone-album{gap:.33em;padding-bottom:.44em}
+        #phone #phone-album span{font-size:.85em;padding:.32em .7em}
+        #phone footer#phone-use{padding-top:.38em}
+      }
       #family-text {
         font-size:.88em;line-height:1.61;margin-bottom:.24em;
         padding:0 .4em .65em;color:#e6e3cc;border-bottom:1px solid #dae7db26;
@@ -428,6 +488,7 @@
         border-radius:.65em;
       }
       #messages div.focus{background:#abe3b9;color:#0f231f}
+      #messages img{display:block;width:min(100%,34vh);height:auto;margin-top:.55em;border-radius:.36em}
       #messages div b{display:block;font-size:.82em;margin-bottom:.3em;}
       #phone footer{border-top:1px solid #dae7db26;padding-top:1em;text-align:center}
       nav{flex-wrap:wrap;max-width:91vw;gap:1em 1.7em}
@@ -476,10 +537,25 @@
         color: #e8e0c7;
       }
       #sensitivity + nav:has(#resume) {
+        position: relative;
+        isolation: isolate;
         flex-wrap: wrap;
         max-width: 88vw;
         row-gap: 4px;
         margin: 3vh 0;
+      }
+      /* The pale numbered tickets can sit directly behind the pause
+         controls. Keep the shade with the controls even when they wrap. */
+      #sensitivity + nav:has(#resume)::before {
+        content:"";
+        position:absolute;
+        pointer-events:none;
+        z-index:-1;
+        inset:-2.1em -2vw -1.2em -6vw;
+        background:url("voice-shade.png") center / 100% 100%;
+      }
+      #overlay:has(#resume) #sensitivity button {
+        text-shadow:0 1px 3px #001111, 0 0 6px #010808;
       }
       #mouse-range {
         flex: 1;
@@ -1065,6 +1141,91 @@
       @media(max-aspect-ratio:122/100) {
         #year-fade.calls:not([hidden]) ~ #year-forward {top:2vh;bottom:auto;left:auto;right:4vw}
       }
+      #new-night {
+        color:#f7efdb;
+        width:min(89vw,28em);
+        padding:clamp(1.45em,4.4vmin,2.2em);
+        box-sizing:border-box;
+        border:1px solid #ccba8a73;
+        box-shadow:0 1.4em 5em #0009;
+        background:linear-gradient(136deg,#1b3031,#0f2022 70%,#162423);
+        font:clamp(13px,min(1.28vw,1.94vh),18px) "Microsoft YaHei",sans-serif;
+      }
+      #new-night::backdrop {background:#030b0dc9}
+      #new-night header {display:flex;align-items:center;gap:1em;color:#ebc288;font-size:.89em;letter-spacing:.09em}
+      #new-night header::after {content:"";flex:1;border-top:1px solid #c6af7869}
+      #new-night h2 {font:normal 1.85em SimSun,serif;letter-spacing:.12em;margin:.64em 0 .35em}
+      #new-night p {color:#c4d4ca;line-height:1.8;margin:0}
+      #keep-print {
+        display:flex;align-items:center;gap:1.15em;color:#f1d6ac;text-decoration:none;
+        border-block:1px solid #ebd7ab33;padding:.92em .15em;margin:1.05em 0 0
+      }
+      #keep-print span {border-bottom:1px solid currentColor;padding-bottom:.28em}
+      #keep-print img {width:5.3em;aspect-ratio:1.5;object-fit:cover;border:3px solid #efe2c7;transform:rotate(-3deg);box-shadow:0 4px 12px #0007}
+      #new-night menu {margin:1.6em 0 0;padding:0;display:flex;align-items:center;gap:1.8em}
+      #new-night button {font:inherit;white-space:nowrap;padding:.76em 0;letter-spacing:.09em}
+      #new-night #keep-save {padding:.82em 1.3em;font-weight:bold}
+      #new-night #keep-save:is(:hover,:focus-visible) {color:#160f0b;background:#ffab74}
+      #new-night :is(button,a):focus-visible {outline:1px solid #f2ddaf;outline-offset:4px}
+      @media (max-height:420px) {
+        #new-night {padding:1.2em 1.6em}
+        #new-night h2 {margin:.36em 0 .2em}
+        #keep-print {padding:.53em .1em;margin-top:.65em}
+        #new-night menu {margin-top:.94em}
+      }
+      @media (max-width:540px) {
+        #kicker {font-size:12px;letter-spacing:.12em}
+        #kicker:before {width:1.6em;margin-right:.72em}
+        #new-night menu {gap:1.25em}
+      }
+      #side-stories {display:contents}
+      #side-stories button {box-shadow:none}
+      @media (min-width:980px) and (min-height:500px) {
+        #first-view:not([hidden]) ~ #overlay nav {max-width:min(67vw,46em)}
+      }
+      /* On a phone-sized or very short window the extra chapters belong
+         below the main actions. Leave the return point and title clear. */
+      @media (max-width:735px), (max-height:395px), (max-aspect-ratio:9/10) {
+        #overlay {
+          justify-content:safe center;
+          overflow-y:auto;
+          padding-block:4vh;
+          scrollbar-color:#cda886 #102020;
+        }
+        #first-view:not([hidden]) ~ #overlay {
+          background:linear-gradient(90deg,#061419e8,#0915178f 72%,#06141925),url("title-shade.png") center / 100% 100%;
+        }
+        #overlay>* {flex-shrink:0}
+        #overlay #stamp {display:none}
+        #overlay nav {width:84vw;gap:.4em 1.28em;font-size:13px;margin:2.5vh 0}
+        #overlay nav button {padding:.59em 0;letter-spacing:.09em}
+        #overlay nav button:first-child {padding:.7em 1.33em}
+        #overlay #desc {max-width:83vw;font-size:12px;line-height:1.7}
+        #overlay #side-stories:has(button:not([hidden])) {display:flex;gap:.8em;align-items:center;flex-wrap:wrap;margin:.26em 0 .7em}
+        #overlay #side-stories button {
+          position:static;min-width:auto;font:12px "Microsoft YaHei",sans-serif;letter-spacing:0;
+          padding:.68em .97em;gap:.36em;grid-template-columns:1fr 1em;box-shadow:none
+        }
+        #overlay #side-stories small {display:none}
+        #overlay #guide {order:1;line-height:1.82;font-size:11px}
+        #guide span:not(#pocket-keys) {min-width:6.74em;margin-right:.51em}
+      }
+      @media (max-width:380px) {
+        #overlay {padding-left:7vw}
+        #overlay #kicker {font-size:11px;letter-spacing:.08em}
+        #overlay nav {width:88vw;gap:.28em 1.08em}
+      }
+      /* The last shot leaves the phone to the right on desktop and above
+         the words in portrait. Keep the four calls visible after the cut. */
+      #overlay.early-wake nav {max-width:50vw;gap:.55em 1.4em}
+      @media (max-aspect-ratio:1/1) {
+        #overlay.early-wake:has(#replay-film) {
+          justify-content:safe flex-end;
+          padding-bottom:clamp(12px,5vh,64px);
+          background:linear-gradient(0deg,#020d12fa 12%,#021115e8 44%,#06141c00 65%);
+        }
+        #overlay.early-wake nav {max-width:87vw;gap:.33em 1.15em;margin:2vh 0}
+      }
     </style>
   </head>
   <body>
@@ -1138,16 +1299,19 @@
       <div id="aimer"></div>
       <div id="cmd"></div>
       <div id="money"><i></i><i></i><i></i></div>
-      <div id="trace"></div>
-      <div id="help"></div>
       <div id="marks"></div>
-      <div id="subtitle" hidden><span id="speaker"></span><span id="spoken"></span></div>
+      <div id="captions">
+        <div id="trace"></div>
+        <div id="help"></div>
+        <div id="subtitle" hidden><span id="speaker"></span><span id="spoken"></span></div>
+      </div>
       <aside id="message" hidden>
         <header><small id="channel">微信</small><strong id="from"></strong><i id="wave"></i><span id="seconds"></span></header>
         <div id="words"></div>
       </aside>
       <aside id="phone" hidden>
         <header><span>微信</span><strong id="contact"></strong><span id="current"></span></header>
+        <div id="album-note" hidden><kbd>T</kbd><b id="note-sender"></b><time id="note-time"></time></div>
         <section id="family-text" hidden><small id="family-from"></small><div id="family-words"></div></section>
         <div id="messages"></div>
         <section id="phone-album" hidden>
@@ -1215,6 +1379,7 @@
       <div id="kicker">广 州　/　除 夕　　18 : 17</div>
       <h1>添双筷子<em>又一年</em></h1>
       <div id="desc">“小宁，菜都上齐了。”<br>“你今年，还是一个人来吗？”</div>
+      <div id="save-note" role="status" hidden></div>
       <div id="sensitivity">
         <label for="mouse-range">鼠标灵敏度</label>
         <input id="mouse-range" type="range" min="0.01" max="3" step="0.01" value="1">
@@ -1232,10 +1397,25 @@
         ><span><b>Esc</b>　暂停</span><br />
         <span id="pocket-keys"><span><b>Tab</b>　手机</span><span><b>R</b>　重听</span></span><span><b>M</b>　静音</span>
       </div>
-      <button type="button" id="studio-btn" hidden><small>番外　·　林雨视角</small><span>给自己留一张</span><i>→</i></button>
-      <button type="button" id="coffee-btn" hidden><small>尾声　·　正月初七</small><span>这次我请</span><i>→</i></button>
+      <div id="side-stories">
+        <button type="button" id="studio-btn" hidden><small>番外　·　林雨视角</small><span>给自己留一张</span><i>→</i></button>
+        <button type="button" id="coffee-btn" hidden><small>尾声　·　正月初七</small><span>这次我请</span><i>→</i></button>
+      </div>
       <div id="stamp">天河区　南边二巷<br />02 &nbsp; / &nbsp; 203</div>
     </div>
+    <dialog id="new-night" aria-labelledby="restart-title" aria-describedby="replace-detail previous-stop">
+      <header>主线存档　<span id="previous-stop"></span></header>
+      <h2 id="restart-title">从头开始？</h2>
+      <p id="replace-detail">重新入夜会覆盖这份进度。</p>
+      <a id="keep-print" download="棠下站-除夕.jpg" hidden>
+        <img alt="" />
+        <span>先另存站台照</span>
+      </a>
+      <menu>
+        <button id="keep-save" type="button" autofocus>保留进度</button>
+        <button id="replace-save" type="button">覆盖并入夜</button>
+      </menu>
+    </dialog>
     <dialog id="chapter-desk" aria-labelledby="chapter-head">
       <header>
         <h2 id="chapter-head">选章节<span>除夕夜班车　/　广州</span></h2>

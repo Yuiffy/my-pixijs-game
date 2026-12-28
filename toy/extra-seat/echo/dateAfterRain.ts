@@ -1,7 +1,8 @@
 import * as T from "three";
-import { paint, pi } from "./art";
+import { pi } from "./art";
 import type { Kit } from "./dateKit";
 import { riverX } from "./datePlan";
+import { shoeprint } from "./shoeprint";
 
 // Only the occupied tables and the last pair still have hot coffee.
 // Give steam a short upward drift, then let the crosswind pull it sideways.
@@ -62,39 +63,7 @@ function steam(k: Kit) {
 }
 
 function tread(k: Kit) {
-  const map = paint(132, 284, (c, w, h) => {
-    c.fillStyle = "#fff";
-    c.beginPath();
-    c.moveTo(29, 105);
-    c.bezierCurveTo(12, 25, 55, 2, 82, 16);
-    c.bezierCurveTo(113, 32, 119, 76, 102, 121);
-    c.quadraticCurveTo(94, 149, 77, 158);
-    c.lineTo(36, 145);
-    c.closePath();
-    c.fill();
-    c.beginPath();
-    c.moveTo(31, 201);
-    c.lineTo(83, 192);
-    c.bezierCurveTo(106, 278, 23, 295, 31, 201);
-    c.fill();
-    c.globalCompositeOperation = "destination-out";
-    c.lineWidth = 6;
-    c.strokeStyle = "#000b";
-    for (let y = 24; y < 265; y += 17) {
-      c.beginPath();
-      c.moveTo(10, y);
-      c.lineTo(66, y + 11);
-      c.lineTo(123, y);
-      c.stroke();
-    }
-    for (let i = 0; i < 1620; i++) c.clearRect(k.random() * w, k.random() * h, 1 + k.random() * 3, 1 + k.random() * 4);
-    c.globalCompositeOperation = "source-over";
-    for (let i = 0; i < 37; i++) {
-      c.beginPath();
-      c.ellipse(k.random() * w, k.random() * h, 1 + k.random(), 1 + 3 * k.random(), 0.2, 0, pi * 2);
-      c.fill();
-    }
-  });
+  const map = shoeprint(() => k.random());
   // Direction disks carry the route at a distance. These marks are small
   // enough to notice when looking down at the first empty chair.
   const tracks: T.Matrix4[] = [];

@@ -12,25 +12,35 @@ const script = esbuild.buildSync({
     resolveDir: __dirname,
     contents: `
       export { Play } from "./play";
+      export { encodeSlot, commitSlot } from "./saveSlot";
+      export { bookmark } from "./restart";
+      export { nightAt } from "./chapterDesk";
+      export { shifts, shiftDisplay, banquetTables } from "./plan";
+      export { audio } from "./audio";
       export { extraHUD } from "./sideHud";
+      export { dreamHUD } from "./storyHud";
+      export { chargeOrigin, datePlan } from "./datePlan";
+      export { shutters } from "./lastFlight";
       export { framePace } from "./framePace";
       export { enterYears } from "./pressureYears";
-      export { firstHoliday, familyText } from "./homecoming";`,
+      export { firstHoliday, familyText, replayHomecoming } from "./homecoming";`,
   },
   platform: "node",
   format: "cjs",
   bundle: true,
   write: false,
 }).outputFiles[0].text;
+require("./reload-check.cjs")(script);
+require("./audio-check.cjs")(script);
+
 const box = { exports: {} };
 const storage = new Map();
 let tick;
 let clock = 0;
-const help = { textContent: "" };
 const visibility = {
   hidden: false,
   body: { dataset: {} },
-  getElementById: id => (id === "help" ? help : { textContent: "" }),
+  getElementById: () => ({ textContent: "" }),
 };
 runInNewContext(script, {
   module: box,
@@ -67,6 +77,21 @@ function travel(p) {
   assert.equal(p.years.travel, 0);
   assert.equal(p.years.time, 0);
 }
+
+// One live hall owns the moving door in the shared collision map.
+require("./hall-steps-check.cjs")({
+  game: new Play(),
+  nightAt: box.exports.nightAt,
+  write: data => storage.set(slot, JSON.stringify(data)),
+});
+require("./bookmark-check.cjs")({ read, city, ...box.exports });
+require("./before-upgrade-check.cjs")({ read, firstHoliday });
+require("./hours-reply-check.cjs")({ read, city, firstHoliday });
+require("./ring-return-check.cjs")({ read, firstHoliday });
+require("./lin-replay-check.cjs")({ read, city });
+require("./date-return-check.cjs")({ read, city, visibility, ...box.exports });
+require("./corridor-hints-check.cjs")({ read, city, visibility, ...box.exports });
+require("./storage-check.cjs")(script, city);
 
 const start = read(firstHoliday());
 assert.equal(start.years.year, 0);
@@ -172,11 +197,26 @@ for (const stage of [0, 3, 4, 6, 7]) {
 function waitHere(p, frames) {
   for (let f = 0; f < frames; f++) p.tick(1 / 60);
 }
-// Check the hint through the same HUD the player sees, without WebGL or audio.
+// Resolve the same hints as the live HUD, without WebGL or audio.
 function portraitHint(p) {
-  help.textContent = "";
-  extraHUD(p, () => {});
-  return help.textContent.includes("婚照");
+  const hints = { help: "", info: "", watching: false };
+  extraHUD(p, () => {}, hints);
+  return hints.help.includes("婚照");
+}
+// Re-enter the canteen after the badge, or after opening the exit by hand.
+// Both routes turn off the reader. Keep the corridor marker, not a dead errand.
+for (const done of ["badge", "exit", "both", "none"]) {
+  const p = read(city(5));
+  Object.assign(p, { x: -17, z: 125.29, listening: true });
+  p.clock += 0.25;
+  p.side.fed = true;
+  p.side.visit.office = done === "badge" || done === "both";
+  p.echoes.open[0] = done === "exit" || done === "both";
+  const hints = { help: "" };
+  const signs = [];
+  extraHUD(p, (q, y, icon, name) => signs.push(name), hints);
+  assert.equal(hints.help.includes("打卡"), done === "none");
+  assert(signs.length > 0);
 }
 function atEntrance(p, expectCue) {
   assert.equal(p.region, 6);
@@ -185,6 +225,7 @@ function atEntrance(p, expectCue) {
   p.listening = true;
   waitHere(p, 4);
   assert(!portraitHint(p), "a tap should only catch the edges");
+  assert.equal(p.showCoinArc, false, "the coin guide must not draw across faces on the easel");
   waitHere(p, 12);
   assert.equal(portraitHint(p), expectCue, "only recall the portrait while it can be turned");
   if (expectCue) {
@@ -195,9 +236,14 @@ function atEntrance(p, expectCue) {
     p.x = x;
     p.yaw = yaw + Math.PI;
     assert(!portraitHint(p));
+    assert(p.showCoinArc, "turning away should restore the throw guide");
+    p.story.phone = true;
+    assert(!p.showCoinArc, "the phone blocks throwing");
+    p.story.phone = false;
     p.yaw = yaw;
     p.pitch = -1.23;
     assert(!portraitHint(p));
+    assert(p.showCoinArc, "aiming at the floor should still work");
     p.pitch = pitch;
     p.story.phone = true;
     assert(!portraitHint(p));
@@ -377,4 +423,73 @@ pace.sync();
 active = false;
 pace.sync();
 assert.equal(tick, null);
-console.log("Homecoming checkpoints, old saves, retries, phone history and display pacing passed");
+// A chapter jump or an older save can have an album without any voices.
+// The text must stay reachable and must never act like a replayable call.
+for (const stage of [4, 5, 6, 7]) {
+  for (const photo of [false, true]) {
+    for (const messages of [[], ["one"], ["one", "two", "msg"]]) {
+      const save = city(stage, {
+        walk: { seen: true, photo },
+        homecoming: { past: ["spoke", "sat"] },
+      });
+      save.dream.messages = messages;
+      const g = read(save);
+      const s = g.story;
+      const expected = familyText(g);
+      assert(expected);
+      const copy = JSON.stringify(s.snapshot());
+      s.togglePhone(g);
+      if (messages.includes("msg")) {
+        assert.equal(g.walk.album, 0);
+        s.togglePhone(g);
+        s.togglePhone(g);
+      }
+      const count = photo ? 2 : 1;
+      assert.equal(g.walk.album, count);
+      s.switchInbox(g);
+      assert.equal(g.walk.album, 0);
+      assert.equal(s.lastTextSeen, expected[2]);
+      assert.equal(s.selected, messages[messages.length - 1]);
+      assert(!s.canEcho);
+      s.switchInbox(g);
+      assert.equal(g.walk.album, count);
+      if (photo) s.scroll(1, g);
+      assert.equal(g.walk.album, 1);
+      s.scroll(1, g);
+      assert.equal(g.walk.album, 0);
+      s.scroll(20, g);
+      assert.equal(s.phoneScroll, Math.max(0, messages.length - 1));
+      s.switchInbox(g);
+      assert.equal(g.walk.album, 1);
+      s.togglePhone(g);
+      s.switchInbox(g);
+      assert.equal(g.walk.album, 0);
+      assert.equal(JSON.stringify(s.snapshot()), copy);
+    }
+  }
+}
+const silent = read(city(2, { homecoming: { past: ["away"] } }));
+silent.story.messages = [];
+silent.story.togglePhone(silent);
+silent.story.switchInbox(silent);
+silent.story.scroll(1, silent);
+assert.equal(silent.walk.album, 1);
+assert.equal(silent.story.lastTextSeen, "");
+
+require("./keepsakes-check.cjs")({ read, city });
+require("./turnstiles-check.cjs")({ read, city });
+require("./tea-return-check.cjs")({ read, city });
+require("./walk-reply-check.cjs")({ read, city });
+require("./wharf-aisle-check.cjs")({ read, nightAt: box.exports.nightAt });
+require("./crossing-input-check.cjs")({ read, city });
+require("./old-door-check.cjs")({ read, city });
+require("./door-check.cjs")({ read, city });
+
+const { shifts, shiftDisplay, banquetTables } = box.exports;
+
+require("./wedding-check.cjs")({ read, city, shifts, shiftDisplay, banquetTables });
+require("./wedding-memory-check.cjs")({ read, city, shifts });
+require("./tracks-check.cjs")({ read, city, waitHere });
+require("./wake-check.cjs")({ read, waitHere });
+
+console.log("Homecoming checkpoints, old saves, retries, phone history, delayed footsteps and display pacing passed");

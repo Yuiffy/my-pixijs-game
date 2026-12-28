@@ -1,4 +1,5 @@
 import * as T from "three";
+import { carryOnTerrace, ownResources } from "./firstFrame";
 import { queueStub } from "./clinicArt";
 import { ticketHands } from "./dateTicketsHand";
 import { paint, pi } from "./art";
@@ -217,8 +218,9 @@ function stub(k: number) {
     for (let i = 0; i < 57; i++) c.fillRect(65 + i * 6, 358, i % 3 ? 2 : 5, 49);
   });
 }
-function automaticForm() {
+function automaticForm(owner: T.Object3D) {
   const map = paint(940, 453, (c, w, h) => pulp(c, w, h, "#e7dbbd"));
+  ownResources(owner, map);
   const base = paint(940, 453, (c, w, h) => pulp(c, w, h, "#e7dbbd")).image;
   const c = map.image.getContext("2d")!;
   const checks = ["已到场", "已见面", "已同意", "代通知", "已答复", "家属代签"];
@@ -272,6 +274,7 @@ function papers() {
   });
   const seal = new T.Mesh(new T.PlaneGeometry(0.084, 0.036), new T.MeshBasicMaterial({ map: mark }));
   const copies = [queueStub(false), queueStub(true)];
+  ownResources(root, ...tex, ...copies);
   const slip = new T.Mesh(new T.PlaneGeometry(0.101, 0.056), new T.MeshBasicMaterial({ map: copies[0] }));
   leaf.add(page, seal, slip);
   root.add(leaf, palm);
@@ -279,7 +282,7 @@ function papers() {
 }
 export function hoursPaper(camera: T.Camera) {
   const holder = new T.Group();
-  camera.add(holder);
+  carryOnTerrace(camera, holder);
   holder.scale.setScalar(0.36);
   let objects: ReturnType<typeof papers> | undefined;
   let form: ReturnType<typeof automaticForm> | undefined;
@@ -318,7 +321,7 @@ export function hoursPaper(camera: T.Camera) {
       slip.rotation.z = 0.105 * lift;
     }
     const i = receipt ? 4 + h.count : credit ? (h.months === 360 ? 4 : 3) : h.round;
-    if (debt) form ??= automaticForm();
+    if (debt) form ??= automaticForm(root);
     const image = debt ? form!(h.schedule) : tex[i];
     if (page.material.map !== image) {
       page.material.map = image;

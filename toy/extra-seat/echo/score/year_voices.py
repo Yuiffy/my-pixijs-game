@@ -180,7 +180,9 @@ def jaw_curve(path):
 def sync_jaws(book, directory, write):
     path = SCORE / "year-mouths.json"
     at_table = [k for k, v in book["cues"].items() if v["speaker"] in ("爸", "妈", "表妹", "表弟") and not v["message"]]
-    curves = {k: jaw_curve(directory / f"{k}.mp3") for k in [*at_table, "forkMom", "savings"]}
+    # These existing recordings can also play at the table, including
+    # the end of Mom's call when Zhou runs through the last doorway.
+    curves = {k: jaw_curve(directory / f"{k}.mp3") for k in [*at_table, "forkMom", "savings", "dinner"]}
     if write:
         path.write_text(json.dumps(curves, indent=2) + "\n", encoding="utf8", newline="\n")
     else:

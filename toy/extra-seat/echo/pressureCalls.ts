@@ -30,7 +30,7 @@ function dot(c: Ink, x: number, y: number, radius: number, color: string) {
 
 // Both contact photos are crops from the same trip. Keep Dad recognisable
 // at the size of a contact thumbnail by carrying over his glasses and collar.
-function portrait(c: Ink, x: number, y: number, size: number, dad: boolean) {
+export function portrait(c: Ink, x: number, y: number, size: number, dad: boolean) {
   c.save();
   c.translate(x - size / 2, y - size / 2);
   c.scale(size / 100, size / 100);

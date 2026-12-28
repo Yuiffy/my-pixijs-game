@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { paint, pi, vec } from "./art";
 import { furnishing } from "./reunionFurniture";
 import { stops, hallX } from "./afterHours";
@@ -310,6 +311,7 @@ export function signingDesk(k: Room) {
   k.box(x, 0.911, z - 0.188, 0.751, 0.472, 0.052, 0x353837, shell, pi, -1.218);
   const forms = [roster(false), roster(true)];
   const form = k.sheet(x, 0.938, z - 0.198, 0.67, 0.426, forms[0], pi, -1.218);
+  ownResources(form, ...forms);
   k.box(x - 0.405, 0.816, z - 0.088, 0.024, 0.022, 0.236, dark, shell, -0.123);
   k.box(x - 0.393, 0.816, z - 0.204, 0.019, 0.019, 0.042, nickel, steel, -0.123);
   const seal = furnishing(1.59);

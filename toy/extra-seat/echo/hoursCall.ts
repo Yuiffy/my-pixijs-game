@@ -1,5 +1,6 @@
 import * as T from "three";
 import { paint, pi } from "./art";
+import { ownResources } from "./firstFrame";
 import { half, steel, type Brush, type Room } from "./hoursKit";
 
 const table = 0.79;
@@ -204,10 +205,14 @@ function keepsake(k: Room) {
     pi + slip.yaw,
     -half,
   );
+  ownResources(tag, unclaimed);
   // The room is reused after a rewind. Only swap this sheet, including
   // when the player has since taken a different path through the show flat.
   k.steps.push(h => {
-    if (h.clinic.held) visited ??= paint(800, 568, appointment(true));
+    if (h.clinic.held && !visited) {
+      visited = paint(800, 568, appointment(true));
+      ownResources(tag, visited);
+    }
     tag.material.map = h.clinic.held && visited ? visited : unclaimed;
   });
   tag.geometry = new T.PlaneGeometry(1, 1, 26, 32);
@@ -242,7 +247,7 @@ function keepsake(k: Room) {
 }
 
 // Bevels stay readable in the room's baked lighting, including the thin rim below the glass.
-function housing(k: Room) {
+export function phoneHousing(k: Room) {
   shadow(k, { x: 0, z: phoneZ, w: 0.126, d: 0.245, yaw: 0 }, 42);
   const w = 0.061;
   const d = 0.1205;
@@ -295,6 +300,7 @@ function housing(k: Room) {
   k.box(0, 0.7995, phoneZ - 0.1225, 0.016, 0.0052, 0.001, 0x161516);
   k.box(0, 0.7998, phoneZ - 0.123, 0.011, 0.001, 0.0009, 0xa29181, steel);
   k.box(0, 0.8093, phoneZ + 0.119, 0.022, 0.0009, 0.0016, 0x413f40);
+  return body;
 }
 
 function circle(c: Pen, x: number, y: number, r: number, fill: string) {
@@ -401,7 +407,7 @@ function display(c: Pen, w: number, h: number, frame: number) {
 
 export function missedCall(k: Room) {
   keepsake(k);
-  housing(k);
+  phoneHousing(k);
   const map = paint(600, 1200, (c, w, h) => display(c, w, h, 0));
   const face = k.sheet(0, 0.80958, phoneZ, 0.117, 0.233, map, pi, -half);
   face.material.alphaTest = 0.45;

@@ -58,10 +58,15 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     await step(530);
     assert.equal((await appointment()).result, null);
     assert.equal((await appointment()).push, 0);
+    if (round === 2) {
+      assert.match(await page.locator("#date-motion").innerText(), /先松手/);
+      await shot("ticketRelease");
+    }
     await page.keyboard.up("e");
     await step(80);
     assert.equal((await appointment()).tickets, 1);
     assert((await appointment()).input);
+    if (round === 2) await checkKeys(page, "#date-motion", ["左键", "E"], false, true);
     await shot(`returnToSeat${round}`);
   };
   await toward(pos.x, pos.z, round === 0 ? -0.13 : -0.208);
@@ -71,9 +76,23 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
   // Walk out during the greeting, before the phone or tickets have
   // even been touched. The live save must keep the interrupted speaker.
   const leaveEarly = !!process.env.DATE_WALK_OUT;
-  if (leaveEarly) {
-    const greeting = ["benchPhone", "reelHello", "flowerHi"][round];
+  const greeting = ["benchPhone", "reelHello", "flowerHi"][round];
+  if (leaveEarly || process.env.CHECK_LINES) {
     await waitFor((a, story) => story.phrase === greeting && a.phase === "hello", 65, 217);
+    if (process.env.CHECK_LINES) {
+      const before = (await state()).story;
+      if (round === 1) {
+        await press("Tab");
+        await page.evaluate(() => window.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })));
+      }
+      await press("r");
+      const after = (await state()).story;
+      assert.equal(after.phrase, greeting);
+      assert.equal(after.extraCalls, before.extraCalls);
+      if (round === 1) await press("Tab");
+    }
+  }
+  if (leaveEarly) {
     if (round === 0) await go(220, 6.54, "Shift");
     else if (round === 1) await go(231.5, 14, "Shift");
     else await go(212.51, 23.5, "Shift");
@@ -90,15 +109,33 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     }
   } else {
     await waitFor((a) => a.input);
+    await checkKeys(page, "#date-motion", ["左键", "E"], false);
     await shot(`greet${round}`);
+    if (process.env.DATE_PICK) {
+      await page.mouse.down();
+      await step(32);
+      await page.mouse.up();
+    } else await press("e");
   }
   if (!leaveEarly && round === 0) {
-    await press("e");
     await step(495);
     const frame = await appointment();
     assert.equal(frame.phase, "lens");
     assert(frame.lens.seen);
     await shot("noFaces");
+    if (process.env.CHECK_LINES) {
+      const replies = (await state()).story.meetings;
+      await press("Tab");
+      await step(650);
+      const back = await appointment();
+      assert.equal(back.phase, "hello");
+      assert.equal(back.result, null);
+      assert.deepEqual((await state()).story.meetings, replies);
+      await shot("backToTea");
+      await press("e");
+      await step(530);
+      assert.equal((await appointment()).phase, "lens");
+    }
     await checkKeys(page, "#date-motion", ["左键", "空格", "E"], true);
     await press("Space");
     assert.equal((await appointment()).phase, "lens");
@@ -139,7 +176,6 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       await shot("threeCups");
     }
   } else if (!leaveEarly && round === 1) {
-    await press("e");
     await step(720);
     assert.equal((await appointment()).phase, "reel");
     await shot("startFilm");
@@ -152,8 +188,16 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     await step(355);
     const from = (await state()).player;
     if (alt) {
-      await press("e");
+      // Keep the crank down while putting the viewer away. The same
+      // physical press must not walk the player away from Fang's table.
+      await page.keyboard.down("a");
+      await step(125);
+      await press(process.env.TICKET_TURN ? "Tab" : "e");
+      await step(320);
+      await page.keyboard.up("a");
       assert.equal((await appointment()).phase, "hello");
+      assert.equal((await state()).player.x, from.x);
+      assert.equal((await state()).player.z, from.z);
       await press("e");
       await page.evaluate(() => {
         for (let n = 0; n < 12; n++) window.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
@@ -191,10 +235,16 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       await shot("movieNo");
     }
   } else if (!leaveEarly) {
-    await press("e");
     await step(1120);
     await shot("flowerAsk");
-    await waitFor((a) => a.ready && a.phase === "receive");
+    const crossing = process.env.CHECK_LINES && !alt && !process.env.TICKET_TURN && !process.env.PHONE_INPUT;
+    const ready = (a) => a.ready && a.phase === "receive";
+    if (crossing) {
+      // Start the push on the last words and hold through the first silence.
+      await waitFor(ready, 48, 195);
+      await step(2200);
+      assert.equal((await state()).story.phrase, "flowerPrivate");
+    } else await waitFor(ready);
     await hesitate();
     if (alt) {
       await go(211.25, 23.5);
@@ -222,6 +272,8 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       await step(624);
       const active = key ? "hold-mouse" : "hold-e";
       assert(await page.locator("#game").evaluate((el, cls) => el.classList.contains(cls), active));
+      if (crossing) assert.equal((await state()).story.phrase, null);
+      assert.equal(await page.locator("#date-spare").textContent(), "松手暂停");
       await shot("holdingTicket");
       if (key) await page.mouse.up();
       else await page.keyboard.up("e");
@@ -230,6 +282,8 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       await step(475);
       assert.equal((await appointment()).push, partial);
       assert.equal(await page.locator("#game.hold-e, #game.hold-mouse").count(), 0);
+      assert.equal(await page.locator("#date-spare").textContent(), "");
+      assert.match(await page.locator("#date-motion").innerText(), /继续推回去/);
       await shot("thinking");
       await checkKeys(page, "#date-motion", ["左键", "E"], false, true);
       await page.keyboard.down("e");
@@ -264,9 +318,10 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
   }
   await shot(`rumor${round}`);
   await waitFor((a) => a.phase === "run");
+  assert.equal((await state()).story.phrase, null, "Leave a quiet beat after the phone call");
   await shot(`separate${round}`);
   if (!round) {
-    await toward(222.08, 14, -0.04);
+    // Keep the view the player actually left on the cups or the guest.
     await step(68);
     await shot("bothStillHere");
   }

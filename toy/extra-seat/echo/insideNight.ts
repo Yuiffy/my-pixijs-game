@@ -720,16 +720,13 @@ function workSigns(prints: Prints) {
     c.fillText("全勤奖", 146, 115);
     c.font = `bold 61px ${body}`;
     c.fillText("0 元", 146, 217);
-    c.strokeStyle = "#648086";
-    c.lineWidth = 5;
-    for (let i = 0; i < 5; i++) {
-      c.beginPath();
-      c.arc(150, 395, 15 + 12 * i, pi * 1.2, pi * 1.8);
-      c.stroke();
-    }
-    c.fillStyle = "#7e989a";
-    c.fillRect(122, 396, 54, 5);
-    c.fillStyle = "#b74635";
+    c.font = `bold 39px ${body}`;
+    c.fillStyle = "#84d9ba";
+    c.fillText("已识别", 146, 348);
+    c.fillStyle = "#aad0d6";
+    c.font = "27px monospace";
+    c.fillText("23 : 51", 146, 399);
+    c.fillStyle = "#76b69f";
     c.fillRect(105, 436, 82, 8);
   });
   const sign = prints.paint(960, 226, (c) => {
@@ -744,7 +741,7 @@ function workSigns(prints: Prints) {
     c.fillText("← 公司　　　家里 →", 480, 106);
     c.font = `41px ${body}`;
     c.fillStyle = "#a9d5d7";
-    c.fillText("打卡后 6 秒，影子将重复你的脚步", 480, 180);
+    c.fillText("入场已打卡　·　六秒后重放脚步", 480, 180);
   });
   box(0, base + 2.56, 116.711, 3.24, 0.77, 0.16, ink);
   prints.add(sign, 0, base + 2.535, 116.618, 2.704, 0.636, pi);

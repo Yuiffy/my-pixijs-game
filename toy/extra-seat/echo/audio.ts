@@ -2,7 +2,9 @@ import { radio } from "./radio";
 import { clamp, dist, type Point } from "./plan";
 import type { Play } from "./play";
 
-export function audio(p: Play) {
+// A second visible window can take focus without hiding this document.
+// Use the same stop condition for the master bus and the score clock.
+export function audio(p: Play, away = () => document.hidden) {
   let ctx: AudioContext;
   let master: GainNode;
   let noise: AudioBuffer;
@@ -51,9 +53,12 @@ export function audio(p: Play) {
   }
   function start() {
     if (ctx) {
-      ctx.resume();
+      if (!away()) ctx.resume().catch(() => {});
       return;
     }
+    // A muted title-screen start needs no device, noise bed or decodes.
+    // Once running, keep the score clock through a temporary mute.
+    if (muted) return;
     // The visual game and directional indicators work without an audio device.
     try {
       ctx = new AudioContext();
@@ -61,13 +66,13 @@ export function audio(p: Play) {
       return;
     }
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.6;
+    master.gain.value = p.mode === "pause" || away() ? 0 : 0.6;
     const limit = ctx.createDynamicsCompressor();
     limit.threshold.value = -14;
     limit.ratio.value = 6;
     master.connect(limit).connect(ctx.destination);
     openScene();
-    score = radio(ctx, mix, echoBus, p);
+    score = radio(ctx, mix, echoBus, p, away);
     noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
     const arr = noise.getChannelData(0);
     for (let i = 0; i < arr.length; i++) arr[i] = Math.random() * 2 - 1;
@@ -408,6 +413,12 @@ export function audio(p: Play) {
         hit(672, 0.16, 0.28, 0.16);
         tone(992, 693, 0.15, 0.05, 0.14, true);
         break;
+      case "dragStep":
+        // The second double drags a heel a beat behind the first.
+        hit(156, 0.33, 0.174);
+        tone(73, 48, 0.19, 0.046);
+        sweep(1540, 560, 0.167, 0.055, 0.082, 2.8);
+        break;
       case "softStep":
         hit(202, 0.26, 0.19);
         hit(1637, 0.18, 0.043, 0.06);
@@ -546,6 +557,11 @@ export function audio(p: Play) {
         for (let i = 0; i < 5; i++) hit(1871, 0.25, 0.19, 0.126 * i);
         tone(881, 881, 0.6, 0.08, 0.7);
         break;
+      case "padOff":
+        hit(853, 0.076, 0.18);
+        tone(436, 193, 0.34, 0.062, 0.025);
+        hit(181, 0.12, 0.19, 0.056);
+        break;
       case "relay":
         hit(520, 0.24, 0.37);
         tone(447, 466, 0.51, 0.11);
@@ -617,6 +633,14 @@ export function audio(p: Play) {
         tone(1974, 2872, 0.137, 0.026);
         tone(2960, 2457, 0.23, 0.026, 0.182);
         break;
+      case "wakeBuzz":
+        // A short double vibration against the wood, without a ringtone.
+        for (const pulseAt of [0, 0.19]) {
+          hit(94, 0.155, 0.19, pulseAt);
+          hit(247, 0.113, 0.088, pulseAt + 0.008);
+          hit(895, 0.058, 0.032, pulseAt + 0.087);
+        }
+        break;
       case "phone":
         tone(1321, 1232, 0.218, 0.036);
         tone(1020, 928, 0.35, 0.056, 0.142);
@@ -642,7 +666,7 @@ export function audio(p: Play) {
     if (!ctx) return;
     score.update(muted);
     master.gain.setTargetAtTime(
-      muted || p.mode === "pause" || p.mode === "menu" || document.hidden ? 0 : 0.65,
+      muted || p.mode === "pause" || p.mode === "menu" || away() ? 0 : 0.65,
       ctx.currentTime,
       0.08,
     );
@@ -669,7 +693,7 @@ export function audio(p: Play) {
       ctx.currentTime,
       0.35,
     );
-    if (p.mode !== "play" || document.hidden || muted) return;
+    if (p.mode !== "play" || away() || muted) return;
     const terror = (!p.extra && p.story.chase) || p.warning > 0.19;
     if (terror && p.clock > pulse) {
       pulse = p.clock + 0.85 - p.warning * 0.39;
@@ -732,6 +756,7 @@ export function audio(p: Play) {
     snapshot: () => score?.snapshot() ?? null,
     toggle() {
       muted = !muted;
+      if (!muted && !ctx && p.mode !== "menu") start();
       return muted;
     },
   };

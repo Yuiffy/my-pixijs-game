@@ -1,3 +1,4 @@
+import { commitSlot, preview, slot } from "./saveSlot";
 import { FilmLab, freshRoll, type FilmSave } from "./filmLab";
 import { setting } from "./lastMeal";
 import { enterYears, type FamilyYears } from "./pressureYears";
@@ -43,15 +44,18 @@ type Flight = Point & {
   duration: number;
   b: Point;
 };
-export const preview = typeof document !== "undefined" && document.body.dataset.preview === "rain";
-const slot = preview ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
+
 const lastBoat = `${slot}.river`;
 function boat() {
   try { return localStorage.getItem(lastBoat) === "1"; } catch { return false; }
 }
-function read(key = slot) {
+// Undefined means the browser withheld access, null means there is no save.
+function stored(key = slot) {
+  try { return localStorage.getItem(key); } catch { return undefined; }
+}
+function read(raw: string | null | undefined) {
   try {
-    return JSON.parse(localStorage.getItem(key) || "null") as {
+    return JSON.parse(raw || "null") as {
       dream?: DreamSave;
       walk?: WalkSave;
       side?:SideSave;
@@ -81,6 +85,10 @@ export class Play {
   studio: number | null = null;
   coffee: number | null = null;
   get extra() { return this.coffee !== null || this.studio !== null }
+  get inFilm() {
+    return !this.extra && (this.story.hours.end ? this.mode === "play" :
+      this.mode === "end" && (this.years ? this.years.rolling : this.echoes.meal.rolling));
+  }
   story = new Dream();
   walk = new WalkHome();
   get pair() { return this.story.city && this.story.met }
@@ -95,6 +103,7 @@ export class Play {
   yaw = reunionSpawn.yaw;
   pitch = -0.08;
   eye = 1.58;
+  viewAspect = 16 / 9;
   mode: "menu" | "play" | "pause" | "fail" | "end" = "menu";
   pressure = [false, false];
   lightsOut = 0;
@@ -152,16 +161,73 @@ export class Play {
   trace = "";
   traceTime = 0;
   capture: () => string | undefined = () => undefined;
-  saved = read();
+  private disk = stored();
+  saved = read(this.disk);
   river = boat();
-  legacy = read("chopsticks.echo.full");
+  legacy = read(stored("chopsticks.echo.full"));
   private replaySave:Checkpoint | null = null;
   replayIndex = -1;
   visitsOnly = false;
   shortcut: "legacy" | "city" | "walk" | null = null;
-  private photoWarning = false;
+  private problem: "" | "moved" | "memory" | "photo" = "";
+  get otherSave() { return this.problem === "moved"; }
+  get memoryOnly() { return this.otherSave || this.problem === "memory"; }
+  get saveNotice() {
+    if (this.rehearsing || this.extra) return "";
+    if (this.otherSave) return "另一页改过存档。本页进度只保留到回标题。";
+    if (this.problem === "memory") return "浏览器没能保存进度。刷新或关闭本页会丢失新进度。";
+    if (this.problem === "photo") return "照片只保留到本次退出。Tab 打开相册，按 G 保存。";
+    return "";
+  }
+  // Compare with the last successful write, not the in-memory checkpoint:
+  // it may contain a photo for which the browser had no space.
+  syncSave() {
+    const disk = stored();
+    if (disk === undefined) return false;
+    if (disk === null && this.disk === undefined) this.disk = null;
+    if (disk === this.disk && !(this.otherSave && this.mode === "menu")) return false;
+    if (this.mode !== "menu") {
+      if (this.rehearsing || this.otherSave) return false;
+      this.problem = "moved";
+      return true;
+    }
+    this.disk = disk;
+    this.saved = read(disk);
+    this.river ||= boat();
+    this.problem = "";
+    return true;
+  }
+  private write(data: Checkpoint) {
+    try {
+      this.disk = commitSlot(data, this.disk);
+      return true;
+    } catch { return false; }
+  }
   get rehearsing() { return this.replayIndex >= 0 || this.shortcut !== null }
-  save() {
+  // Being caught isn't a new checkpoint. Keep the last saved time, choices
+  // and station photo, even if the in-memory and on-disk copies differ.
+  countWake() {
+    this.lost++;
+    if (this.rehearsing) {
+      if (this.replaySave) this.replaySave = { ...this.replaySave, lost: this.lost };
+      return;
+    }
+    if (!this.saved) return;
+    this.saved = { ...this.saved, lost: this.lost };
+    const disk = stored();
+    if (disk === undefined) {
+      if (!this.otherSave) this.problem = "memory";
+      return;
+    }
+    if (disk !== this.disk) {
+      this.syncSave();
+      return;
+    }
+    if (this.memoryOnly) return;
+    const checkpoint = read(disk);
+    if (checkpoint && !this.write({ ...checkpoint, lost: this.lost })) this.problem = "memory";
+  }
+  save(resuming = false) {
     if (!this.visitsOnly && !this.river && this.story.hours.allowed && this.story.kind && this.story.met) {
       this.river = true;
       try { localStorage.setItem(lastBoat, "1"); } catch { /* The current session stays open. */ }
@@ -173,7 +239,7 @@ export class Play {
       keptPrint: this.keptPrint || undefined,
       years: this.years?.stamp ?? (this.echoes.meal.reconciled && this.echoes.ending < 0
         ? this.echoes.meal.save(this.echoes.arrived) : undefined),
-      walk: this.pair ? { ...this.walk.story } : undefined,
+      walk: this.pair ? this.walk.snapshot(this) : undefined,
       side: this.side.save(),
       dryer: this.dryer,
       mended: this.stitch > 0,
@@ -188,36 +254,34 @@ export class Play {
       this.replaySave = checkpoint;
       return;
     }
+    const previous = this.problem;
+    this.syncSave();
     this.saved = checkpoint;
-    try {
-      localStorage.setItem(slot, JSON.stringify(this.saved));
-    } catch {
-      // Recording a photo must never displace the underlying story checkpoint.
-      if (checkpoint.walk?.print) {
-        if (!this.photoWarning) {
-          this.photoWarning = true;
-          this.flash("照片只保留到本次退出。Tab 打开相册，按 G 保存。", 6);
-        }
-        const walk = { ...checkpoint.walk, print: undefined };
-        try {
-          localStorage.setItem(slot, JSON.stringify({ ...checkpoint, walk }));
-        } catch {
-          /* In-memory progress remains usable. */
-        }
-      }
+    // Merely reading an older save can add new default fields. Don't
+    // drop the player's original JPEG to fit them before anything changes.
+    if (resuming && this.disk && !this.problem) return;
+    if (!this.otherSave) {
+      if (this.write(checkpoint)) this.problem = "";
+      else if (checkpoint.walk?.print && this.write({
+        ...checkpoint, walk: { ...checkpoint.walk, print: undefined },
+      })) this.problem = "photo";
+      else this.problem = "memory";
     }
+    if (this.problem && previous !== this.problem) this.flash(this.saveNotice, 6);
   }
   begin(load:boolean, city = false, legacy = false, walk = false) {
+    // Storage events can arrive after the next click. A new save appearing
+    // under an old "入夜" button must be shown before it can be replaced.
+    if (this.mode === "menu" && this.syncSave() && !legacy && !city && (!load || !this.saved)) return;
     const data = legacy ? this.legacy : load ? (this.replaySave ?? this.saved) : null;
     if (!load) {
       this.endReplay();
-      this.photoWarning = false;
       // Returning through an alternate entrance shouldn't replace a night
       // already in progress (including its personal photo) with a new save.
       if (this.saved) this.shortcut = legacy ? "legacy" : walk ? "walk" : city ? "city" : null;
     }
     this.enter(data, city, walk);
-    this.save();
+    this.save(load && !!data && !legacy);
   }
   private endReplay() {
     this.replayIndex = -1;
@@ -235,14 +299,15 @@ export class Play {
     this.save();
   }
   startDates(checkpoint:Checkpoint) {
+    this.syncSave();
     if (this.saved) { this.revisit(1, checkpoint); return; }
     this.endReplay();
     this.enter(checkpoint, false, false);
     this.save();
   }
   retryNote(round:number) {
-    // Replay from that night's desk. Keep completed conversations but
-    // clear subsequent schedules; the future still has to be played.
+    // The meeting before this desk already happened. Later guests should
+    // still introduce themselves, just as their voice messages will.
     const data = this.replaySave ?? this.saved;
     if (!data?.dream?.hours) return;
     const { hours, messages } = data.dream;
@@ -260,6 +325,7 @@ export class Play {
         round,
         retry: 0,
         messages: start < 0 ? messages : messages.slice(0, start),
+        meetings: data.dream.meetings?.slice(0, round + 1),
         hours: { inside: true, kept: hours.kept.map((r, i) => (i < round ? r : null)), reserved: round > 1 ? hours.reserved : undefined },
       },
     };
@@ -270,6 +336,7 @@ export class Play {
     this.endReplay();
     this.enter(null, false, false);
     this.mode = "menu";
+    this.syncSave();
   }
   private enter(data:Checkpoint | null, city:boolean, walk:boolean) {
     this.side.restore(data?.side);
@@ -341,7 +408,19 @@ export class Play {
     this.pitch = this.stage ? 0 : -0.08;
     this.hurt = 0;
     this.mode = "play";
-    if (!arriving || this.story.indoors) this.keys.clear();
+    // Walking onto the terrace or out of the lift keeps the same pose.
+    // A wake-up or retry starts with empty hands and a level view.
+    if (!arriving || this.story.indoors) {
+      this.keys.clear();
+      this.eye = 1.58;
+      this.walking = 0;
+      this.sprint = false;
+      this.rush = 0;
+      this.low = false;
+      this.laststep = 0;
+      this.listening = false;
+      this.focus = 0;
+    }
     this.traceTime = 0;
     this.warning = 0;
     this.shots = [];
@@ -360,15 +439,7 @@ export class Play {
     this.rings = [];
     this.hunter = new Watcher();
     this.echoes = new Echoes(this.stage, this.echoes.open);
-    this.eye = 1.58;
-    this.walking = 0;
-    this.sprint = false;
-    this.rush = 0;
-    this.low = false;
-    this.laststep = 0;
-    this.listening = false;
     this.glintAt = -1;
-    this.focus = 0;
     doors.forEach((d) => {
       d.open = this.stage > (d.z > 80 ? 3 : 0);
     });
@@ -488,7 +559,24 @@ export class Play {
       this.hunter.hear(d, false, 10);
     }
   }
-  aim() {
+  get showCoinArc() {
+    if (!this.listening || this.mode !== "play" || this.echoes.arrived >= 0 || this.story.phone || this.story.frozen) return false;
+    if (this.years || this.lab || this.extra || this.walk.framing || this.walk.alarm || this.walk.sitDown) return false;
+    if (this.story.city) {
+      // Listening to a door should leave the brass pulls and the lift
+      // opening visible. This affects the preview only, never the throw.
+      if (this.region === 0 && this.story.landing.open <= 0.74) return false;
+      if (this.region === 7 && this.echoes.meal.looking >= 0) return false;
+      if ((this.region === 5 || this.region === 6) && this.echoes.tracks.watching(this)) return false;
+      // The card has two readable sides, even after turning it. Allow the
+      // player to inspect both without drawing a throw line down the middle.
+      return this.region !== 6 || !this.side.visit.lookingAtEasel(this, 4.6);
+    }
+    return this.story.carrying && !(this.story.chapter === "date" && this.story.before.active && !this.story.chase);
+  }
+  // The reticle needs only a named target. Trace the full path through the
+  // room only when displaying an arc or actually throwing a coin.
+  coinTarget() {
     const x = Math.sin(this.yaw);
     const z = Math.cos(this.yaw);
     const a = { x: this.x, z: this.z };
@@ -497,8 +585,9 @@ export class Play {
     let index = -1;
     if (this.region === 4 || this.region === 7) {
       const options = this.region === 4 ? bells : exits;
-      let selected = -1;
-      options.forEach((q, j) => {
+      let selected = this.region === 7 ? this.echoes.meal.panelAt(this) : -1;
+      if (selected < 0) options.forEach((q, j) => {
+        if (this.region === 7 && !this.echoes.meal.closedDoor(this, j)) return;
         const target = { x: q.x, z: q.z - (this.region === 7 ? 0.28 : 0) };
         const r = dist(target, this);
         const score =
@@ -573,15 +662,27 @@ export class Play {
         };
       }
     }
+    return null;
+  }
+  aim() {
+    const target = this.coinTarget();
+    if (target) return target;
+    const x = Math.sin(this.yaw);
+    const z = Math.cos(this.yaw);
+    const slope = Math.tan(this.pitch);
+    const a = { x: this.x, z: this.z };
+    const far = 13.5;
+    const height = this.y;
     let d = 0.1;
-    let { y } = this;
+    let y = height;
     while (d < far) {
       const u = a.x + x * d;
       const v = a.z + z * d;
-      y = this.y + Math.tan(this.pitch) * d - 0.009 * d * d;
-      const localHeight = y - ground(v, u);
+      y = height + slope * d - 0.009 * d * d;
+      const floor = ground(v, u);
+      const localHeight = y - floor;
       if (
-        y <= ground(v, u) + 0.04 ||
+        y <= floor + 0.04 ||
         (localHeight > 2.94 && (v < 29 || v > 45)) ||
         nearBlocks(v, u).some(
           (b) => b.h > 0.01 && inside(u, v, b, 0.025) && localHeight < b.h,
@@ -590,10 +691,11 @@ export class Play {
       d += 0.07;
     }
     d = Math.max(0.1, d - 0.1);
+    const floor = ground(a.z + z * d, a.x);
     return {
       b: { x: a.x + x * d, z: a.z + z * d },
-      y: clamp(y, ground(a.z + z * d, a.x) + 0.04, ground(a.z + z * d, a.x) + 2.65),
-      index,
+      y: clamp(y, floor + 0.04, floor + 2.65),
+      index: -1,
     };
   }
   toss() {
@@ -765,7 +867,9 @@ export class Play {
         dt) /
       Math.max(1, Math.hypot(strafe, f));
     const dx = v * (f * Math.sin(this.yaw) + strafe * Math.cos(this.yaw));
-    const dz = v * (f * Math.cos(this.yaw) - strafe * Math.sin(this.yaw));
+    let dz = v * (f * Math.cos(this.yaw) - strafe * Math.sin(this.yaw));
+    const { schedule } = this.story.hours;
+    if (schedule.active) dz = schedule.approach(this, dz);
     const old = this.pos();
     if (clear(this.x + dx, this.z)) this.x += dx;
     if (
@@ -886,7 +990,7 @@ export class Play {
       this.region === h.zone &&
       h.tick(dt, this, this.low, this.sprint, this.sound)
     ) {
-      this.lost++;
+      this.countWake();
       this.mode = "fail";
       this.hurt = 1.64;
       this.sound("caught");

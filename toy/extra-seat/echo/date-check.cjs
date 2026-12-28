@@ -186,6 +186,8 @@ function resumeDates() {
   }
   console.log("Meeting save checks passed:", checks);
 }
+require("./first-sight-check.cjs")(box.exports);
+
 if (process.env.DATE_SAVES) resumeDates();
 if (process.env.TRACE) trial(2, 3, 0.915, +process.env.TRACE, true);
 else {

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { F, StudioBuild, print, pi, half } from "./studioBuild";
 import { studioCounter, studioDoor } from "./studioPlan";
 import { clamp } from "./plan";
@@ -28,8 +29,9 @@ function dispenser(b: StudioBuild) {
   b.box(x, y + 0.645, z, 0.648, 0.036, 0.402, 0x162826, F.metal);
   b.box(x, y + 0.654, z - 0.2, 0.613, 0.006, 0.008, brass, F.metal);
   b.box(x, y + 0.427, z - 0.218, 0.506, 0.237, 0.029, brass, F.metal);
+  const original = tag("光 记    /    24h", "单人取号", "#17423d", "#ffe2a2");
   const face = b.panel(
-    tag("光 记    /    24h", "单人取号", "#17423d", "#ffe2a2"),
+    original,
     x,
     y + 0.427,
     z - 0.234,
@@ -38,7 +40,7 @@ function dispenser(b: StudioBuild) {
     pi,
   );
   const done = tag("底片留存七天", "A  0 2 7", "#342116", "#ffe2a2");
-  const original = face.material.map;
+  ownResources(face, original, done);
   b.box(x + 0.077, y + 0.255, z - 0.226, 0.317, 0.046, 0.054, brass, F.metal);
   b.box(x + 0.077, y + 0.255, z - 0.255, 0.296, 0.019, 0.013, 0x120c0a, F.metal);
   for (let i = 0; i < 12; i++) b.box(x + 0.228 - 0.0277 * i, y + 0.16, z - 0.212, 0.011, 0.087, 0.012, 0x282924);

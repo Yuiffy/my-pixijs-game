@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { F, StudioBuild, half, pi, print, tau } from "./studioBuild";
 import { walnut, brass, dark } from "./coffeeTable";
 
@@ -135,6 +136,7 @@ function wallClock(b: StudioBuild) {
     new T.CircleGeometry(0.328, 64),
     new T.MeshBasicMaterial({ map: first, color: 0xf5dfb7 }),
   );
+  ownResources(dial, first, secondVisit);
   dial.position.set(x, y, z - 0.024);
   dial.rotation.y = pi;
   b.scene.add(dial);

@@ -9,6 +9,7 @@ export const lastKnob = 48.51;
 export const doors = 5;
 export const years = 25;
 export const span = runLength / doors;
+const doorstep = lastKnob - 2.2;
 
 const faces = [
   ["周宁", "本人", "只吃一顿饭"],
@@ -25,6 +26,7 @@ export class Schedule {
   loan = false;
   private echo = -1;
   private counter = 0;
+  private missed = false;
   private latched;
   constructor(x: number) {
     this.latched = block(x + offset - 1.18, x + offset + 1.18, 24.39, 24.62, 3.39, "schedule");
@@ -56,6 +58,7 @@ export class Schedule {
     this.latched.h = 3.39;
     this.age = 0;
     this.distance = 0;
+    this.missed = false;
     this.counter = 0;
     this.echo = -1;
   }
@@ -64,6 +67,19 @@ export class Schedule {
     this.loan = credit;
     this.age = 0.01;
     g.sound("gate", { x: g.x, z: threshold });
+  }
+  get warned() {
+    return this.index >= 3;
+  }
+  get waiting() {
+    return this.missed && this.distance >= doorstep - threshold - 0.0001;
+  }
+  // If the phone covered the change of name, a held key isn't consent to
+  // cross the final door. Stop at the last sheet, never pull the player back.
+  approach(g: Play, dz: number) {
+    if (!this.warned || dz <= 0) this.missed = false;
+    else if (g.story.phone) this.missed = true;
+    return this.missed && dz > 0 ? Math.min(dz, Math.max(0, doorstep - g.z)) : dz;
   }
   step(g: Play, dt: number, x: number) {
     this.age += dt;
@@ -97,6 +113,6 @@ export class Schedule {
       g.sound(this.counter > pulse ? "reelTooth" : "throwFilm");
       this.counter = pulse;
     }
-    return g.z >= lastKnob - 0.965;
+    return !g.story.phone && !this.missed && g.z >= lastKnob - 0.965;
   }
 }

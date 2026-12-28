@@ -21,6 +21,7 @@ import { sculpt } from "./castFace";
 import { dressRig } from "./castLight";
 import { Loom } from "./castSurface";
 import { sew } from "./castWardrobe";
+import { setCastGeometry } from "./firstFrame";
 
 export type { CastKind, CastPose } from "./castBody";
 
@@ -81,7 +82,7 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
     }
     if (level !== next || change) {
       level = next;
-      mesh.geometry = levels[next];
+      setCastGeometry(mesh, levels[next]);
     }
     const t = pose.time;
     const off = t + 0.813 * p.i;

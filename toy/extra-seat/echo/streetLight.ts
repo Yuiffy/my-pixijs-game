@@ -2,7 +2,7 @@ import { memoryLight } from "./memoryLight";
 import { casePlace } from "./saturday";
 import type { LightEdge } from "./lightEdge";
 import type { Play } from "./play";
-import { sample } from "./trainStory";
+import { insideCarriage, sample } from "./trainStory";
 import { mailbox, machine, bells, doors, ground, plates, gates, shifts, exits } from "./plan";
 import { supperPoint, seesTable } from "./underOneUmbrella";
 import { badgeReaders, drawings, easel } from "./insideVisit";
@@ -14,9 +14,9 @@ const y = -7.2;
 
 function breakfast(light: LightEdge, p: Play) {
   const { arrived, meal } = p.echoes;
-  if (arrived < 0 || !meal.reconciled || meal.saturday.open || (meal.served && meal.served < 1.65)) return;
+  if (!meal.available(p)) return;
   const n = p.nearby;
-  if (!meal.saturday.sent && meal.saturday.lift === 0) {
+  if (!meal.saturday.sent) {
     const spot = casePlace(arrived);
     light.top("projection-tickets", n?.kind === "tickets", spot.x - 0.225, y + 1.014, spot.z - 0.03, 0.346, 0.274, 0, 0.012);
   }
@@ -32,7 +32,7 @@ function breakfast(light: LightEdge, p: Play) {
 
 function noodleShop(light: LightEdge, p: Play, n: Play["nearby"]) {
   const w = p.walk;
-  if (w.story.tea || w.alarm || (!w.sitDown && !seesTable(p))) return;
+  if (w.story.signal || w.alarm || (!w.sitDown && !seesTable(p))) return;
   const { x, z } = supperPoint;
   const side = w.seatSide;
   const { tea } = w;
@@ -41,6 +41,11 @@ function noodleShop(light: LightEdge, p: Play, n: Play["nearby"]) {
   };
   if (!w.sitDown) {
     const near = n?.kind === "noodles";
+    // The meal is over. Only a deliberate listen recalls Lin's cup.
+    if (w.story.tea) {
+      if (p.glint && near) cup(-0.247, 0.276, true);
+      return;
+    }
     cup(-0.247, 0.276, near);
     cup(0.415, -0.273, near);
     cup(0.071, -0.423, near);
@@ -145,7 +150,7 @@ export function streetLight(light: LightEdge, p: Play) {
       if (!p.pressure[i]) light.top("pair", false, q.x, y + 0.063, q.z, 1.59, 1.59, 0, 1, 6.8);
     });
   }
-  if (p.region === 3 && !p.lineRide.closed) {
+  if (p.region === 3 && insideCarriage(p) && !p.lineRide.closed) {
     light.face("album", p.lineRide.near(p), sample.x, y + 0.711, 76.304, 0.632, 0.423, Math.PI, -0.777, 0.009, 4.6);
   }
   if (p.region >= 4 && p.region <= 6) oldStreet(light, p, n);

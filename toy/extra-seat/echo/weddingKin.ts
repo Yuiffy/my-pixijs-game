@@ -23,8 +23,13 @@ export function dinnerReply(chair: number, drawing: boolean): Phrase | null {
   }
 }
 
-export function pictureAtHome(visit: { helper: number; drawing?: boolean }) {
-  if (!visit.drawing) return;
+// The drawing can still be picked up on the walk back from the banquet.
+// Only the original exchange belongs in the parent's hands and dialogue.
+type Dinner = { helper: number; drawing?: boolean; tookSoup?: boolean };
+export const drawingAtDinner = (visit: Dinner) => !!visit.drawing && !visit.tookSoup;
+
+export function pictureAtHome(visit: Dinner) {
+  if (!drawingAtDinner(visit)) return;
   const parent = dinnerGuest(visit.helper);
   return parent === "爸" || parent === "妈" ? parent : undefined;
 }

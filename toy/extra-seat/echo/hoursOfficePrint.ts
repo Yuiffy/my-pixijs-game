@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { paint, pi } from "./art";
 import { type Room, shell, steel, flat, half } from "./hoursKit";
 import { ramp } from "./walker";
@@ -39,6 +40,7 @@ function consoleFace(k: Room) {
   k.box(0.529, 1.161, 8.394, 0.529, 0.287, 0.065, smoke, shell, pi, -0.53);
   k.box(0.529, 1.179, 8.363, 0.51, 0.265, 0.008, dark, shell, pi, -0.53);
   const screen = k.sheet(0.516, 1.182, 8.357, 0.444, 0.216, maps[0], pi, -0.53);
+  ownResources(screen, ...maps);
   k.box(0.786, 1.172, 8.409, 0.121, 0.248, 0.04, edge, shell, pi, -0.53);
   for (let i = 0; i < 4; i++) {
     const delta = (i - 1.5) * 0.043;

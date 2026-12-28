@@ -19,7 +19,7 @@ import { nightOffice } from "./insideNight";
 import { cityWindows } from "./insideView";
 import type { Play } from "./play";
 import { box, floor, label, light, pi } from "./art";
-import { block, memories, walls } from "./plan";
+import { banquetTables, block, memories, supperTable, walls, weddingTables } from "./plan";
 
 const y = -7.2;
 const gold = 0xb98441;
@@ -171,17 +171,14 @@ function family(steam: Steam, sectors: InsideSectors) {
   }
   sectors.collect("dinner", [-15.2, 15.2, 128.121, 145.933], () => {
     weddingRoom();
-    for (const s of [-1, 1]) {
-      serve(s * 5.34, 132.02, 1.32, 6, 0xa82a21);
-      serve(s * 5.34, 139.89, 1.29, 6, 0x9e2c25);
-      // The east table leaves a full path from the nursery to the work pad.
-      serve(s > 0 ? 11.46 : -12.35, 131.07, 1.22, 5, 0x9e2c25);
-      vase(s * 13.9, 144.78, 1.91);
+    for (const { x, z, radius, chairs } of weddingTables) {
+      serve(x, z, radius, chairs, z === banquetTables.front ? 0xa82a21 : 0x9e2c25);
     }
+    for (const s of [-1, 1]) vase(s * 13.9, 144.78, 1.91);
   });
   const home = sectors.collect("home", [-15.2, 15.2, 146.027, 165.061], () => {
     livedIn();
-    serve(0, 155.4, 1.55, 3, 0x8a5839);
+    serve(supperTable.x, supperTable.z, supperTable.radius, supperTable.chairs, 0x8a5839);
     return oldApartment(steam);
   });
   for (const x of [-12, 0, 12]) {

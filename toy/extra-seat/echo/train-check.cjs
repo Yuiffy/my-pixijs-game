@@ -47,7 +47,14 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     const alarm = await state();
     assert(alarm.exposure > 0.5 && alarm.exposure < 1);
     await step(390);
-    assert.equal((await state()).mode, "fail");
+    const fail = await state();
+    assert.equal(fail.mode, "fail");
+    const onDisk = await page.evaluate(() => {
+      const suffix = document.body.dataset.preview === "rain" ? "saturday" : "reunion";
+      return JSON.parse(localStorage.getItem(`chopsticks.echo.${suffix}`));
+    });
+    assert.equal(onDisk.lost, fail.lost);
+    assert.equal(onDisk.stage, 3);
     await step(1660);
     const s = await state();
     assert.equal(s.mode, "play");

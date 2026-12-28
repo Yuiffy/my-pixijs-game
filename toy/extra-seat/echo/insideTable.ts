@@ -1,7 +1,7 @@
 import * as T from "three";
 import { box, half, pi, scene } from "./art";
 import { seats } from "./echoes";
-import { block, clamp, dist, exits } from "./plan";
+import { clamp, dist, exits } from "./plan";
 import type { Play } from "./play";
 import {
   arc,
@@ -236,8 +236,6 @@ function tableTop(
   color: number,
   home: boolean,
 ) {
-  const extent = r + 0.39;
-  block(x - extent, x + extent, z - extent, z + extent, 1.1);
   contact(x, base + 0.013, z, r * 3.824, r * 3.824, 0.872);
   lathe(
     x,

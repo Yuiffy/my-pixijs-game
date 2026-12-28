@@ -1,4 +1,4 @@
-import { releaseRoom } from "./firstFrame";
+import { releaseRoom, terraceProps } from "./firstFrame";
 import { trainReply } from "./trainReply";
 import { walkView } from "./walkView";
 import { arrivalHall } from "./lobby";
@@ -30,7 +30,7 @@ type Part = "start" | "late" | "earlier" | "extension";
 // Each step finishes a complete room, so construction can yield between rooms.
 // Rendered geometry and dynamic collision shapes are installed together once,
 // even if the player switches to a checkpoint partway through a transition.
-function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer, late: boolean): Work {
+function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer, late: boolean, group: T.Group): Work {
   if (which !== 2) { surfaces(); yield 0.02; }
   if (which === 1) {
     const rental = yield* stagedReunion();
@@ -66,7 +66,7 @@ function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer, 
   // A direct jump to the darkroom, late shift or old house starts on the
   // far side of the station. Keep the hunter, doors and collected objects
   // in this base set, even if the earlier neighbourhood is not needed.
-  const lead = late ? undefined : yield* toTrain(camera, renderer, true);
+  const lead = late ? undefined : yield* toTrain(camera, renderer, true, group);
   const night = late ? actors() : undefined;
   const sales = yield* salesFloor(camera);
   yield 0.94;
@@ -81,8 +81,8 @@ function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer, 
   };
 }
 
-function* toTrain(camera: T.Camera, renderer: T.WebGLRenderer, withActors: boolean): Work {
-  const building = yield* build();
+function* toTrain(camera: T.Camera, renderer: T.WebGLRenderer, withActors: boolean, group: T.Group): Work {
+  const building = yield* build(() => { renderer.shadowMap.needsUpdate = true; });
   const lift = arrivalHall(camera);
   yield 0.196;
   const rain = yield* street(camera);
@@ -91,7 +91,7 @@ function* toTrain(camera: T.Camera, renderer: T.WebGLRenderer, withActors: boole
   yield 0.482;
   const walk = walkView();
   yield 0.545;
-  const reply = trainReply();
+  const reply = trainReply(group);
   yield 0.578;
   const sub = yield* station(camera);
   yield 0.785;
@@ -121,7 +121,7 @@ function* toTrain(camera: T.Camera, renderer: T.WebGLRenderer, withActors: boole
 // the rest after the second journey, or immediately for a later checkpoint.
 // This is an extension of the same map: the trip back to the platform stays
 // open, with the very same geometry and collision data.
-function* afterTrain(camera: T.Camera): Work {
+function* afterTrain(camera: T.Camera, group: T.Group): Work {
   const interior = yield* interiors(camera);
   yield 0.291;
   const after = mechanisms();
@@ -133,8 +133,14 @@ function* afterTrain(camera: T.Camera): Work {
   const rooms = yield* wings(camera);
   yield 0.966;
   return (p: Play) => {
+    // Replaying the platform must look like a fresh first visit. A previous
+    // ending may already have installed the rooms beyond the train.
+    const show = p.story.city && p.stage >= 4;
+    if (!show && !group.visible) return;
+    group.visible = show;
+    // Update once on departure to return any hand-held props to the set.
     rooms(p);
-    if (!p.story.city) return;
+    if (!show) return;
     interior(p);
     after(p);
     morning(p);
@@ -158,7 +164,9 @@ export function chapters(camera: T.Camera, renderer:T.WebGLRenderer, prepare: ()
       leaving.draw(p);
       later?.(p);
     }
-    releaseRoom(leaving.group);
+    // At the title the lens will already rest the whole camera.
+    if (leaving === rooms.get(2) && p.mode !== "menu") releaseRoom(leaving.group, ...terraceProps(camera));
+    else releaseRoom(leaving.group);
     leaving.cold = true;
     warming = undefined;
     renderer.renderLists.dispose();
@@ -185,12 +193,13 @@ export function chapters(camera: T.Camera, renderer:T.WebGLRenderer, prepare: ()
       const part: Part = room
         ? needsCity(p) ? "extension" : "earlier"
         : which === 0 && p.stage >= 5 ? "late" : "start";
+      const group = new T.Group();
       pending = {
         id: which,
-        work: part === "extension" ? afterTrain(camera) :
-          part === "earlier" ? toTrain(camera, renderer, false) : assemble(which, camera, renderer, part === "late"),
+        work: part === "extension" ? afterTrain(camera, group) :
+          part === "earlier" ? toTrain(camera, renderer, false, group) : assemble(which, camera, renderer, part === "late", group),
         part,
-        group: new T.Group(),
+        group,
       };
       pending.group.name = part === "late" ? "云岸里" : part === "extension" ? "老屋" : names[which];
       performance.mark(`enter ${pending.group.name}`);

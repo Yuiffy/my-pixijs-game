@@ -208,6 +208,11 @@ module.exports = async ({ page, step, state, start, press, shot, look, toward })
       const sheet = document.querySelector("#proof canvas");
       return [sheet.width, sheet.height, sheet.toDataURL().length];
     });
+  const albumClosed = async () => {
+    const released = await page.evaluate(() => !document.querySelector("#proof").childElementCount &&
+      !document.querySelector("#photo-other").onclick && !document.querySelector("#photo-save").onclick);
+    assert(released, "Hidden album should release the old prints and download handlers");
+  };
   const solo = await proof();
   assert.deepEqual(solo.slice(0, 2), [720, 900]);
   assert(solo[2] > 45000);
@@ -226,6 +231,7 @@ module.exports = async ({ page, step, state, start, press, shot, look, toward })
     const oldCoat = await savedCoat();
     const snap = async (digit, title) => {
       await start("photo-retake");
+      await albumClosed();
       assert((await phase(6)).reshooting);
       await press(String(digit));
       await press("d");
@@ -255,9 +261,11 @@ module.exports = async ({ page, step, state, start, press, shot, look, toward })
     assert.equal(await savedCoat(), oldCoat);
   }
   await start("studio-again");
+  await albumClosed();
   await phase(0);
   await press("Escape");
   await start("leave-studio");
+  await albumClosed();
   assert.equal((await state()).mode, "menu");
   assert.deepEqual(await saved(), before);
   assert.equal((await state()).studio, null);

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { box, half, paint, pi, plane } from "./art";
 import type { Play } from "./play";
 import type { Pages } from "./trainKeepsake";
@@ -146,6 +147,7 @@ export function trainScreens(pages: Pages) {
     box(x, base + 2.431, 75, 0.093, 0.39, 1.44, dark);
     box(x, base + 2.238, 75, 0.092, 0.017, 1.427, alloy);
     const front = plane(clean, x + 0.048, base + 2.434, 75, 1.365, 0.315, half);
+    ownResources(front, clean.map!, warped.map!);
     return { front, clean, warped };
   });
   const ads = [4.535, -4.465].map((x, i) => {
@@ -170,5 +172,7 @@ export function trainScreens(pages: Pages) {
         material.color.setScalar((1 - fold) * (p.lightsOut ? 0.66 : 0.858));
       }
     });
+    // The destination boards and route strips change on the same frame.
+    return on ? chapter : 0;
   };
 }

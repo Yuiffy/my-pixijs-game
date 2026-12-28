@@ -6,6 +6,7 @@ const { silentBrowser } = require("./browser-check.cjs");
 const throughLab = require("./film-check.cjs");
 const deskTest = require("./desk-check.cjs");
 const stationTest = require("./station-check.cjs");
+const tabsTest = require("./tabs-check.cjs");
 const coffeeTest = require("./coffee-check.cjs");
 const studioTest = require("./studio-check.cjs");
 const insideTest = require("./inside-check.cjs");
@@ -23,10 +24,11 @@ const sideWalk = require("./sideWalk.cjs");
 (async () => {
   const browser = await silentBrowser();
   try {
-    const page = await browser.newPage({
+    const context = await browser.newContext({
       deviceScaleFactor: process.env.POSTCARDS ? 0.675 : 1,
       viewport: process.env.HD ? { width: 1600, height: 900 } : { width: 940, height: 542 },
     });
+    const page = await context.newPage();
     const errors = [];
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
@@ -351,6 +353,12 @@ const sideWalk = require("./sideWalk.cjs");
       console.log("Family preview, skip and save isolation passed");
       return;
     }
+    if (process.env.TABS) {
+      await tabsTest(tools);
+      assert.deepEqual(errors, []);
+      console.log("Two tabs, stale confirmation and storage recovery passed");
+      return;
+    }
     if (process.env.STATION) {
       await stationTest(tools);
       assert.deepEqual(errors, []);
@@ -604,7 +612,8 @@ const sideWalk = require("./sideWalk.cjs");
     await step(150);
     await shot("triple");
     assert((await state()).guests.filter((g) => g.here).length >= 4);
-    await toward(5.34, 139.89, -0.076);
+    const { banquetTables } = await state();
+    await toward(banquetTables.x, banquetTables.rear, -0.076);
     await step(640);
     await shot("seats");
     const { guests } = await state();

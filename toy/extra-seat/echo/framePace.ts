@@ -14,23 +14,39 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
   let stable = 0;
   let recovery = 8000;
   let late = 0;
+  let debt = 0;
+  let pulse = 0;
+  let longestGap = 0;
   let reduced = false;
   let fullSizeAfter = 15000;
   function clearPressure() {
     late = 0;
+    debt = 0;
+    stress = 0;
     stable = 0;
   }
   const target = () => (limited ? 30 : cap);
   // Never inspect other tabs. A series of missed presentation deadlines
   // is a better signal of contention than monitor Hz or device model.
+  function sample(gap: number, elapsed: number) {
+    if (gap > 29) stress = Math.min(6, stress + Math.min(2.4, gap / 32));
+    else stress = Math.max(0, stress - elapsed / 125);
+  }
   function adapt(ms: number) {
     if (!playing() || ms <= 0) return;
     if (target() === 30) {
-      // A competing decoder or a slow integrated GPU can still miss the
-      // 30 Hz budget. Resize just the 3D drawing buffer, and only after
-      // persistent misses. A single shader, photo or save never triggers it.
-      late = ms > 48 ? late + 1 : Math.max(0, late - 0.35);
-      stable = ms > 48 ? 0 : stable + ms;
+      // At 40 Hz a full 30 frames per second naturally includes 25, 25,
+      // 50 ms. Distinguish a real stall from callbacks we chose to skip.
+      // Also count smaller delays that build up to a whole frame of lag.
+      const budget = 1000 / 30;
+      debt = Math.max(0, Math.min(2 * budget, 0.9 * debt + ms - budget));
+      const missed = ms > 48 && (longestGap > 48 || debt > budget);
+      late = missed ? late + 1 : Math.max(0, late - 0.35);
+      // One hitch should not wipe out a minute of good frames.
+      stable = missed ? Math.max(0, stable - 1000) : stable + ms;
+      // Only probe 60 again if callbacks themselves have headroom.
+      // This avoids repeated attempts on 24/30 Hz or a busy compositor.
+      if (limited) sample(longestGap, ms);
       if (!reduced && late >= 14) {
         reduced = true;
         clearPressure();
@@ -38,7 +54,7 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
         reduced = false;
         clearPressure();
         fullSizeAfter = Math.min(60000, fullSizeAfter * 2);
-      } else if (!reduced && limited && stable >= recovery) {
+      } else if (!reduced && limited && stable >= recovery && stress < 3) {
         limited = false;
         clearPressure();
         recovery = Math.min(45000, recovery * 2);
@@ -46,26 +62,23 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
     } else {
       // Ordinary 60/75/90Hz cadence can include ~27 ms draws. Tolerate
       // that pattern and isolated GC / scene changes. Yield on a streak.
-      if (ms > 29) {
-        stress += Math.min(2.4, ms / 32);
-        stable = 0;
-      } else {
-        stress = Math.max(0, stress - ms / 125);
-        stable += ms;
-        if (stable > 5000) recovery = 8000;
-      }
+      sample(ms, ms);
+      stable = ms > 29 ? 0 : stable + ms;
+      if (stable > 5000) recovery = 8000;
       if (stress >= 6) {
         limited = true;
-        stress = 0;
-        stable = 0;
+        clearPressure();
       }
     }
   }
   function run(now: number) {
     pending = null;
     if (!active() || document.hidden) return;
+    longestGap = Math.max(longestGap, now - pulse);
+    pulse = now;
     if (now + 0.45 >= due) {
       adapt(now - last);
+      longestGap = 0;
       const step = 1000 / target();
       const seconds = Math.min(0.1, Math.max(0, now - last) / 1000);
       last = now;
@@ -79,8 +92,9 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
   }
   function reset() {
     last = performance.now();
+    pulse = last;
+    longestGap = 0;
     due = 0;
-    stress = 0;
     clearPressure();
   }
   function sync() {

@@ -1,11 +1,10 @@
 import * as T from "three";
 import { paint } from "./art";
+import { terraceScan } from "./hoursKit";
 import { rugMap } from "./datePrints";
 import { contactGLSL } from "./dateOcclusion";
-import { riverX } from "./datePlan";
+import { chargeOrigin, riverX } from "./datePlan";
 import type { DateSceneState } from "./datePlan";
-
-declare const scans: Record<string, string>;
 
 export type ShadeState = ReturnType<typeof makeMood>;
 export function makeMood() {
@@ -13,7 +12,7 @@ export function makeMood() {
     t: { value: 0 },
     fear: { value: 0 },
     peace: { value: 0 },
-    turn: { value: 0 },
+    shockOrigin: { value: new T.Vector2() },
     shock: { value: 99 },
   };
 }
@@ -26,15 +25,6 @@ export function dateLighting(mood: ShadeState) {
   const atlas = { value: null as T.Texture | null };
   const mirror = { value: null as T.Texture | null };
   const dark = { value: null as T.Texture | null };
-  const loader = new T.TextureLoader();
-  function scan(file: string) {
-    const map = loader.load(scans[file]);
-    map.wrapS = T.RepeatWrapping;
-    map.wrapT = T.RepeatWrapping;
-    map.anisotropy = 4;
-    map.colorSpace = T.NoColorSpace;
-    return map;
-  }
 
   const uniforms = {
     ...mood,
@@ -44,9 +34,9 @@ export function dateLighting(mood: ShadeState) {
     mirror,
     dark,
     rug: { value: rugMap() },
-    stone: { value: scan("concrete_floor_02_diff_1k.jpg") },
-    normalTex: { value: scan("concrete_floor_02_nor_gl_1k.jpg") },
-    oak: { value: scan("wood_table_001_diff_1k.jpg") },
+    stone: { value: terraceScan("concrete_floor_02_diff_1k.jpg") },
+    normalTex: { value: terraceScan("concrete_floor_02_nor_gl_1k.jpg") },
+    oak: { value: terraceScan("wood_table_001_diff_1k.jpg") },
   };
 
   function bake() {
@@ -117,7 +107,8 @@ export function dateLighting(mood: ShadeState) {
 }
 
 export const dateFog = `
-  uniform float t, fear, peace, turn, shock;
+  uniform float t, fear, peace, shock;
+  uniform vec2 shockOrigin;
   varying vec3 wp;
   vec3 air(vec3 col){
     float d=length(wp-cameraPosition);
@@ -139,7 +130,7 @@ export const dateFog = `
   }
   vec3 caustic(vec3 lit){
     float burst=exp(-max(0.,shock)*3.);
-    vec2 origin=turn<.5?vec2(220.,30.):turn<1.5?vec2(231.5,43.45):vec2(208.5,35.86);
+    vec2 origin=shockOrigin;
     if(wp.z>49.)origin=vec2(220.,56.);
     float front=abs(wp.z-origin.y)+.51*abs(wp.x-origin.x)-shock*31.;
     float blackout=(1.-smoothstep(1.,11.,abs(front)))*fear;
@@ -156,6 +147,10 @@ export const panorama = `
     v=clamp(v,.005,.995);
     vec3 a=texture2D(city,vec2(u,v)).rgb;
     a*=.8+.057*sin(t*1.2+u*386.0);
+    // The painted strip ends about 37 degrees above the river. Its last
+    // scanline otherwise fans out into a spinning pinwheel at the zenith.
+    vec3 above=vec3(.0025,.0068,.0168)*(1.+dot(dir.xz,vec2(.18,-.28)));
+    a=mix(a,above,smoothstep(.446,.598,dir.y));
     vec3 haze=mix(vec3(.02,.039,.065),vec3(.028,.014,.038),fear);
     a=mix(a,a*vec3(.85,.53,.83),fear);
     a=mix(a,vec3(.35,.165,.122),.19*peace);
@@ -367,7 +362,8 @@ export function dateSurface(lights: ReturnType<typeof dateLighting>) {
 export function moveMood(mood: ShadeState, seconds: number, state: DateSceneState, dt: number) {
   if (state.chase && mood.fear.value === 0 && !state.kind) mood.shock.value = 0;
   mood.shock.value += dt;
-  mood.turn.value = state.round;
+  const origin = chargeOrigin(state);
+  mood.shockOrigin.value.set(origin.x, origin.z);
   mood.t.value = seconds;
   const approach = (from: number, to: number, rate: number) => {
     const adjusted = from + (to - from) * (1 - Math.exp(-dt * rate));

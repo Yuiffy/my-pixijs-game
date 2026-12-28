@@ -1,6 +1,6 @@
 import { seats } from "./echoes";
-import { dinnerReply } from "./weddingKin";
-import { dist, shifts, visible } from "./plan";
+import { dinnerGuest, dinnerReply, drawingAtDinner } from "./weddingKin";
+import { banquetTables, dist, shifts, visible } from "./plan";
 import type { Play } from "./play";
 
 // The picture can be rescued twice along the same route, including by someone
@@ -35,6 +35,7 @@ function canCheckIn(g: Play, room: number) {
 
 export type VisitSave = {
   drawing?: boolean;
+  tookSoup?: true;
   office?: boolean;
   overtime?: boolean;
   excused?: boolean;
@@ -54,6 +55,7 @@ export type VisitAction = {
 // Neither costs the player a coin or consumes their optional side quest.
 export class FamilyVisit {
   drawing = false;
+  tookSoup = false;
   office = false;
   overtime = false;
   excused = false;
@@ -63,7 +65,7 @@ export class FamilyVisit {
   reply = false;
   private talking = false;
   get response() {
-    return dinnerReply(this.helper, this.drawing);
+    return dinnerReply(this.helper, drawingAtDinner(this));
   }
   shadow = 0;
   signedAt = -100;
@@ -81,6 +83,7 @@ export class FamilyVisit {
   save(): VisitSave {
     return {
       drawing: this.drawing,
+      tookSoup: this.tookSoup || undefined,
       office: this.office,
       overtime: this.overtime,
       excused: this.excused || undefined,
@@ -96,6 +99,8 @@ export class FamilyVisit {
     this.turning = 0;
     const index = data?.helper ?? -1;
     this.helper = Number.isInteger(index) && seats[index]?.pad > 0 ? index : -1;
+    // Older saves tell us it was soup if the player had no drawing yet.
+    this.tookSoup = this.place === 2 && (!this.drawing || data?.tookSoup === true);
     this.reply = !!(data?.pending && this.response);
     this.talking = false;
     this.shadow = 0;
@@ -116,7 +121,10 @@ export class FamilyVisit {
     return g.keptPrint && !this.covers(1, 1) && !g.echoes.open[1] && !g.side.carried;
   }
   facingPortrait(g: Play, reach: number) {
-    return this.mayTurn(g) && dist(g, easel) < reach && g.pitch > -0.94 && g.pitch < 0.59 &&
+    return this.mayTurn(g) && this.lookingAtEasel(g, reach);
+  }
+  lookingAtEasel(g: Play, reach: number) {
+    return dist(g, easel) < reach && g.pitch > -0.94 && g.pitch < 0.59 &&
       Math.cos(Math.atan2(easel.x - g.x, easel.z - g.z) - g.yaw) > 0.8 &&
       (g.x - easel.x) * Math.sin(easel.yaw) + (g.z - easel.z) * Math.cos(easel.yaw) > 0.22;
   }
@@ -147,17 +155,13 @@ export class FamilyVisit {
           Math.cos(Math.atan2(seat.x - g.x, seat.z - g.z) - g.yaw) > 0.59 &&
           visible(g, seat, 0.02, 1.37),
       );
-      if (index >= 0) return {
-          kind: "extra",
-          activity: "cup",
-          index,
-          label:
-            seats[index].pad === 1
-              ? "碰一下杯"
-              : this.drawing
-                ? "把画摊给家里人看"
-                : "接过那碗汤",
-        };
+      if (index >= 0) {
+        const guest = dinnerGuest(index);
+        const label = seats[index].pad === 1
+          ? `和${guest}碰杯`
+          : this.drawing ? `给${guest}看蜡笔画` : `接过${guest}递的汤`;
+        return { kind: "extra", activity: "cup", index, label };
+      }
     }
     return null;
   }
@@ -182,10 +186,11 @@ export class FamilyVisit {
       g.sound("phoneTap", shifts[index][0]);
     } else {
       this.helper = index;
+      this.tookSoup = this.place === 2 && !this.drawing;
       this.toast = 1;
       this.reply = true;
       this.talking = false;
-      g.sound(this.place === 1 ? "clink" : this.drawing ? "envelope" : "porcelain", seats[index]);
+      g.sound(this.place === 1 ? "clink" : this.tookSoup ? "porcelain" : "envelope", seats[index]);
     }
     g.save();
   }
@@ -203,22 +208,32 @@ export class FamilyVisit {
       const side = Math.sign(q.x);
       // Match the square seat-and-table collision footprint, including the
       // visible near corners that stop a coin just short of the tabletop.
-      const dx = Math.abs(q.x - side * 5.34);
-      const near = Math.abs(q.z - 132.02);
-      const far = Math.abs(q.z - 139.89);
+      const dx = Math.abs(q.x - side * banquetTables.x);
+      const near = Math.abs(q.z - banquetTables.front);
+      const far = Math.abs(q.z - banquetTables.rear);
       if (side && dx < 2.08 && Math.min(near, far) < 2.08) {
-        const place = far < near && Math.abs(q.x) < 5.34 && !g.side.rested ? 2 : 1;
+        const place = far < near && Math.abs(q.x) < banquetTables.x && !g.side.rested ? 2 : 1;
         g.echoes.invited[place] = true;
         this.answer = { seat: (side > 0 ? 3 : 0) + place, time: g.clock };
-        // The two inner seats are nearly perpendicular to a shot down the
-        // diagonal. Only seat this respondent when well outside the view;
-        // other guests continue to slip in behind the player's back.
-        const seat = seats[this.answer.seat];
-        const facing = (seat.x - g.x) * Math.sin(g.yaw) + (seat.z - g.z) * Math.cos(g.yaw);
-        if (facing < dist(g, seat) * 0.151) g.echoes.guests[this.answer.seat].here = true;
       }
     }
     if (!this.answer) return;
+    const guest = g.echoes.guests[this.answer.seat];
+    if (!guest.here) {
+      // The coin calls someone at the opposite table. They can sit while
+      // off the edge of the picture, even if that table is still ahead.
+      // On a wide screen wait for a glance away. Allow for pitch, the
+      // widest running lens and a shoulder's clearance on either side.
+      const seat = seats[this.answer.seat];
+      const x = seat.x - g.x;
+      const z = seat.z - g.z;
+      const sin = Math.sin(g.yaw);
+      const cos = Math.cos(g.yaw);
+      const across = Math.abs(x * cos - z * sin);
+      const depth = (x * sin + z * cos) * Math.cos(g.pitch) + 1.7 * Math.abs(Math.sin(g.pitch));
+      const slope = 0.76 * g.viewAspect;
+      if (across > Math.max(0, depth) * slope + 0.74 * Math.hypot(1, slope)) guest.here = true;
+    }
     const t = g.clock - this.answer.time;
     if (t >= 0.434 && t - dt < 0.434) g.sound("clink", seats[this.answer.seat]);
     if (t > 3.128) this.answer = null;
@@ -248,12 +263,17 @@ export class FamilyVisit {
     // Let the hand-off and the uncle's toast finish first. In particular
     // Dad should never answer from Mom's chair across the room.
     if (this.reply && this.response && g.mode === "play") {
+      // A sprint can reach the sill before the drawing is unfolded.
+      // Only a live hand-off can carry that last step into the hall.
+      // Beyond it, leave the next call to the table clear.
+      const crossing = this.toast > 0 && g.region === 7 && g.z < 147;
+      const showing = drawingAtDinner(this) && this.place === 2 && !crossing;
       if (this.talking && g.story.line?.id !== this.response) {
         this.talking = false;
         this.reply = false;
         g.save();
-      } else if (!this.talking && this.toast < (this.drawing && this.place === 2 ? 0.64 : 0.73) &&
-          g.region === 6 && !g.story.line && !g.story.phone) {
+      } else if (!this.talking && this.toast < (showing ? 0.64 : 0.73) &&
+          (g.region === 6 || crossing) && !g.story.line && !g.story.phone) {
         this.talking = true;
         g.story.say(g, this.response, seats[this.helper]);
       }

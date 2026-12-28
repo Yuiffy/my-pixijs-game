@@ -1,4 +1,5 @@
 import { Clinic } from "./clinic";
+import { awakeAt, callCount, firstLight } from "./wakeTime";
 import { Schedule, lastKnob, offset } from "./schedule";
 import { block, clamp, dist, type Point } from "./plan";
 import { facing, ramp } from "./walker";
@@ -51,7 +52,11 @@ export const errands = [
   },
 ];
 export type Outcome = "rest" | "loop" | "loan";
-export type HoursSave = { inside: boolean; kept: (boolean | null)[]; reserved?: true };
+export type HoursSave = { inside: boolean; kept: (boolean | null)[]; reserved?: true; reply?: Phrase[] };
+const context: Phrase[] = ["freeFilm", "saleDad", "hallPaper"];
+const accept: Phrase[] = ["deskTake", "saleTake", "hallTake"];
+const decline: Phrase[] = ["deskKeep", "saleKeep", "hallKeep"];
+const replies = new Set<Phrase>([...context, ...accept, ...decline, "keepFilm", "lastFerry", "missFilm", "shoreLine"]);
 type Mark = keyof typeof stops;
 export const endings = {
   rest: {
@@ -85,6 +90,9 @@ function clearTo(g: Play, q: Point, range: number) {
   // A close prop can fill the screen. Still let the player turn away
   // to look elsewhere without committing to a choice behind them.
   return Math.cos(g.yaw - facing(g, q)) > (d < 0.92 ? 0.08 : 0.5);
+}
+function pressing(g: Play) {
+  return g.keys.has("KeyE") || g.keys.has("Space") || g.keys.has("MouseLeft");
 }
 export function hoursBounds() {
   const wall = (x: number, z: number, w: number, d: number, h = 3.65) => block(hallX + x - w / 2, hallX + x + w / 2, z - d / 2, z + d / 2, h, "hours");
@@ -133,6 +141,7 @@ export class AfterHours {
   end: Outcome | null = null;
   film = 0;
   private queue: Phrase[] = [];
+  private savedReply: Phrase[] = [];
   private noise = 0;
   private marker: Mark | null = null;
   private trigger = true;
@@ -145,6 +154,7 @@ export class AfterHours {
   private grace = 0;
   private told = false;
   private scroll = 0;
+  private quoteTime = 0;
   get count() {
     return this.kept.filter((x) => x === true).length;
   }
@@ -165,6 +175,9 @@ export class AfterHours {
   }
   get credit() {
     return this.round === 1 && this.started && !this.confirmed && !this.done;
+  }
+  get bedside() {
+    return this.end === "rest" ? this.countdown - firstLight : -firstLight;
   }
   get months() {
     return this.term < 0.5 ? 240 : 360;
@@ -209,10 +222,47 @@ export class AfterHours {
               ? "hall"
               : "task";
   }
-  snapshot(): HoursSave | undefined {
-    return this.inside || this.kept.some((x) => x != null)
-      ? { inside: this.inside, kept: [...this.kept], reserved: this.clinic.held || undefined }
-      : undefined;
+  private script(i: number, lateFilm: boolean, pier: boolean): Phrase[] {
+    const answer = this.kept[i] ? decline[i] : accept[i];
+    // If he signed before mentioning the film, let him answer his boss
+    // first. Dad's offer and the registrar's trick explain the answer itself.
+    if (lateFilm) return [answer, "freeFilm"];
+    const ids = [context[i], answer];
+    if (this.kept[i] && this.count === 1) ids.push("keepFilm");
+    if (i === 2) ids.push(this.allowed ? "lastFerry" : "missFilm");
+    if (pier) ids.push("shoreLine");
+    return ids;
+  }
+  // Only the unheard tail of this choice can cross its doorway. The first
+  // trip home already carries its own train queue. Old saves have no tail.
+  private validReply(ids: Phrase[], pier: boolean) {
+    if (!ids.length || ids.length > 4) return false;
+    const i = this.inside || pier ? this.round : this.round === 2 && !this.done ? 1 : -1;
+    if (i < 0 || this.kept[i] == null) return false;
+    const matches = (script: Phrase[]) => ids.every((id, n) => id === script[script.length - ids.length + n]);
+    return matches(this.script(i, false, pier)) || (i === 0 && matches(this.script(i, true, false)));
+  }
+  replying(id: Phrase) {
+    // After the seat card, the loan lines are echoes. One can still be
+    // playing at the pier, even though crossing reset the corridor.
+    if (this.round === 2 && this.done && (id === "saleDad" || id === "saleTake")) return false;
+    return !this.end && replies.has(id);
+  }
+  snapshot(line?: Phrase, passage: Phrase[] = [], pier = false): HoursSave | undefined {
+    if (!this.inside && this.kept.every(x => x == null)) return undefined;
+    const saved: HoursSave = { inside: this.inside, kept: [...this.kept], reserved: this.clinic.held || undefined };
+    const ids = this.inside ? this.departure() : passage.filter(id => replies.has(id));
+    if (line && this.replying(line)) ids.unshift(line);
+    if (this.validReply(ids, pier)) saved.reply = ids;
+    return saved;
+  }
+  resumeReply(pier: boolean, met: boolean) {
+    const ids = this.savedReply;
+    this.savedReply = [];
+    if ((!this.inside && !pier && met) || !this.validReply(ids, pier)) return [];
+    if (!this.inside) return ids;
+    this.queue = ids;
+    return [];
   }
   restore(data: HoursSave | undefined, inside: boolean, round: number) {
     this.inside = inside && !!data?.inside;
@@ -220,6 +270,7 @@ export class AfterHours {
     this.clinic.reset();
     this.round = round;
     this.kept = [0, 1, 2].map((i) => (typeof data?.kept?.[i] === "boolean" && (!inside || i <= round) ? data.kept[i] : null),);
+    this.savedReply = inside && Array.isArray(data?.reply) && data.reply.length <= 4 ? data.reply.slice() : [];
     this.end = null;
     this.film = 0;
   }
@@ -240,6 +291,7 @@ export class AfterHours {
     this.noise = 0;
     this.countdown = 0;
     this.scroll = 0;
+    this.quoteTime = 0;
     this.releaseAt = -1;
     this.short = false;
     this.long = false;
@@ -265,13 +317,25 @@ export class AfterHours {
     this.queue.push(...ids);
     this.speak(g);
   }
+  private atSchedule(g: Play) {
+    return this.schedule.active && g.x > hallX + 2.41 && g.z > 20.46;
+  }
   private speak(g: Play) {
-    if (this.queue.length && !g.story.line && !g.story.phone) g.story.say(g, this.queue.shift()!);
+    const next = this.queue[0];
+    if (!next || g.story.line || g.story.phone) return;
+    // He can still turn around at the red door. Keep the film directions
+    // in the checkpoint, but wait for him to come back to the landing.
+    if (next === "lastFerry" || next === "missFilm" || next === "keepFilm") {
+      const door = pressing(g) ? this.aim(g) : null;
+      if (this.atSchedule(g) || door === "scheduled" || door === "home") return;
+    }
+    this.queue.shift();
+    g.story.say(g, next);
   }
   // Leaving the room retires its instructions, but not Zhou's response.
   // A quick exit can come before he has even finished talking to his boss.
   departure() {
-    return this.queue.filter(id => ["deskKeep", "deskTake", "saleKeep", "saleTake", "hallKeep", "hallTake", "keepFilm", "lastFerry"].includes(id));
+    return this.queue.filter(id => replies.has(id));
   }
   private start(g: Play) {
     this.started = true;
@@ -297,9 +361,15 @@ export class AfterHours {
     const last = this.months;
     this.term = clamp(this.term + key * dt * 1.13 + this.scroll);
     this.scroll = 0;
-    if (this.months !== last) g.sound("reelTooth");
-    if (this.term < 0.13) this.short = true;
-    if (this.term > 0.87) this.long = true;
+    if (this.months !== last) {
+      this.quoteTime = 0;
+      g.sound("reelTooth");
+    }
+    // A small wheel tick can already flip the paper. Count the quote left
+    // in view, while deliberate sweeps to either stop still register at once.
+    if (this.term !== 0.5 || this.short || this.long) this.quoteTime += dt;
+    if (this.term < 0.13 || (this.months === 240 && this.quoteTime >= 0.32)) this.short = true;
+    if (this.term > 0.87 || (this.months === 360 && this.quoteTime >= 0.32)) this.long = true;
     if (this.short && this.long) {
       this.confirmed = true;
       this.readout = 3.5;
@@ -348,6 +418,7 @@ export class AfterHours {
     }
   }
   private decide(g: Play, kept: boolean) {
+    const waiting = this.queue.includes(context[this.round]);
     this.kept[this.round] = kept;
     this.clinic.reset();
     this.decisionAge = 0;
@@ -359,12 +430,8 @@ export class AfterHours {
     this.queue = [];
     this.trigger = false;
     g.sound(kept ? "still" : "stamp", kept ? stops.release : stops.assign);
-    if (this.round === 0) this.line(g, kept ? "deskKeep" : "deskTake");
-    if (this.round === 1) this.line(g, kept ? "saleKeep" : "saleTake");
-    if (this.round === 2) this.line(g, kept ? "hallKeep" : "hallTake");
-    if (kept && this.count === 1) this.line(g, "keepFilm");
-    if (this.round === 2 && !this.allowed) this.line(g, "missFilm");
-    if (this.round === 2 && this.allowed) this.line(g, "lastFerry");
+    const reply = this.script(this.round, waiting && this.round === 0, false);
+    this.line(g, ...reply.slice(waiting ? 0 : 1));
     this.sync();
     g.save();
   }
@@ -374,9 +441,9 @@ export class AfterHours {
     this.film = 0;
     this.phase = 0;
     this.swish = 0;
-    // The kitchen shot can start under the last words from the corridor.
-    // playEnd waits for the recording to finish before the next phone call.
-    this.queue = [];
+    // Finish the seat-card answer before the kitchen call. Directions
+    // to the ferry no longer apply once the player has gone home.
+    this.queue = this.queue.filter(id => id === "hallKeep" || id === "hallTake");
     g.story.phone = false;
     g.keys.clear();
     g.listening = false;
@@ -385,7 +452,7 @@ export class AfterHours {
     this.marker = null;
   }
   private hold(g: Play, dt: number) {
-    const key = g.keys.has("KeyE") || g.keys.has("Space") || g.keys.has("MouseLeft");
+    const key = pressing(g);
     const q = this.aim(g);
     if (!key) this.trigger = true;
     else if (!q || (this.marker && this.marker !== q)) this.trigger = false;
@@ -421,7 +488,7 @@ export class AfterHours {
     if (this.held >= 1) {
       if (q === "scheduled") {
         this.held = 0;
-        this.queue = [];
+        this.queue = this.departure();
         this.trigger = false;
         this.schedule.enter(g, this.kept[1] === false);
       } else if (q === "home") this.finish(g, true);
@@ -467,7 +534,6 @@ export class AfterHours {
         ? [
             [2.3, "quietMom"],
             [4.88, "quietReply"],
-            [10.9, "shoreLight"],
           ]
         : this.end === "loop"
           ? [
@@ -487,13 +553,20 @@ export class AfterHours {
         this.line(g, id);
       }
     } else {
+      const before = this.bedside;
       this.countdown += dt;
-      if (this.countdown > 2.55) g.mode = "end";
+      if (this.end === "rest") {
+        // Start the clock after he finishes saying he wants to sleep in.
+        // Even if a call from the hallway delayed that line, never cut it off.
+        if (callCount(this.bedside) > callCount(before)) g.sound("wakeBuzz");
+        if (this.bedside >= awakeAt) g.mode = "end";
+      } else if (this.countdown > 2.55) g.mode = "end";
     }
   }
   skip(g: Play) {
     if (!this.end) return;
     this.film = Math.max(this.film, 23);
+    if (this.end === "rest") this.countdown = firstLight + awakeAt;
     this.phase = 3;
     this.queue = [];
     g.story.line = null;
@@ -545,7 +618,7 @@ export class AfterHours {
       this.decisionAge += dt;
       if (this.choice) this.spill = clamp(this.spill - dt * 0.76);
       else this.spill = clamp(this.spill + dt * 0.39);
-      if (this.round === 2 && g.z > 18.7 && g.story.once("fork")) this.line(g, "forkMom");
+      if (this.round === 2 && g.z > 18.7 && g.story.once("fork") && !g.story.messages.includes("forkMom")) this.line(g, "forkMom");
     }
     if (this.schedule.active && this.schedule.step(g, dt, hallX)) {
       this.finish(g, false);
@@ -559,11 +632,13 @@ export class AfterHours {
     if (this.end || g.story.phone) return "";
     if (this.credit) {
       if (this.clock < 5 && !g.listening) return "";
-      return !this.short && !this.long ? "拨到两端，试算月供" : this.short ? "再试试三十年" : "再试试二十年";
+      if ((this.short && this.months === 360) || (this.long && this.months === 240)) return "";
+      return !this.short && !this.long ? "试算两种月供" : this.short ? "再试试三十年" : "再试试二十年";
     }
-    if (this.schedule.active && g.x > hallX + 2.41 && g.z > 20.46) {
+    if (this.atSchedule(g)) {
       // Give fair warning at the last reversible step, without naming the ending.
-      if (g.z > lastKnob - 4.8) return "再往前，日子就定了";
+      if (this.schedule.waiting) return "先松开方向键。再往前，日子就定了";
+      if (this.schedule.warned) return "再往前，日子就定了";
       return g.listening ? "脚步能退回去" : "";
     }
     if (this.carried && this.stamped) return "";
@@ -611,6 +686,7 @@ export class AfterHours {
       allowed: this.allowed,
       ending: this.end,
       film: this.film,
+      wake: this.end === "rest" ? { at: this.bedside, calls: callCount(this.bedside) } : null,
       task: this.cue(g),
     };
   }

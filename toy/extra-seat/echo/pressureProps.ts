@@ -1,12 +1,15 @@
 import * as T from "three";
-import { half, pi, plane } from "./art";
+import { half, paint, pi, plane } from "./art";
 import { prop } from "./dawnHands";
+import { ownResources } from "./firstFrame";
 import { ramp } from "./walker";
 import { furnishing } from "./reunionFurniture";
 import { pool, flare } from "./pressureSetKit";
 import { bankCover, chat, delegation, laptop, returnSlip, wage } from "./pressurePrint";
 import { props, actions, type ObjectId } from "./pressurePlan";
-import { setCallTime, yearCalls } from "./pressureCalls";
+import { saleFlyer } from "./pressureFlyer";
+import { depositPhone, lip, openPouch, wristLoop } from "./pressurePouch";
+import { portrait, setCallTime, yearCalls } from "./pressureCalls";
 import type { FamilyYears } from "./pressureYears";
 import type { LightEdge } from "./lightEdge";
 
@@ -111,6 +114,7 @@ function job(root: T.Group) {
   const old = wage(true);
   const recent = wage(false);
   const form = paper(pay, recent, 0.022, 0.356, 0.21);
+  ownResources(root, wait, reply, old, recent);
   return (a: FamilyYears) => {
     screen.map = a.closing === "work" ? reply : wait;
     pay.visible = a.year === 1;
@@ -118,16 +122,66 @@ function job(root: T.Group) {
   };
 }
 
+// Four years later, the lock screen still shows Mom's last message before
+// the visit. The new notification is only read after picking up the phone.
+function supperScreen() {
+  const map = paint(322, 608, (c, w, h) => {
+    const dusk = c.createLinearGradient(0, 218, 0, h);
+    dusk.addColorStop(0, "#173c42");
+    dusk.addColorStop(1, "#986147");
+    c.fillStyle = dusk;
+    c.fillRect(0, 0, w, h);
+    c.textAlign = "center";
+    c.fillStyle = "#fee4b9";
+    c.font = "28px 'Microsoft YaHei', sans-serif";
+    c.fillText("棉川　·　除夕", w / 2, 95);
+    c.fillStyle = "#ecf1e9";
+    c.beginPath();
+    c.roundRect(12, 254, w - 24, 186, 19);
+    c.fill();
+    portrait(c, 58, 302, 60, false);
+    c.textAlign = "left";
+    c.fillStyle = "#183a37";
+    c.font = "bold 34px 'Microsoft YaHei', sans-serif";
+    c.fillText("妈", 105, 314);
+    c.font = "24px 'Microsoft YaHei', sans-serif";
+    c.fillText("17:16", 221, 312);
+    c.fillText("锅一直温着。", 30, 370);
+    c.fillText("你回来，我们就吃顿饭。", 30, 409);
+    c.fillStyle = "#eee9d7";
+    c.fillRect(108, 580, 106, 5);
+  });
+  let minute = -1;
+  function sync(seconds: number) {
+    // Match the clock on the wall, even if a player waits at the table.
+    const next = 21 * 60 + 39 + Math.floor(seconds / 60);
+    if (minute === next) return;
+    minute = next;
+    const canvas: HTMLCanvasElement = map.image;
+    const c = canvas.getContext("2d")!;
+    c.fillStyle = "#173c42";
+    c.fillRect(0, 111, 322, 103);
+    c.textAlign = "center";
+    c.font = "86px Arial, sans-serif";
+    c.fillStyle = "#fffaf0";
+    c.fillText(`${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`, 161, 191);
+    map.needsUpdate = true;
+  }
+  return { map, sync };
+}
+
 function belongings(root: T.Group) {
   const mobile = at(root, "phone", 0.082);
   const shell = furnishing(1.4);
   shell.cuboid(0, 0.013, 0, 0.108, 0.023, 0.201, 0x212a28, 0.009);
   shell.cuboid(0, 0.019, 0, 0.109, 0.005, 0.202, 0xb49c84, 0.002);
+  wristLoop(shell);
   mobile.add(prop(shell));
   const messages = chat();
   const display = paper(mobile, messages, 0.025, 0.098, 0.184);
+  let lock: ReturnType<typeof supperScreen> | undefined;
   let calls: ReturnType<typeof yearCalls> | undefined;
-  pool(mobile, 0, 0.002, 0, 0.228, 0.336, 0.7);
+  const shadow = pool(mobile, 0, 0.002, 0, 0.228, 0.336, 0.7);
   const book = at(root, "book", -0.069);
   const k = furnishing(1.55);
   k.cuboid(0, 0.015, 0, 0.269, 0.025, 0.175, 0xc7ad7d, 0.002);
@@ -152,31 +206,40 @@ function belongings(root: T.Group) {
   const back = delegation(true);
   const marked = [delegation(true, 0), delegation(true, 4)];
   const page = paper(form, front, 0.025, 0.296, 0.361);
+  ownResources(root, messages, retained, fresh, front, back, ...marked);
   const pouch = at(root, "pouch", -half);
-  const b = furnishing(1.4);
-  b.cuboid(0, 0.015, 0, 0.234, 0.029, 0.297, 0x93613e, 0.009);
-  b.cuboid(0, 0.029, -0.09, 0.231, 0.01, 0.086, 0xcf9359);
-  b.cuboid(0, 0.036, 0.035, 0.163, 0.006, 0.11, 0xf5deb2);
-  for (let j = 0; j < 3; j++) b.cuboid(0, 0.04, 0.067 - j * 0.032, 0.133, 0.002, 0.003, 0x817965);
-  for (const z of [-0.118, -0.056]) b.disk(0, 0.037, z, 0.019, 0.006, 0x933c2b);
-  b.cuboid(0, 0.041, -0.084, 0.004, 0.006, 0.083, 0xf6e1bd);
-  pouch.add(prop(b));
+  openPouch(pouch);
+  const deposit = depositPhone(pouch, mobile);
   pool(pouch, 0, 0.002, 0, 0.39, 0.49, 0.55);
   return (a: FamilyYears) => {
     const log = a.callLog;
-    mobile.visible = (a.year !== 1 && !a.mobile) || log >= 0;
-    if (a.packed) mobile.position.set(-2.98, 0.903, -1.1);
-    else mobile.position.set(-0.78, 0.76, 0.18);
-    mobile.rotation.y = a.packed ? -half : 0.082;
+    const moving = deposit(a);
+    mobile.visible = moving || (a.year !== 1 && !a.mobile && !a.packed) || log >= 0;
+    shadow.visible = !moving;
+    if (!moving) {
+      mobile.position.set(-0.78, 0.76, 0.18);
+      mobile.rotation.y = 0.082;
+    }
     if (log >= 0) {
-      calls ??= yearCalls();
+      if (!calls) {
+        calls = yearCalls();
+        ownResources(root, ...calls);
+      }
       if (log === 2) setCallTime(calls[2], a.interludeTime - 5);
       display.map = calls[log as 0 | 1 | 2];
       display.color.setScalar(1);
       if (log === 1) mobile.position.x += 0.0015 * Math.sin(a.time * 124);
+    } else if (a.year === 2) {
+      if (!lock) {
+        lock = supperScreen();
+        ownResources(root, lock.map);
+      }
+      if (mobile.visible) lock.sync(a.time);
+      display.map = lock.map;
+      display.color.setScalar(moving ? 0.009 : 0.88);
     } else {
       display.map = messages;
-      display.color.setScalar(a.packed ? 0.014 : a.year === 2 ? 0.148 : 1.17);
+      display.color.setScalar(1.17);
     }
     pouch.visible = a.year === 2;
     form.visible = a.year === 2;
@@ -191,7 +254,7 @@ function belongings(root: T.Group) {
 export function pressureProps(parent: T.Group) {
   const root = new T.Group();
   parent.add(root);
-  const update = [rice(root), landline(root), job(root), belongings(root)];
+  const update = [rice(root), landline(root), job(root), belongings(root), saleFlyer(root)];
   return (a: FamilyYears) => {
     root.visible = a.scene === "home" || a.scene === "fight";
     if (root.visible) update.forEach(run => run(a));
@@ -218,7 +281,7 @@ export function pressureGlints(light: LightEdge, a: FamilyYears) {
     else {
       const [w, d, yaw, r] = sizes[id]!;
       const receiver = id === "dial";
-      light.top(id, focus, receiver ? x - 0.055 : x, receiver ? 1.011 + a.pulse * 0.013 : y, z, w, d, yaw, r, 5.84);
+      light.top(id, focus, receiver ? x - 0.055 : id === "pouch" ? x - lip : x, receiver ? 1.011 + a.pulse * 0.013 : y, z, w, d, yaw, r, 5.84);
     }
   });
 }

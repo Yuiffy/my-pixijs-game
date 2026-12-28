@@ -28,7 +28,12 @@ function shadePixel(name, x, y) {
     return [244 - t * 135, 216 - t * 153, 170 - t * 134, 255];
   }
   if (name === "voice") {
-    return [18, 14, 10, Math.round(89 * clamp(1 - Math.hypot(x - 0.5, y - 0.5) / 0.516))];
+    // Text on the stair gate and bright windows can run behind either
+    // end of a subtitle. Extend the soft shadow under the speaker too.
+    const edge = clamp(Math.min(x, 1 - x) / 0.125);
+    const height = clamp(Math.min(y, 1 - y) / 0.34);
+    const shade = edge * (2 - edge) * height * (2 - height);
+    return [11, 14, 14, Math.round(137 * shade)];
   }
   if (name === "pause") {
     const wall = 0.71 + 0.21 * clamp(1 - x / 0.3) - 0.71 * clamp((x - 0.3) / 0.48);

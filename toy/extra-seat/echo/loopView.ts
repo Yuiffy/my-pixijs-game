@@ -1,6 +1,55 @@
 import * as T from "three";
 import { scene } from "./art";
+import { ownResources } from "./firstFrame";
 import type { Point } from "./plan";
+
+// Keep the full projection and texture coordinates. Only shade the rectangle
+// sampled by the doorway, including a two-texel margin for linear filtering.
+function cropDoor(target: T.WebGLRenderTarget, box: T.Box3, clip: T.Matrix4, corner: T.Vector4) {
+  target.scissorTest = false;
+  const { width, height } = target;
+  let left = width;
+  let right = 0;
+  let bottom = height;
+  let top = 0;
+  for (let i = 0; i < 4; i++) {
+    corner.set(i % 2 ? box.max.x : box.min.x, i >= 2 ? box.max.y : box.min.y, box.min.z, 1).applyMatrix4(clip);
+    // At a grazing angle the entrance can straddle the camera plane.
+    if (corner.w <= 0.001) return;
+    const u = (corner.x / corner.w + 1) * (width / 2);
+    const v = (corner.y / corner.w + 1) * (height / 2);
+    left = Math.min(left, u);
+    right = Math.max(right, u);
+    bottom = Math.min(bottom, v);
+    top = Math.max(top, v);
+  }
+  left = Math.max(0, Math.floor(left) - 2);
+  right = Math.min(width, Math.ceil(right) + 2);
+  bottom = Math.max(0, Math.floor(bottom) - 2);
+  top = Math.min(height, Math.ceil(top) + 2);
+  if (left >= right || bottom >= top || (right - left === width && top - bottom === height)) return;
+  target.scissor.set(left, bottom, right - left, top - bottom);
+  target.scissorTest = true;
+}
+
+// Only one doorway can be seen in a district at a time. All three surfaces
+// own this same handle, so releasing the room or leaving a film is idempotent.
+export function loopBuffer() {
+  const target = new T.WebGLRenderTarget(1, 1, { generateMipmaps: false });
+  let live = false;
+  return {
+    target,
+    bind(renderer: T.WebGLRenderer) {
+      renderer.setRenderTarget(target);
+      live = true;
+    },
+    dispose() {
+      if (!live) return;
+      live = false;
+      target.dispose();
+    },
+  };
+}
 
 // Each exit looks into the next room at exactly the post-crossing eye position.
 export function loopView(
@@ -8,8 +57,9 @@ export function loopView(
   renderer:T.WebGLRenderer,
   entry:Point,
   entranceWidth = 3.61,
+  buffer = loopBuffer(),
 ) {
-  const target = new T.WebGLRenderTarget(1, 1, { generateMipmaps: false });
+  const { target } = buffer;
   const surface = new T.Mesh(new T.PlaneGeometry(entranceWidth, 2.86), new T.ShaderMaterial({
     uniforms: { entrance: { value: target.texture } },
     vertexShader: `varying vec4 clip;
@@ -23,6 +73,7 @@ export function loopView(
   surface.rotation.y = Math.PI;
   surface.position.set(entry.x, 1.425, entry.z + 0.046);
   surface.visible = false;
+  ownResources(surface, buffer);
   scene.add(surface);
   surface.updateMatrixWorld();
   const screen = new T.Box3().setFromObject(surface);
@@ -39,9 +90,16 @@ export function loopView(
     renderer.getDrawingBufferSize(size);
     // At a distance the door only covers a few pixels. Avoid allocating
     // a new framebuffer every step while running toward it.
-    const width = entry.z - z > 11 ? 384 : entry.z - z > 4 ? 768 : 1600;
+    // Upgrade on the way in. Backing up half a step near a boundary
+    // shouldn't reallocate both the color and depth buffers every step.
+    const distance = entry.z - z;
+    const farAt = target.width > 384 ? 11.5 : 11;
+    const nearAt = target.width > 768 ? 4.5 : 4;
+    const width = distance > farAt ? 384 : distance > nearAt ? 768 : 1600;
     const scale = Math.min(1, width / size.x);
     target.setSize(Math.max(1, Math.round(size.x * scale)), Math.max(1, Math.round(size.y * scale)));
+    // setSize resets target.scissor even when the resolution stays the same.
+    cropDoor(target, screen, clip, far);
     const previous = renderer.getRenderTarget();
     projection.copy(camera.projectionMatrix);
     const wasVisible = plaza.visible;
@@ -63,7 +121,7 @@ export function loopView(
       m[2] = plane.x; m[6] = plane.y; m[10] = plane.z + 1; m[14] = plane.w;
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       preview?.();
-      renderer.setRenderTarget(target);
+      buffer.bind(renderer);
       renderer.render(plaza, camera);
       surface.visible = true;
     } finally {

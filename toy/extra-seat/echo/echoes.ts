@@ -1,7 +1,9 @@
+import { Footfalls } from "./footfalls";
 import { LastMeal } from "./lastMeal";
 import { enterYears } from "./pressureYears";
 import { familyDoor } from "./pressureBook";
 import {
+  banquetTables,
   bells,
   clamp,
   dist,
@@ -27,8 +29,8 @@ export const seats = [1, -1].flatMap((side) => [0, 1, 2].map((i) => {
     const a = i === 0 ? 0 : (side * (i === 1 ? 2 : 4) * Math.PI) / 3;
     const r = (i === 0 ? 1.32 : 1.29) + 0.29;
     return {
-      x: side * 5.34 + Math.sin(a) * r,
-      z: (i === 0 ? 132.02 : 139.89) + Math.cos(a) * r,
+      x: side * banquetTables.x + Math.sin(a) * r,
+      z: (i === 0 ? banquetTables.front : banquetTables.rear) + Math.cos(a) * r,
       angle: a + Math.PI,
       pad: i,
     };
@@ -44,10 +46,13 @@ export class Echoes {
   flash = 0;
   ringing = -1;
   nextSample = 0;
+  tracks = new Footfalls();
   record: Pose[] = [];
   copies: Pose[] = [];
   occupied = [false, false, false];
   atPad = [0, 0, 0];
+  private replayRoom = -1;
+  private replayBars = shifts[1].map(() => ({ here: [false, false], since: 0, until: 0 }));
   start = 0;
   invited = [false, false, false];
   guests = seats.map(() => ({ here: false, turn: 0, toast: 0, warmth: 0 }));
@@ -98,7 +103,8 @@ export class Echoes {
   }
   sample(game: Play, now: number) {
     if (!this.start) this.start = now;
-    if (now >= this.nextSample) {
+    const sampled = now >= this.nextSample;
+    if (sampled) {
       this.nextSample = now + 0.025;
       this.record.push({
         x: game.x,
@@ -137,6 +143,9 @@ export class Echoes {
       });
     }
     this.copies = copies;
+    const room = game.region - 5;
+    if (this.open[room]) this.tracks.clear();
+    else if (sampled) this.tracks.land(game, room, delay);
   }
   arrivals(pad: Point, now: number, amount: number) {
     const times = [];
@@ -148,6 +157,55 @@ export class Echoes {
       if (mark && mark.time - start > 0.06) times.push(mark.time - start);
     }
     return times;
+  }
+  // Read-only feedback. The actual pose, never this time estimate, releases
+  // a place. Keep a bright end visible through the last interpolation frame.
+  replayFraction(i: number, now: number) {
+    const bar = this.replayBars[i];
+    if (!bar.until) return 0;
+    return 0.06 + 0.94 * clamp((bar.until - now) / Math.max(0.001, bar.until - bar.since));
+  }
+  private updateBars(game: Play, room: number) {
+    const active = shifts[room] && !this.open[room] ? room : -1;
+    if (active !== this.replayRoom) {
+      for (const bar of this.replayBars) {
+        bar.here.fill(false);
+        bar.until = 0;
+      }
+      this.replayRoom = active;
+    }
+    if (active < 0) return;
+    let audible = !game.story.phone && !game.story.line && !game.side.target && this.occupied.some(Boolean);
+    for (let i = 0; i < this.occupied.length; i++) {
+      const pad = shifts[room][i];
+      const bar = this.replayBars[i];
+      if (!this.occupied[i] || this.atPad[i] > 0 || game.side.occupies(room, i)) {
+        if (audible && bar.until && !this.occupied[i]) {
+          game.sound("padOff", pad);
+          audible = false;
+        }
+        if (bar.until) {
+          bar.here.fill(false);
+          bar.until = 0;
+        }
+        continue;
+      }
+      // Only an unassisted replay is here. Look ahead once per arriving
+      // double. If both stand here, keep the later departure, not their sum.
+      for (let k = 0; k < bar.here.length; k++) {
+        const q = this.copies[k];
+        const wasHere = bar.here[k];
+        bar.here[k] = !!q && dist(q, pad) < 1.41;
+        if (wasHere || !bar.here[k]) continue;
+        const leave = this.record.find(r => r.time > q.time && dist(r, pad) >= 1.41);
+        // The player may have just left between two recording samples.
+        const until = game.clock + ((leave?.time ?? game.clock) - q.time);
+        if (until > bar.until) {
+          bar.since = game.clock;
+          bar.until = until;
+        }
+      }
+    }
   }
   dinner(game: Play, dt: number) {
     const focus =
@@ -203,15 +261,18 @@ export class Echoes {
         if (this.occupied.some((lit, i) => lit && !former[i])) game.sound("relay");
         if (this.occupied.every(Boolean)) {
           this.open[room] = true;
+          this.tracks.clear();
           game.sound("gate", panels[room + 5]);
           game.save();
         }
       }
     } else {
       this.copies = [];
+      this.tracks.clear();
       this.record = [];
       this.start = 0;
     }
+    this.updateBars(game, room);
     for (const panel of panels) {
       const { phase, box } = panel;
       const on =

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { print, tau } from "./studioBuild";
 
 function paper(red: boolean) {
@@ -74,6 +75,7 @@ export function portraitCloth() {
   const wedding = paper(true);
   const backdrop = new T.MeshBasicMaterial({ map: plain, side: T.DoubleSide });
   const roll = new T.Mesh(new T.PlaneGeometry(4.193, 2.74), backdrop);
+  ownResources(roll, plain, wedding);
   roll.position.set(0, 1.397, 14.28);
   roll.rotation.y = Math.PI;
   function show(red: boolean, night: number, swatch = 0) {

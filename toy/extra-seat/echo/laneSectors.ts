@@ -78,15 +78,18 @@ export class LaneSectors {
     // All static pools belonging to this part of the city now exist.
     for (const area of this.sectors) area.slices = sectorSlices(area.root, area.bounds, !!this.camera);
   }
-  refresh() {
+  private readonly throughDoor = (bounds: T.Box3) => !this.camera || throughOpenings(this.camera.position, bounds, this.view);
+  refresh(checkCells = false) {
     const { camera } = this;
     if (!camera) return;
     this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.view.setFromProjectionMatrix(this.clip);
+    // A doorway may admit part of a large frontage. Use the same padded
+    // openings for its static cells, without gating occupants or animations.
+    const test = checkCells ? this.throughDoor : undefined;
     for (const { root, bounds, slices } of this.sectors) {
-      root.visible =
-        this.view.intersectsBox(bounds) && throughOpenings(camera.position, bounds, this.view);
-      if (root.visible) for (const update of slices) update(this.view);
+      root.visible = this.view.intersectsBox(bounds) && this.throughDoor(bounds);
+      if (root.visible) for (const update of slices) update(this.view, test);
     }
   }
 }

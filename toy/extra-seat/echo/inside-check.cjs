@@ -110,15 +110,17 @@ module.exports = async (tools) => {
   await look(0);
   await shot("places");
   await go(0, 135);
+  const tables = (await state()).banquetTables;
+  const chairZ = tables.rear - 0.79;
   if (coin) {
-    await toward(5.34, 139.89, -0.083);
+    await toward(tables.x, tables.rear, -0.083);
     await press("Space");
     await step(1219);
     const s = await state();
     assert.equal(s.side.answered, 5);
     assert(s.guests[5].here);
     assert(!s.occupied.some(Boolean));
-    await toward(-3.97, 139.1, -0.12);
+    await toward(-3.97, chairZ, -0.12);
     await shot("answer");
   }
   await checkIn(10, 135, "overtime");
@@ -133,13 +135,13 @@ module.exports = async (tools) => {
     }
     assert((await state()).guests[side > 0 ? 1 : 4].here);
     await go(side * 8.44, 135);
-    await go(side * 8.44, 138.1);
-    await toward(side * 6.71, 139.1, -0.213);
+    await go(side * 8.44, chairZ - 1);
+    await toward(side * 6.71, chairZ, -0.213);
   } else {
     await go(0, 135);
     await go(0, coin ? 140.27 : 142);
     await go(side * 2.64, 140.27);
-    await toward(side * 3.97, 139.1, -0.213);
+    await toward(side * 3.97, chairZ, -0.213);
   }
   await step(712);
   await shot("raised");

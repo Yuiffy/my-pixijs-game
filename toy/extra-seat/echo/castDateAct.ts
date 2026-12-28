@@ -45,17 +45,25 @@ export function atTable(g: Play): Partial<CastPose> {
   const offered = ticket && result === "offered";
   const returned = ticket && result === "returned";
   const ask = phase === "receive";
+  // A quick arrival can put the tickets in the player's hand while
+  // Chen is still waiting for a call to finish. She looks up for the
+  // invitation and glances down at the pair on “特意买了两张”.
+  const waiting = ask ? smooth((age - 0.58) / 0.74) * (1 - smooth(b.push / 0.49)) : 0;
+  const checkSeats = waiting * (id === "flowerHi" ? gauss(lineAge, 3.41, 0.61) : 0);
+  const question = waiting * (id === "flowerAsk" ? gauss(lineAge, 0.95, 0.52) : 0);
   // She accepts the edge of the paper, and slides it forward as she declines.
+  const showing = s.round === 2 && phase === "hello" ? 0.61 * smooth(age / 0.49) : 0;
   const reach = film
     ? offered
       ? smooth((b.rightTicket - 0.13) / 0.43)
       : 0
     : ask
-      ? smooth(age / 0.61)
+      ? 0.61 + 0.39 * smooth(age / 0.61)
       : returned
         ? 1 - smooth((age - 0.85) / 0.98)
-        : 0;
-  const pass = film && offered ? smooth((b.answerAge - lines.reelAsk.seconds - 0.9) / 1.31) : ask ? 1 - b.push : 0;
+        : showing;
+  const pass = film && offered ? smooth((b.answerAge - lines.reelAsk.seconds - 0.9) / 1.31)
+    : ask ? smooth(age / 0.46) - b.push - 0.069 * waiting * (1 - Math.cos(age * 1.87)) : 0;
   const point = terrace
     ? id === "benchDeal"
       ? gauss(lineAge, 2.86, 0.61)
@@ -74,7 +82,8 @@ export function atTable(g: Play): Partial<CastPose> {
   // discovery. Keep her eyes above the top rail of the film viewer.
   const watch = film ? b.viewer * (phase === "found" ? 0.041 : 0.198) : camera;
   const glance = clamp(
-    0.82 * reading + 0.67 * watch + 0.53 * reach + (film ? 0.061 : 0.201) * point + 0.63 * call,
+    0.82 * reading + 0.67 * watch + 0.53 * reach + (film ? 0.061 : 0.201) * point +
+      0.63 * call - 0.477 * waiting + 0.639 * checkSeats - 0.055 * question,
   );
   const nod =
     0.123 * speaking * gauss(lineAge, 0.47, 0.152) +
@@ -91,7 +100,7 @@ export function atTable(g: Play): Partial<CastPose> {
     : film
       ? 0.25 + 0.49 * reaction + 0.17 * speaking - (id === "reelNo" ? smooth(lineAge / 3.5) * 0.55 : 0)
       : 0.34 + 0.22 * speaking - 0.66 * (returned ? 1 - smooth((b.answerAge - 6.17) / 2.6) : b.push);
-  const avert = returned ? 0.17 * gauss(age, 0.59, 0.37) : 0;
+  const avert = returned ? 0.17 * gauss(age, 0.59, 0.37) : 0.081 * checkSeats;
   return {
     seated: 1,
     targetYaw: mix(
@@ -107,8 +116,9 @@ export function atTable(g: Play): Partial<CastPose> {
       -0.097 - 0.136 * flinch,
       startled,
     ),
-    tilt: (terrace ? -0.046 : film ? 0.053 : -0.025) + 0.105 * call + 0.062 * pier + sign * flinch * 0.148,
-    smile: mix(smile - 0.37 * notice, -0.85, startled),
+    tilt: (terrace ? -0.046 : film ? 0.053 : -0.025) + 0.105 * call + 0.062 * pier +
+      sign * flinch * 0.148 - 0.043 * waiting - 0.088 * question,
+    smile: mix(smile - 0.37 * notice + 0.084 * question, -0.85, startled),
     speak: Math.max(speaking, 0.55 * flinch),
     alarm: flinch * 0.135,
     light: (film || terrace ? 1.14 : 1.015) - 0.245 * startled + 0.16 * b.flash,
@@ -123,7 +133,8 @@ export function atTable(g: Play): Partial<CastPose> {
       lean:
         -0.061 * b.viewer +
         0.023 * pier +
-        0.054 * reach -
+        0.054 * reach +
+        0.017 * question -
         0.072 * camera -
         0.039 * call -
         0.11 * flinch -

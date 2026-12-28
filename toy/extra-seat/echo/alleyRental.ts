@@ -3,6 +3,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildRental } from "../rental";
 import { fuse, scene } from "./art";
+import { ownResources } from "./firstFrame";
 import { dressBed } from "./alleyBed";
 import { dryShirt, oppositeWindow } from "./alleyWindow";
 import { inside203 } from "./alleyVisibility";
@@ -11,13 +12,21 @@ import { oldApartment } from "./alleyApartment";
 // Static parts of the older apartment share a small set of materials. Preserve
 // the live lights, swaying shirts, window figure and luggage as independent
 // objects so the original room's changing states still work.
-export function olderRoom() {
+export function olderRoom(requestShadow: () => void) {
   const room = buildRental(true);
   const root = new T.Group();
   root.name = "203 · 棠下";
   const items = new T.Group();
   const sets = new Map<string, T.Mesh<T.BufferGeometry, T.Material>[]>();
   root.add(items);
+  let moon: T.PointLight | undefined;
+  function releaseShadow() {
+    if (!moon || !moon.castShadow) return;
+    moon.castShadow = false;
+    moon.shadow.dispose();
+    moon.shadow.map = null;
+    moon.shadow.mapPass = null;
+  }
   for (const child of room.scene.children.slice()) {
     if (child instanceof T.Mesh) {
       // The shared room supplies an outline in the opposite window. This
@@ -33,6 +42,14 @@ export function olderRoom() {
       dressBed(child);
     }
     if (child instanceof T.Light) {
+      if (child instanceof T.PointLight && child.castShadow) {
+        // A direct train visit never sees the 203 interior. Leave the
+        // actual light on without allocating its six-face shadow atlas.
+        moon = child;
+        moon.castShadow = false;
+        moon.shadow.autoUpdate = false;
+        ownResources(moon, { dispose: releaseShadow });
+      }
       root.add(child);
     } else if (
       child instanceof T.Mesh &&
@@ -80,9 +97,18 @@ export function olderRoom() {
   return (time: number, z: number, haunted: boolean, x?: number) => {
     items.visible = inside203(z, x);
     if (items.visible) {
+      if (moon && !moon.castShadow) {
+        moon.castShadow = true;
+        moon.shadow.needsUpdate = true;
+        requestShadow();
+      }
       room.tick(time, haunted ? 3 : 1);
       echo(haunted);
       across(time, haunted);
+    } else if (z > 45.3) {
+      // Beyond the alley, with a margin past the 41.8 m sightline.
+      // Crossing a threshold or turning at a doorway keeps the atlas.
+      releaseShadow();
     }
   };
 }

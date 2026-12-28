@@ -1,4 +1,4 @@
-import { controls, keyAction } from "./controls";
+import { controls, setHidden, keyAction, type StreetHints } from "./controls";
 import type { Play } from "./play";
 import { clamp, dist, gates, ground, plates, type Point } from "./plan";
 import { seesTable, snapPoint, supperPoint, supperReach } from "./underOneUmbrella";
@@ -10,19 +10,19 @@ const set = (id: string, value: string) => {
   if (node.textContent !== value) node.textContent = value;
 };
 
-export function walkHUD(p: Play, mark: Mark) {
+export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget: boolean, hints: StreetHints) {
   const w = p.walk;
   const s = p.story;
   const page = el("walk");
   const photo = s.phone ? "" : w.photo;
-  page.hidden = !p.together && !photo;
-  el("finder").hidden = !w.framing;
+  setHidden(page, !p.together && !photo);
+  setHidden(el("finder"), !w.framing);
   const table = el("table-commands");
   const conversation = p.stage === 1 && w.lockers.engaged && !s.phone && !w.filming;
-  table.hidden = !w.sitDown || s.phone || !!w.alarm || p.traceTime > 0;
+  setHidden(table, !w.sitDown || s.phone || !!w.alarm || p.traceTime > 0);
   if (conversation && !p.listening) {
-    el("aimer").hidden = true;
-    el("money").hidden = true;
+    hints.hideAimer = true;
+    hints.hideMoney = true;
   }
   if (w.framing) {
     const advice = w.shootingHint(p);
@@ -35,12 +35,11 @@ export function walkHUD(p: Play, mark: Mark) {
   const ink = w.rewind ? clamp(w.photoTime / 0.64) : 1;
   const t = w.focus;
   const danger = !failed && t > 0;
-  const near = p.nearby;
   const album = el("portrait");
-  album.hidden = !photo;
-  album.className = failed ? "printed" : "";
-  el("wedding").hidden = privateShot;
-  el("shoe").hidden = !privateShot;
+  setHidden(album, !photo);
+  album.classList.toggle("printed", failed);
+  setHidden(el("wedding"), privateShot);
+  setHidden(el("shoe"), !privateShot);
   set("recipient", privateShot ? "林雨" : "一家人  (28)");
   set(
     "sent",
@@ -58,7 +57,7 @@ export function walkHUD(p: Play, mark: Mark) {
   album.style.setProperty("--lift", String((1 - ink) ** 2));
   exposure.classList.toggle("failed", failed);
   const frame = el("viewfinder");
-  frame.hidden = !danger;
+  setHidden(frame, !danger);
   const ready = w.shield > 0.12;
   const urgent = t >= 0.49 && !ready;
   if (danger) {
@@ -70,18 +69,21 @@ export function walkHUD(p: Play, mark: Mark) {
     );
   }
   album.style.opacity = String(failed ? clamp(ink * 1.52) : clamp(w.photoTime * 2.8));
-  if (p.stage > 2) {
-    if (p.together && !p.listening && (w.farewell || near?.kind === "wave" || (w.goodbye < 3.8 && p.z < 72))) {
-      el("aimer").hidden = true;
-      el("money").hidden = true;
-      set("info", "");
-    }
+  if (w.framing || failed) {
+    hints.hideMoney = true;
+    hints.hideCommand = true;
+    hints.trace = "";
+    hints.help = "";
+    hints.info = "";
+    hints.hideAimer = true;
     return;
   }
-  if (w.framing || failed) {
-    el("money").hidden = true;
-    for (const id of ["cmd", "trace", "help", "info"]) set(id, "");
-    el("aimer").hidden = true;
+  if (p.stage > 2) {
+    if (p.together && !p.listening && (w.farewell || near?.kind === "wave" || (w.goodbye < 3.8 && p.z < 72))) {
+      hints.hideAimer = true;
+      hints.hideMoney = true;
+      hints.info = "";
+    }
     return;
   }
   if (s.landing.photo > 0.1) return;
@@ -117,24 +119,23 @@ export function walkHUD(p: Play, mark: Mark) {
       if (listening) tip = w.pad < 0 ? "地上有两对脚印" : "还有一盏灯没亮";
       const pad = plates[w.pad === 0 ? 1 : 0];
       if (listening && p.z > 56 && !p.pressure.some(Boolean)) mark(0, pad, -6.45, "足", "脚印", "#ffdc94");
-    } else if (!w.story.photo && p.z < 66.9) {
+    } else if (!w.story.photo && near?.kind !== "keep" && p.z < 66.9) {
       if (listening && dist(p, snapPoint) > 3.1) mark(1, snapPoint, -5.25, "◇", "林雨", "#f5e3b6");
     }
   }
   if (listening && dist(w.lin, p) > 2.9) mark(3, w.lin, ground(w.lin.z) + 1.89, "人", "林雨", "#ffe7af");
-  if (!near && p.aim().index < 0 && danger) set("cmd", "");
+  if (danger && !near && !hasCoinTarget) hints.hideCommand = true;
   const busy = s.phone || near || w.photo || s.line;
-  set("help", busy ? (danger && !s.phone ? "对焦框变红时按空格" : "") : tip);
+  hints.help = busy ? (danger && !s.phone ? "对焦框变红时按空格" : "") : tip;
   if (p.stage === 1 && !s.phone && !danger && !near && listening && w.lockers.waiting && !s.line) {
-    set("help", "看向林雨，回应她");
+    hints.help = "看向林雨，回应她";
   }
-  if (w.finale && !s.phone && !ready && !urgent && Math.cos(p.yaw) > -0.32) set("help", "回头看，替林雨挡住这一张");
-  if (p.stage < 2) set("info", listening ? (gate.open ? "门开了" : p.stage ? "一起去棠下站" : "一起下楼") : "");
-  if (danger && p.traceTime <= 0) el("aimer").hidden = true;
+  if (w.finale && !s.phone && !ready && !urgent && Math.cos(p.yaw) > -0.32) hints.help = "回头看，替林雨挡住这一张";
+  if (p.stage < 2) hints.info = listening ? (gate.open ? "门开了" : p.stage ? "一起去棠下站" : "一起下楼") : "";
+  if (danger && p.traceTime <= 0) hints.hideAimer = true;
   if (w.sitDown) {
-    el("aimer").hidden = true;
-    el("money").hidden = true;
-    set("cmd", "");
+    hints.hideMoney = true;
+    hints.hideCommand = true;
     const { tea } = w;
     let hint = tea.hint(p);
     // Sitting moves the eye to the stool, but keeps the player's viewing angle.
@@ -143,8 +144,8 @@ export function walkHUD(p: Play, mark: Mark) {
       if (Math.cos(toLin) < -0.87) hint = "回头看林雨";
       else if (Math.cos(toLin) < 0.7) hint = Math.sin(toLin) > 0 ? "往左看林雨" : "往右看林雨";
     }
-    el("aimer").hidden = !tea.waiting || s.phone;
-    set("help", "");
+    hints.hideAimer = !tea.waiting || s.phone;
+    hints.help = "";
     if (!table.hidden) {
       const action = hint.startsWith("左键") ? keyAction(hint.slice(2).trim(), "左键") : hint;
       controls(table, action, keyAction("起身", "E"));

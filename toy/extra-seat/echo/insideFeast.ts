@@ -1,4 +1,5 @@
 import { box, half, pi, pool } from "./art";
+import { shifts, shiftDisplay } from "./plan";
 import { arc, base, panel, Prints, tau } from "./insideCraft";
 
 const rosewood = 0x5c2c22;
@@ -103,7 +104,7 @@ function invitation(prints: Prints) {
     c.textAlign = "center";
     c.fillStyle = "#fee5b9";
     c.font = "bold 58px Microsoft YaHei";
-    c.fillText("上班　　·　　赴宴　　·　　带娃", 488, 90);
+    c.fillText(shiftDisplay[1].map(id => shifts[1][id].name).join("　　·　　"), 488, 90);
     c.font = "35px Microsoft YaHei";
     c.fillText("周宁先生，请务必同时到场", 488, 152);
   });

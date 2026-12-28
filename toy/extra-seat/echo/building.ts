@@ -65,8 +65,8 @@ function wallsFor(zone: "street" | "stairs" | "hall") {
     }
   }
 }
-export function* build() {
-  const room = olderRoom();
+export function* build(requestShadow: () => void) {
+  const room = olderRoom(requestShadow);
   yield 0.063;
   const wayfinding:ReturnType<typeof label>[] = [];
   const first = scene.children.length;

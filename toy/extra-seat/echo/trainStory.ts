@@ -2,6 +2,11 @@ import { clamp, dist } from "./plan";
 import type { Play } from "./play";
 
 export const sample = { x: 4.42, z: 76.33 };
+export const boardingDoor = { x: 14, z: 72.9 };
+// The window lies between the platform and the invitation on the seat.
+const aisleStart = 73.11;
+const aisleEnd = 76.91;
+export const insideCarriage = (p: Play) => p.z > aisleStart && p.z < aisleEnd;
 export const crossing = 3.14;
 const period = 8.5;
 export const sight = 2.52;
@@ -46,7 +51,7 @@ export class LastTrain {
     this.watching = 0;
   }
   near(p: Play) {
-    return !this.closed && p.z > 73.11 && p.z < 76.91 && dist(p, sample) < 2.24;
+    return !this.closed && insideCarriage(p) && dist(p, sample) < 2.24;
   }
   close(p: Play) {
     if (!this.near(p)) return;
@@ -57,7 +62,7 @@ export class LastTrain {
     p.sound("envelope", sample);
   }
   info(p: Play) {
-    if (p.z < 72.69 || p.z > 77.46) return "";
+    if (!insideCarriage(p)) return "";
     if (this.closed && this.fold < 1) return "";
     if (p.x < -11.64 && (!p.exposure || this.closed)) return "朱村   ·   从亮绿灯的门下车";
     if (this.closed) return "朱村   ·   03 车厢下车";
@@ -82,10 +87,12 @@ export class LastTrain {
     return p.x > 11.7 ? "灯灭时跑过去，或按左键掷币引开视线" : "";
   }
   help(p: Play) {
+    if (p.z <= aisleStart) return "沿站台走，从亮绿灯的门上车";
+    if (p.z >= aisleEnd) return "";
     if (this.knocks > 0) return "两声，是林雨。往前跑。";
     if (this.closed || p.x < -11.9) return "从列车另一头的门下车";
     if (p.x < 7.4 && p.x > 2.5) return "座位上的喜帖，印着你的名字";
-    return "趁过车熄灯时跑，或用硬币引开视线";
+    return "趁车厢熄灯时跑，或用硬币引开视线";
   }
   snapshot(p: Play) {
     if (p.region !== 3) return undefined;
@@ -107,7 +114,7 @@ export class LastTrain {
       return;
     }
     if (
-      p.z > 72.9 &&
+      p.z > boardingDoor.z &&
       p.z < 77.1 &&
       !this.closed &&
       p.train < period - 1.37 &&
@@ -129,7 +136,7 @@ export class LastTrain {
       }
       return;
     }
-    if (p.z <= 73.11 || p.z >= 76.91) {
+    if (!insideCarriage(p)) {
       p.exposure = 0;
       return;
     }
@@ -176,7 +183,7 @@ export class LastTrain {
     p.warning = p.exposure;
     if (p.exposure >= 1) {
       this.retry = p.walk;
-      p.lost++;
+      p.countWake();
       p.mode = "fail";
       p.hurt = 1.52;
       p.sound("caught");

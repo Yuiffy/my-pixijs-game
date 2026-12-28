@@ -4,6 +4,7 @@ import { cast } from "./cast";
 import { clamp, dist, shifts } from "./plan";
 import type { Play } from "./play";
 import { base } from "./insideCraft";
+import { returningSteps } from "./insideTracks";
 
 // Keep the same skin, stride, joint palette and level-of-detail changes as a
 // commuter. Screen-door coverage reveals only the nearest layer of clothing,
@@ -113,11 +114,13 @@ function playback(i: number) {
 }
 
 export function employees() {
+  const steps = returningSteps();
   const early = playback(0);
   const late = playback(1);
   const { actor, light } = employee(0x8ce5db);
   const { root } = actor;
   return (p: Play) => {
+    steps(p);
     early(p);
     late(p);
     const room = p.region - 5;

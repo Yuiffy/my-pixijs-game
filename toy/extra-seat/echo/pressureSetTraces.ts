@@ -3,6 +3,7 @@ import { half, paint, pi } from "./art";
 import { furnishing } from "./reunionFurniture";
 import { ease, flare, pool, sheet, type Palette, type SetTick } from "./pressureSetKit";
 import { familyWalls } from "./pressureSetFamily";
+import { ownResources } from "./firstFrame";
 
 const brass = 0xc58d47;
 const tawny = 0xab724a;
@@ -43,6 +44,7 @@ function dates(p: Palette) {
         c.fillRect((j * 89) % w, (j * 217) % h, 1.5, 1);
       }
     }));
+  ownResources(p.root, ...paper);
   const date = sheet(p.root, paper[0], x, 1.666, 3.192, 0.464, 0.593);
   date.color.setHex(0xc0aea2);
   return (index: number) => { date.map = paper[index]; };

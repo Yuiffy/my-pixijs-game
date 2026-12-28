@@ -111,6 +111,15 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await step(51);
       await press("r");
       assert.equal((await story()).phrase, "home");
+      const note = await page.locator("#messages .focus img").evaluate(async img => {
+        await img.decode();
+        const frame = img.closest("#messages").getBoundingClientRect();
+        const rect = img.getBoundingClientRect();
+        return [img.naturalWidth, img.naturalHeight, rect.y >= frame.y && rect.bottom <= frame.bottom];
+      });
+      assert.deepEqual(note, [432, 324, true]);
+      assert.equal(await page.locator("#messages > div").count(), (await story()).messages.length);
+      await shot("firstPhoto");
       assert.equal((await story()).extraCalls ?? 0, 0);
       await press("Tab");
       if (process.env.REPEAT) {
@@ -168,6 +177,8 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     await step(2625);
     await shot("uncle");
     await go(95, 54.43);
+    assert.equal((await story()).phrase, "seat", "The toast gets a reply after the previous speaker finishes");
+    await shot("titleToast");
     await go(95, 58);
     await toward(100, 58, -0.24);
     await step(2350);
@@ -237,8 +248,16 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     assert((await story()).chase);
     const intro = await story();
     assert.equal(intro.pursuers.length, round + 1 + (process.env.REPEAT && !process.env.DATES && !round && !intro.retry ? 1 : 0));
-    await look(0, -0.034);
+    // A scripted turn towards the bridge masked the off-screen first rush.
+    const atTable = !round && !intro.retry;
+    const facing = (await state()).player;
+    if (!atTable) await look(0, -0.034);
     await step(915);
+    if (atTable) {
+      const view = (await state()).player;
+      assert.equal(facing.yaw, view.yaw);
+      assert.equal(facing.pitch, view.pitch);
+    }
     await shot(`alarm${round}`);
   }
   await shot("title");

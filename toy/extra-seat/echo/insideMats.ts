@@ -7,7 +7,7 @@ import { arc, base as y, oval, tau } from "./insideCraft";
 import { contact } from "./insideShade";
 
 // Embroidered welcome mats. The outside of the medallion matches the trigger
-// radius exactly. The only moving line on the sign records a single stride.
+// radius exactly. The sign fills while recording, then drains on replay.
 function cloth(feast: boolean) {
   return paint(704, 704, (c, w, h) => {
     const color = c.createRadialGradient(352, 352, 38, 352, 352, 500);
@@ -193,7 +193,9 @@ export function clockPlaces(room: number) {
       }
     }
     const bar = new T.MeshBasicMaterial({ color: 0xffcf75 });
-    const strip = plane(bar, x + along * 0.072, sign - 0.281, z + across * 0.072, 1.61, 0.023, angle);
+    const barX = x + along * 0.072;
+    const barZ = z + across * 0.072;
+    const strip = plane(bar, barX, sign - 0.281, barZ, 1.61, 0.023, angle);
     const aura = glow(x, y + 0.157, z, 0xff9939, 2.9, 0.56, 0.29);
     return (g: Play) => {
       const active = g.region === room + 5;
@@ -204,9 +206,17 @@ export function clockPlaces(room: number) {
       light.opacity = on ? 0.91 : 0.77 + Math.sin(g.clock * 1.7 + index) * 0.11;
       aura.material.color.copy(light.color);
       aura.material.opacity = on ? 0.373 : 0.189;
-      bar.color.setHex(on ? 0x83ffcb : 0xffb660);
       strip.visible = active && on;
-      strip.scale.x = done || held ? 1 : clamp(g.echoes.atPad[index] / delay);
+      if (!strip.visible) return;
+      // A thicker, one-ended countdown stays distinct from the player's
+      // centred sweep even when the colours look the same.
+      const replay = done || held ? 0 : g.echoes.replayFraction(index, g.clock);
+      const offset = replay ? 0.805 * (1 - replay) : 0;
+      bar.color.setHex(replay ? 0xffffda : 0x83ffcb);
+      strip.position.x = barX - across * offset;
+      strip.position.z = barZ + along * offset;
+      strip.scale.x = done || held ? 1 : replay || clamp(g.echoes.atPad[index] / delay);
+      strip.scale.y = replay ? 1.48 : 1;
     };
   });
   return (g: Play) => pads.forEach((pad) => pad(g));

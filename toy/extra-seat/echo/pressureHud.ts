@@ -1,7 +1,7 @@
-import { controls, holdAction, keyAction } from "./controls";
+import { controls, setHidden, holdAction, keyAction } from "./controls";
 import { ramp } from "./walker";
 import { lines } from "./lines";
-import { age, holiday, names } from "./pressureBook";
+import { age, holiday } from "./pressureBook";
 import { actions, props, type ObjectId } from "./pressurePlan";
 import type { FamilyYears } from "./pressureYears";
 import type { Play } from "./play";
@@ -34,7 +34,7 @@ function direction(p: Play, a: FamilyYears, fallback: ObjectId) {
 
 function numbers(a: FamilyYears) {
   const band = a.ledger;
-  $("year-pages").hidden = !band;
+  setHidden($("year-pages"), !band);
   if (!band) return;
   const take = a.savedPay ? 7600 : 7380;
   const loan = a.savedPay ? 5039 : 4980;
@@ -61,7 +61,7 @@ function receipt(p: Play, a: FamilyYears) {
   let text = "";
   if (a.packed) {
     from = "接送员　/　待出发";
-    text = "手机已交。车在楼下。\n门边的人正等着我过去。";
+    text = "车在楼下。\n柜上的袋子还没封口。";
   } else if (a.resolved) {
     if (a.year === 0) {
       from = a.finished("yrMe06") ? "新的朋友" : "座机　/　通话中";
@@ -74,9 +74,14 @@ function receipt(p: Play, a: FamilyYears) {
     }
     if (a.year === 2) {
       from = a.backed ? `座机\u3000/\u3000那天碰过杯的${a.contact}` : "座机　/　同事";
+      const update = a.finished("yrBrother") ? "表弟到楼下了。" :
+        a.finished("yrFriend01") ? "表妹正上楼。" : a.finished("yrFriend02") ? "同事在路上。" : "";
       text = a.cleared >= 1 ? "楼下的车开走了。\n电话还通着。" :
-        a.finished("yrMe19") ? "别挂。\n我在路上。" : "电话接通了。\n门口的人还没走。";
+        update ? `${update}\n电话还通着。` : "电话接通了。\n门口的人还没走。";
     }
+  } else if (a.year === 0 && a.awaitingCall) {
+    from = "座机　/　已接听";
+    text = "二姨";
   } else if (a.year === 0 && a.mobile) {
     from = "新的朋友　/　短信";
     text = "座机响两声，是我。\n三声是你二姨。";
@@ -87,27 +92,37 @@ function receipt(p: Play, a: FamilyYears) {
     else if (!a.savedPay) text = "「你一个月拿八千多，\n怎么就不够？」";
     else text = p.items.has(3) ? "工牌套里的小纸条　7,600\n工资条在电脑旁边。" : "上次实发　7,600\n工资条在电脑旁边。";
   } else if (a.year === 2) {
-    if (a.sent) { from = "已送达　/　照片"; text = "照片发出去了。\n座机还有拨号音。"; } else if (a.read) { from = "家长代签　/　背页"; text = "封闭训练　九十天\n手机由校方统一保管"; } else if (a.mobile) { from = "接送通知"; text = "「亲子沟通，就两天。」\n报名表还有一面。"; }
+    if (a.sent) {
+      from = `已送达\u3000/\u3000${a.contact}`;
+      text = "照片发出去了。\n座机还有拨号音。";
+    } else if (a.read) {
+      from = "家长代签　/　背页";
+      text = "封闭训练　九十天\n手机由校方统一保管";
+    } else if (a.mobile) {
+      from = "接送通知";
+      text = "「亲子沟通，就两天。」\n报名表还有一面。";
+    }
   }
-  if (a.near?.id === "work" && !a.closing) {
+  const atWork = a.near?.id === "work" && !a.closing;
+  if (atWork) {
     from = "工作群　/　梁经理";
     text = a.past.includes("work") ? "「上次也是你在公司睡的吧？」\n头疼又开始了。" : "「其他人都回家了。\n能帮忙熬到天亮吗？」";
   }
-  $("year-receipt").hidden = !from || a.busy;
+  setHidden($("year-receipt"), !from || a.busy);
   set("year-source", from);
   set("year-words", text);
   const dots = "●".repeat(a.count) + (a.ringReady ? "　·" : "");
-  set("year-ring", a.ring ? dots : "");
+  set("year-ring", a.ring ? (atWork ? "座机 " : "") + dots : "");
   $("year-ring").style.opacity = String(0.74 + a.pulse * 0.26);
 }
 
 export function pressureHUD(p: Play, a: FamilyYears, stationReady: boolean) {
-  $("warm-cut").hidden = true;
-  $("lids").hidden = true;
+  setHidden($("warm-cut"), true);
+  setHidden($("lids"), true);
   $("veil").style.setProperty("--danger", a.ending ? "0" : String(a.heat * 0.47));
   if (a.ending) {
     set("film-sub", a.caption);
-    $("film-sub").hidden = !a.caption || !a.rolling;
+    setHidden($("film-sub"), !a.caption || !a.rolling);
     return;
   }
   if (p.mode !== "play") return;
@@ -119,51 +134,58 @@ export function pressureHUD(p: Play, a: FamilyYears, stationReady: boolean) {
   const f = boarding ? (a.trainBack ? 1 : cut) : a.travel ? ramp((a.travel - a.travelDuration + 0.49) / 0.49) :
     closing ? ramp(interlude / 0.47) : 1 - ramp(a.time / 0.86);
   const overlay = $("year-fade");
-  overlay.hidden = !f;
+  setHidden(overlay, !f);
   overlay.style.opacity = String(f);
   overlay.classList.toggle("memory", closing);
   overlay.classList.toggle("calls", a.callLog >= 0);
   overlay.classList.toggle("back", boarding);
-  $("year-words-box").hidden = boarding && !a.trainBack;
+  setHidden($("year-words-box"), boarding && !a.trainBack);
   const fade = closing && (!boarding || stationReady) ? ramp((a.elapsed - a.span + 0.62) / 0.62) : 0;
   overlay.style.setProperty("--wash", String(Math.max(cut, fade)));
-  $("year-date").hidden = f > 0 && closing;
+  setHidden($("year-date"), f > 0 && closing);
   const next = a.year === 0 ? "初一　/　回广州的车上" : "初四　/　回广州的车上";
   set("year-month", a.callLog >= 0 ? ["十一个月里", "第七次来电", "听筒里　/　爸"][a.callLog] : closing && a.year < 2 && p.stage !== 7 ? next : "");
   set("year-wait", closing ? a.bridge : "");
   const skip = $("year-forward");
-  skip.hidden = !closing || (!a.skipping && (a.elapsed < 1.6 || a.elapsed > a.span - 0.94));
+  setHidden(skip, !closing || (!a.skipping && (a.elapsed < 1.6 || a.elapsed > a.span - 0.94)));
   if (!skip.hidden) skip.style.setProperty("--read", `${a.skipping * 100}%`);
   set("year-age", `${age[a.year]} 岁\u3000·\u3000${holiday[a.year]}`);
   set("year-day", a.travel ? "广州南　→　棉川南" : ["棉川　/　厨房里的手机", "棉川　/　初四的号", "棉川　/　等在楼下的车"][a.year]);
   $("years").classList.toggle("riding", !!a.travel);
   const riding = a.travel && p.story.line ? lines[p.story.line.id] : null;
-  $("year-line").hidden = (!a.cue && !riding) || a.callLog >= 0;
+  setHidden($("year-line"), (!a.cue && !riding) || a.callLog >= 0);
   const source = riding && a.year === 1 && riding.message ? `除夕夜\u3000·\u3000${riding.speaker}` : riding?.speaker;
-  set("year-who", source ?? (a.cue ? names[a.cue.by] : ""));
+  set("year-who", source ?? a.speaker);
   set("year-spoken", riding?.text ?? a.cue?.text ?? "");
-  $("year-dot").hidden = a.busy;
-  $("year-dot").classList.toggle("ready", a.framing ? a.inFocus : !!n);
-  $("year-finder").hidden = !a.framing;
+  // Two rings can still become three. Offer the receiver only when a
+  // fresh press can pick it up, including after an early press was held.
+  const receiver = a.year === 0 && n?.id === "dial";
+  const waiting = receiver && !a.ringReady;
+  const held = receiver && (p.keys.has("KeyE") || p.keys.has("MouseLeft") || p.keys.has("Space"));
+  setHidden($("year-dot"), a.busy);
+  $("year-dot").classList.toggle("ready", a.framing ? a.inFocus : !!n && !waiting && !held);
+  setHidden($("year-finder"), !a.framing);
   $("year-finder").classList.toggle("aligned", a.inFocus);
-  $("year-shot").hidden = !a.flash;
+  setHidden($("year-shot"), !a.flash);
   $("year-shot").style.opacity = String(a.flash * 2.1);
   const hint = $("year-hint");
   $("years").classList.toggle("hold-e", p.keys.has("KeyE"));
   $("years").classList.toggle("hold-mouse", p.keys.has("MouseLeft"));
   if (a.ledger) controls(hint, keyAction("移工资条", "A", "D"), keyAction("对账", "左键", "E"));
+  else if (waiting) controls(hint, "●　".repeat(a.count).trimEnd());
+  else if (held) controls(hint, "松开，再接");
   else if (n) controls(hint, n.hold ? holdAction(n.label) : keyAction(n.label, "左键", "E"));
   else controls(hint);
-  $("year-hold").hidden = !n?.hold;
+  setHidden($("year-hold"), !n?.hold);
   $("year-meter").style.transform = `scaleX(${a.held})`;
-  const exit = a.door && !closing && p.z < -1.4;
+  const exit = !closing && ((a.door && p.z < -1.4) || (a.packed && n?.id === "door"));
   const guide = a.framing ? (a.proof ? "02　家长代签" : "01　封闭期限") : p.guided && a.task ? direction(p, a, a.task) : "";
   set("year-guide", guide);
   let echo = "";
   if (p.traceTime > 0) echo = p.trace;
   else if (a.framing && !a.inFocus) echo = "对准纸上标记的那一行　·　按住 Q 看近些";
   else if (a.ledger) echo = "滚轮可移动　·　Tab 放下";
-  else if (exit) echo = a.packed ? "门外是来接我的人。跨过去就不能回头了。" :
+  else if (exit) echo = a.packed ? "手机还能拿回来。出门就晚了。" :
     a.year === 2 ? "出了这道门，今晚的话就说到这儿了。" : "回广州的车票还在口袋里。";
   else if (!a.busy && !n && !p.guided && a.time < 6.2) echo = "按住 Q 侧耳";
   set("year-echo", echo);

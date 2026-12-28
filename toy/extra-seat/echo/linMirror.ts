@@ -1,4 +1,5 @@
 import * as T from "three";
+import { releaseRoom } from "./firstFrame";
 import { cast } from "./cast";
 import { attire, chooseLook, currentLook } from "./linWardrobe";
 import { clamp } from "./castBody";
@@ -46,7 +47,9 @@ function mirrorRoom() {
   wall.frustumCulled = false;
   wall.renderOrder = -20;
   scene.add(wall);
-  return { scene, camera, scale, lin };
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const narrow = matchMedia("(max-aspect-ratio: 9/10)");
+  return { scene, camera, scale, lin, reduced, narrow };
 }
 
 export function mirror(display: () => T.WebGLRenderer, leave: (chosen?:number) => void) {
@@ -54,6 +57,7 @@ export function mirror(display: () => T.WebGLRenderer, leave: (chosen?:number) =
   const view = el("turn-lin");
   let room: ReturnType<typeof mirrorRoom> | undefined;
   let open = false;
+  let active = false;
   let look = 0;
   let zoom = 1;
   let framing = 1;
@@ -75,12 +79,13 @@ export function mirror(display: () => T.WebGLRenderer, leave: (chosen?:number) =
   });
   function paint(dt = 0) {
     if (!open || !room) return;
+    active = true;
     const { scene, camera, lin, scale } = room;
     t += dt;
     shoulder *= Math.exp(-dt * 2.95);
-    const speed = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 1 - Math.exp(-dt * 10.46);
+    const speed = room.reduced.matches ? 1 : 1 - Math.exp(-dt * 10.46);
     framing += (zoom - framing) * speed;
-    const mobile = matchMedia("(max-aspect-ratio: 9/10)").matches;
+    const mobile = room.narrow.matches;
     const midX = mobile ? 0.5 : 0.691;
     const key = (wide: number, half: number, detail: number) => (framing <= 1 ? T.MathUtils.lerp(wide, half, framing) : T.MathUtils.lerp(half, detail, framing - 1));
     const height = key(0.839, 1.275, 1.488);
@@ -198,12 +203,19 @@ export function mirror(display: () => T.WebGLRenderer, leave: (chosen?:number) =
       e.preventDefault();
       if (e.code === "Escape") close();
       if (e.code === "ArrowLeft" || e.code === "ArrowRight") angle += e.code === "ArrowLeft" ? -0.19 : 0.19;
-      if (e.code === "ArrowDown" || e.code === "ArrowUp") select(look + (e.code === "ArrowUp" ? -1 : 1));
-      if (/^Digit[1-4]$/.test(e.code)) select(Number(e.code.slice(-1)) - 1);
+      if (e.code === "ArrowDown" || e.code === "ArrowUp") return select(look + (e.code === "ArrowUp" ? -1 : 1));
+      if (/^Digit[1-4]$/.test(e.code)) return select(Number(e.code.slice(-1)) - 1);
       if (e.code === "KeyZ" && !e.repeat) range(zoom + 1);
       if (open) paint();
     },
     paint,
+    rest() {
+      // During a wardrobe visit, the paused set can still share Lin's
+      // outfit. Keep it warm until the player returns to the title.
+      if (!room || open || !active) return;
+      active = false;
+      releaseRoom(room.scene);
+    },
     snapshot: () => ({ open, current: currentLook(), preview: open ? look : null, angle, zoom }),
   };
 }

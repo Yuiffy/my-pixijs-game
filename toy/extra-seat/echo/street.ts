@@ -77,7 +77,9 @@ export function* street(camera?: Camera) {
     frontage(t, p);
     shops(t, p);
     weather(t, p);
-    sectors.refresh();
+    // From the hall most of the shop fittings sit behind the stairwell
+    // and depot walls. Restore the full view before crossing the jamb.
+    sectors.refresh(!!camera && camera.position.z < 28.5);
     if (!camera) details.root.visible = !p || (p.z > 6 && p.z < 66);
     signs(t, details.root.visible, p?.pair);
   };

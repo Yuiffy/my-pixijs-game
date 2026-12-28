@@ -78,7 +78,7 @@ export class BeforeLin {
   private queue: Phrase[] = [];
   private report: Phrase = "firstRumor";
   pending?: Phrase;
-  private held = false;
+  private ticketArmed = false;
   private quiet = 0;
   private overlap = 0;
   // The arm can extend straight away. Withdrawal still belongs to
@@ -127,7 +127,7 @@ export class BeforeLin {
     this.entered = false;
     this.overlap = 0;
     this.offered = false;
-    this.held = false;
+    this.ticketArmed = false;
     this.spool = 0.038;
     this.focus = 0;
     this.roll = 0;
@@ -171,7 +171,10 @@ export class BeforeLin {
   private end(g: Play, choice: Result, resume?: Phrase) {
     const { round } = g.story;
     const current = g.story.line?.id;
-    const { reply, report } = goodbye(round, choice, resume ?? current);
+    // Chen may have already offered the tickets while his conversation
+    // with Dad is ending. Keep her greeting ahead of the parting words.
+    const greeting = round === 2 && choice === "left" && this.queue[0] === "flowerHi";
+    const { reply, report } = goodbye(round, choice, resume ?? (greeting ? "flowerHi" : current));
     this.overlap = 0;
     this.set("farewell");
     this.result = choice;
@@ -191,6 +194,7 @@ export class BeforeLin {
     g.save();
   }
   private leave(g: Play) {
+    if (this.turning) this.putAwayReel(g, "hello");
     if (this.phase === "lens") this.end(g, "declined");
     else if (this.phase === "offer") this.end(g, "kept");
     else this.end(g, "left");
@@ -198,7 +202,10 @@ export class BeforeLin {
   private ready(g: Play) {
     if (this.quiet > 0.06) return true;
     const { line } = g.story;
-    if (!line || this.queue.length) return false;
+    if (this.queue.length) return false;
+    // The ticket is already in reach during Zhou's last thought. The
+    // first quiet frames after it must not cancel a push in progress.
+    if (!line) return this.phase === "receive";
     const time = g.clock - line.start;
     return (this.phase === "found" && line.id === "reelLaugh" && time > 1.13) ||
       (this.phase === "receive" && line.id === "flowerPrivate" && time > 1.54);
@@ -269,6 +276,17 @@ export class BeforeLin {
                   : "退半步，让两杯都入镜";
     return { ok, seen, guide: ok ? "两杯都在，没拍到人" : guide, cups };
   }
+  // Tab puts the device away. Only an explicit answer or walking away
+  // should decide how the encounter ended.
+  putAway(g: Play) {
+    if (this.phase === "lens") {
+      this.set("hello");
+      g.sound("phoneTap");
+    } else if (this.phase === "reel") {
+      this.putAwayReel(g, "hello");
+      g.sound("linen");
+    }
+  }
   use(g: Play) {
     if (!this.near(g)) return;
     const s = g.story;
@@ -276,8 +294,7 @@ export class BeforeLin {
       g.sound("phoneTap");
       this.leave(g);
     } else if (this.phase === "reel") {
-      this.set("hello");
-      g.sound("linen");
+      this.putAway(g);
     } else if (this.phase === "offer") {
       this.end(g, "offered");
       g.sound("linen");
@@ -287,7 +304,7 @@ export class BeforeLin {
       if (s.round === 2) {
         this.set("receive");
         this.add(g, "flowerAsk", "flowerPrivate");
-        this.held = false;
+        this.ticketArmed = false;
         this.quiet = 0;
       }
       g.sound(s.round === 0 ? "phoneTap" : "linen");
@@ -329,7 +346,16 @@ export class BeforeLin {
     return this.justShot && this.flash < 0.239 && this.lens > 0.44;
   }
   get showThird() {
-    return this.result === "proof" && this.complete && (this.photoCup || this.cupAge >= 0);
+    // On a retry the cup has already landed, even before we reach the table.
+    return this.result === "proof" && (this.cupAge >= 0 || (this.complete && this.photoCup));
+  }
+  private putAwayReel(g: Play, phase: "hello" | "found") {
+    // The crank must not become a strafe on close. Leave walking and
+    // sprint inputs alone so stepping away is still a deliberate option.
+    g.keys.delete("KeyA");
+    g.keys.delete("KeyD");
+    this.roll = 0;
+    this.set(phase);
   }
   private turn(g: Play, dt: number) {
     const axis = Number(g.keys.has("KeyD")) - Number(g.keys.has("KeyA"));
@@ -343,24 +369,24 @@ export class BeforeLin {
     this.focus = clamp(this.focus + dt * (distance < 0.083 ? 2.7 : -4.6));
     if (this.focus >= 1) {
       this.spool = filmMark;
-      this.set("found");
-      // A held crank key cannot become a strafe at the end of the film.
-      g.keys.delete("KeyA");
-      g.keys.delete("KeyD");
+      this.putAwayReel(g, "found");
       this.add(g, "reelHere", "reelLaugh");
       g.sound("reelStop");
     }
   }
+  ticketGrip(g: Play) {
+    if (!g.keys.has("KeyE") && !g.keys.has("Space") && !g.keys.has("MouseLeft")) return "open";
+    return this.ticketArmed ? "holding" : "release";
+  }
   private returnTicket(g: Play, dt: number) {
-    const holding = g.keys.has("KeyE") || g.keys.has("Space") || g.keys.has("MouseLeft");
-    if (!holding) this.held = true;
-    if (!this.ready(g) || !this.across(g)) {
-      if (holding) this.held = false;
+    if (this.ticketGrip(g) === "open") {
+      this.ticketArmed = true;
       return;
     }
-    if (!this.held) return;
+    if (g.story.phone || !this.ready(g) || !this.across(g)) this.ticketArmed = false;
+    if (!this.ticketArmed) return;
     const old = this.push;
-    if (holding) this.push = clamp(this.push + dt * (this.push > 0.29 && this.push < 0.56 ? 0.406 : 1.11));
+    this.push = clamp(this.push + dt * (this.push > 0.29 && this.push < 0.56 ? 0.406 : 1.11));
     if (old === 0 && this.push > 0) g.sound("linen");
     if (this.push >= 1) {
       g.sound("linen", g.story.seat);
@@ -421,6 +447,9 @@ export class BeforeLin {
     if (
       this.phase === "hello" &&
       (!speaking ||
+        // Taking a look is possible as soon as she holds them out. The
+        // return gesture still waits for her question and Zhou's thought.
+        (s.round === 2 && this.queue[0] === "flowerHi" && this.age > 0.51) ||
         (!this.queue.length &&
           s.line &&
           ["benchDeal", "reelHello", "flowerHi"].includes(s.line.id) &&
@@ -443,7 +472,9 @@ export class BeforeLin {
       s.phone = false;
       s.say(g, this.report);
     }
-    if (this.phase === "report" && this.age > Math.max(2.2, lines[this.report].seconds - 0.68)) {
+    // Phone audio starts 170 ms late. Leave a beat after the caption
+    // clears (+260 ms), timed from the original call even on replay.
+    if (this.phase === "report" && this.age > lines[this.report].seconds + 0.5) {
       this.set("run");
       this.pending = undefined;
       g.save();

@@ -6,6 +6,11 @@ import { dist, clamp, type Point } from "./plan";
 declare const speechBank:Record<Phrase, string>;
 declare const scoreBank:Record<string, string>;
 
+// Her first calls have no name in the subtitles. A voice left over from
+// the pier can still be playing when Lin comes into view.
+const beforeHerName = new Set<Phrase>(["chase", "running", "stop", "meet"]);
+export const linSpeaking = (id: Phrase) => !lines[id].message && (lines[id].speaker === "林雨" || beforeHerName.has(id));
+
 function decode(ctx:AudioContext, data:string) {
   const string = atob(data);
   const bytes = new Uint8Array(string.length);
@@ -23,12 +28,13 @@ function fade(ctx:AudioContext, node:AudioBufferSourceNode, volume:GainNode, sec
 }
 /** An off-line voice library. The clock determines what portion of a line
  * to resume if the user has paused, switched windows or changed outputs. */
-export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) {
+export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, away = () => document.hidden) {
   const decoded = new Map<string, AudioBuffer>();
   const requested = new Set<string>();
   const recent = new Set<string>();
   let failures = 0;
   let pending = 0;
+  let generation = 0;
   const load = (key:string) => {
     if (recent.delete(key)) recent.add(key);
     if (!requested.has(key)) {
@@ -36,7 +42,9 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
       const data = speechBank[key as Phrase] || scoreBank[key];
       if (!data) { failures++; return undefined }
       pending++;
+      const batch = generation;
       decode(ctx, data).then(buffer => {
+        if (batch !== generation) return;
         decoded.set(key, buffer);
         // Sources keep their own AudioBuffer while playing. The cache
         // only holds recent speech, even after a long series of retries.
@@ -49,7 +57,9 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
             requested.delete(oldest);
           }
         }
-      }).catch(() => { failures++; }).finally(() => { pending--; });
+      }).catch(() => { failures++; }).finally(() => {
+        if (batch === generation) pending--;
+      });
     }
     return decoded.get(key);
   };
@@ -59,14 +69,14 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
   const near: Record<string, Phrase[]> = {
     feast: ["dinner", "uncle", "toast", "dad", "aunt", "cousin", "seat", "hurry", "washFace", "firstOmen"],
     second: ["second", "one", "home", "wholeYear", "benchPhone"],
-    date0: ["one", "wholeYear", "benchPhone", "benchDeal", "benchFace", "benchDone", "benchDown", "benchFine", "benchShiver", "firstRumor", "firstOther", "hiss", "chase"],
+    date0: ["one", "wholeYear", "benchPhone", "benchDeal", "benchFace", "benchDone", "benchDown", "benchFine", "benchShiver", "firstRumor", "firstOther", "hiss"],
     date1: ["two", "reelHello", "reelHere", "reelLaugh", "reelAsk", "reelNo", "reelQuiet", "secondRumor"],
     date2: ["three", "flowerHi", "flowerAsk", "flowerPrivate", "flowerNo", "flowerFine", "flowerLeft", "thirdRumor"],
     shift0: ["deskBoss", "deskAfter", "deskPaper", "deskTake", "deskKeep"],
     shift1: ["saleMom", "saleDad", "loanWarning", "saleTake", "saleKeep"],
     shift2: ["hallAunt", "hallPaper", "hallPlea", "hallTake", "hallKeep", "forkMom", "lastFerry"],
     pier: ["shoreLine", "shoreOpen", "shoreWatch", "shoreAnswer", "shoreBench", "shoreLight"],
-    last: ["lastFree", "stop", "meet", "take", "both", "share", "shoreSoup", "seeYou", "gateBoundary", "gateReply", "myReply"],
+    last: ["lastFree", "chase", "stop", "running", "meet", "take", "both", "share", "shoreSoup", "seeYou", "gateBoundary", "gateReply", "myReply"],
     city: ["lobby", "bulb", "yourSide", "holdDoor", "twin", "floor", "safeNow", "noOnion", "teaTwice", "teaTwo", "teaLaugh", "teaAway", "teaSend", "ourPicture", "station", "signalRide", "platformQuiet", "msg", "laterText", "quiet", "nextMorning"],
     wedding: ["yrDoorFrame", "yrBoots", "yrHotSoup", "yrRaiseCup", "yrPickFish", "yrOfferHelp", "yrPinned", "yrSavedBoots"],
     studio: ["studioStart", "studioMum", "studioSit", "studioCrowd", "studioFear", "studioUndo", "studioReady", "studioBye", "studioLast"],
@@ -74,6 +84,29 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
   };
   let location = "";
   let cursor = 0;
+  // Keep a short trip to the title as cheap as a retry. If the player
+  // stays there, give the decoded audio back even with no animation frames.
+  // A decode from that run can still finish after the next run has begun.
+  let titleTimer: number | undefined;
+  function leaveTitle() {
+    if (titleTimer === undefined) return;
+    window.clearTimeout(titleTimer);
+    titleTimer = undefined;
+  }
+  function atTitle() {
+    if (titleTimer !== undefined || !requested.size) return;
+    titleTimer = window.setTimeout(() => {
+      titleTimer = undefined;
+      if (p.mode !== "menu") return;
+      generation++;
+      pending = 0;
+      decoded.clear();
+      requested.clear();
+      recent.clear();
+      location = "";
+      cursor = 0;
+    }, 25000);
+  }
   function prepare() {
     if (pending >= 2) return;
     if (p.years) {
@@ -89,14 +122,45 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     const keys = near[place];
     if (cursor < keys.length) load(keys[cursor++]);
   }
+  // Muting or pausing creates a new source at the current word. Keep the
+  // whisper's delay line on the scene, not on each short-lived source.
+  let whisper: DelayNode | undefined;
+  let whisperUntil = 0;
+  function releaseWhisper() {
+    whisper?.disconnect();
+    whisper = undefined;
+  }
+  function whisperBus(end: number) {
+    // Twelve echoes take the tail below -60 dB. Use the audio clock so
+    // pausing the context also pauses the tail.
+    whisperUntil = end + 2.2;
+    if (whisper) return whisper;
+    whisper = ctx.createDelay(0.5);
+    whisper.delayTime.value = 0.179;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1220;
+    const ghost = ctx.createGain();
+    ghost.gain.value = 0.54;
+    const side = ctx.createStereoPanner();
+    side.pan.value = -0.72;
+    whisper.connect(filter).connect(ghost).connect(side).connect(master);
+    ghost.connect(whisper);
+    return whisper;
+  }
   const speak = () => {
     let active:LineState | null = null;
     let voice:AudioBufferSourceNode | null = null;
+    let fading: GainNode | undefined;
     let gain:GainNode; let pan:StereoPannerNode;
     return (line:LineState | null) => {
       const now = ctx.currentTime;
+      if (whisper && now >= whisperUntil) releaseWhisper();
       if (line !== active) {
-        if (voice)fade(ctx, voice, gain, 0.073);
+        if (voice) {
+          fade(ctx, voice, gain, 0.073);
+          if (!line) fading = gain;
+        }
         active = null; voice = null;
         if (!line) return;
         const data = load(line.id);
@@ -104,6 +168,9 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
         const warmup = lines[line.id].message ? 0.17 : 0;
         const offset = p.clock - line.start - warmup;
         if (offset >= data.duration - 0.005) return;
+        // A quick unmute can beat the old source's scheduled stop.
+        fading?.disconnect();
+        fading = undefined;
         voice = ctx.createBufferSource();
         active = line;
         voice.buffer = data;
@@ -112,27 +179,14 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
         pan = ctx.createStereoPanner();
         voice.connect(gain).connect(pan).connect(master);
         if (!lines[line.id].message)pan.connect(room);
-        if (line.id === "hiss") {
-          const shadow = ctx.createDelay(0.5);
-          shadow.delayTime.value = 0.179;
-          const filter = ctx.createBiquadFilter();
-          filter.type = "bandpass";
-          filter.frequency.value = 1220;
-          const ghost = ctx.createGain();
-          ghost.gain.value = 0.54;
-          const side = ctx.createStereoPanner();
-          side.pan.value = -0.72;
-          gain.connect(shadow).connect(filter).connect(ghost).connect(side)
-.connect(master);
-          ghost.connect(shadow);
-        }
+        if (line.id === "hiss") gain.connect(whisperBus(now + data.duration - offset));
         voice.start(now + Math.max(0, -offset), Math.max(0, offset));
       }
       if (active && voice) {
         const source = p.extra || p.years ? active.source : active.person >= 0 ? p.story.people[active.person] :
           active.id === "hiss" ? p.story.shades[0] :
-          p.together && !lines[active.id].message && lines[active.id].speaker === "林雨" ? p.walk.lin :
-          p.story.last && !lines[active.id].message && active.id !== "take" && active.id !== "myReply" && active.id !== "gateReply" ? p.story.woman : active.source;
+          p.together && linSpeaking(active.id) ? p.walk.lin :
+          p.story.last && linSpeaking(active.id) ? p.story.woman : active.source;
         const distance = source ? dist(p, source) : 0;
         const scale = lines[active.id].message ? 1.06 : active.id === "hiss" ? 1.17 : 0.72 + 0.53 / (1 + 0.143 * distance);
         gain.gain.setTargetAtTime(scale, now, 0.026);
@@ -146,10 +200,15 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     let player:AudioBufferSourceNode | null = null;
     let volume:GainNode;
     let filter:BiquadFilterNode;
-    return (key:string, level:number, cutoff:number, pitch:number) => {
+    return (key:string, level:number, cutoff:number, pitch:number, reset = false) => {
       const t = ctx.currentTime;
       if (key !== current) {
-        if (player)fade(ctx, player, volume, key === "pursuitScore" || current === "pursuitScore" ? 0.29 : 1.7);
+        if (player) {
+          // The old scene bus is disconnected in 90 ms. Its looping sources
+          // must also stop before the audio clock is suspended at the title.
+          const chase = key === "pursuitScore" || current === "pursuitScore";
+          fade(ctx, player, volume, reset ? 0.08 : chase ? 0.29 : 1.7);
+        }
         player = null;
         current = "";
         if (!key) return;
@@ -182,18 +241,31 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
   let track = "";
   let heat = 0;
   let pause = false;
+  let suspendTimer: number | undefined;
+  function setPaused(next: boolean) {
+    if (pause === next) return;
+    pause = next;
+    if (pause) {
+      line(null);
+      suspendTimer = window.setTimeout(() => {
+        suspendTimer = undefined;
+        if (pause) ctx.suspend().catch(() => {});
+      }, 1000);
+    } else {
+      // A second pause needs its own full fade, even after a brief resume.
+      if (suspendTimer !== undefined) window.clearTimeout(suspendTimer);
+      suspendTimer = undefined;
+      ctx.resume().catch(() => {});
+    }
+  }
   const update = (muted:boolean) => {
     const s = p.story;
-    const suspended = p.mode === "menu" || p.mode === "pause" || document.hidden;
-    if (pause !== suspended) {
-      pause = suspended;
-      if (pause) {
-        line(null);
-        window.setTimeout(() => { if (pause)ctx.suspend().catch(() => {}); }, 1000);
-      } else {
-        ctx.resume().catch(() => {});
-      }
-    }
+    if (p.mode === "menu") atTitle();
+    else leaveTitle();
+    // Keep the score clock through a mute during play or a film. Once
+    // the picture stops, a muted ending or album can rest indefinitely.
+    const silentStill = muted && p.mode === "end" && !p.inFilm;
+    setPaused(p.mode === "menu" || p.mode === "pause" || away() || silentStill);
     if (pause) return;
     line(!muted && (p.mode === "play" || p.mode === "end") ? s.line : null);
     if (!muted) prepare();
@@ -260,10 +332,11 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
       }
       track = h.end === "rest" ? "umbrellaScore" : h.end === "loan" ? "" : h.round === 2 ? "feastScore" : "roomScore";
       const press = h.spill * 0.74 + h.pressure * 0.082;
-      heat = soften * (h.end === "rest" ? 0.178 : h.end ? 0.11 : h.choice ? 0.137 : 0.216 + press * 0.166);
+      const morning = h.end === "rest" ? clamp((h.bedside + 1.55) / 1.83) : 0;
+      heat = soften * (h.end === "rest" ? 0.178 * (1 - morning) : h.end ? 0.11 : h.choice ? 0.137 : 0.216 + press * 0.166);
       song(track, heat, h.end === "rest" ? 7800 : 3300 - 1660 * press, h.end === "rest" ? 1 : 0.92 - press * 0.168);
       if (h.round === 2 && !h.end)ambient("voicesBed", soften * (h.choice ? 0.06 : 0.18 + press * 0.21), 1130 + 1710 * press, 0.93 - press * 0.2);
-      else ambient("wetBed", (h.end === "rest" ? 0.224 : 0.105) * soften, 1160, 1);
+      else ambient("wetBed", (h.end === "rest" ? 0.224 - 0.132 * morning : 0.105) * soften, 1160, 1);
       return;
     }
     const dinner = s.indoors && !s.second && p.z > 28;
@@ -277,9 +350,6 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
     const focused = 1 - p.focus * 0.42;
     const duck = s.line ? 0.65 : 1;
     const level = duck * focused;
-    if (!s.city && !s.indoors && !s.chase)load("pursuitScore");
-    if (s.indoors && p.z > 20 && !s.second)load("feastScore");
-    if (s.last)load("umbrellaScore");
     let cutoff = 12800;
     let speed = 1;
     let gain = 0.24;
@@ -325,23 +395,28 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play) 
 s.indoors ? 1600 : 9700,
 1
 );
+    // Queue future music only once the tracks already audible have had
+    // priority. Returning to Lin after the chase never needs the chase mix.
+    if (muted || pending >= 2) return;
+    if (!s.city && !s.indoors && !s.chase && !s.kind) load("pursuitScore");
+    if (s.indoors && p.z > 20 && !s.second) load("feastScore");
+    if (s.last && pending < 2) load("umbrellaScore");
   };
   return {
     update,
     // Keep the decoded recordings, but stop the old players and release
     // the old room. Even a repeat of the same chapter starts a fresh score.
     resetScene(output: GainNode, echo: GainNode) {
+      leaveTitle();
       line(null);
-      song("", 0, 0, 1);
-      ambient("", 0, 0, 1);
+      releaseWhisper();
+      song("", 0, 0, 1, true);
+      ambient("", 0, 0, 1, true);
       master = output;
       room = echo;
       track = "";
       heat = 0;
-      if (pause && !document.hidden) {
-        pause = false;
-        ctx.resume().catch(() => {});
-      }
+      if (!away()) setPaused(false);
     },
     snapshot: () => ({ key: track,
 level: heat,

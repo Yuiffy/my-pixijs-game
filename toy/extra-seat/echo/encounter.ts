@@ -6,27 +6,32 @@ import { dateTickets } from "./dateTickets";
 import { dailyGestures, grasp, raisingCup } from "./palms";
 import * as T from "three";
 import { currentLook } from "./linWardrobe";
+import { linSpeaking } from "./radio";
 import { atTable, publishTicket } from "./castDateAct";
 import { bright, glow, pi, piece, realtime, scene, vec } from "./art";
 import { cast, type CastPose } from "./cast";
 import { datePlan } from "./datePlan";
+import { reunionDoors, reunionEmpty, reunionTable } from "./reunionPlan";
 import { clamp, dist, type Point } from "./plan";
 import type { Play } from "./play";
 import { facing, ramp } from "./walker";
 
 type Rig = ReturnType<typeof cast>;
-function show(rig:Rig, at:Point & { yaw:number }, p:Play, pose:Partial<CastPose>) {
-  const distance = dist(p, at);
+function show(rig:Rig, at:Point & { yaw:number }, p:Play, pose:Partial<CastPose>, look?: T.Vector3) {
+  const target = look ?? p;
+  const distance = dist(target, at);
   rig.root.visible = distance < 37;
   if (!rig.root.visible) return;
   rig.root.position.set(at.x, 0, at.z);
   rig.root.rotation.y = at.yaw;
   const height = rig.height - 0.125 - (pose.seated || 0) * 0.37;
-  rig.update({ time: p.clock,
-distance,
-targetYaw: facing(at, p) - at.yaw,
-    targetPitch: Math.atan2(height - p.eye, distance),
-...pose });
+  rig.update({
+    time: p.clock,
+    distance,
+    targetYaw: facing(at, target) - at.yaw,
+    targetPitch: Math.atan2(height - (look?.y ?? p.eye), distance),
+    ...pose,
+  });
 }
 export function* family() {
   const guests: ReturnType<typeof cast>[] = [];
@@ -35,13 +40,26 @@ export function* family() {
     if (i % 2) yield 0.59 + 0.026 * i;
   }
   guests.forEach(f => scene.add(f.root));
+  // The seated camera moves forward from the chair back. Follow the same
+  // motion as pose() and let Mum glance at the portion in takeASeat().
+  const seat = vec(reunionEmpty.x, 1.286, reunionEmpty.z + 0.04);
+  const fish = vec(reunionEmpty.x, reunionTable.y + 0.1, 56.039);
+  const viewer = new T.Vector3();
+  const glance = new T.Vector3();
   return (p:Play) => {
     const s = p.story;
+    const { seated } = s.homeLife;
+    if (seated) viewer.set(p.x, p.eye, p.z).lerp(seat, seated);
+    // Stagger first uploads behind the closed door, just before the dining
+    // room appears at z=43.9. An open door keeps the full sightline back.
+    const closed = s.progress[1] === 0;
     guests.forEach((rig, i) => {
-      rig.root.visible = !s.second && p.z > 33;
+      const start = closed ? reunionDoors[1].z - 3.45 + i * 0.1 : 33;
+      rig.root.visible = !s.second && p.z > start;
       if (!rig.root.visible) return;
       const relative = s.people[i];
-      const engaged = relative.attended > 0 || dist(relative, p) < 4.9;
+      let look = seated ? viewer : undefined;
+      const engaged = relative.attended > 0 || dist(relative, look ?? p) < 4.9;
       const active = s.line?.person === i;
       const pose:Partial<CastPose> = {
         warm: 0.68,
@@ -52,11 +70,16 @@ stride: relative.stride,
 toast: relative.toast,
         speak: active ? 1 : relative.attended > 0 ? 0.38 : 0,
       };
-      if (!engaged && !active) {
+      if (active && s.line?.id === "seatHome" && seated) {
+        const t = p.clock - s.line.start;
+        const down = seated * ramp((t - 1.04) / 0.61) * ramp((3.47 - t) / 0.79);
+        look = glance.copy(viewer).lerp(fish, down);
+        pose.toast = relative.toast * (1 - down);
+      } else if (!engaged && !active) {
         pose.targetYaw = Math.sin(0.72 * p.clock + i * 5) * 0.57;
         pose.targetPitch = 0.2 + 0.15 * Math.sin(1.6 * p.clock + i);
       }
-      show(rig, relative, p, pose);
+      show(rig, relative, p, pose, look);
     });
   };
 }
@@ -158,7 +181,7 @@ export function* meetings() {
   return (p:Play) => {
     const s = p.story;
     const t = p.clock;
-    const speaking = !!s.line && ["stop", "meet", "both", "share", "shoreSoup", "seeYou", "gateBoundary"].includes(s.line.id);
+    const speaking = !!s.line && linSpeaking(s.line.id);
     const appeared = ramp((s.chaseTime - 0.09) * 2);
     const blink = s.chaseTime < 0.23;
     const index = s.last ? 0 : s.round + 1;

@@ -51,6 +51,18 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
   assert(save.dream.met && save.stage === 0);
   await reload();
   await shot("loadedTitle");
+  await start("start-btn");
+  assert(await page.locator("#new-night").isVisible());
+  assert.equal(await page.evaluate(() => document.activeElement.id), "keep-save");
+  assert.equal(await page.locator("#keep-print").isVisible(), false);
+  assert.match(await page.locator("#previous-stop").textContent(), /先别发群里/);
+  await press("Enter");
+  assert(!await page.locator("#new-night").isVisible());
+  await start("start-btn");
+  await press("Escape");
+  assert(!await page.locator("#new-night").isVisible());
+  assert.deepEqual(await stored(), prior);
+  assert.equal((await state()).mode, "menu");
   // A returning player can drop into the lift or the original solo route
   // without silently replacing their night, even when restarting the shortcut.
   await serial(preview ? ["walk"] : ["walk", "city"], async (kind) => {

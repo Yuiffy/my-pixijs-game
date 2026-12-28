@@ -5,6 +5,7 @@ import type { lens } from "./lens";
 import type { Play } from "./play";
 import type { LightEdge } from "./lightEdge";
 import type { FamilyYears } from "./pressureYears";
+import { releaseRoom } from "./firstFrame";
 import { pressureCast } from "./pressureCast";
 import { pressureSet, pressureShots } from "./pressureSet";
 import { pressureProps, pressureGlints } from "./pressureProps";
@@ -108,5 +109,12 @@ export function pressureView(optics: ReturnType<typeof lens>) {
     }
     optics.paint(p, scene, camera);
   }
-  return { prepare, draw };
+  function rest() {
+    if (!warm && !upload) return;
+    warm = false;
+    upload = undefined;
+    // The glint mesh attached to the scene is shared across chapters.
+    releaseRoom(home);
+  }
+  return { prepare, draw, rest };
 }

@@ -1,4 +1,4 @@
-import { controls, keyAction, type Hint } from "./controls";
+import { controls, setHidden, keyAction, type Hint } from "./controls";
 import { clamp } from "./plan";
 import type { FilmLab } from "./filmLab";
 import type { Play } from "./play";
@@ -13,7 +13,7 @@ function label(id: string, text: string) {
 export function filmHUD(p: Play, lab: FilmLab) {
   const place = lab.near(p);
   const quiet = !lab.leaving && !lab.active;
-  el("lab-dot").hidden = !quiet;
+  setHidden(el("lab-dot"), !quiet);
   el("lab-dot").classList.toggle("close", !!place);
   const intro = el("lab-time");
   intro.style.opacity = String(clamp((5.5 - lab.age) / 1.1) * (1 - lab.zoom));

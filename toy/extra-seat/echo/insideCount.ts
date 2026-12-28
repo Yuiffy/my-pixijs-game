@@ -2,7 +2,7 @@ import * as T from "three";
 import type { Play } from "./play";
 import { paint, piece, plane, pi, scene } from "./art";
 import { base } from "./insideCraft";
-import { panels, shifts } from "./plan";
+import { panels, shifts, shiftDisplay } from "./plan";
 
 // A restaurant seating register and a matching office attendance board. Their
 // order mirrors the physical places the player sees when facing either door.
@@ -77,7 +77,7 @@ export function attendance(room: number) {
     0.858,
     0.061,
   );
-  const entries = (feast ? [0, 2, 1] : [0, 1]).map((index, i) => {
+  const entries = shiftDisplay[room].map((index, i) => {
     const info = shifts[room][index];
     const dir = Math.sign(info.x);
     const x = feast ? (1 - i) * 0.932 : (0.5 - i) * 1.365;

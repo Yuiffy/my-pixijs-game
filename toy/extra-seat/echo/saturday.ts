@@ -14,6 +14,7 @@ export class Saturday {
   second = 1;
   held = 0;
   private pressing = false;
+  get sending() { return this.pressing; }
   private offset = 0;
   private hint = 0;
   get nudge() {

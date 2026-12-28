@@ -2,6 +2,7 @@ import * as T from "three";
 // eslint-disable-next-line import/extensions
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { paint } from "./art";
+import { ownResources, releaseRoom } from "./firstFrame";
 import { clamp } from "./plan";
 import type { FamilyYears } from "./pressureYears";
 
@@ -195,6 +196,7 @@ export function rideHome() {
   const slip28 = slip(0);
   const slip30 = slip(1);
   const returns = [slip(0, true), slip(1, true)];
+  ownResources(scene, slip28, slip30, ...returns);
   const reminders = new Map<string, T.Texture>();
   const detail = panel(scene, slip28, 0.271, 1.006, 0.485, 0.17, 0.233);
   detail.rotation.set(-0.64, -0.22, 0.135, "YXZ");
@@ -228,7 +230,9 @@ export function rideHome() {
   const posts = fittings(placard);
   for (const x of [-0.45, 0.45]) posts.box(x, -0.68, -0.05, 0.035, 1.45, 0.042, 0x827764);
   posts.finish();
-  return (a: FamilyYears, coast = 0) => {
+  let onScreen = false;
+  function draw(a: FamilyYears, coast = 0) {
+    onScreen = true;
     const back = a.trainBack;
     const t = back ? a.interludeTime + coast : a.travel;
     const duration = back ? a.interlude : a.travelDuration;
@@ -244,7 +248,11 @@ export function rideHome() {
     ticket.position.x = back ? -0.051 : 0.043;
     if (back) {
       const id = `${a.year}:${a.resolved ? "done" : a.closing}`;
-      if (!reminders.has(id)) reminders.set(id, keepsake(a));
+      if (!reminders.has(id)) {
+        const reminder = keepsake(a);
+        ownResources(scene, reminder);
+        reminders.set(id, reminder);
+      }
       detail.material.map = reminders.get(id)!;
       ticket.material.map = returns[a.year];
       camera.fov = Math.max(44, 2 * T.MathUtils.radToDeg(Math.atan(0.68 / camera.aspect)));
@@ -261,5 +269,12 @@ export function rideHome() {
     placard.visible = !back;
     placard.position.x = 0.46 - left;
     return { scene, camera };
-  };
+  }
+  return Object.assign(draw, {
+    rest() {
+      if (!onScreen) return;
+      onScreen = false;
+      releaseRoom(scene);
+    },
+  });
 }

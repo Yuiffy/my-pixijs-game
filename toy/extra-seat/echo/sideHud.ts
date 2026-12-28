@@ -1,5 +1,6 @@
 import { dist, type Point } from "./plan";
 import { seats } from "./echoes";
+import type { StreetHints } from "./controls";
 import { drawings } from "./insideVisit";
 import { brackets, cradle, icebox, inspection, threadLimit } from "./sidePlan";
 import type { Play } from "./play";
@@ -13,24 +14,23 @@ export function extraHUD(
     text: string,
     color: string,
   ) => void,
+  hints: StreetHints,
 ) {
   const area = p.region;
   if (area < 4 || area > 6) return;
   const q = p.side;
-  const info = document.getElementById("info")!;
-  const help = document.getElementById("help")!;
   const index = area - 4;
   const done = [q.measured, q.fed, q.rested][index];
   const inside = [p.x > 18, p.x < -15, p.x > 15][index];
   const mint = "#a7ece3";
   const honey = "#ffdd99";
   const warn = "#ff8053";
-  if (!inside && !q.target && visitHUD(p, help, mark)) return;
+  if (!inside && !q.target && visitHUD(p, hints, mark)) return;
   if (done) {
     if (inside) {
-      help.textContent = ["交付通道开了", "回「公司」打卡", "「带娃」的灯亮了"][
-        index
-      ];
+      hints.help = area === 5
+        ? p.echoes.open[0] || q.visit.office ? "" : "回「公司」打卡"
+        : area === 4 ? "交付通道开了" : "「带娃」的灯亮了";
       const d = brackets[2 * index + 1];
       if (p.guided) mark(d, -5.47, "↓", d.name, mint);
     }
@@ -39,6 +39,7 @@ export function extraHUD(
   const to = q.target;
   if (!to) {
     if (!inside) {
+      if (area === 6 && q.occupies(1, 2)) return;
       const place = brackets[2 * index];
       if (p.guided && dist(place, p) < 24) mark(place, -5.08, "◇", place.name, honey);
       return;
@@ -46,8 +47,8 @@ export function extraHUD(
     const start = [inspection[0], icebox, cradle][index];
     const name = ["工具箱", "冰箱", "布兔"][index];
     if (dist(p, start) > 1.9 && p.guided) mark(start, -7.2 + [1.31, 1.94, 1.34][index], "◇", name, honey);
-    info.textContent = "";
-    if (p.guided && !p.nearby) help.textContent = ["尺盒上沾着灰", "冰箱里留了一份饭", "有人还没睡"][index];
+    hints.info = "";
+    if (p.guided && !p.nearby) hints.help = ["尺盒上沾着灰", "冰箱里留了一份饭", "有人还没睡"][index];
     return;
   }
   let label = "";
@@ -58,9 +59,9 @@ export function extraHUD(
     label = inspection[q.hook + 1].label;
     symbol = String(q.hook + 1);
     h = 1.33;
-    info.textContent = `卷尺   ${q.strain.toFixed(1)} / ${threadLimit.toFixed(1)} m`;
+    hints.info = `卷尺   ${q.strain.toFixed(1)} / ${threadLimit.toFixed(1)} m`;
     if (q.miss > 0.055 || q.tension > 0.89) color = warn;
-    help.textContent =
+    hints.help =
       q.miss > 0.055
         ? q.tension > 1
           ? "尺带太紧，往回走"
@@ -70,25 +71,25 @@ export function extraHUD(
     label = q.progress === 1 ? "小被子" : "轻轻走";
     symbol = q.progress === 1 ? "☾" : "✧";
     h = q.progress === 1 ? 1.25 : 0.31;
-    info.textContent = `摇篮曲   ${q.lullaby} / 5`;
-    help.textContent =
+    hints.info = `摇篮曲   ${q.lullaby} / 5`;
+    hints.help =
       q.progress === 1 ? "把布兔放回床上" : "慢慢踩过发光的星星";
   } else {
     symbol = "◇";
     h = 1.68;
     label = "微波炉";
-    info.textContent = "";
+    hints.info = "";
     if (q.lunch === "serving") {
       label = "家里";
       h = 0.42;
-      help.textContent = "把便当带回「家里」";
+      hints.help = "把便当带回「家里」";
     } else if (q.lunch === "heating") {
-      info.textContent = `热饭   00 : 0${Math.ceil(q.remaining)}`;
-      help.textContent = "";
+      hints.info = `热饭   00 : 0${Math.ceil(q.remaining)}`;
+      hints.help = "";
     } else if (q.lunch === "hot") {
-      help.textContent = "饭热好了";
+      hints.help = "饭热好了";
       color = mint;
-    } else help.textContent = "把饭热一热";
+    } else hints.help = "把饭热一热";
   }
   const ahead = Math.cos(Math.atan2(to.x - p.x, to.z - p.z) - p.yaw);
   const inSight = q.carried && q.progress < 1 && ahead > 0.75 && p.pitch < 0.16;
@@ -98,7 +99,7 @@ export function extraHUD(
 
 // Use the spare marker only for something visible in this room. The regular
 // footprint countdown remains available while listening or timing a sprint.
-function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[1]) {
+function visitHUD(p: Play, hints: StreetHints, mark: Parameters<typeof extraHUD>[1]) {
   const room = p.region - 5;
   const { visit } = p.side;
   if (room < 0) {
@@ -115,12 +116,19 @@ function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[
   // Let a held listen recognise the photograph before it is within reach.
   // The photo on the line stays private. The one on the easel came back.
   if (room === 1 && p.guided && !p.story.line && visit.facingPortrait(p, 4.6)) {
-    help.textContent = "这张婚照……我明明看着它在药水里褪掉了。";
+    hints.help = "这张婚照……我明明看着它在药水里褪掉了。";
     return true;
   }
   if (p.echoes.open[room] || p.nearby) return false;
+  if (hints.watching) {
+    // Let the line already playing finish. The footsteps themselves and
+    // their timestamp stay visible even when the player has muted sound.
+    if (p.story.line) hints.help = "";
+    return true;
+  }
   if (room === 0 && p.guided) {
-    help.textContent = visit.office ? "工牌挂好了，去「家里」" : "读卡器还亮着";
+    if (visit.office) hints.help = "工牌还挂在公司。";
+    else if (p.x > 3.4 && p.z > 117) hints.help = "工位旁的读卡器还亮着";
   }
   if (room !== 1) return false;
   let guest = -1;
@@ -133,11 +141,11 @@ function visitHUD(p: Play, help: HTMLElement, mark: Parameters<typeof extraHUD>[
   });
   if (guest >= 0 && p.guided) {
     mark(seats[guest], -5.062, "◇", seats[guest].pad === 1 ? "碰杯" : visit.drawing ? "蜡笔画" : "留的汤", "#fbd19b");
-    help.textContent = "有人替你留了位，过去打个招呼";
+    hints.help = "有人替你留了位，过去打个招呼";
     return true;
   }
   if (p.guided) {
-    help.textContent = visit.place > 0 || visit.excused ? visit.overtime ? "脚印还缺一人" : "「上班」的读卡器还亮着"
+    hints.help = visit.place > 0 || visit.excused ? visit.overtime ? "脚印还缺一人" : "「上班」的读卡器还亮着"
       : "踩亮脚印，再回头看看有谁来了";
   }
   return false;

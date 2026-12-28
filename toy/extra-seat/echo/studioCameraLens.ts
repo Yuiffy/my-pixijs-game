@@ -1,4 +1,5 @@
 import * as T from "three";
+import { ownResources } from "./firstFrame";
 import { print, tau } from "./studioBuild";
 import { studioCamera } from "./studioPlan";
 
@@ -137,6 +138,9 @@ export function groundGlass(scene: T.Scene, renderer: T.WebGLRenderer) {
   finder.rotation.y = Math.PI;
   finder.visible = false;
   scene.add(finder);
+  ownResources(finder, preview);
+  // A new visit starts with a blank framebuffer, even at the same size.
+  preview.addEventListener("dispose", () => { finder.visible = false; });
   function show(stage: number) {
     plate.uniforms.brightness.value = stage >= 3 && stage <= 5 ? 0.311 : 0.83;
     if (finder.visible || stage !== 1) return;

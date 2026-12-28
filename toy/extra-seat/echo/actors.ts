@@ -388,12 +388,13 @@ export function projectiles() {
     return mesh;
   });
   return (p: Play) => {
-
-    const predict = (p.story.city || p.story.carrying) && p.listening && p.mode === "play" && p.echoes.arrived < 0;
-    const hit = predict ? p.aim() : null;
+    const hit = p.showCoinArc ? p.aim() : null;
+    // At arm's length the first dots would pass through the camera.
+    // Leave the ring on the floor, and limit the dots' apparent width.
+    const range = hit ? dist(p, hit.b) : 0;
     preview.forEach((o, i) => {
-      o.visible = !!hit;
-      if (!hit) return;
+      o.visible = range >= 0.85;
+      if (!hit || !o.visible) return;
       const k = (i + 1) / 15;
       const y = p.y - 0.25;
       o.position.set(
@@ -401,10 +402,14 @@ export function projectiles() {
         y + (hit.y - y) * k + 0.45 * Math.sin(k * pi),
         p.z + (hit.b.z - p.z) * k,
       );
-      o.scale.setScalar(i === 14 ? 0.092 : 0.014 + 0.026 * k);
+      const size = i === 14 ? Math.min(0.092, range * 0.03) : Math.min(0.014 + 0.026 * k, range * k * 0.017);
+      o.scale.setScalar(size);
     });
     impact.visible = !!hit;
-    if (hit) impact.position.set(hit.b.x, ground(hit.b.z, hit.b.x) + 0.051, hit.b.z);
+    if (hit) {
+      impact.position.set(hit.b.x, ground(hit.b.z, hit.b.x) + 0.051, hit.b.z);
+      impact.scale.setScalar(clamp(range / 2, 0.32, 1));
+    }
 
     flying.forEach((o, i) => {
       const b = p.shots[i];

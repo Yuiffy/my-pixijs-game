@@ -8,6 +8,25 @@ module.exports = async (tools, i) => {
   const requested = process.env.SATURDAY;
   const route = requested === "all" ? ["solo", "guest", "wait"][i] : requested;
   const get = async () => (await state()).supper.saturday;
+  const checkInvitation = async () => {
+    const { talking, selected, voice, plan } = await page.evaluate(() => {
+      const { story, supper } = JSON.parse(window.render_game_to_text());
+      return {
+        talking: !!story.phrase,
+        selected: supper.saturday.selected,
+        voice: document.getElementById("sat-voice").textContent,
+        plan: document.getElementById("sat-plan").textContent,
+      };
+    });
+    if (talking) assert.equal(voice, "");
+    if (!selected) {
+      assert.match(talking ? plan : voice, /爸问我.*二姨介绍的姑娘/);
+      if (!talking) assert.match(plan, /放映.*留几张票/);
+    } else {
+      assert.match(plan, selected === 1 ? /不想见/ : /问问她/);
+      if (!talking) assert.match(voice, /我还没回她.*你想去吗/);
+    }
+  };
   const mouse = (type) => page.evaluate((name) => {
       document.querySelector("canvas").dispatchEvent(new MouseEvent(name, { bubbles: true, button: 0 }));
     }, type);
@@ -25,6 +44,7 @@ module.exports = async (tools, i) => {
   await step(590);
   assert((await get()).open);
   assert.equal((await get()).selected, null);
+  await checkInvitation();
   await shot(`newSeats${i}`);
   const pose = (await state()).player;
   await press("e");
@@ -33,6 +53,7 @@ module.exports = async (tools, i) => {
   await slide(-75);
   await step(430);
   assert.equal((await get()).selected, 1);
+  await checkInvitation();
   await shot(`oneSeat${i}`);
   await slide(-68);
   await slide(65);
@@ -53,6 +74,7 @@ module.exports = async (tools, i) => {
   await step(410);
   await shot(`secondSeat${i}`);
   assert.equal((await get()).selected, 2);
+  await checkInvitation();
   await press("Tab");
   await step(520);
   assert.equal((await get()).open, false);
@@ -65,6 +87,7 @@ module.exports = async (tools, i) => {
   await mouse("mouseup");
   await step(440);
   assert((await get()).open);
+  await checkInvitation();
   const guest = route === "guest";
   if (guest) {
     await slide(71);

@@ -4,7 +4,7 @@ import type { MorningAction, Visit, YearSave } from "./pressureBook";
 import { lines, type Phrase } from "./lines";
 import { directMorning, filmCues, filmLength } from "./dawnFilm";
 import type { PerspectiveCamera } from "three";
-import { clamp, dist, exits, visible, type Point } from "./plan";
+import { clamp, dist, exits, panels, visible, type Point } from "./plan";
 import { facing } from "./walker";
 
 export const plateRelease = 1.98;
@@ -17,6 +17,7 @@ export const tablePlace = (i: number) => ({ x: morningX[i] + 1.16, z: 176.81 });
 export const phonePlace = (i: number) => ({ x: morningX[i] + 1.62, z: 177.33 });
 const addressLine: Phrase[] = ["buy", "renew", "trainHome"];
 const reply: Phrase[] = ["moveIn", "arrival", "threeBowls"];
+const closeRange = 2.21;
 
 export class LastMeal {
   history: Visit[] = [];
@@ -30,16 +31,38 @@ export class LastMeal {
   looking = -1;
   listening = 0;
   openedFromInside = -1;
+  closedDoor(g: Play, i: number) {
+    return g.z < 164.93 && !g.story.phone && g.echoes.arrived < 0 &&
+      !g.echoes.doors[i] && panels[7 + i].slide === 0;
+  }
+  // Give a direct hit priority over both aim assists. At arm's length the
+  // handle can be well below the horizon, or a second door almost in line.
+  panelAt(g: Play) {
+    const forward = Math.cos(g.yaw);
+    if (forward <= 0 || g.z <= exits[0].z - closeRange) return -1;
+    return exits.findIndex((door, i) => {
+      if (dist(door, g) >= closeRange || !this.closedDoor(g, i)) return false;
+      const side = Math.sin(g.yaw);
+      const slope = Math.tan(g.pitch);
+      // The two leaves in dawnDoor sit behind the highlighted brass pulls.
+      const leaf = (door.z - 0.09 - g.z) / forward;
+      const y = g.eye + slope * leaf;
+      const panel = leaf > 0 && Math.abs(g.x + side * leaf - door.x) <= 1.29 && y >= 0.026 && y <= 2.45;
+      const pull = (door.z - 0.221 - g.z) / forward;
+      const x = Math.abs(g.x + side * pull - door.x);
+      const handle = pull > 0 && Math.abs(x - 0.088) <= 0.046 && Math.abs(g.eye + slope * pull - 1.047) <= 0.22;
+      return (panel || handle) && visible(g, { x: door.x, z: door.z - 0.248 }, 0.008, 1.39);
+    });
+  }
   listen(g: Play, dt: number) {
-    const aimed =
-      g.z < 164.93 && !g.story.phone
-        ? exits.findIndex((door, i) => {
-            if (g.echoes.doors[i] > 0 || dist(door, g) > 11.6) return false;
-            const alignment = Math.cos(facing(g, door) - g.yaw) * Math.cos(g.pitch);
-            if (alignment < (dist(door, g) < 2.21 ? 0.611 : 0.91)) return false;
-            return visible(g, { x: door.x, z: door.z - 0.248 }, 0.008, 1.39);
-          })
-        : -1;
+    let aimed = this.panelAt(g);
+    if (aimed < 0) aimed = exits.findIndex((door, i) => {
+      const range = dist(door, g);
+      if (!this.closedDoor(g, i) || range > 11.6) return false;
+      const alignment = Math.cos(facing(g, door) - g.yaw) * Math.cos(g.pitch);
+      if (alignment < (range < closeRange ? 0.611 : 0.91)) return false;
+      return visible(g, { x: door.x, z: door.z - 0.248 }, 0.008, 1.39);
+    });
     if (aimed !== this.looking || !g.listening) {
       this.looking = aimed;
       this.listening = 0;
@@ -115,10 +138,14 @@ export class LastMeal {
       if (lines[id].message && !g.story.messages.includes(id)) g.story.messages.push(id);
     }
   }
+  available(g: Play) {
+    return g.echoes.arrived >= 0 && this.reconciled && !g.story.phone &&
+      !this.saturday.open && this.saturday.lift === 0 && !setting(this.served);
+  }
   near(g: Play, i: number) {
-    if (!this.reconciled || i < 0 || this.saturday.open || g.story.phone || setting(this.served)) return null;
+    if (i < 0 || !this.available(g)) return null;
     if (this.saturday.near(g, i)) return { kind: "tickets", index: i, label: "拿起放映票" } as const;
-    if (this.answered || this.saturday.lift > 0) return null;
+    if (this.answered) return null;
     const near = (at: Point) => dist(g, at) < 2.13 &&
       (dist(g, at) < 0.78 || Math.cos(facing(g, at) - g.yaw) > 0.46) &&
       visible(g, at, 0.005, 1.28);

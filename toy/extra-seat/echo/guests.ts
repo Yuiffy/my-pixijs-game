@@ -1,7 +1,7 @@
 import { throughDoors } from "./insideSight";
 import { scene } from "./art";
 import { cast } from "./cast";
-import { guestsAtDinner } from "./weddingKin";
+import { drawingAtDinner, guestsAtDinner } from "./weddingKin";
 import { jawLevel } from "./pressureBook";
 import { seats } from "./echoes";
 import { serveGuest } from "./insideOffer";
@@ -44,12 +44,13 @@ export function* weddingGuests() {
       const { line } = p.story;
       const speaking = serving && line && line.id === visit.response ? line : null;
       const elapsed = speaking ? p.clock - speaking.start : 0;
-      const read = serving && seat.pad === 2 && p.side.visit.drawing
+      const drawing = drawingAtDinner(visit);
+      const read = serving && seat.pad === 2 && drawing
         ? clamp(1 - Math.abs(p.side.visit.toast - 0.53) / 0.38) : 0;
       root.rotation.y = seat.angle + twist;
       // The parent nearest the aisle takes the picture with the hand facing us.
       // The other prop stays put until we actually hand over the picture.
-      if (seat.pad === 2) models[i].device.scale.setScalar(visit.drawing && !(serving && x > 0) ? 1 : 0.001);
+      if (seat.pad === 2) models[i].device.scale.setScalar(drawing && !(serving && x > 0) ? 1 : 0.001);
       update({
         time: p.clock,
         seated: 1,

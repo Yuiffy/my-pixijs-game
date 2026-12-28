@@ -44,12 +44,19 @@ export function validVisit(data: YearSave) {
     Array.isArray(past) && past.length <= 3 && past.every(isVisit) &&
     (past.length < 3 || past.every(settled));
 }
-export function atHome(p: Play, visit: YearSave) {
+export function atHome(p: Play | Checkpoint, visit: YearSave) {
   if (!validVisit(visit)) return false;
-  const { story } = p;
-  return (p.stage === 7 && story.city) ||
-    (visit.past.length === 0 && story.chapter === "date" && story.round === 1 && !story.hours.inside) ||
-    (visit.past.length === 1 && story.city && p.stage === 4);
+  const story = "story" in p ? p.story : p.dream;
+  // The earliest city checkpoints predate the dream chapter field.
+  if (!story || story.chapter === "city") return p.stage === 7 || (p.stage === 4 && visit.past.length === 1);
+  return visit.past.length === 0 && story.chapter === "date" && story.round === 1 && !story.hours?.inside;
+}
+// A chapter can be selected before Continue has restored an old dinner.
+// Read the history at its original stop. The destination may be earlier,
+// and the last visit always belongs to the door chosen on this run.
+export function replayHomecoming(data?: Checkpoint | null): Homecoming | undefined {
+  if (!data?.years || !atHome(data, data.years)) return data?.homecoming;
+  return { ...data.homecoming, past: data.years.past.slice(0, 2) };
 }
 function departure(v: Departure | undefined, train: boolean) {
   const d = v?.dream;
@@ -65,7 +72,7 @@ export function restoreHomecoming(p: Play, data?: Checkpoint | null): Homecoming
   let n = s.city ? (p.stage >= 4 ? 2 : 1) : s.last || (s.chapter === "date" && s.round > 0) ? 1 : 0;
   const saved = data?.years && atHome(p, data.years) ? data.years.past : undefined;
   if (saved) n = Math.min(n, saved.length);
-  const record = data?.homecoming;
+  const record = replayHomecoming(data);
   const past = Array.from({ length: n }, (_, i) => {
     const v = saved?.[i] ?? record?.past?.[i];
     if (v && isVisit(v)) return v;
@@ -132,6 +139,10 @@ export function rewindHome(p: Play, year: number): Checkpoint {
       retry: 0,
     },
     walk: p.pair ? { ...p.walk.story } : undefined,
+    // Both old-street stops, like the station photo, are before this
+    // train. Carry only what this playthrough actually picked up.
+    dryer: p.dryer,
+    mended: p.stitch > 0,
     homecoming: { past: past.slice(0, 1), office, train },
     stage: 4,
     items: train?.items ?? [],

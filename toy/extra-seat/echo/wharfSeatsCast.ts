@@ -4,6 +4,7 @@ import { sculpt } from "./castFace";
 import { dressRig } from "./castLight";
 import { cloth, Loom } from "./castSurface";
 import { sew } from "./castWardrobe";
+import { setCastGeometry } from "./firstFrame";
 import type { Room } from "./hoursKit";
 
 function palmLeaf(m: Loom, r: Rig) {
@@ -221,7 +222,7 @@ export function neighbour(k: Room, x: number, z: number, yaw: number, id: number
     }
     lift?.(sip);
     r.sync();
-    mesh.geometry = distance < 4.25 ? levels[0] : distance < 9.6 ? levels[1] : levels[2];
+    setCastGeometry(mesh, distance < 4.25 ? levels[0] : distance < 9.6 ? levels[1] : levels[2]);
     act.set(t, 0, 0, 1);
     const flicker = light * (0.95 + 0.05 * Math.sin(t * 7.3));
     lamp.set(0.758 + 0.314 * flicker, 0.691 + 0.393 * flicker, 0.588 + 0.477 * flicker);

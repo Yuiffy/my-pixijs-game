@@ -173,8 +173,8 @@ function skyline(k: Kit) {
   return sky;
 }
 
-// A camera-centered skyline is drawn before the opaque city. It does not
-// consume the 33 m near-scene depth range or appear on the older maps.
+// Draw after the opaque city so covered sky fragments can fail the depth
+// test before sampling the panorama. Keep the clear depth for glass and rain.
 export function atmosphere(k: Kit) {
   const city = skyline(k);
   k.lights.uniforms.city.value = city;
@@ -183,14 +183,13 @@ export function atmosphere(k: Kit) {
     new T.ShaderMaterial({
       uniforms: { ...k.mood, city: { value: city } },
       side: T.BackSide,
-      depthTest: false,
       depthWrite: false,
       vertexShader: `
       varying vec3 direction;
       void main(){
         direction=position;
         vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
-        p.z=p.w*.999;
+        p.z=p.w;
         gl_Position=p;
       }
     `,
@@ -206,7 +205,7 @@ export function atmosphere(k: Kit) {
     }),
   );
   dome.frustumCulled = false;
-  dome.renderOrder = -20;
+  dome.renderOrder = 20;
   k.root.add(dome);
 
   const vertices: number[] = [];

@@ -2,16 +2,18 @@ import * as T from "three";
 import { bright, paint, piece, plane } from "./art";
 import { furnishing } from "./reunionFurniture";
 import { ramp } from "./walker";
+import { inLobby } from "./plan";
 import type { Play } from "./play";
 
 declare const scans: Record<string, string>;
 let picture:T.Texture | undefined;
+let pictureShared = false;
 function print() {
   if (!picture) {
     picture = new T.TextureLoader().load(scans["stair-light.webp"]);
     picture.colorSpace = T.SRGBColorSpace;
     picture.anisotropy = 4;
-  }
+  } else pictureShared = true;
   return picture;
 }
 
@@ -57,7 +59,7 @@ function pinch() {
 
 export function holdPrint(camera:T.Camera) {
   const root = new T.Group();
-  const paper = new T.MeshBasicMaterial({ map: paint(1024, 747, (c, w, h) => {
+  const backing = paint(1024, 747, (c, w, h) => {
     c.fillStyle = "#e6dfc7"; c.fillRect(0, 0, w, h);
     c.fillStyle = "#414345";
     c.font = 'italic 37px KaiTi,STKaiti,serif';
@@ -69,18 +71,31 @@ export function holdPrint(camera:T.Camera) {
       c.fillStyle = i % 2 ? "#fff5" : "#592e1214";
       c.fillRect(512 + 513 * Math.sin(i * 38.526), 375 + 382 * Math.cos(i * 11.6291), 2, 2);
     }
-  }) });
-  const face = new T.MeshBasicMaterial({ map: print() });
+  });
+  const snapshot = print();
+  const paper = new T.MeshBasicMaterial({ map: backing });
+  const face = new T.MeshBasicMaterial({ map: snapshot });
   plane(paper, 0, 0, 0, 0.21, 0.153, 0, 0, 0, root);
   plane(face, 0, 0.0048, 0.00054, 0.2, 0.13333, 0, 0, 0, root);
   piece(root, bright(0x95866b), 0, 0, -0.00045, 0.21, 0.153, 0.00068);
   root.add(pinch());
   camera.add(root);
   root.visible = false;
+  let warm = false;
+  backing.addEventListener("dispose", () => { warm = false; });
   return (p:Play) => {
     const a = p.story.landing;
     root.visible = p.story.city && a.photo > 0.001;
-    if (!root.visible) return;
+    if (!root.visible) {
+      // The camera outlives the hall. Reopening at the mailbox is free,
+      // and a later visit can re-upload the same image once it has loaded.
+      if (warm && p.mode !== "menu" && (!p.story.city || !inLobby(p.x, p.z))) {
+        backing.dispose();
+        if (!pictureShared) snapshot.dispose();
+      }
+      return;
+    }
+    warm = true;
     const lift = ramp(a.photo);
     const sway = 0.002 * Math.sin(p.clock * 2.34);
     const l = a.brightness * 0.23 + 0.758;

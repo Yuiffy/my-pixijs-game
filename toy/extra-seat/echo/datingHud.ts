@@ -1,4 +1,4 @@
-import { controls, keyAction, holdAction, type Hint } from "./controls";
+import { controls, setHidden, keyAction, holdAction, type Hint } from "./controls";
 import { meetingAge, memories } from "./beforeLin";
 import type { Play } from "./play";
 import { dist } from "./plan";
@@ -12,7 +12,7 @@ const word = (id: string, value: string) => {
 export function datingHud(p: Play) {
   const s = p.story;
   const root = el("dates");
-  root.hidden = s.indoors || s.city || s.kind || s.chase || s.phone;
+  setHidden(root, s.indoors || s.city || s.kind || s.chase || s.phone);
   if (root.hidden) return;
   const index = s.last ? 3 : s.round;
   const m = memories[index];
@@ -20,27 +20,27 @@ export function datingHud(p: Play) {
   const active = !s.last && b.active;
   const first = s.time;
   const when = el("season");
-  when.hidden = first > 7.6 && !p.listening;
+  setHidden(when, first > 7.6 && !p.listening);
   when.style.opacity = String(p.listening ? 1 : ramp(first / 0.62) * ramp((7.6 - first) / 1.68));
   word("season-number", `${meetingAge[index]} 岁\u3000·\u3000${m.when}`);
   word("season-set", m.where);
-  el("two-cups").hidden = !active || b.lens === 0;
-  el("date-action").hidden = !active;
-  el("dates-flash").hidden = !active || b.flash <= 0;
-  el("date-response").hidden = true;
-  root.dataset.act = active ? b.phase : "";
+  setHidden(el("two-cups"), !active || b.lens === 0);
+  setHidden(el("date-action"), !active);
+  setHidden(el("dates-flash"), !active || b.flash <= 0);
+  const returning = active && b.phase === "receive" && !!b.near(p);
+  setHidden(el("date-response"), !returning);
+  const act = active ? b.phase : "";
+  if (root.dataset.act !== act) root.dataset.act = act;
   if (!active) {
     if (!s.last && b.result && !s.line && first > 1.2 && first < 6.18) word("help", "又是刚才那张桌子。");
     return;
   }
-  el("money").hidden = true;
-  el("aimer").hidden = true;
   word("cmd", "");
   word("help", "");
   word("info", "");
   const frame = el("two-cups");
   frame.style.opacity = String(ramp(b.lens));
-  el("lens-note").hidden = b.phase !== "lens";
+  setHidden(el("lens-note"), b.phase !== "lens");
   if (b.phase !== "lens") frame.classList.remove("clear");
   if (b.flash > 0) el("dates-flash").style.opacity = String(0.9 * ramp(b.flash / 0.31));
   let main: Hint = "";
@@ -51,7 +51,7 @@ export function datingHud(p: Play) {
     frame.classList.toggle("clear", a.ok);
     word("lens-note", a.guide);
     main = keyAction("拍下两杯", "左键", "空格");
-    secondary = keyAction("放下手机", "E");
+    secondary = keyAction("不拍了", "E");
   } else if (b.phase === "reel") {
     main = keyAction("摇动胶片", "A", "D", "滚轮");
     secondary = keyAction("收起", "E");
@@ -59,17 +59,18 @@ export function datingHud(p: Play) {
   } else if (b.phase === "offer") {
     if (b.near(p)) main = keyAction("递给她一张", "左键", "E");
     else if (p.guided) extra = "手里还捏着两张连座";
-  } else if (b.phase === "receive") {
-    if (b.near(p)) {
-      main = holdAction("把票推回去");
-      if (b.push > 0 && b.push < 1) extra = "松手暂停";
-      el("date-response").hidden = false;
-      el("date-response").style.setProperty("--returned", String(b.push));
+  } else if (returning) {
+    const grip = b.ticketGrip(p);
+    if (grip === "release") main = "先松手，再按住推票";
+    else {
+      main = holdAction(grip === "open" && b.push > 0 ? "继续推回去" : "把票推回去");
+      if (grip === "holding" && b.push > 0) extra = "松手暂停";
     }
+    el("date-response").style.setProperty("--returned", String(b.push));
   } else if (b.phase === "hello") {
     const action = b.near(p);
     if (action) {
-      main = keyAction(action, "E");
+      main = keyAction(action, "左键", "E");
     } else if (!s.line && p.guided) {
       main = dist(p, s.seat) > 3.46 ? `走近${m.name}` : `看向${m.name}`;
     }

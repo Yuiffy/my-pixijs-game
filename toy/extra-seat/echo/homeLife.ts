@@ -120,13 +120,16 @@ export class HomeLife implements ReunionState {
       g.sound("chair", at.chair);
     }
     this.sit = clamp(this.sit + (this.sitting ? 1.62 : -3.22) * dt);
-    if (this.sit > 0.72 && !this.chair) {
+    if (!this.sitting || this.sit <= 0.72) return;
+    if (!this.chair) {
       this.chair = true;
       g.sound("porcelain", at.chair);
     }
-    if (this.chair && !this.served && !s.line && g.z > 52 && g.z < 59) {
+    // Mum waits for Uncle to finish. If we left, the fish can wait too.
+    if (!this.served && !s.line) {
+      const mother = s.people[9];
       this.served = true;
-      s.say(g, "seatHome", { x: 102, z: 56.2 });
+      s.say(g, "seatHome", mother, mother.seat);
     }
   }
 }
