@@ -79,7 +79,7 @@
     "streams:publish": "node scripts/sync-and-push.mjs",
     "streams:dedupe": "node scripts/dedupe-contained-streams.mjs",
     "streams:verify": "node scripts/verify-stream-data.mjs --local --references-only",
-    "streams:test": "node --test scripts/tests/stream-shards.test.mjs scripts/tests/sync-failures.test.mjs scripts/tests/stream-sync-helpers.test.mjs",
+    "streams:test": "node --test scripts/tests/stream-shards.test.mjs scripts/tests/sync-failures.test.mjs scripts/tests/stream-sync-helpers.test.mjs scripts/tests/stream-rollover-2027.test.mjs scripts/tests/stream-sync-transaction-guard.test.mjs",
     "streams:recaps": "node scripts/sync-stream-recaps.mjs",
     "streams:recaps:test": "node --test scripts/tests/stream-recaps.test.mjs",
     "streams:recaps:verify": "node scripts/verify-stream-recaps.cjs",
