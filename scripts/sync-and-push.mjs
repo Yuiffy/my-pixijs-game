@@ -8,6 +8,7 @@ import {
   listConfiguredRepos,
   loadShardConfig,
 } from './stream-shards.mjs';
+import { shardConfigDigest, validatePendingTransaction } from './stream-sync-transaction-guard.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(scriptDir, '..');
@@ -20,6 +21,17 @@ const transactionPath = path.join(stateDir, 'stream-sync-transaction.json');
 const lastRunPath = path.join(stateDir, 'stream-sync-last-run.json');
 const lockPath = path.join(stateDir, 'stream-sync.lock');
 const syncArgs = process.argv.slice(2);
+const legacyArg = syncArgs.indexOf('--resume-legacy-config');
+let legacyConfig = null;
+if (legacyArg >= 0) {
+  const originalPath = syncArgs[legacyArg + 1];
+  if (!originalPath || originalPath.startsWith('--') || syncArgs.lastIndexOf('--resume-legacy-config') !== legacyArg) {
+    throw new Error('Use --resume-legacy-config <verified original config file> exactly once.');
+  }
+  legacyConfig = loadShardConfig(path.resolve(originalPath));
+  syncArgs.splice(legacyArg, 2);
+}
+const configDigest = shardConfigDigest(config);
 const gitRetryAttempts = positiveInteger(process.env.STREAM_GIT_RETRY_ATTEMPTS, 4);
 const gitRetryDelayMs = positiveInteger(process.env.STREAM_GIT_RETRY_DELAY_MS, 5000);
 
@@ -192,11 +204,20 @@ function validateLocalData() {
   });
 }
 
-function loadOrCreateTransaction(records) {
-  if (fs.existsSync(transactionPath)) {
-    const transaction = JSON.parse(fs.readFileSync(transactionPath, 'utf8'));
-    console.log(`Resuming stream sync transaction ${transaction.id} at phase ${transaction.phase}`);
-    return transaction;
+function readPendingTransaction(records) {
+  if (!fs.existsSync(transactionPath)) {
+    if (legacyConfig) throw new Error('--resume-legacy-config is only for an existing transaction.');
+    return null;
+  }
+  const transaction = JSON.parse(fs.readFileSync(transactionPath, 'utf8'));
+  validatePendingTransaction(transaction, records, config, legacyConfig);
+  return transaction;
+}
+
+function loadOrCreateTransaction(records, pending) {
+  if (pending) {
+    console.log(`Resuming stream sync transaction ${pending.id} at phase ${pending.phase}`);
+    return pending;
   }
   for (const record of records) {
     assertRepo(record);
@@ -216,9 +237,11 @@ function loadOrCreateTransaction(records) {
     updatedAt: new Date().toISOString(),
     phase: 'created',
     syncArgs,
+    configDigest,
     repositories: Object.fromEntries(records.map((record) => [record.id, {
       repo: record.repo,
       kind: record.kind,
+      branch: record.branch,
       oldSha: head(record),
       newSha: null,
       pushed: false,
@@ -297,19 +320,34 @@ function executeTransaction(transaction, records) {
   console.log(`Stream sync transaction ${transaction.id} completed.`);
 }
 
-acquireLock();
+const records = repoRecords();
+let lockHeld = false;
+let accepted = false;
 try {
-  const records = repoRecords();
-  const transaction = loadOrCreateTransaction(records);
+  // Fail incompatible existing transactions without even creating a lock.
+  // Re-read under the lock to avoid using a stale preflight result.
+  readPendingTransaction(records);
+  acquireLock();
+  lockHeld = true;
+  const pending = readPendingTransaction(records);
+  const transaction = loadOrCreateTransaction(records, pending);
+  accepted = true;
   executeTransaction(transaction, records);
 } catch (error) {
-  if (fs.existsSync(transactionPath)) {
-    const transaction = JSON.parse(fs.readFileSync(transactionPath, 'utf8'));
-    transaction.lastError = { at: new Date().toISOString(), message: error.message };
-    saveTransaction(transaction);
+  // Never rewrite lastError or anything else on a rejected transaction.
+  if (lockHeld && accepted && fs.existsSync(transactionPath)) {
+    try {
+      const transaction = readPendingTransaction(records);
+      if (transaction) {
+        transaction.lastError = { at: new Date().toISOString(), message: error.message };
+        saveTransaction(transaction);
+      }
+    } catch (recordError) {
+      console.error('Could not record transaction failure safely:', recordError.message);
+    }
   }
   console.error(`[${new Date().toISOString()}] Stream sync failed:`, error);
   process.exitCode = 1;
 } finally {
-  releaseLock();
+  if (lockHeld) releaseLock();
 }
