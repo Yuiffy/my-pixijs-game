@@ -90,6 +90,8 @@ require("./before-upgrade-check.cjs")({ read, firstHoliday });
 require("./hours-reply-check.cjs")({ read, city, firstHoliday });
 require("./ring-return-check.cjs")({ read, firstHoliday });
 require("./bank-check.cjs")({ read, city });
+require("./signature-check.cjs")({ read, city });
+require("./quote-check.cjs")({ read, city });
 require("./lin-replay-check.cjs")({ read, city });
 require("./date-return-check.cjs")({ read, city, visibility, ...box.exports });
 require("./farewell-check.cjs")({ read, city, ...box.exports });

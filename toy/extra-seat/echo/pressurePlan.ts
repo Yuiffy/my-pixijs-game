@@ -46,7 +46,7 @@ export function actions(a: FamilyYears) {
     const [x, y, z] = props[id];
     all.push({ id, x, y, z, label, hold });
   };
-  if (a.busy || a.ledger) return all;
+  if (a.busy) return all;
   if (!a.door) add("door", "推门出去", 0.8);
   if (a.resolved) {
     add("bowl", "把碗放回自己这边");
@@ -57,10 +57,10 @@ export function actions(a: FamilyYears) {
     if (!a.mobile) add("phone", "拿回手机");
     else if (!a.awaitingCall) add("dial", "接起来");
   } else if (a.year === 1) {
-    if (!a.bank) add("book", "翻开存折");
-    else if (!a.accounted) add("pay", "对一下到手的钱");
-    else if (!a.visit) add("dial", "给口腔科回电");
-    else add("book", "把挂号单夹回存折", 0.78);
+    // The two cabinets tell the rest of the story. Neither blocks the table.
+    add("book", a.bank ? "推回爸手边" : "翻开存折", a.bank ? 1.12 : 0);
+    if (!a.accounted) add("pay", "把账算给爸听");
+    if (a.bank && !a.visit) add("dial", "约明早的复诊", 0.65);
   } else {
     if (!a.read) add("form", "翻到签名页");
     if (a.packed) add("pouch", "取回手机", 0.42);
@@ -70,7 +70,12 @@ export function actions(a: FamilyYears) {
         id: "form", ...proofSpot(a.proof), label: a.proof ? "拍清代签栏" : "拍清封闭期限", hold: 0.72,
       });
       if (a.sent) add("dial", "拨给家里以外的人", 0.64);
-    } else add("phone", "拿回手机");
+    } else {
+      add("phone", "拿回手机");
+      // If both are within reach, the player can pick up the phone
+      // without taking their eyes off the back of the form.
+      if (a.read && a.phoneInReach) add("form", "拿手机拍照");
+    }
   }
   return all;
 }
@@ -102,7 +107,10 @@ export function closest(p: Play, items: Target[]) {
     const horizontal = across * dx + forward * dz;
     if (horizontal < 0.31 * d && d > 0.27) continue;
     const score = (c * horizontal + dy * Math.sin(p.pitch)) / Math.hypot(d, dy);
-    const threshold = door ? 0.57 : 0.74 - clamp((0.76 - d) * 0.74);
+    // The bowl is a new decision, not the continuation of a push. The
+    // old wide cone caught it even while looking down at the open slip.
+    const threshold = door ? 0.57 : obj.id === "bowl" ? 0.911 - clamp((0.82 - d) * 0.19) :
+      0.74 - clamp((0.76 - d) * 0.74);
     if (score < threshold) continue;
     const rank = score - d * 0.026;
     if (rank > weight) {

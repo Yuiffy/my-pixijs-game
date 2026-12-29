@@ -15,5 +15,7 @@ export type PressureFrame = {
   film: number;
   door: number;
   cleared: number;
+  /** How far the passbook has moved, and the time Dad has had it. */
+  savings?: { slide: number; received: number };
   picture?: "爸" | "妈";
 };

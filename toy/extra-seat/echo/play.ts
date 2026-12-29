@@ -540,7 +540,7 @@ export class Play {
     if (n.kind === "memory") {
       this.items.add(n.index);
       const kept = n.index === 5 && settled(this.homecoming.past[1]);
-      this.flash(kept ? "存折里夹着初四的缴费单。背面是爸写的「牙不疼了」。" : memories[n.index].clue, 4);
+      this.flash(kept ? "回单背面订着初四的缴费单。爸写了四个字，「牙不疼了」。" : memories[n.index].clue, 4);
       this.sound("keepsake");
       this.save();
       return;

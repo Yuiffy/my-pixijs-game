@@ -3,6 +3,7 @@ import { ownResources } from "./firstFrame";
 import { hallX, stops } from "./afterHours";
 import { cloth, half, oak, on, shell, steel, velvet, type Room } from "./hoursKit";
 import { scaleModel } from "./hoursSaleModel";
+import { gallery } from "./hoursSaleHall";
 import { queueScreens } from "./clinicArt";
 import { ticket } from "./clinic";
 import { displays } from "./hoursSaleDisplays";
@@ -288,6 +289,7 @@ function waiting(k: Room) {
 }
 
 export function showroom(k: Room) {
+  gallery(k);
   scaleModel(k);
   collection(k);
   waiting(k);

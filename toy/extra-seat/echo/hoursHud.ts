@@ -57,6 +57,7 @@ export function hoursHud(p: Play, mark: Pin) {
   word("cmd", "");
   word("info", "");
   word("help", "");
+  node.toggleAttribute("data-paper", !s.wharf.active && h.paperVisible && !h.credit && h.readout <= 0);
   if (s.wharf.active) return pierHud(p, mark);
   const v = h.choice;
   const which = h.aim(p);
@@ -131,7 +132,7 @@ export function hoursHud(p: Play, mark: Pin) {
   // while it is unsafe, so the HUD never asks to hold and release at once.
   if (which && which !== "desk" && which !== "next" &&
     (h.needsRelease || (which === "release" && !h.round && !h.quiet))) action = "";
-  if (h.credit) action = keyAction("调整贷款年限", "A", "D", "滚轮");
+  if (h.credit) action = keyAction(label, "左键", "E");
   if (h.stamped) action = { ...keyAction(p.low ? "揭开贴纸" : "蹲下揭掉贴纸", "C"), hold: true };
   if (h.done && h.age - h.releaseAt < 0.89) action = "";
   const hint = h.cue(p);

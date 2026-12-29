@@ -188,8 +188,10 @@ export function* meetings(camera: T.Camera) {
         walk: s.kind ? s.woman.walk : 0,
         stride: s.woman.stride,
         speak: s.kind && speaking ? 1 : 0,
-        light: s.kind ? 1.28 : 1,
-        warm: s.kind ? 0.57 : 0.15,
+        // Keep the room warm when the chase ends, but flag the key light
+        // under the umbrella. At arm's length her cheeks used to clip white.
+        light: s.kind ? 0.983 - 0.089 * s.cover + 0.059 * ramp((dist(p, s.woman) - 1.7) / 2.1) : 1,
+        warm: s.kind ? 0.32 + 0.096 * s.cover : 0.15,
       });
     });
     offer(p);

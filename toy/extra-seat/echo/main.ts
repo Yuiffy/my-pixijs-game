@@ -1296,11 +1296,6 @@ const keys = (e: KeyboardEvent) => {
     if (!e.repeat) saturday.putDown(p);
     return;
   }
-  if (p.mode === "play" && p.years?.ledger && (e.code === "Escape" || e.code === "Tab")) {
-    e.preventDefault();
-    if (!e.repeat) p.years.putAway();
-    return;
-  }
   if (e.code === "Escape" || e.code === "KeyP") {
     if (!e.repeat) pause();
     return;
@@ -1351,14 +1346,6 @@ const keys = (e: KeyboardEvent) => {
     if (p.years.closing && e.code === "Space") {
       p.years.skipping = 0.001;
       p.keys.add(e.code);
-      return;
-    }
-    if (p.years.ledger) {
-      if (e.code === "KeyA" || e.code === "ArrowLeft") p.years.turn(-1);
-      if (e.code === "KeyD" || e.code === "ArrowRight") p.years.turn(1);
-      if (e.code === "KeyE" || e.code === "Space") {
-        pressChoice(e.code);
-      }
       return;
     }
     if (e.code === "KeyQ") p.listening = true;
@@ -1414,13 +1401,7 @@ window.addEventListener("wheel", e => {
     e.preventDefault();
     return;
   }
-  if (p.years) {
-    if (p.mode === "play" && p.years.ledger) {
-      e.preventDefault();
-      p.years.turn(e.deltaY);
-    }
-    return;
-  }
+  if (p.years) return;
   if (!p.extra && p.mode === "play" && !p.story.phone) {
     const units = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? window.innerHeight : 1;
     if (p.story.hours.credit) { p.story.hours.wind(e.deltaY * units * 0.0038); return; }
@@ -1531,7 +1512,7 @@ document.addEventListener("pointerlockchange", () => {
 });
 document.addEventListener("contextmenu", (e) => e.preventDefault());
 document.addEventListener("mousemove", (e) => {
-  if (p.mode !== "play" || altHeld || !ready() || p.story.hours.end || p.years?.travel || p.years?.ledger || p.years?.closing) return;
+  if (p.mode !== "play" || altHeld || !ready() || p.story.hours.end || p.years?.travel || p.years?.closing) return;
   const { movementX: x, movementY: y } = e;
   if (requesting || altRelease || document.hidden || wasLocked !== (document.pointerLockElement === canvas)) return;
   if (!usableMouseMotion(x, y)) return;

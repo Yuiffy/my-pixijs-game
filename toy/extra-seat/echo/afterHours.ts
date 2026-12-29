@@ -35,10 +35,10 @@ export const errands = [
   {
     where: "样板间",
     time: "周六　16:10",
-    item: "取款回执",
+    item: "认购单存根",
     ask: "试算月供",
     red: "交定金",
-    green: "把存折还给爸",
+    green: "撕掉认购单",
     spill: "还贷",
   },
   {
@@ -209,6 +209,13 @@ export class AfterHours {
   get charging() {
     return this.marker;
   }
+  // The paper and the subtitle share the same visibility window.
+  get paperVisible() {
+    if (!this.inside || this.end || !this.started) return false;
+    if (!this.done || this.schedule.walking) return true;
+    const diff = this.age - this.releaseAt;
+    return this.releaseAt >= 0 && (this.choice ? diff < 4.45 : this.round === 1 && diff < 0.57);
+  }
   get stage() {
     return !this.started
       ? "entry"
@@ -356,6 +363,19 @@ export class AfterHours {
   wind(d: number) {
     if (this.credit) this.scroll += clamp(d, -0.46, 0.46);
   }
+  // The two terms are printed together. Reading is not a contract. Folding
+  // the quote only reveals the unsigned form, never a choice or a checkpoint.
+  private fold(g: Play, duration: number) {
+    this.confirmed = true;
+    this.readout = duration;
+    this.countdown = 0;
+    this.trigger = false;
+    this.scroll = 0;
+    g.keys.delete("KeyA");
+    g.keys.delete("KeyD");
+    this.line(g, "loanWarning");
+    g.sound("reelStop");
+  }
   private compare(g: Play, dt: number) {
     const key = Number(g.keys.has("KeyD")) - Number(g.keys.has("KeyA"));
     const last = this.months;
@@ -370,16 +390,9 @@ export class AfterHours {
     if (this.term !== 0.5 || this.short || this.long) this.quoteTime += dt;
     if (this.term < 0.13 || (this.months === 240 && this.quoteTime >= 0.32)) this.short = true;
     if (this.term > 0.87 || (this.months === 360 && this.quoteTime >= 0.32)) this.long = true;
-    if (this.short && this.long) {
-      this.confirmed = true;
-      this.readout = 3.5;
-      this.countdown = 0;
-      this.trigger = false;
-      g.keys.delete("KeyA");
-      g.keys.delete("KeyD");
-      this.line(g, "loanWarning");
-      g.sound("reelStop");
-    }
+    const walking = g.keys.has("KeyW") || g.keys.has("KeyS") || g.keys.has("ArrowUp") || g.keys.has("ArrowDown");
+    if (walking && this.clock > 0.58) this.fold(g, 0.71);
+    else if (this.short && this.long) this.fold(g, 1.76);
   }
   aim(g: Play): Mark | null {
     if (this.end || g.story.phone) return null;
@@ -396,6 +409,7 @@ export class AfterHours {
     return null;
   }
   hint(g: Play) {
+    if (this.credit) return "放下试算表";
     const q = this.aim(g);
     if (q === "desk") return this.info.ask;
     if (q === "home") return "推开家门";
@@ -407,6 +421,10 @@ export class AfterHours {
     return "";
   }
   use(g: Play) {
+    if (this.credit) {
+      this.fold(g, 0.78);
+      return;
+    }
     const q = this.aim(g);
     if (q === "desk") this.start(g);
     else if (!q) {
@@ -429,7 +447,7 @@ export class AfterHours {
     this.marker = null;
     this.queue = [];
     this.trigger = false;
-    g.sound(kept ? "still" : "stamp", kept ? stops.release : stops.assign);
+    g.sound(kept ? this.round === 1 ? "envelope" : "still" : "stamp", kept ? stops.release : stops.assign);
     const reply = this.script(this.round, waiting && this.round === 0, false);
     this.line(g, ...reply.slice(waiting ? 0 : 1));
     this.sync();
@@ -640,11 +658,7 @@ export class AfterHours {
   }
   cue(g: Play) {
     if (this.end || g.story.phone) return "";
-    if (this.credit) {
-      if (this.clock < 5 && !g.listening) return "";
-      if ((this.short && this.months === 360) || (this.long && this.months === 240)) return "";
-      return !this.short && !this.long ? "试算两种月供" : this.short ? "再试试三十年" : "再试试二十年";
-    }
+    if (this.credit) return g.listening || this.clock > 4.6 ? "A / D 切换年限，往前走就能放下" : "";
     if (this.atSchedule(g)) {
       // Give fair warning at the last reversible step, without naming the ending.
       if (this.schedule.waiting) return "先松开方向键。再往前，日子就定了";

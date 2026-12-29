@@ -3,18 +3,22 @@ import type { Kit } from "./dateKit";
 
 // Three sets of prints in the last café. Repeated subjects move from dusk to
 // daybreak. The second cup appears beside the first, quietly, in the last set.
-function print(group: number, subject: number) {
-  let seed = 369 + group * 391 + subject * 6021;
+export function print(group: number, subject: number, proof = false) {
+  const palette = proof && subject === 1 ? 1 : group;
+  let seed = 369 + palette * 391 + subject * 6021;
   function rand() {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   }
-  return paint(396, 300, (c, w, h) => {
+  return paint(proof ? 198 : 396, proof ? 150 : 300, c => {
+    const w = 396;
+    const h = 300;
+    if (proof) c.scale(0.5, 0.5);
     const [cloud, sky, warm, sun, coast, shadow, ink] = [
       ["#4d536a", "#cd867c", "#efaa7d", "#ffdf91", "#795768", "#413b54", "#182638"],
       ["#607e8b", "#d9bbb0", "#c57160", "#fff0c4", "#617686", "#35505f", "#183440"],
       ["#8cbab8", "#ffdfac", "#d87450", "#fff6cd", "#9a8676", "#4a6564", "#1c3941"],
-    ][group];
+    ][palette];
     function block(x: number, y: number, b: number, a: number, color: string) {
       c.fillStyle = color;
       c.fillRect(x, y, b, a);
@@ -46,8 +50,8 @@ function print(group: number, subject: number) {
     gradient.addColorStop(1, shadow);
     c.fillStyle = gradient;
     c.fillRect(0, 0, w, h);
-    const sunX = 84 + group * 69;
-    oval(sunX, 70 + group * 11, 25, 25, sun);
+    const sunX = 84 + palette * 69;
+    oval(sunX, 70 + palette * 11, 25, 25, sun);
     for (let i = 0; i < 74; i++) {
       const x = rand() * w;
       const y = rand() * 137;
@@ -258,7 +262,7 @@ function print(group: number, subject: number) {
     edge.addColorStop(1, "#10172a71");
     c.fillStyle = edge;
     c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 8500; i++) block(rand() * w, rand() * h, 1 + rand() * 3, 1, rand() < 0.5 ? "#f5ebae22" : "#2915212f");
+    for (let i = 0; i < (proof ? 900 : 8500); i++) block(rand() * w, rand() * h, 1 + rand() * 3, 1, rand() < 0.5 ? "#f5ebae22" : "#2915212f");
   });
 }
 

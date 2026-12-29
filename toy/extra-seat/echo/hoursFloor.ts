@@ -309,6 +309,7 @@ function narrowing(k: Room) {
 export function workFloor(id: number) {
   const room = new Room(id);
   room.root.name = errands[id].where;
+  room.hall = true;
   room.root.visible = false;
   scene.add(room.root);
   ceilingAndFloor(room);

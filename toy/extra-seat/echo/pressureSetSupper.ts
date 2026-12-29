@@ -1,6 +1,7 @@
 import * as T from "three";
 import { half, pi } from "./art";
 import { Steam } from "./insideSteam";
+import { vinyl } from "./pressureSetCloth";
 import { furnishing, type Furnishing } from "./reunionFurniture";
 import { bass, platter } from "./pressureSetBass";
 import { ease, pool, type Palette, type SetTick } from "./pressureSetKit";
@@ -52,7 +53,7 @@ function place(k: Furnishing, x: number) {
     const angle = (i * pi * 2) / 15;
     k.shape(x + Math.sin(angle) * 0.084, top + 0.061, z + 0.084 * Math.cos(angle), 0.011, 0.015, 0.01, cobalt, angle, 0, 0.364, 6);
   }
-  const u = x + 0.155;
+  const u = x > 0 ? x - 0.153 : x + 0.155;
   k.cuboid(u, 0.767, 0.827, 0.056, 0.014, 0.019, cobalt, 0.006);
   for (const s of [-1, 1]) {
     const j = u + 0.0081 * s;
@@ -64,19 +65,15 @@ function place(k: Furnishing, x: number) {
 
 function dishes(p: Palette) {
   const k = furnishing(1.2);
-  for (const x of [-0.57, 0.57]) {
-    place(k, x);
-    pool(p.root, x, top + 0.001, 0.89, 0.371, 0.346, 0.6);
-  }
+  vinyl(p);
+  for (const x of [-0.57, 0.57]) place(k, x);
   // A faded ring where Dad always rests the same enamel cup.
   k.circlet(0.7, top + 0.0003, 1.12, 0.037, 0.0013, 0x78442d, half, 0, 22);
   platter(k);
-  pool(p.root, 0, top + 0.001, 0.723, 0.796, 0.413, 0.67);
-  for (const [x, z, r] of [[0.943, 0.725, 0.154], [-0.401, 0.603, 0.104], [0.385, 0.612, 0.113]]) {
+  for (const [x, z, r] of [[1.058, 0.47, 0.145], [-0.401, 0.603, 0.104], [0.385, 0.612, 0.113]]) {
     k.vessel(x, top, z, [[0.53 * r, 0], [0.62 * r, 0.009], [r, 0.048], [r, 0.054], [0.94 * r, 0.051], [0.64 * r, 0.018], [0, 0.015]], enamel, 36);
     k.circlet(x, top + 0.049, z, r * 0.95, 0.0026, cobalt, half, 0, 32);
     k.disk(x, top + 0.025, z, 0.757 * r, 0.013, 0x9c5a32, 30);
-    pool(p.root, x, top + 0.001, z, r * 2.83, r * 2.72, 0.57);
   }
   for (let j = 0; j < 13; j++) {
     const a = j * 1.544;
@@ -84,8 +81,8 @@ function dishes(p: Palette) {
     k.shape(-0.401 + 0.053 * Math.sin(a), 0.804, 0.598 + 0.045 * Math.cos(a), 0.022, 0.017, 0.018, j % 2 ? 0x8d3222 : 0xc29544, 0, 0, 0, 7);
   }
   for (let j = 0; j < 4; j++) {
-    const x = 0.943 + 0.076 * Math.cos(j * 1.57);
-    const z = 0.725 + 0.076 * Math.sin(j * 1.57);
+    const x = 1.058 + 0.076 * Math.cos(j * 1.57);
+    const z = 0.47 + 0.076 * Math.sin(j * 1.57);
     k.shape(x, 0.833, z, 0.118, 0.108, 0.112, 0xe78022, 0, 0, 0, 15);
     k.shape(x, 0.885, z, 0.019, 0.008, 0.019, 0x75642e);
     k.shape(x - 0.014, 0.899, z, 0.034, 0.009, 0.061, 0x5b7529, j * 2.3, 0.38);

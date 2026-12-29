@@ -76,20 +76,27 @@ function atTable(root: T.Group, mother: boolean) {
     const visible = smooth((dz + 0.67) / 0.85);
     const toPlayer = clamp(Math.atan2(dx, Math.max(0.24, dz)), -1.16, 1.16) * visible;
     const toPartner = across * (mother ? 1.04 : 0.9);
-    const glance = fight ? other : other * (0.67 + 0.17 * age);
+    // First follow the moving cover. Only reach for it once the player
+    // lets go for good. Dad's free hand clears the rice bowl on the way.
+    const book = fight ? undefined : s.savings;
+    const held = book?.received ?? -1;
+    const pause = book ? smooth(book.slide / 0.59) * (1 - smooth((held - 3.36) / 1.13)) : 0;
+    const take = mother ? 0 : between(held, 0.15, 4.12, 0.92);
+    const glance = fight ? other : Math.max(other * (0.67 + 0.17 * age), mother ? pause * 0.82 : 0);
     const look = mix(toPlayer, toPartner, glance);
     const away = fight && !mother ? -1.23 : across * (mother ? 0.15 : -0.34);
-    const aim = mix(mix(look, away, withdraw), mother ? 0.312 : 1.02, spill);
+    const follow = mother ? 0 : pause;
+    const aim = mix(mix(mix(look, away, withdraw), mother ? 0.312 : 1.02, spill), -0.31, follow);
     const lean = 0.085 + age * 0.066 + 0.011 * breath + speech * (0.043 + 0.063 * intensity)
       + 0.034 * emphasis + withdraw * (mother ? 0.115 : -0.089);
     chest.position.y = chest.rest.y + 0.004 * breath - 0.009 * age - 0.012 * withdraw;
-    const bow = mix(lean, 0.532, sweep);
+    const bow = mix(lean, 0.532, sweep) + take * 0.203;
     // Use the seated, leaning eye line. The camera sinks when he pulls up
     // a chair or crouches. The cutaway camera in the argument is not him.
     const eyeHeight = r.hips.position.y + chest.position.y + Math.cos(bow) * head.position.y + head.scale.y * eyes.rest.y;
     const depth = Math.max(0.7, range - Math.sin(bow) * head.position.y * Math.cos(toPlayer));
     const level = fight ? -0.046 : clamp(Math.atan2(eyeHeight - (s.eye ?? 1.57), depth), -0.41, 0.39);
-    const eyesDown = Math.max(withdraw, (1 - visible) * (1 - glance), spill);
+    const eyesDown = Math.max(withdraw, (1 - visible) * (1 - glance), spill, follow);
     const bend = mix(mix(level, 0.03, glance), fight && !mother ? 0.11 : 0.52, eyesDown);
     yaw = mix(yaw, aim, headRate);
     pitch = mix(pitch, bend, headRate);
@@ -145,15 +152,24 @@ function atTable(root: T.Group, mother: boolean) {
       const tea = fight
         ? between(t, 0.14, 3.65, 0.29) * (0.65 + 0.28 * gauss(t, 1.48, 0.54))
         : between(phase % 11.7, 5.94, 8.86, 0.86) * (0.75 - 0.51 * intensity);
-      right(-0.13 + 0.024 * tea, 0.817 + 0.193 * tea, 0.39 - 0.085 * tea, -0.193 + 0.191 * tea, 0.1, 0);
-      const insist = lift * (0.5 + 0.5 * intensity);
+      const move = follow * (1 - smooth((held - 2.92) / 1.64));
+      const sip = tea * (1 - move);
+      right(
+        -0.13 + 0.024 * sip - 0.211 * move,
+        0.817 + 0.193 * sip + 0.045 * Math.sin(Math.PI * move),
+        0.39 - 0.085 * sip - 0.033 * move,
+        -0.193 + 0.191 * sip,
+        0.1,
+        0,
+      );
+      const insist = lift * (0.5 + 0.5 * intensity) * (1 - follow);
       left(
-        0.173 - 0.048 * insist,
-        0.8234 + 0.091 * insist,
-        0.304 + 0.02 * insist,
-        -0.197 + 0.328 * insist,
-        -0.23,
-        0.172 + 0.458 * insist,
+        mix(0.173 - 0.048 * insist, -0.142, take),
+        0.8234 + 0.091 * insist + 0.113 * Math.sin(take * Math.PI),
+        mix(0.304 + 0.02 * insist, 0.506, take),
+        mix(-0.197 + 0.328 * insist, -0.31, take),
+        mix(-0.23, -0.43, take),
+        mix(0.172 + 0.458 * insist, 0.071, take),
       );
     }
     r.sync();

@@ -1025,6 +1025,20 @@
       #date-response:after {background:#b9f6d8}
       #game:has(#dates:not([hidden])[data-act="offer"]) #subtitle {top:10%;bottom:auto}
       #game:has(#hour-foot:not([hidden]) #hour-main .key-strip):not(:has(#hours[hidden])) #subtitle {bottom:max(102px,17vh)}
+      /* Let the actor speak beside the paper, including during a handoff. */
+      #game:has(#hours[data-paper]:not([hidden])) #subtitle {
+        left:28%;max-width:46vw;text-wrap:balance;font-size:clamp(14px,1.42vw,25px);
+        line-height:1.51;padding:.39em 1.05em;letter-spacing:.045em;
+      }
+      #game:has(#hours[data-view="balance"]:not([hidden])) #captions #subtitle {
+        top:6.5vh;bottom:auto;height:max-content;font-size:clamp(13px,1.38vw,24px);
+        padding:.26em 1.12em;line-height:1.47;
+      }
+      @media (max-width:560px) {
+        #game:has(#hours[data-paper]:not([hidden])) #subtitle {
+          top:19vh;bottom:auto;left:50%;height:max-content;max-width:86vw;
+        }
+      }
       @media(max-height:660px) {
         .key-strip {font-size:14px; padding-block:.36em}
         #hour-foot,#table-commands {bottom:3.3vh}
@@ -1081,7 +1095,7 @@
       #year-guide {top:13vh;width:max-content;max-width:82vw;line-height:1.7;color:#faf0cb;
         font-size:1.04em;text-shadow:0 0 6px #061114,0 0 14px #061114}
       #year-guide:not(:empty) {padding:.15em 1.45em .25em;background:linear-gradient(90deg,#10171200,#101712d6 11%,#101712d6 89%,#10171200)}
-      #year-finder.aligned ~ #year-dot {border-color:#effff7;background:#9ff4cf7a;box-shadow:0 0 0 2px #184735bf}
+      #year-finder.aligned ~ #year-dot {border-color:#effff7;background:#9ff4cf1c;box-shadow:0 0 0 1px #184735bf}
       #year-receipt {position:absolute;top:5.6vh;right:4vw;text-align:left;white-space:pre-line;
         width:max-content;max-width:32vw;background:#0c1d1de8;border-left:2px solid #c89c68;
         padding:.85em 1.15em;font-size:.94em;line-height:1.8;box-shadow:0 8px 40px #230b0c26}
@@ -1107,41 +1121,12 @@
         #year-month {margin-bottom:.43em}
         .calls #year-wait {line-height:1.62}
       }
-      #year-pages {position:absolute;inset:0;display:grid;place-content:center;
-        background:radial-gradient(ellipse,#03111926,#081718cc);backdrop-filter:blur(4px)}
-      #year-ledger {position:relative;transform:rotate(-1.5deg);width:min(89vw,25em);
-        padding:1.5em 1.74em 1.25em;color:#172d28;font:500 clamp(13px,min(2.31vh,1.63vw),21px)/1.62 "Microsoft YaHei";
-        background:repeating-linear-gradient(#d7c8a477 0 1px,#fff2cc26 1px 5px),#e7d9b6;box-shadow:0 .5em 3em #070f10a1;text-shadow:none}
-      #year-ledger:before {content:"";position:absolute;bottom:.55em;right:.55em;top:.55em;left:.55em;border:1px solid #89542659}
-      #year-ledger strong {display:block;margin-bottom:.55em;font:bold 1.32em SimSun,serif;letter-spacing:.24em}
-      #year-ledger small {color:#775a39;letter-spacing:.12em;font-size:.83em}
-      #year-ledger div {font-variant-numeric:tabular-nums}
-      #pay-window {position:relative;height:6em;margin:.7em -.55em;background:#ece4c4;overflow:hidden;transform:rotate(1deg);
-        border:1px solid #8c8d663d;box-shadow:inset 0 .4em .8em #77462520}
-      #pay-window:after {content:"";position:absolute;inset:0;background:linear-gradient(#ab976c8f,transparent 33%,transparent 67%,#ab976c8f)}
-      #pay-lines {position:absolute;top:2em;left:0;width:100%}
-      #pay-lines div, #pay-cost,#pay-total {display:flex;justify-content:space-between;line-height:2em;border-bottom:1px solid #28504635}
-      #pay-lines div {box-sizing:border-box;padding:0 1.12em;height:2em}
-      #pay-select {position:absolute;inset:2em 0;border-block:2px solid #b43c26;color:#b43c26;font-weight:bold;line-height:1.7em}
-      #pay-total {margin-bottom:.42em;color:#9d3422;font-weight:600}
-      #years:has(#year-pages:not([hidden])) :is(#year-date,#year-receipt,#year-dot,#year-guide) {display:none}
-      #years:has(#year-pages:not([hidden])) #year-line {z-index:1;top:6vh;bottom:auto}
       @media(max-height:540px) {
         #year-line {bottom:calc(7.6vh + 56px);font-size:14px;padding:.34em .68em}
         #year-receipt {font-size:12px;line-height:1.52;padding:.6em .84em;max-width:39vw;top:4vh}
         #year-date {top:4vh;font-size:1.09em}
         #year-echo {bottom:1.7vh;font-size:12px}
         #year-action {bottom:7.6vh}
-        #year-pages {padding-bottom:3.9em}
-        #years:has(#year-pages:not([hidden])) #year-line {top:2vh;max-width:96vw;line-height:1.48}
-        #year-ledger {font-size:12px;padding:1.1em 1.29em}
-        #pay-window {margin:.4em -.31em}
-        #year-ledger strong {margin-bottom:.21em}
-      }
-      @media(max-height:400px) {
-        #year-pages {padding:36px 0 74px}
-        #year-ledger {font-size:11.5px;padding:.85em 1.19em}
-        #years:has(#year-pages:not([hidden])) #year-line {font-size:12px;letter-spacing:.03em}
       }
       @media(max-width:640px), (max-height:430px) {
         #saturday footer {bottom:1.8%}

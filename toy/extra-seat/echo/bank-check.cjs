@@ -1,5 +1,5 @@
-// Stress the order of the second visit without waiting for every line at
-// the table. The ledger, telephone, book and bowl all use gameplay input.
+// Three ways through the same meal. Neither a second proof of income nor
+// a trip to the cabinet is required to put the passbook back on Dad's side.
 const assert = require("node:assert/strict");
 
 module.exports = ({ read, city }) => {
@@ -12,6 +12,7 @@ module.exports = ({ read, city }) => {
           items: [...(salary ? [3] : []), ...(prior === "oldBook" ? [5] : [])],
         });
         save.dream.hours = { inside: false, kept: [true, prior !== "deposit", true], reserved };
+        const route = start === 5 ? "pay" : start === 7 && !reserved ? "call" : "table";
         read(save);
         const p = read();
         const a = p.years;
@@ -37,21 +38,48 @@ module.exports = ({ read, city }) => {
           p.keys.clear();
         };
         wait(start);
+        if (route === "pay") {
+          use("pay", 2.15, -1);
+          assert(a.accounted && !a.bank && !a.resolved);
+        }
         use("book");
         wait(0.65);
-        use("pay", 2.15, -1);
-        for (let i = a.ledger.index; i < a.ledger.target; i++) a.turn(1);
-        a.beginPress();
+        assert(a.bank && !a.resolved);
+        assert.equal(a.task, "book");
+        assert.equal(a.snapshot().carrying, "");
+        assert.equal(a.snapshot().passbook.sale, prior === "deposit" ? "paid" : "torn");
+        assert.equal(a.snapshot().targets.some(t => t.id === "dial"), !reserved);
         assert.equal(a.visit, reserved);
-        if (!reserved) use("dial", -2.15, -1);
-        use("book");
+        if (route === "call") {
+          use("dial", -2.15, -1);
+        } else {
+          assert.equal(a.near.id, "book");
+          p.keys.add("KeyE");
+          a.beginPress();
+          wait(0.48);
+          assert(a.slide > 0.24 && !a.resolved);
+          p.keys.clear();
+          wait(0.48);
+          assert(!a.slide && !a.resolved);
+          use("book");
+        }
+        wait(0.52);
+        assert.equal(a.slide, 1);
+        assert.equal(a.visit, reserved || route === "call");
+        assert.equal(a.accounted, route === "pay");
         assert(a.resolved);
         use("bowl");
+        assert(a.bridge.includes(reserved ? "017" : route === "call" ? "九点" : "现场号"));
+        assert(a.bridge.includes("垫平了饭桌"));
+        assert(a.snapshot().passbook.slip.includes(reserved ? "017" : route === "call" ? "09:00" : "现场号"));
         wait(60);
         const cue = prior === "neither" ? "yrMe14" : "yrMe13";
         const sums = salary ? "yrMe07" : "yrMe08";
-        assert.deepEqual(heard.filter(id => ["yrMe13", "yrMe14", "yrMe07", "yrMe08"].includes(id)), [cue, sums]);
-        assert.equal(heard.includes("yrCaller03"), !reserved);
+        const remarks = heard.filter(id => ["yrMe13", "yrMe14", "yrMe07", "yrMe08"].includes(id));
+        assert.deepEqual(remarks, route === "pay" ? [sums, cue] : [cue]);
+        assert.equal(heard.includes("yrDad13"), route === "pay");
+        assert.equal(heard.includes("yrCaller03"), route === "call");
+        assert.equal(heard.filter(id => id === "yrDad10").length, 1);
         assert.equal(heard.includes("yrMe09"), reserved);
         assert.deepEqual(Array.from(read().homecoming.past), ["sat", "sat"]);
         count++;

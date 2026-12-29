@@ -2,6 +2,7 @@ import * as T from "three";
 import { deferredPaint, paint, pi } from "./art";
 import { buildingSurface, skylineTexture } from "./streamedPicture";
 import { sliceInstances } from "./laneCells";
+import { daylight } from "./hoursDaylight";
 import { hallX, sweep, type AfterHours } from "./afterHours";
 
 export const flat = 0;
@@ -105,6 +106,7 @@ const sources = `
       col+=envLight*edge*refl*(.6+fres*2.)*occlusion;
       col+=refl*vec3(.11,.141,.126)*fres;
     }
+    ${daylight}
     if(m==3.)col=base*1.2;
     if(m==10.)col=base*.055;
     if(clinic>.001){
@@ -156,6 +158,7 @@ export class Room {
   lamps: Spot[] = [];
   contacts: Contact[] = [];
   steps: ((h: AfterHours, t: number) => void)[] = [];
+  hall = false;
   private seed = 36881;
   private mood = {
     t: { value: 0 },
@@ -368,6 +371,7 @@ export class Room {
     const mat = new T.ShaderMaterial({
       vertexShader: positions,
       fragmentShader: sources,
+      defines: this.hall ? { SHIFT_HALL: 1 } : {},
       uniforms: {
         ...this.mood,
         origin: { value: this.origin },

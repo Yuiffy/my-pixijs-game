@@ -143,8 +143,9 @@ function rising(k: Room) {
       uniforms.opened.value +=
         (target - uniforms.opened.value) * (1 - Math.exp((h.choice === true ? -3.3 : -13) * dt));
     }
-    // Each half of the model answers one stop of the dial.
-    uniforms.visited.value.set(Number(h.short || loaded), Number(h.long || loaded));
+    // Both quotations are printed on the same sheet. Walking away from
+    // it must leave the model in the same state as turning the dial.
+    uniforms.visited.value.set(Number(h.short || h.confirmed || loaded), Number(h.long || h.confirmed || loaded));
     uniforms.signedFor.value = h.choice === false ? h.open : 0;
     age = h.age;
   });

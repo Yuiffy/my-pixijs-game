@@ -11,9 +11,8 @@ async function checkAtSize(page, selector, keys, separate, hold = false, overlap
     };
     const list = (query) => Array.from(el.querySelectorAll(query), cap);
     const bar = el.querySelector(".key-strip");
-    const spoken = el.closest("#years") && document.querySelector("#year-line:not([hidden])");
     const sub = el.closest("#years")
-      ? document.querySelector("#year-pages:not([hidden]) #year-ledger") || document.getElementById("year-line")
+      ? document.getElementById("year-line")
       : document.getElementById("subtitle");
     return {
       keys: list("kbd"),
@@ -22,7 +21,6 @@ async function checkAtSize(page, selector, keys, separate, hold = false, overlap
       or: !!el.querySelector(".key-or"),
       bar: bar && cap(bar),
       sub: sub && !sub.hidden && cap(sub),
-      ledgerCaption: sub?.id === "year-ledger" && spoken && cap(spoken),
       width: window.innerWidth,
       height: window.innerHeight,
     };
@@ -36,10 +34,6 @@ async function checkAtSize(page, selector, keys, separate, hold = false, overlap
   assert.equal(result.hold, hold, info);
   assert.equal(result.groups.length, separate ? 2 : 1, info);
   const { bar, sub } = result;
-  if (result.ledgerCaption) {
-    const c = result.ledgerCaption;
-    assert(c.width > 0 && c.height > 0 && c.y >= 0 && c.y + c.height < sub.y, info);
-  }
   assert(bar && bar.width && bar.height && bar.y >= 0 && bar.y + bar.height <= result.height + 1, info);
   for (const key of result.keys) {
     assert(key.width >= 20 && key.height >= 20 && key.x >= 0 && key.x + key.width <= result.width, info);

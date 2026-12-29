@@ -7,8 +7,8 @@ import { insideCarriage } from "./trainStory";
 export function inHandHelp(p: Play): string {
   const { story, walk, years, lab } = p;
   if (p.extra || story.hours.end) return "";
-  if (years) return years.ledger
-    ? "用 A、D 或滚轮移动工资条，左键或 E 对账。\nTab 放下，桌上的账不会动。" : "";
+  if (years) return years.year === 1 && years.bank && !years.resolved
+    ? "按住左键或 E，把存折慢慢推回去。\n松开手，还可以改主意。" : "";
   if (lab) {
     if (!lab.seated) return "";
     return lab.ready
@@ -25,9 +25,7 @@ export function inHandHelp(p: Play): string {
     return `滚轮或 PgUp / PgDn 翻页。${both}\n${action}Tab 收起手机。`;
   }
   if (story.hours.inside && story.hours.credit) {
-    const { short, long } = story.hours;
-    const next = short ? "再看看三十年。" : long ? "再看看二十年。" : "两种年限都试算一次。";
-    return `用 A、D 或滚轮调整贷款年限。\n等月供数字停稳。${next}`;
+    return "两种年限的月供印在同一张纸上，A、D 或滚轮可以对照。\n往前走，或按左键、E 放下。放下不会签字。";
   }
   if (story.chapter === "date" && !story.chase) {
     const b = story.before;

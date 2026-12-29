@@ -14,6 +14,7 @@ import {
   carpet,
 } from "./dateKit";
 import type { Pane } from "./dateSky";
+import { teaGallery } from "./dateTeaGallery";
 
 const half = pi / 2;
 const center = riverX;
@@ -193,7 +194,9 @@ function shell(k: Kit, pane: Pane) {
     if (style === "fountain" || style === "column" || style === "end") continue;
     const width = Math.max(w, d);
     const angle = along ? (x > center ? -half : half) : z > 26 ? pi : 0;
-    if (style === "rail" || style === "bridge" || style === "lobby") {
+    if (style === "brick" && along && z === 63.5 && x > center) {
+      teaGallery(k, pane, x);
+    } else if (style === "rail" || style === "bridge" || style === "lobby") {
       railing(k, pane, x, z, width, angle, style !== "rail");
     } else if (style === "cafe" || style === "shop") {
       const out = along
@@ -271,22 +274,20 @@ function bridges(k: Kit, pane: Pane) {
   );
 }
 
-function shopHeaders(k:Kit,x:number,z:number,face:number,side:number){
-  const a=face<0?pi:0;
-  const front=(text:string,sub:string,background:string,foreground:string)=>
-    k.sign(x,2.407,z+face*.132,2.777,.362,a,text,sub,background,foreground);
-  const trading=front("营 业 中",side>0?"未晚咖啡 · OPEN":"木棉花房 · OPEN",side>0?"#173f35":"#673332","#ffdda7");
-  const shut=front("暂 停 营 业","CLOSED","#581d18","#ffab76");
-  const rear=(title:string,detail:string,colour:string,ink:string,alert=false)=>
-    k.sign(x,2.59,z-face*.14,2.84,.519,a+pi,title,detail,colour,ink,false,alert);
-  const exit=rear(face>0?"南区连廊":"花园露台",face>0?"南门 · 地面街区":"北门 · 住宅区","#14312f","#ffdda7");
-  const closed=face>0?rear("卷 闸 已 落","请绕行侧廊","#5a1c16","#ffaaa2",true):null;
-  k.actions.push((_time,_dt,round,chase)=>{
-    const blocked=face>0&&(side>0?round===2:round>0);
-    trading.visible=!chase;
-    shut.visible=chase;
-    exit.visible=!blocked;
-    if(closed)closed.visible=blocked;
+function shopHeaders(k:Kit, x:number, z:number, face:number, side:number) {
+  const a = face < 0 ? pi : 0;
+  const front = (text:string, sub:string, background:string, foreground:string) => k.sign(x, 2.407, z + face * 0.132, 2.777, 0.362, a, text, sub, background, foreground);
+  const trading = front("营 业 中", side > 0 ? "未晚咖啡 · OPEN" : "木棉花房 · OPEN", side > 0 ? "#173f35" : "#673332", "#ffdda7");
+  const shut = front("暂 停 营 业", "CLOSED", "#581d18", "#ffab76");
+  const rear = (title:string, detail:string, colour:string, ink:string, alert = false) => k.sign(x, 2.59, z - face * 0.14, 2.84, 0.519, a + pi, title, detail, colour, ink, false, alert);
+  const exit = rear(face > 0 ? "南区连廊" : "花园露台", face > 0 ? "南门 · 地面街区" : "北门 · 住宅区", "#14312f", "#ffdda7");
+  const closed = face > 0 ? rear("卷 闸 已 落", "请绕行侧廊", "#5a1c16", "#ffaaa2", true) : null;
+  k.actions.push((_time, _dt, round, chase) => {
+    const blocked = face > 0 && (side > 0 ? round === 2 : round > 0);
+    trading.visible = !chase;
+    shut.visible = chase;
+    exit.visible = !blocked;
+    if (closed)closed.visible = blocked;
   });
 }
 
@@ -328,7 +329,7 @@ function colonnade(k: Kit) {
         "#ffd493",
         true,
       );
-      shopHeaders(k,x(11.5),dz,face,side);
+      shopHeaders(k, x(11.5), dz, face, side);
       for (let j = 0; j < 36; j++) {
         const xx = x(6.55 + j * 0.282);
         const color = j % 3 === 0 ? 0xead0aa : tint;

@@ -86,14 +86,24 @@ export function bankCover() {
 
 export function delegation(back: boolean, focus = -1) {
   return paint(486, 608, (c, w, h) => {
-    c.fillStyle = "#eddcba";
+    // Cheap two-part form, folded in a pocket before the visit.
+    const fold = c.createLinearGradient(0, 0, 0, h);
+    fold.addColorStop(0, "#f6e9cb");
+    fold.addColorStop(0.49, "#ece0c3");
+    fold.addColorStop(0.5, "#ccb795");
+    fold.addColorStop(0.503, "#fff3d7");
+    fold.addColorStop(0.53, "#f5e9cd");
+    fold.addColorStop(1, "#decdac");
+    c.fillStyle = fold;
     c.fillRect(0, 0, w, h);
     const red = "#8c3327";
     const ink = "#353331";
     write(c, 34, 66, "正禾   ·   家庭成长中心", 25, red);
+    write(c, 341, 66, "NO. 0719", 20, red);
+    bar(c, 30, 81, 421, "#9b4b3696");
     write(c, 33, 141, back ? "封闭训练委托书" : "亲子沟通体验班", 46, ink, true);
     bar(c, 31, 172, 417, red);
-    const words = back ? ["期限　　　　九十日", "外出须家长同意", "手机由校方统一保管", "学员签字", "家长代签　　　周建华"] : ["周六、周日　包食宿", "亲子关系　　行为训练", "姓名　　　　周宁", "接送　　　　上门", "背页附有委托书　 ›"];
+    const words = back ? ["期限", "外出须家长同意", "手机由校方统一保管", "学员签字", "家长代签"] : ["周六、周日　包食宿", "亲子关系　　行为训练", "姓名　　　　周宁", "接送　　　　上门", "背页附有委托书　 ›"];
     words.forEach((str, i) => {
       if (i === focus) {
         c.fillStyle = "#efaf4c";
@@ -103,13 +113,27 @@ export function delegation(back: boolean, focus = -1) {
         c.strokeRect(23, 184 + i * 65, 440, 61);
       }
       write(c, 39, 226 + i * 65, str, 31, i === 4 ? red : ink, i === focus);
+      if (back && i === 0) write(c, 309, 228, "九十日", 37, ink, true);
       bar(c, 32, 248 + i * 65, 421, "#92543344");
     });
+    if (back) {
+      bar(c, 235, 429, 164, "#7c6d54");
+      bar(c, 235, 495, 164, "#7c6d54");
+      c.save();
+      c.translate(293, 486);
+      c.rotate(-0.087);
+      c.transform(1, 0, -0.11, 1, 0, 0);
+      c.font = "bold 51px KaiTi, SimSun, serif";
+      c.fillStyle = "#1c3451";
+      c.fillText("周建华", 0, 0, 134);
+      c.restore();
+    }
+    write(c, 35, 564, back ? "第二联  ·  监护人留存" : "第一联  ·  校方留存", 21, "#7b674e");
     c.save();
-    c.translate(375, 504);
+    c.translate(385, 526);
     c.rotate(-0.22);
-    c.strokeStyle = "#ab301bba";
-    c.lineWidth = 7;
+    c.strokeStyle = "#ab301b98";
+    c.lineWidth = 6;
     c.beginPath();
     c.arc(0, 0, 73, 0, pi * 2);
     c.stroke();
@@ -118,14 +142,44 @@ export function delegation(back: boolean, focus = -1) {
   });
 }
 
-export function returnSlip(old: boolean) {
+export function passbookEntries() {
+  return paint(486, 296, (c, w, h) => {
+    c.fillStyle = "#efe1bc";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#9e86704a";
+    for (let i = 0; i < w; i += 16) c.fillRect(i, 0, 1, h);
+    write(c, 20, 43, "周建华   ·   定期储蓄", 25, "#8f4435", true);
+    for (let i = 0; i < 7; i++) bar(c, 14, 56 + i * 36, w - 28, "#679380aa");
+    for (const x of [104, 248, 361]) c.fillRect(x, 56, 2, 218);
+    write(c, 21, 83, "初二     提前支取                柜员", 22, "#394945");
+    c.save();
+    c.translate(389, 87);
+    c.rotate(-0.12);
+    c.lineWidth = 3;
+    c.strokeStyle = "#a43124";
+    c.strokeRect(-51, -23, 104, 40);
+    write(c, -45, 6, "已支取", 23, "#ac3324", true);
+    c.restore();
+    const gutter = c.createLinearGradient(0, 0, 0, 23);
+    gutter.addColorStop(0, "#53402796");
+    gutter.addColorStop(1, "#94735300");
+    c.fillStyle = gutter;
+    c.fillRect(0, 0, w, 25);
+  });
+}
+
+export function returnSlip(old: boolean, waiting = false) {
   return paint(400, 227, (c, w, h) => {
-    c.fillStyle = "#b7d6cb";
+    c.fillStyle = waiting ? "#e2d5ac" : "#b7d6cb";
     c.fillRect(0, 0, w, h);
     write(c, 23, 46, "口腔门诊　/　复诊", 30, "#184844", true);
     bar(c, 21, 67, 356, "#589784");
-    write(c, 25, 145, old ? "017" : "09:00", 60, "#2b4345", true);
-    write(c, 223, 139, "明早见", 32, "#a53e2c");
+    write(c, 25, 145, old ? "017" : waiting ? "未到诊" : "09:00", 60, "#2b4345", true);
+    c.save();
+    c.translate(227, 145);
+    c.rotate(-0.14);
+    write(c, 0, 0, old ? "退掉" : waiting ? "请回电" : "明早见", 32, "#a53e2c");
+    c.restore();
     write(c, 25, 195, "棉川   ·   二楼西侧", 23, "#27554a");
   });
 }

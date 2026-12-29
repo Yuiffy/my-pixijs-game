@@ -2,6 +2,7 @@ import * as T from "three";
 import { maintenanceNotice, thresholdLight } from "./reunionPassage";
 import { frostedPane, rainTracks } from "./reunionLanding";
 import { room206 } from "./reunionPlan";
+import { neighbours, oldPaste } from "./reunionNeighbours";
 import { foldedRedUmbrella } from "./reunionUmbrella";
 import {
   box,
@@ -58,6 +59,7 @@ function doorPaper(house: number, kind: number) {
       const ink = kind === 1 ? "#d29159" : "#936342";
       c.textAlign = "center";
       c.textBaseline = "middle";
+      neighbours(c, house, kind);
       c.fillStyle = "#312820";
       c.fillRect(154, 79, 76, 36);
       c.strokeStyle = "#86613c";
@@ -65,6 +67,7 @@ function doorPaper(house: number, kind: number) {
       c.font = "600 25px Georgia";
       c.fillStyle = "#c89762";
       c.fillText(String(house), 192, 98);
+      oldPaste(c, house);
       if (kind > 0) {
         c.save();
         c.translate(192, 328);

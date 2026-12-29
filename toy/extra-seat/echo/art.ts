@@ -1,4 +1,6 @@
 import * as T from "three";
+import { parquet } from "./reunionFloorLight";
+import { corridorPaint, corridorTiles } from "./reunionHallLight";
 // eslint-disable-next-line import/extensions
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clamp, ground } from "./plan";
@@ -205,6 +207,7 @@ function worldMaterial(map: T.Texture | undefined, index: number) {
     float ripple=.9+.1*sin(25.*clock+grit*38.);
     diffuseColor.rgb+=spec*sheen+streetGlow*rain*sheen*pow(1.-lambert,2.)*.77*ripple;
     diffuseColor.rgb*=mix(.36+.64*shade,1.,smoothstep(.04,.36,y));
+    ${index === 2 ? parquet : index === 0 ? corridorPaint : index === 3 ? corridorTiles : ""}
     diffuseColor.rgb*=mix(1.,flicker-.34*dark,spill);
     diffuseColor.rgb*=.975+.05*grain;
     diffuseColor.rgb*=mix(vec3(1.),vec3(.73,.55,.82),mood.x);

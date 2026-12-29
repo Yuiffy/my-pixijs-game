@@ -3,6 +3,7 @@ import { half, paint, pi, plane } from "./art";
 import { ownResources } from "./firstFrame";
 import { furnishing, type Furnishing } from "./reunionFurniture";
 import type { PressureFrame } from "./pressureFrame";
+import { patina } from "./pressurePatina";
 
 import { skylineTexture } from "./streamedPicture";
 
@@ -18,7 +19,7 @@ let rainMap: T.Texture;
 
 // The tint and projected key light are local to one set. They never enter the
 // city's baked light pool, and the hand-held objects can move through them.
-function surface(key: T.Vector3, tint: T.Color, fill: T.Color, timber: boolean) {
+function surface(key: T.Vector3, tint: T.Color, fill: T.Color, timber: boolean, room = false) {
   noiseMap ??= paint(256, 256, (c, w, h) => {
     const img = c.createImageData(w, h);
     let n = 531;
@@ -72,11 +73,12 @@ function surface(key: T.Vector3, tint: T.Color, fill: T.Color, timber: boolean) 
         float spot=pow(max(0.,dot(n,normalize(viewer+l))),38.);
         diffuseColor.rgb+=vec3(.125,.085,.056)*spot*(.3+stripe);
       ` : ""}
+      ${room ? patina : ""}
       diffuseColor.rgb*=irradiance;
     `);
     shader.fragmentShader = `${varying}uniform vec3 houseKey, houseTint, houseFill; uniform sampler2D grain;\n${surfaceTint}`;
   };
-  material.customProgramCacheKey = () => (timber ? "pressure-wood" : "pressure");
+  material.customProgramCacheKey = () => (room ? "pressure-plaster" : timber ? "pressure-wood" : "pressure");
   return material;
 }
 
@@ -92,7 +94,10 @@ export function palette(root: T.Group) {
     parent.add(mesh);
     return mesh;
   }
-  return { root, key, fill, tint, mount };
+  function plaster(k: Furnishing) {
+    root.add(new T.Mesh(k.finish(), surface(key, tint, fill, false, true)));
+  }
+  return { root, key, fill, tint, mount, plaster };
 }
 export type Palette = ReturnType<typeof palette>;
 

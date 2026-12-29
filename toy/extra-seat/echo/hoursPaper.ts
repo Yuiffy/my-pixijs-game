@@ -5,6 +5,7 @@ import { ticketHands } from "./dateTicketsHand";
 import { paint, pi } from "./art";
 import { clamp } from "./plan";
 import { ramp } from "./walker";
+import { splitOffer } from "./hoursTear";
 import { costs, food, salary } from "./afterHours";
 import { meetingAge } from "./beforeLin";
 import type { Play } from "./play";
@@ -51,54 +52,41 @@ function stamp(c: CanvasRenderingContext2D, x: number, y: number, text: string, 
   c.restore();
 }
 function ledger(n: number) {
-  return paint(1056, 654, (c, w, h) => {
+  return paint(1056, 566, (c, w, h) => {
     pulp(c, w, h, "#efe6c9");
     c.textBaseline = "middle";
     c.fillStyle = ink;
-    c.font = serif(49);
-    c.fillText("云岸里　月供试算", 55, 64);
-    c.font = book(29);
-    c.fillText("1804　｜　周先生", 714, 62);
-    c.fillRect(49, 113, 951, 4);
-    for (let i = 0; i < 2; i++) {
-      const chosen = i === n;
-      const x = 52 + 480 * i;
-      c.fillStyle = chosen ? "#234c47" : "#2b503318";
-      c.fillRect(x, 141, 464, 86);
-      c.textAlign = "center";
-      c.fillStyle = chosen ? "#ffeec2" : ink;
-      c.font = book(40);
-      c.fillText(i ? "30 年　360 期" : "20 年　240 期", x + 232, 184);
-    }
-    c.textAlign = "left";
-    let y = 282;
-    for (const [a, b] of [
-      ["每月到手", `+ ${salary}`],
-      ["房贷月供", `− ${costs[n]}`],
-      ["吃饭、交通、医药", `− ${food}`],
-    ]) {
-      c.fillStyle = ink;
-      c.font = book(37);
-      c.fillText(a, 65, y);
-      c.textAlign = "right";
-      c.font = "bold 46px Consolas,monospace";
-      c.fillText(b, 965, y);
-      c.textAlign = "left";
-      c.fillStyle = "#79533168";
-      c.fillRect(55, y + 34, 924, 2);
-      y += 71;
-    }
-    c.fillStyle = red;
-    c.font = serif(48);
-    c.fillText("还剩", 64, 551);
-    c.textAlign = "right";
-    c.font = "bold 66px Consolas";
-    c.fillText(`− ${food + costs[n] - salary}`, 693, 554);
-    c.textAlign = "left";
+    c.font = serif(47);
+    c.fillText("云岸里　月供试算", 41, 57);
     c.font = book(30);
-    c.fillStyle = "#544639";
-    c.fillText(`最后一期\u3000\u3000\u3000我  ${meetingAge[1] + (n ? 30 : 20)}  岁`, 61, 614);
-    c.fillRect(51, 501, 937, 3);
+    c.fillText("1804　周先生", 489, 57);
+    c.fillRect(38, 98, 976, 3);
+    c.font = book(37);
+    c.fillText("每月到手", 46, 153);
+    c.fillText(`￥${salary}`, 239, 153);
+    c.fillText("吃住、交通、医药", 492, 153);
+    c.fillText(`￥${food}`, 884, 153);
+    for (let i = 0; i < 2; i++) {
+      const x = 38 + 502 * i;
+      const chosen = i === n;
+      c.fillStyle = chosen ? "#214845" : "#283e3824";
+      c.fillRect(x, 199, 475, 74);
+      c.textAlign = "center";
+      c.fillStyle = chosen ? "#ffe9b6" : ink;
+      c.font = book(40);
+      c.fillText(i ? "30 年　360 期" : "20 年　240 期", x + 238, 235);
+      c.fillStyle = ink;
+      c.font = book(42);
+      c.fillText(`月供\u3000${costs[i]}`, x + 235, 317);
+      c.fillStyle = red;
+      c.font = serif(52);
+      c.fillText(`每月差 ${food + costs[i] - salary} 元`, x + 235, 399);
+      c.fillStyle = "#5c4a37";
+      c.fillRect(x + 6, 451, 461, 2);
+      c.font = book(38);
+      c.fillText(`还清时，我 ${meetingAge[1] + (i ? 30 : 20)} 岁`, x + (i ? 203 : 235), 504);
+      c.textAlign = "left";
+    }
   });
 }
 function shiftPattern() {
@@ -140,34 +128,39 @@ function shiftPattern() {
     stamp(c, 681, 327, "自愿加班", -0.13);
   });
 }
-function bank() {
+// Dad's actual passbook stays on the model table with the clinic slip.
+function offer() {
   return paint(940, 453, (c, w, h) => {
-    pulp(c, w, h, "#7c261e");
-    for (let i = 0; i < 101; i++) {
-      c.lineWidth = 2;
-      c.strokeStyle = "#e9a34228";
-      c.beginPath();
-      c.ellipse(456, 218, 265, 45, i * 0.032, 0, pi * 2);
-      c.stroke();
-    }
-    c.strokeStyle = "#b59962";
-    c.lineWidth = 4;
-    c.strokeRect(27, 24, w - 54, h - 48);
-    c.fillStyle = "#edca86";
-    c.font = book(30);
-    c.fillText("个人储蓄　　　活期一本通", 55, 93);
-    c.textAlign = "center";
-    c.font = serif(83);
-    c.fillText("储　蓄　存　折", 470, 235);
-    c.fillStyle = "#f1e4b9";
+    pulp(c, w, h, "#ded9c0");
+    c.fillStyle = "#203f45";
+    c.fillRect(0, 0, w, 94);
+    c.fillStyle = "#f7dfa5";
+    c.font = serif(49);
+    c.fillText("云岸里　认购申请", 46, 63);
+    c.font = book(37);
+    c.fillText("A 座　1804", 654, 62);
+    c.fillStyle = ink;
+    c.font = book(42);
+    c.fillText("申请人　 周宁", 56, 176);
+    c.fillText("本人签名", 56, 340);
+    c.fillRect(258, 352, 371, 3);
+    c.fillStyle = "#f9dea1";
     c.save();
-    c.translate(281, 340);
-    c.rotate(-0.06);
-    c.fillRect(-134, -54, 318, 97);
-    c.fillStyle = "#383e39";
-    c.font = "42px KaiTi,serif";
-    c.fillText("爸　养老钱", 23, 13);
+    c.translate(694, 202);
+    c.rotate(-0.081);
+    c.fillRect(-182, -71, 372, 133);
+    c.fillStyle = "#5a4731";
+    c.font = "44px KaiTi,serif";
+    c.fillText("爸的养老钱", -121, 14);
     c.restore();
+    c.strokeStyle = "#773925b2";
+    c.setLineDash([11, 8]);
+    c.beginPath();
+    c.moveTo(0, 394);
+    c.lineTo(w, 394);
+    c.stroke();
+    c.font = book(28);
+    c.fillText("存根　　　　未签字", 63, 432);
   });
 }
 function guest() {
@@ -259,7 +252,7 @@ function papers() {
   const root = new T.Group();
   const { palm } = ticketHands()(1);
   const leaf = new T.Group();
-  const tex = [shiftPattern(), bank(), guest(), ledger(0), ledger(1), stub(0), stub(1), stub(2)];
+  const tex = [shiftPattern(), offer(), guest(), ledger(0), ledger(1), stub(0), stub(1), stub(2)];
   const board = new T.PlaneGeometry(0.168, 0.081, 30, 10);
   const v = board.getAttribute("position");
   for (let i = 0; i < v.count; i++) v.setZ(i, 0.0024 * Math.sin(v.getX(i) * 35) - 0.0027 * (v.getX(i) * v.getX(i) * 119));
@@ -278,7 +271,9 @@ function papers() {
   const slip = new T.Mesh(new T.PlaneGeometry(0.101, 0.056), new T.MeshBasicMaterial({ map: copies[0] }));
   leaf.add(page, seal, slip);
   root.add(leaf, palm);
-  return { root, palm, page, tex, seal, slip, copies };
+  const imprint = paint(334, 134, c => stamp(c, 167, 67, "定金收讫", 0));
+  const decide = splitOffer(page, tex[1], imprint);
+  return { root, palm, page, tex, seal, slip, copies, decide };
 }
 export function hoursPaper(camera: T.Camera) {
   const holder = new T.Group();
@@ -290,19 +285,17 @@ export function hoursPaper(camera: T.Camera) {
   let lastTime = 0;
   return (p: Play) => {
     const h = p.story.hours;
-    holder.visible = h.inside && !p.story.phone && !h.end && h.started;
+    holder.visible = h.paperVisible && !p.story.phone;
     if (!holder.visible) return;
     const won = h.done && h.choice && h.releaseAt >= 0;
     const diff = h.age - h.releaseAt;
-    const receipt = won && diff > 0.57 && diff < 4.45;
+    const receipt = won && diff >= 0.57 && diff < 4.45;
+    const settled = h.round === 1 && h.done && h.releaseAt >= 0 && diff < 0.57;
     const debt = h.schedule.walking;
-    if (h.done && !debt && !receipt && (!won || diff >= 0.57)) {
-      holder.visible = false;
-      return;
-    }
     objects ??= papers();
     const { root, page, seal, tex, palm, slip, copies } = objects;
     if (!root.parent) holder.add(root);
+    objects.decide(h, settled, diff);
     const credit = h.credit || h.readout > 0.13;
     const focus = credit ? ramp(h.clock / 0.57) * ramp(h.credit ? 1 : (h.readout - 0.13) / 0.7) : 0;
     const dt = Math.max(0, Math.min(0.1, p.clock - lastTime));
@@ -332,21 +325,21 @@ export function hoursPaper(camera: T.Camera) {
       : receipt
         ? ramp((diff - 0.57) / 0.55) * ramp((4.45 - diff) / 0.68)
         : h.done
-          ? ramp(1 - diff / 0.36)
+          ? settled ? ramp((0.57 - diff) / 0.33) : ramp(1 - diff / 0.36)
           : ramp(h.clock / 0.57);
     const fit = Math.min(
       1,
       camera.projectionMatrix.elements[5] / camera.projectionMatrix.elements[0] / 1.36,
     );
     const lens = camera.projectionMatrix.elements[5] * 0.5;
-    const width = fit * (debt ? 0.522 : receipt ? 0.458 : 0.38 + 0.277 * focus);
+    const width = fit * (debt ? 0.522 : receipt ? 0.458 : 0.38 + 0.443 * focus);
     const depth = (0.168 * lens) / width;
     // Keep the card below the moving light when crouching.
     const duck = h.carried ? ramp((1.58 - p.eye) / 0.58) * (1 - h.held) : 0;
-    const handoff = receipt ? 0 : h.held;
-    const x = (debt ? 0.294 : receipt ? 0.299 : 0.41 - 0.145 * focus - 0.15 * handoff) * fit;
+    const handoff = receipt ? 0 : settled ? 1 : h.held;
+    const x = (debt ? 0.294 : receipt ? 0.299 : 0.41 - 0.504 * focus - 0.15 * handoff) * fit;
     const y =
-      (debt ? 0.69 : receipt ? 0.661 : 0.727 - 0.146 * focus - 0.103 * handoff) + 0.566 * (1 - amount) + duck * (h.stamped ? 0.015 : 0.105);
+      (debt ? 0.69 : receipt ? 0.661 : 0.727 - 0.247 * focus - 0.103 * handoff) + 0.566 * (1 - amount) + duck * (h.stamped ? 0.015 : 0.105);
     const bob = 0.003 * p.walking * Math.sin(4.91 * p.stride) + 0.0028 * Math.sin(1.93 * p.clock);
     root.position.set((x * depth) / lens, ((0.5 - y + bob) * depth) / lens, -depth * (1 + 0.375 * handoff));
     root.rotation.set(
@@ -367,7 +360,8 @@ export function hoursPaper(camera: T.Camera) {
       palm.visible = fly < 0.65;
       holder.visible = h.clock >= 0.22;
     } else palm.visible = true;
-    page.scale.y = credit ? 1.35 : 1;
-    palm.position.set(0.065, -0.029 * page.scale.y - (h.carried ? 0.13 * (1 - ramp((h.clock - 0.4) / 0.44)) : 0), 0.002);
+    page.scale.y = credit ? 1.18 : 1;
+    const flyIn = h.carried ? 0.13 * (1 - ramp((h.clock - 0.4) / 0.44)) : 0;
+    palm.position.set(0.065 + 0.014 * focus, -(0.029 + 0.009 * focus) * page.scale.y - flyIn, 0.002);
   };
 }

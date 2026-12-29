@@ -71,6 +71,8 @@ export class FamilyYears {
   get backed() { return this.contact !== "同事"; }
   readonly savedPay: boolean;
   readonly reserved: boolean;
+  // A torn application, a paid deposit or a visit from before the showroom existed.
+  readonly sale: "torn" | "paid" | "unknown";
   time = 0;
   heat = 0;
   door = 0;
@@ -90,7 +92,12 @@ export class FamilyYears {
   private sendAway: Cue | null = null;
   private lastWords = 0;
   resolved = false;
-  ledger: { index: number; target: number } | null = null;
+  private openedAt = -1;
+  private returnedAt = -1;
+  payAt = -1;
+  slide = 0;
+  get received() { return this.returnedAt < 0 ? -1 : this.time - this.returnedAt; }
+  get openBook() { return this.openedAt < 0 ? 0 : clamp((this.time - this.openedAt) / 0.46); }
   closing: Visit | null = null;
   skipping = 0;
   elapsed = 0;
@@ -134,6 +141,8 @@ export class FamilyYears {
     this.past = past.slice();
     this.year = past.length as Year;
     this.reserved = p.story.hours.clinic.held;
+    const kept = p.story.hours.kept[1];
+    this.sale = kept == null ? "unknown" : kept ? "torn" : "paid";
     this.contact = witness(p.side.visit.helper);
     this.savedPay = p.items.has(6) || p.items.has(3);
     this.queue = openVisit(p, this.year, past);
@@ -184,6 +193,10 @@ export class FamilyYears {
   }
   get pulse() { return this.visual; }
   get inFocus() { return this.framing && onLine(this.p, this.proof); }
+  get phoneInReach() {
+    const { p } = this;
+    return Math.hypot(p.x - props.phone[0], p.z - props.phone[2]) <= 1.68 && p.z <= 0.84;
+  }
   get framing() { return this.year === 2 && this.read && this.mobile && !this.sent && this.near?.id === "form"; }
   get cleared() {
     return this.year === 2 && this.agreedAt >= 0 ? clamp((this.time - this.agreedAt - 1.94) / 1.36) : 0;
@@ -192,15 +205,11 @@ export class FamilyYears {
     return this.ring > 0 && this.burst > listenFor && this.burst < bellLength - 0.03;
   }
   get task(): ObjectId | "" {
-    if (this.busy || this.ledger) return "";
+    if (this.busy) return "";
     if (this.resolved) return "bowl";
     if (this.packed) return "pouch";
     if (!this.year) return this.mobile ? "dial" : "phone";
-    if (this.year === 1) {
-      if (!this.bank) return "book";
-      if (!this.accounted) return "pay";
-      return this.visit ? "book" : "dial";
-    }
+    if (this.year === 1) return "book";
     if (!this.read) return "form";
     if (!this.mobile) return "phone";
     return this.sent ? "dial" : "form";
@@ -216,7 +225,7 @@ export class FamilyYears {
   frame(): PressureFrame {
     const mood = this.ending === "fight" ? "fight" : this.packed || this.closing === "left"
       ? "hurt" : this.resolved ? this.seventh && this.cleared === 1 ? "soft" : "listen"
-        : this.p.listening || this.ledger || this.sent ? "listen" : "push";
+        : this.p.listening || this.bank || this.sent ? "listen" : "push";
     return {
       year: this.year,
       time: this.time,
@@ -232,6 +241,7 @@ export class FamilyYears {
       film: this.film,
       door: this.ending ? 0 : this.door,
       cleared: this.cleared,
+      savings: this.year === 1 && this.bank ? { slide: this.slide, received: this.received } : undefined,
       picture: this.year === 2 ? pictureAtHome(this.p.side.visit) : undefined,
     };
   }
@@ -262,7 +272,7 @@ export class FamilyYears {
     // old instruction to call a colleague or the knock before dialling.
     const discoveries = this.queue.filter(cue => cue === this.firstAtTable ||
       (first.id === "yrMe19" && cue.id === "yrMe16") ||
-      ["yrMe07", "yrMe08", "yrMe11", "yrMe13", "yrMe14", "yrMe15", "yrMe09", "yrCaller03", "yrPinned", "yrSavedBoots"].includes(cue.id));
+      ["yrDad13", "yrMe07", "yrMe08", "yrMe11", "yrMe13", "yrMe14", "yrMe15", "yrMe09", "yrCaller03", "yrPinned", "yrSavedBoots"].includes(cue.id));
     const reply = this.queue.find(cue => cue.id === "yrDad07" || cue.id === "yrDad08");
     this.queue = [...discoveries, first, ...later];
     if (reply && !this.resolved) {
@@ -327,41 +337,18 @@ export class FamilyYears {
       atDoor(0, true, false),
     );
   }
-  turn(delta: number) {
-    if (!this.ledger || !delta) return;
-    const n = clamp(this.ledger.index + Math.sign(delta), 0, 5);
-    if (n !== this.ledger.index) this.p.sound("meter");
-    this.ledger.index = n;
-    this.p.traceTime = 0;
-  }
-  putAway() {
-    this.ledger = null;
-    this.p.keys.clear();
-    this.p.listening = false;
-    this.p.sound("fabric");
-    this.p.traceTime = 0;
-  }
-  private lineUp() {
-    if (!this.ledger) return;
-    if (this.ledger.index !== this.ledger.target) {
-      this.p.sound("tap");
-      this.p.flash("红线下面得是「实发」，税前工资到不了卡上。", 3.1);
-      return;
+  private returnMoney(call: boolean) {
+    this.returnedAt = this.time;
+    this.visit = this.reserved || call;
+    this.resolvedNow();
+    if (call) {
+      this.respond(say("caller", "yrCaller03"), say("dad", "yrDad14"), say("me", "saleKeep"), atDoor(1, true, false));
+    } else {
+      this.respond(say("me", this.reserved ? "yrMe09" : "saleKeep"), atDoor(1, true, false));
     }
-    this.ledger = null;
-    this.p.keys.clear();
-    this.p.listening = false;
-    this.p.sound("stamp");
-    this.accounted = true;
-    this.visit = this.reserved;
-    this.respond(
-      say("me", this.savedPay ? "yrMe07" : "yrMe08"),
-      this.reserved ? say("me", "yrMe09") : say("dad", "yrDad12"),
-    );
   }
   beginPress() {
     if (this.busy || this.holding) return;
-    if (this.ledger) { this.lineUp(); return; }
     const n = this.near;
     if (!n) return;
     if (n.hold) this.holding = n.id;
@@ -381,7 +368,7 @@ export class FamilyYears {
       else if (!this.resolved) this.respond(say("mom", "yrMom10"));
     } else if (id === "bowl") this.close("sat");
     else if (id === "work") this.close("work");
-    else if (id === "phone") {
+    else if (id === "phone" || (id === "form" && this.read && !this.mobile)) {
       this.mobile = true;
       p.sound("phoneTap");
       if (this.year === 0) {
@@ -395,23 +382,21 @@ export class FamilyYears {
       } else this.respond(say("me", "yrMe12"));
     } else if (id === "book") {
       p.sound("envelope");
-      if (this.bank) {
-        this.resolvedNow();
-        this.respond(say("me", "saleKeep"), atDoor(1, true, false));
-      } else {
+      if (this.bank) this.returnMoney(false);
+      else {
         this.bank = true;
-        this.respond(
-          // The deposit was already discussed after the second date.
-          // Item 5 is available here only to older checkpoint formats.
-          say("me", p.story.hours.kept[1] === false || p.items.has(5) ? "yrMe13" : "yrMe14"),
-          say("dad", "yrDad13"),
-        );
+        this.openedAt = this.time;
+        this.visit = this.reserved;
+        const repeat = this.sale === "paid" || p.items.has(5);
+        this.respond(say("me", repeat ? "yrMe13" : "yrMe14"));
       }
     } else if (id === "pay") {
-      p.sound("reelTooth");
-      this.ledger = { index: this.savedPay ? 2 : 0, target: 4 };
-      p.keys.clear();
-      p.listening = false;
+      this.accounted = true;
+      this.payAt = this.time;
+      p.sound("fabric");
+      // The salary argument belongs to the player who chose to explain.
+      // At the table it sounded like a request to go and fetch the payslip.
+      this.respond(say("dad", "yrDad13"), say("me", this.savedPay ? "yrMe07" : "yrMe08"));
     } else if (id === "form") {
       if (!this.read) {
         this.read = true;
@@ -421,7 +406,9 @@ export class FamilyYears {
         this.proof = 1;
         this.flash = 0.14;
         p.sound("kept");
-        p.flash("九十天。再看最下面，是谁签的字。", 2.9);
+        // Keep the shutter down while the player pans to the signature.
+        // The two strips don't overlap. A stationary hold can never finish.
+        this.holding = "form";
       } else {
         this.proof = 2;
         this.flash = 0.14;
@@ -442,9 +429,8 @@ export class FamilyYears {
     } else if (id === "dial") {
       if (!this.year) this.answer();
       else if (this.year === 1) {
-        this.visit = true;
         p.sound("phoneTap");
-        this.respond(say("caller", "yrCaller03"), say("dad", "yrDad14"));
+        this.returnMoney(true);
       } else {
         this.resolvedNow();
         p.sound("phoneTap");
@@ -458,6 +444,9 @@ export class FamilyYears {
       }
     }
   }
+  get clinicSlip() {
+    return this.reserved ? "初四  ·  017" : this.visit ? "初四  09:00" : "初四 · 现场号";
+  }
   get bridge() {
     if (this.closing === "work") return ["初一 03:14　发了第九版。", "那晚你在改稿。妈进了二姨拉的家长群。", "这个月，你第三回睡在了办公室。"][this.year];
     if (this.year === 2) {
@@ -469,7 +458,12 @@ export class FamilyYears {
       const words = this.interludeTime < askAt ? invitation.text.replace("姑娘", "姑娘\n") : question.text.replace("。", "。\n");
       return `「${words}」`;
     }
-    if (this.resolved) return this.year ? "陪爸看完牙，他把那张售楼广告折起来，垫在了桌脚下。" : "初一早上，她发来一句「谢谢」。\n这回，是她自己打的。";
+    if (this.resolved) {
+      if (!this.year) return "初一早上，她发来一句「谢谢」。\n这回，是她自己打的。";
+      const clinic = this.reserved ? "叫到 017，爸才肯跟我进去。" :
+        this.visit ? "九点的号。爸八点就去排队了。" : "早上五点半，我陪爸去挂了个现场号。";
+      return `${clinic}\n回来，他把售楼广告折起来，垫平了饭桌。`;
+    }
     return this.year ? "我把存折留在了桌上。\n下楼时，手机收到了看房的地址。" : "走到楼下，手机还在响。\n妈替我约的那个人，已经在路上了。";
   }
   private close(action: Visit) {
@@ -556,7 +550,6 @@ export class FamilyYears {
       this.showedCar = true;
       p.sound("answerSteps", { x: 0, z: -3.52 });
     }
-    if (this.ledger) return;
     if (this.time > this.nextBell && !this.resolved) {
       this.nextBell = this.time + 13.9 - this.year * 2.17;
       this.tense = 1;
@@ -566,8 +559,12 @@ export class FamilyYears {
       this.coached = true;
       if (this.resolved) this.respond(say("me", "yrMe23"));
       else if (this.task === "dial") this.respond(say("me", this.year ? "yrMe24" : "yrMe25"));
-      else if (this.task === "pay") this.respond(say("me", "yrMe26"));
-      else if (this.packed) this.respond(say("me", "yrMe27"));
+      else if (this.year === 1 && this.bank) {
+        // Let the pause stay at the table. A parent can quietly insist
+        // once, but never turn the phone or the payslip into an errand.
+        const objection = this.reserved ? "yrDad05" : "yrDad06";
+        if (!this.finished(objection)) this.respond(say("dad", objection));
+      } else if (this.packed) this.respond(say("me", "yrMe27"));
       else this.respond(say("me", "yrMe28"));
     }
   }
@@ -593,6 +590,14 @@ export class FamilyYears {
     this.time += dt;
     this.flash = Math.max(0, this.flash - dt);
     this.talk(dt);
+    // Follow a sustained push. Releasing halfway lets the book ease back.
+    // Never move the pick point away from the hand during the gesture.
+    if (this.openedAt >= 0) {
+      const target = this.resolved ? 1 : this.holding === "book" ? 0.78 * this.held : 0;
+      const rate = this.resolved && this.visit && !this.reserved ? 2.2 : 4.6;
+      this.slide += clamp(target - this.slide, -dt * 1.7, dt * rate);
+      this.slide = clamp(this.slide);
+    }
     // The call can outlast the walk back to the table. Ring from the
     // desk, then leave a beat of silence before the other end picks up.
     if (this.dialling && this.time >= this.nextRingback &&
@@ -622,7 +627,7 @@ export class FamilyYears {
     this.heat += ((this.resolved ? 0.14 : noise) - this.heat) * clamp(dt * 2);
     p.warning = clamp(this.heat * 0.68);
     if (this.door) this.door = clamp(this.door + dt * 1.94);
-    if (!this.ledger) moveInRoom(p, dt, this.door, this.time < 0.56);
+    moveInRoom(p, dt, this.door, this.time < 0.56);
     const inspect = this.framing && (this.holding === "form" || !!this.proof || p.listening);
     this.zoom += (Number(inspect) - this.zoom) * clamp(dt * 8.7);
     if (p.z < -3.56) {
@@ -708,9 +713,17 @@ export class FamilyYears {
       ring: this.ring,
       ringReady: this.ringReady,
       count: this.count,
-      ledger: this.ledger,
+      passbook: this.year === 1 ? {
+        open: this.bank,
+        slide: this.slide,
+        returned: this.resolved,
+        explained: this.accounted,
+        retained: this.reserved,
+        sale: this.sale,
+        slip: this.resolved ? this.clinicSlip : null,
+      } : null,
       held: this.held,
-      carrying: this.mobile ? "phone" : this.bank && !this.resolved ? "book" : "",
+      carrying: this.mobile ? "phone" : "",
       packed: this.packed,
       visit: this.visit,
       contact: this.backed,

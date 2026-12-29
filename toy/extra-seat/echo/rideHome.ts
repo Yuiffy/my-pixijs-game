@@ -137,7 +137,7 @@ function keepsake(a: FamilyYears) {
       c.font = "bold 64px SimSun";
       c.fillText(clinic ? "复 诊" : "1804", 192, 263);
       c.font = "bold 37px Microsoft YaHei";
-      c.fillText(clinic ? "初四  09:00" : "样板间开放", 192, 357);
+      c.fillText(clinic ? a.clinicSlip : "样板间开放", 192, 357);
       c.fillStyle = clinic ? "#af4532" : "#d3b684";
       c.font = "bold 34px SimSun";
       c.fillText(clinic ? "已 缴 费" : "恭迎品鉴", 192, 438);
@@ -297,7 +297,8 @@ export function rideHome() {
     detail.visible = back;
     ticket.position.x = back ? -0.051 : 0.043;
     if (back) {
-      const id = `${a.year}:${a.resolved ? "done" : a.closing}`;
+      // A retry can reach the same dinner without the original reservation.
+      const id = `${a.year}:${a.resolved ? (a.year ? a.clinicSlip : "done") : a.closing}`;
       if (!reminders.has(id)) {
         const reminder = keepsake(a);
         ownResources(scene, reminder);

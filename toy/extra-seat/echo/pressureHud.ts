@@ -32,30 +32,10 @@ function direction(p: Play, a: FamilyYears, fallback: ObjectId) {
   return `${dir}\u3000${objects[id]}\u3000${target.toFixed(1)} m`;
 }
 
-function numbers(a: FamilyYears) {
-  const band = a.ledger;
-  setHidden($("year-pages"), !band);
-  if (!band) return;
-  const take = a.savedPay ? 7600 : 7380;
-  const loan = a.savedPay ? 5039 : 4980;
-  const labels = ["税前应发", "基本工资", "夜班补助", "社保个税", "实发工资", "公积金"];
-  const amount = [take + 1020, take - 300, 1320, 610, take, 410];
-  const pay = $("pay-lines");
-  if (pay.dataset.salary !== String(take)) {
-    pay.dataset.salary = String(take);
-    pay.replaceChildren(...labels.map((label, i) => {
-      const row = document.createElement("div");
-      row.append(label);
-      const n = document.createElement("span");
-      n.textContent = `${amount[i].toLocaleString("zh-CN")}.00`;
-      row.append(n);
-      return row;
-    }));
-  }
-  pay.style.transform = `translateY(-${2 * band.index}em)`;
-  set("pay-debt", `${loan.toLocaleString("zh-CN")} ＋ 2,840`);
-  set("pay-result", `${String(amount[band.index] - loan - 2840)} 元`);
+function readingPay(a: FamilyYears) {
+  return a.payAt >= 0 && !a.resolved && a.time < a.payAt + 7.4;
 }
+
 function receipt(p: Play, a: FamilyYears) {
   let from = "";
   let text = "";
@@ -69,8 +49,10 @@ function receipt(p: Play, a: FamilyYears) {
         a.finished("yrCaller01") ? "明天的事，\n你怎么想？" : a.cue?.id === "yrCaller01" ? "两声。\n这次，是她本人。" : "两声。\n听筒里还有杂音。";
     }
     if (a.year === 1) {
-      from = "口腔门诊";
-      text = a.reserved ? "017　明早 09:00 复诊\n旧号单还在。" : a.finished("yrCaller03") ? "预约成功　明早 09:00\n记得带病历。" : "回电中……\n存折还给爸了。";
+      if (a.visit) {
+        from = "口腔门诊";
+        text = a.reserved ? "017　明早 09:00 复诊\n旧号单还在。" : a.finished("yrCaller03") ? "预约成功　明早 09:00\n记得带病历。" : "回电中……\n存折还给爸了。";
+      }
     }
     if (a.year === 2) {
       from = a.backed ? `座机\u3000/\u3000那天碰过杯的${a.contact}` : "座机　/　同事";
@@ -87,25 +69,28 @@ function receipt(p: Play, a: FamilyYears) {
   } else if (a.year === 0 && a.mobile) {
     from = "新的朋友　/　短信";
     text = "座机响两声，是我。\n三声是你二姨。";
-  } else if (a.year === 1 && a.bank) {
-    from = a.visit ? "口腔门诊　/　明早" : "提前支取　/　整存整取";
-    if (a.visit) text = a.reserved ? "老号 017　已约复诊。\n旧号单压在存折旁边。" : a.finished("yrCaller03") ? "上午九点，带原来的病历。\n号单这么小，别又弄丢了。" : "口腔科回电中……\n爸的存折还在桌上。";
-    else if (a.accounted) text = "座机留言\n「口腔科，请您回电。」";
-    else if (!a.savedPay) text = "「你一个月拿八千多，\n怎么就不够？」";
-    else text = p.items.has(3) ? "工牌套里的小纸条　7,600\n工资条在电脑旁边。" : "上次实发　7,600\n工资条在电脑旁边。";
+  } else if (a.year === 1) {
+    if (readingPay(a) || (a.savedPay && a.bank && a.near?.id === "pay")) {
+      from = p.items.has(3) ? "工牌里夹的那一联" : a.savedPay ? "家书里没算完的账" : "上月 · 工资条";
+      text = a.savedPay ? "到手 7,600　月供 5,039\n算上吃住，还差 279 元。" :
+        "到手 7,380　月供 4,980\n算上吃住，还差 440 元。";
+    } else if (a.bank && (a.near?.id === "book" || a.near?.id === "dial" || a.openBook < 1)) {
+      from = a.reserved ? "棉川口腔　/　017" : "存折里夹着一张病历";
+      text = a.reserved ? "明早九点，原来的号。\n爸在背面写了「退掉」。" : a.near?.id === "dial" ? "门诊留了言。\n明早九点，还有号。" : "上次复诊那一栏，空的。\n下面盖着「请回电」。";
+    }
   } else if (a.year === 2) {
     if (a.sent) {
       from = `已送达\u3000/\u3000${a.contact}`;
       text = a.backed ? "上回酒席上留的号码。\n座机还有拨号音。" : "照片发出去了。\n座机还有拨号音。";
-    } else if (a.read) {
+    } else if (a.read && !a.framing) {
       from = "家长代签　/　背页";
       text = "封闭训练　九十天\n手机由校方统一保管";
-    } else if (a.mobile) {
+    } else if (a.mobile && !a.framing) {
       from = "接送通知";
       text = "「亲子沟通，就两天。」\n报名表还有一面。";
     }
   }
-  const atWork = a.near?.id === "work" && !a.closing;
+  const atWork = a.near?.id === "work" && !a.closing && (!readingPay(a) || a.holding === "work" || a.time - a.payAt > 2.1);
   if (atWork) {
     from = "工作群　/　梁经理";
     text = a.past.includes("work") ? "「上次也是你在公司睡的吧？」\n头疼又开始了。" : "「其他人都回家了。\n能帮忙熬到天亮吗？」";
@@ -173,24 +158,23 @@ export function pressureHUD(p: Play, a: FamilyYears, stationReady: boolean) {
   const hint = $("year-hint");
   $("years").classList.toggle("hold-e", p.keys.has("KeyE"));
   $("years").classList.toggle("hold-mouse", p.keys.has("MouseLeft"));
-  if (a.ledger) controls(hint, keyAction("移工资条", "A", "D"), keyAction("对账", "左键", "E"));
-  else if (waiting) controls(hint, "●　".repeat(a.count).trimEnd());
+  if (waiting) controls(hint, "●　".repeat(a.count).trimEnd());
   else if (held) controls(hint, "松开，再接");
   else if (n) controls(hint, n.hold ? holdAction(n.label) : keyAction(n.label, "左键", "E"));
   else controls(hint);
   setHidden($("year-hold"), !n?.hold);
   $("year-meter").style.transform = `scaleX(${a.held})`;
   const exit = !closing && ((a.door && p.z < -1.4) || (a.packed && n?.id === "door"));
-  const guide = a.framing ? (a.proof ? "02　家长代签" : "01　封闭期限") : p.guided && a.task ? direction(p, a, a.task) : "";
+  const guide = a.framing ? (a.proof ? "委托书　2 / 2" : "委托书　1 / 2") : p.guided && a.task ? direction(p, a, a.task) : "";
   set("year-guide", guide);
   let echo = "";
   if (p.traceTime > 0) echo = p.trace;
-  else if (a.framing && !a.inFocus) echo = "对准纸上标记的那一行　·　按住 Q 看近些";
-  else if (a.ledger) echo = "滚轮可移动　·　Tab 放下";
-  else if (exit) echo = a.packed ? "手机还能拿回来。出门就晚了。" :
+  else if (a.framing && !a.inFocus) {
+    echo = a.proof ? (a.holding === "form" ? "继续按住，移向下面的签名" : "对准下面的签名") :
+      a.holding === "form" ? "把取景框中心移到期限上" : "对准标记的那一行　·　按住 Q 看近些";
+  } else if (exit) echo = a.packed ? "手机还能拿回来。出门就晚了。" :
     a.year === 2 ? "出了这道门，今晚的话就说到这儿了。" : "回广州的车票还在口袋里。";
   else if (!a.busy && !n && !p.guided && a.time < 6.2) echo = "按住 Q 侧耳";
   set("year-echo", echo);
-  numbers(a);
   receipt(p, a);
 }

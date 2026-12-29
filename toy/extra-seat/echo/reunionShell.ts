@@ -18,23 +18,6 @@ import { reunionEmpty, reunionSeats, reunionTable } from "./reunionPlan";
 const ivory = 0xded6bf;
 export function flatPlan() {
   floorAt(100, 0.85, 8.08, 9.3, 3, 0xba8e64, 2, 0xd5d5c4);
-  // A continuous plank run gives the room a direction, even at night.
-  for (let j = 0; j <= 45; j++) {
-    const z = j * 0.205 - 3.78;
-    box(100, 0.002, z, 7.98, 0.004, 0.005, 0x704833, 2);
-    for (let i = 0; i < 4; i++) {
-      box(
-        96.42 + i * 1.98 + ((j * 529) % 971) * 0.001,
-        0.002,
-        z + 0.103,
-        0.004,
-        0.003,
-        0.202,
-        0x704833,
-        2,
-      );
-    }
-  }
   for (const s of [-1, 1]) {
     wall(100 + 4.04 * s, 0.85, 0.16, 9.33, 3, ivory, 0, walnut);
     box(100 + 3.915 * s, 2.903, 0.85, 0.093, 0.194, 9.24, cream);

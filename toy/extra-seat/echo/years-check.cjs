@@ -181,54 +181,36 @@ module.exports = async function throughYears(tools, door, path = "home") {
       await press("e");
     } else if (year === 1) {
       await use("book", "oldBook");
-      await go(2.19, -1.08);
-      await use("pay", "paySlip");
-      const { years } = await wait("ledger", (s) => s.years.ledger);
-      const { index, target } = years.ledger;
-      assert.equal(index, (await state()).items.some(i => i === 6 || i === 3) ? 2 : 0);
-      assert.equal(target, 4);
-      await checkKeys(page, "#year-hint", ["A", "D", "左键", "E"], true, false, overlaps);
-      await shot("ledger");
+      await step(570);
+      const open = await visit();
+      assert(open.passbook.open && !open.passbook.returned && !open.carrying);
+      assert.equal(open.task, "book");
+      assert.equal(open.visit, !!(await state()).story.hours?.reserved);
+      await shot("slip");
       if (process.env.YEARS_EDGE) {
-        await press("e");
-        assert.equal((await visit()).ledger.index, index);
-        assert.match((await state()).trace, /实发/);
-        await page.evaluate(() => window.dispatchEvent(new WheelEvent("wheel", { deltaY: 88 })));
-        assert.equal((await visit()).ledger.index, index + 1);
-        await press("Escape");
-        assert.equal((await visit()).ledger, null);
-        assert.equal((await state()).mode, "play");
-        await use("pay");
-        assert.equal((await visit()).ledger.index, index);
+        await go(2.19, -1.08);
+        await use("pay", "paySlip");
+        assert((await visit()).passbook.explained);
+        assert.match(await page.locator("#year-words").innerText(), /还差 (279|440) 元/);
+        await shot("balanced");
+        await go(0, -0.74);
       }
-      await serial(Array.from({ length: Math.abs(index - target) }), () => press(index > target ? "a" : "d"));
-      assert.equal((await visit()).ledger.index, target);
-      const row = await page.evaluate(async (i) => {
-        const lines = document.getElementById("pay-lines");
-        await Promise.all(lines.getAnimations().map((animation) => animation.finished));
-        const center = (node) => {
-          const { top, height } = node.getBoundingClientRect();
-          return top + height * 0.5;
-        };
-        return {
-          offset: center(lines.children[i]) - center(document.getElementById("pay-select")),
-          label: lines.children[i].textContent,
-          total: document.getElementById("pay-result").textContent,
-        };
-      }, target);
-      assert(Math.abs(row.offset) < 1, JSON.stringify(row));
-      assert.match(row.label, /实发/);
-      assert.match(row.total, /^-\d+ 元$/);
-      await shot("balanced");
-      await press("e");
-      const appointment = await state();
-      assert.equal(appointment.years.visit, !!appointment.story.hours?.reserved);
-      if (!appointment.years.visit) {
+      if (process.env.YEARS_CALL && !open.visit) {
         await go(-2.19, -1.08);
         await use("dial", "makeAppointment");
+        await go(0, -0.74);
+      } else {
+        await aim("book");
+        await checkKeys(page, "#year-hint", ["左键", "E"], false, true, overlaps);
+        await hold("e", 490);
+        assert(!(await visit()).resolved);
+        await step(560);
+        assert.equal((await visit()).passbook.slide, 0);
+        await use("book", "giveBookBack");
       }
-      await go(0, -0.74);
-      await use("book", "giveBookBack");
+      await step(590);
+      assert.equal((await visit()).passbook.slide, 1);
+      await shot("dadHasIt");
     } else {
       await use("form", "theContract");
       await use("phone");
@@ -290,11 +272,13 @@ module.exports = async function throughYears(tools, door, path = "home") {
         // Only finished visits survive. Don't silently keep a half-finished deal.
         await go(0, -0.74);
         await use(year === 1 ? "book" : "phone");
-        assert((await visit()).carrying);
+        if (year === 1) assert((await visit()).passbook.open);
+        else assert((await visit()).carrying);
         await page.reload();
         await start("load");
         const after = await inRoom(year);
         assert.equal(after.years.carrying, "");
+        if (year === 1) assert(!after.years.passbook.open);
         assert.deepEqual(after.years.history, before.years.history);
         assert.deepEqual(after.items, before.items);
       }

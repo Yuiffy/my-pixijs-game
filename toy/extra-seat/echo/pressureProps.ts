@@ -5,7 +5,7 @@ import { ownResources } from "./firstFrame";
 import { ramp } from "./walker";
 import { furnishing } from "./reunionFurniture";
 import { pool, flare } from "./pressureSetKit";
-import { bankCover, chat, delegation, laptop, returnSlip, wage } from "./pressurePrint";
+import { bankCover, chat, delegation, laptop, passbookEntries, returnSlip, wage } from "./pressurePrint";
 import { props, actions, type ObjectId } from "./pressurePlan";
 import { saleFlyer } from "./pressureFlyer";
 import { depositPhone, lip, openPouch, wristLoop } from "./pressurePouch";
@@ -170,6 +170,58 @@ function supperScreen() {
   return { map, sync };
 }
 
+// The booklet stays put when it opens. Its moving edge and the outline
+// share a transform, while the player's hand keeps its original purchase.
+function passbookPose(a: FamilyYears) {
+  const t = ramp(a.slide);
+  const [x, y, z] = props.book;
+  return { x: x + t * 0.067 - 0.081 * Math.sin(pi * t), y, z: z + 0.722 * t, yaw: -0.069 + 0.113 * t };
+}
+
+function passbook(parent: T.Group) {
+  const book = at(parent, "book");
+  const stack = furnishing(1.44);
+  stack.cuboid(0, 0.005, 0, 0.278, 0.004, 0.18, 0x862c20, 0.002);
+  stack.cuboid(0, 0.015, 0, 0.269, 0.015, 0.175, 0xc7ad7d, 0.002);
+  stack.cuboid(0, 0.015, 0.087, 0.278, 0.024, 0.007, 0xaa3d27, 0.002);
+  for (let i = 0; i < 3; i++) stack.cuboid(0, 0.011 + i * 0.004, 0, 0.27, 0.0012, 0.176, 0xf0d8a4);
+  book.add(prop(stack));
+  paper(book, passbookEntries(), 0.0228, 0.267, 0.172);
+  const hinge = new T.Group();
+  hinge.position.set(0, 0.028, 0.088);
+  book.add(hinge);
+  const lid = new T.Group();
+  lid.position.z = -0.088;
+  hinge.add(lid);
+  const leather = furnishing(1.43);
+  leather.cuboid(0, 0, 0, 0.278, 0.004, 0.18, 0x9c281a, 0.001);
+  leather.cuboid(0, -0.0022, 0, 0.262, 0.001, 0.165, 0xdfc097);
+  for (let i = 0; i < 6; i++) leather.cuboid(0, -0.003, i * 0.024 - 0.057, 0.226, 0.0005, 0.0016, 0x95866f);
+  lid.add(prop(leather));
+  paper(lid, bankCover(), 0.0023, 0.275, 0.176);
+  pool(book, 0, 0.002, 0, 0.49, 0.39, 0.58);
+  const note = new T.Group();
+  book.add(note);
+  const retained = returnSlip(true);
+  const fresh = returnSlip(false);
+  const missed = returnSlip(false, true);
+  ownResources(parent, retained, fresh, missed);
+  const appointment = paper(note, missed, 0, 0.188, 0.11);
+  return (a: FamilyYears) => {
+    book.visible = a.year === 1;
+    if (!book.visible) return;
+    const pose = passbookPose(a);
+    book.position.set(pose.x, 0.76, pose.z);
+    book.rotation.y = pose.yaw;
+    const opening = ramp(a.openBook) * (1 - ramp(a.slide * 2.5));
+    hinge.rotation.x = 2.89 * opening;
+    const freed = ramp((a.received - 0.43) / 0.69);
+    note.rotation.y = 0.17 - 0.22 * opening + 0.08 * freed;
+    note.position.set(-0.011 + 0.036 * opening + 0.046 * freed, 0.0245, -0.068 + 0.045 * opening - 0.061 * freed);
+    appointment.map = a.reserved ? retained : a.visit ? fresh : missed;
+  };
+}
+
 function belongings(root: T.Group) {
   const mobile = at(root, "phone", 0.082);
   const shell = furnishing(1.4);
@@ -182,20 +234,7 @@ function belongings(root: T.Group) {
   let lock: ReturnType<typeof supperScreen> | undefined;
   let calls: ReturnType<typeof yearCalls> | undefined;
   const shadow = pool(mobile, 0, 0.002, 0, 0.228, 0.336, 0.7);
-  const book = at(root, "book", -0.069);
-  const k = furnishing(1.55);
-  k.cuboid(0, 0.015, 0, 0.269, 0.025, 0.175, 0xc7ad7d, 0.002);
-  k.cuboid(0, 0.027, 0, 0.278, 0.003, 0.18, 0xa4271e);
-  book.add(prop(k));
-  paper(book, bankCover(), 0.029, 0.275, 0.176);
-  pool(book, 0, 0.002, 0, 0.49, 0.39, 0.58);
-  const note = new T.Group();
-  note.position.set(-0.047, 0.031, 0.008);
-  note.rotation.y = 0.25;
-  book.add(note);
-  const retained = returnSlip(true);
-  const fresh = returnSlip(false);
-  const appointment = paper(note, fresh, 0.002, 0.194, 0.113);
+  let savings: ReturnType<typeof passbook> | undefined;
   const form = at(root, "form", -0.044);
   const paperStack = furnishing(1.57);
   paperStack.cuboid(0, 0.005, 0, 0.35, 0.009, 0.4, 0x7a3220, 0, 0.048);
@@ -206,7 +245,7 @@ function belongings(root: T.Group) {
   const back = delegation(true);
   const marked = [delegation(true, 0), delegation(true, 4)];
   const page = paper(form, front, 0.025, 0.296, 0.361);
-  ownResources(root, messages, retained, fresh, front, back, ...marked);
+  ownResources(root, messages, front, back, ...marked);
   const pouch = at(root, "pouch", -half);
   openPouch(pouch);
   const deposit = depositPhone(pouch, mobile);
@@ -245,9 +284,8 @@ function belongings(root: T.Group) {
     form.visible = a.year === 2;
     page.map = a.framing ? marked[a.proof] : a.read ? back : front;
     page.color.setScalar(a.framing ? 0.79 : 1);
-    book.visible = a.year === 1 && (!a.bank || a.visit);
-    note.visible = a.resolved;
-    appointment.map = a.reserved ? retained : fresh;
+    if (a.year === 1) savings ??= passbook(root);
+    savings?.(a);
   };
 }
 
@@ -265,7 +303,6 @@ const sizes: Partial<Record<ObjectId, number[]>> = {
   bowl: [0.199, 0.199, 0, 0.1],
   phone: [0.111, 0.207, 0.082, 0.014],
   pay: [0.356, 0.212, half],
-  book: [0.28, 0.18, -0.069],
   form: [0.302, 0.369, -0.044],
   pouch: [0.239, 0.303, -half],
   dial: [0.316, 0.098, -half, 0.028],
@@ -276,8 +313,11 @@ export function pressureGlints(light: LightEdge, a: FamilyYears) {
   actions(a).forEach(({ id, x, y, z }) => {
     const focus = near === id;
     if (id === "work") light.face(id, focus, x + 0.15, y - 0.008, z, 0.381, 0.218, -half, -0.27);
-    else if (id === "door") light.face(id, focus, x, y, z, 0.186, 0.074, 0);
-    else if (id === "form" && a.read) light.top(id, a.inFocus, x, y + 0.001, z, 0.27, 0.061, -0.044, 0.004);
+    else if (id === "book") {
+      const pose = passbookPose(a);
+      light.top(id, focus, pose.x, pose.y, pose.z, 0.28, 0.18, pose.yaw, 0.006);
+    } else if (id === "door") light.face(id, focus, x, y, z, 0.186, 0.074, 0);
+    else if (id === "form" && a.read && a.mobile) light.top(id, a.inFocus, x, y + 0.001, z, 0.27, 0.061, -0.044, 0.004);
     else {
       const [w, d, yaw, r] = sizes[id]!;
       const receiver = id === "dial";

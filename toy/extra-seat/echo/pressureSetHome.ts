@@ -3,7 +3,10 @@ import { half } from "./art";
 import { furnishing, type Furnishing } from "./reunionFurniture";
 import { ease, flare, pool, rainWindow, type Palette, type SetTick } from "./pressureSetKit";
 import { traces } from "./pressureSetTraces";
+import { hatch, kitchen } from "./pressureSetKitchen";
 import { landing } from "./pressureSetLanding";
+import { winter } from "./pressureSetWindow";
+import { threshold } from "./pressureSetThreshold";
 
 const lacquer = 0x834b31;
 const elm = 0x955b3a;
@@ -15,13 +18,21 @@ function plaster(p: Palette) {
   const k = furnishing(1.45);
   const trim = furnishing(1.32);
   k.cuboid(0, 2.97, 0, 6.95, 0.08, 6.94, 0xede5ca);
-  k.cuboid(0, -0.045, 0, 6.94, 0.076, 6.94, 0x70634f);
+  k.cuboid(0, -0.031, 0, 6.94, 0.062, 6.94, 0xbaa27b);
   // Older flats often have a change of paint at the shoulder and a narrow
   // skirting board made out of offcuts from the terrazzo floor.
   for (const s of [-1, 1]) {
-    k.cuboid(s * 3.46, 1.46, 0, 0.12, 2.94, 6.84, ivory);
-    k.cuboid(s * 3.39, 0.598, 0, 0.021, 1.196, 6.73, 0x72988c);
-    trim.cuboid(s * 3.368, 1.2, 0, 0.053, 0.055, 6.7, lacquer);
+    if (s > 0) {
+      hatch(k, trim);
+      for (const [a, b] of [[-3.365, -3.077], [-1.729, 3.365]]) {
+        k.cuboid(3.39, 0.598, (a + b) / 2, 0.021, 1.196, b - a, 0x72988c);
+      }
+      k.cuboid(3.39, 0.519, -2.403, 0.021, 1.038, 1.348, 0x72988c);
+    } else {
+      k.cuboid(-3.46, 1.46, 0, 0.12, 2.94, 6.84, ivory);
+      k.cuboid(-3.39, 0.598, 0, 0.021, 1.196, 6.73, 0x72988c);
+      trim.cuboid(-3.368, 1.2, 0, 0.053, 0.055, 6.7, lacquer);
+    }
     trim.cuboid(s * 3.355, 0.061, 0, 0.076, 0.122, 6.7, seam);
     k.cuboid(s * 3.34, 2.87, 0, 0.103, 0.118, 6.71, 0xd7c397);
     k.cuboid(s * 3.314, 2.82, 0, 0.132, 0.035, 6.71, 0xe2d1af);
@@ -39,13 +50,8 @@ function plaster(p: Palette) {
   k.cuboid(0, 2.69, 3.41, 2.99, 0.62, 0.12, ivory);
   k.cuboid(0, 0.435, 3.41, 2.99, 0.87, 0.12, 0x72988c);
   trim.cuboid(0, 0.061, 3.302, 6.8, 0.122, 0.071, seam);
-  for (let i = -6; i <= 6; i++) {
-    for (let j = -6; j <= 6; j++) {
-      const shade = [0xc1aa84, 0xb79e79, 0xbea785, 0xbfa37b][Math.abs(i * 19 + j * 7) % 4];
-      k.cuboid(i * 0.532, -0.017, j * 0.524, 0.529, 0.034, 0.521, shade);
-    }
-  }
-  p.mount(k);
+  threshold(k, trim);
+  p.plaster(k);
   p.mount(trim, true);
 }
 
@@ -171,6 +177,7 @@ function lamp(p: Palette) {
 
 export function house(p: Palette): SetTick {
   plaster(p);
+  kitchen(p);
   cupboard(p, -1);
   cupboard(p, 1);
   const glass = rainWindow(p, 0, 1.625, 3.347, 2.99, 1.526);
@@ -179,6 +186,7 @@ export function house(p: Palette): SetTick {
   const family = traces(p);
   const drapes = furnishing(1.66);
   drapes.cuboid(0, 2.543, 3.141, 3.462, 0.034, 0.042, 0xaf7b3d);
+  winter(p, drapes);
   folds(drapes, 1);
   folds(drapes, -1);
   p.mount(drapes);
@@ -191,6 +199,6 @@ export function house(p: Palette): SetTick {
     const blue = s.mood === "soft" ? 0.18 : 0;
     p.tint.setRGB(1.36 + pressure * 0.19, 1.19 - mute, 0.88 - mute * 0.73);
     p.fill.setRGB(0.31 - mute * 0.42, 0.425 - mute * 0.59 + blue * 0.43, 0.528 - mute * 0.46 + blue);
-    glass.color.setScalar(0.9 - mute + blue);
+    glass.color.setRGB(0.79 - mute, 0.96 - mute + blue, 1.07 - mute + blue);
   };
 }
