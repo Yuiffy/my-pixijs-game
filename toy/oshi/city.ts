@@ -1,3 +1,5 @@
+import { eastLimit, eastBackdrop } from './east-plan';
+import { riversideHomes } from './riverside-homes';
 import { funfair } from './fair';
 import { lianhua } from './lianhua';
 import { inPress } from './lianhua-plan';
@@ -25,6 +27,7 @@ import { cinema } from './cinema';
 import { hotel } from './hotel';
 import { overlooks } from './overlooks';
 import { market } from './market';
+import { pontoon } from './pontoon';
 import { promenade } from './promenade';
 import { northLane } from './north-lane';
 import { civic } from './civic';
@@ -35,7 +38,8 @@ import { plaza } from './plaza';
 import { lanterns } from './lanterns';
 import * as T from 'three';
 import { Reflector, BufferGeometryUtils } from 'three/addons';
-import { streetBatches } from './street-batches';
+import { compact } from './mobile-profile';
+import { streetBatches, streetBox } from './street-batches';
 import { streetPlane, basement } from './subterranean';
 import { street } from './street';
 import { mall } from './mall';
@@ -116,15 +120,41 @@ function wet(scene: T.Scene) {
  // Fine masonry at walking distance. The street mask only holds inlays
  // and broad widths, so the seams don't depend on its texel density.
  vec2 zz=vec2(uvw.x,15.-uvw.y);
- vec2 tile=zz*vec2(1.45,2.35);
+ bool bazaar=zz.x>-150. && zz.x< -98. && zz.y>4. && zz.y<84.;
+ bool hall=zz.x> -123.81 && zz.x< -106.19 && zz.y>52. && zz.y<78.;
+ bool paving=bazaar && road.a>.5 && road.r>.415;
+ bool courtyard=zz.x>165. && zz.x<209.4 && zz.y>54.9 && zz.y+.72*(zz.x-150.)<114.;
+ float axis=abs(zz.x-190.);
+ // An open central run from the street to the river. Long paving courses
+ // flank two shallow brass-edged runnels, with a dry strip under the vault.
+ if(courtyard){
+   float alley=1.-smoothstep(2.08,2.54,axis);
+   float cover=alley*(1.-smoothstep(3.22,5.12,abs(zz.y-59.5)));
+   float channel=abs(axis-3.61);
+   float trim=step(64.,zz.y)*(1.-smoothstep(107.05,107.52,zz.y+.72*(zz.x-150.)));
+   rgb=mix(rgb,paint*vec3(.47,.43,.41)+ref*.055,cover);
+   rgb*=1.-.48*trim*(1.-smoothstep(.24,.267,channel));
+   rgb+=trim*(1.-smoothstep(.012,.029,abs(channel-.181)))*vec3(.204,.113,.041);
+ }
+ vec2 tile=zz*(courtyard ? vec2(.913,1.638) : hall ? vec2(1.5,2.) : vec2(1.45,2.35));
  vec2 footprint=fwidth(tile);
- if(close>0. && road.a>.5 && zz.x>-10. && zz.x<18. && ((zz.y>=12. && zz.y<=78.9) || (zz.y>85.25 && zz.y<111.9 && zz.x>5.))){
+ // The open aisle stays damp. Under the two covered counters on
+ // either side, the roof breaks the continuous mirror on the ground.
+ if(bazaar && road.a>.5) {
+   float rain=hall ? .26+.74*(1.-smoothstep(2.52,3.4,abs(zz.x+115.))) : 1.;
+   float tarmac=1.-smoothstep(.38,.47,road.r);
+   vec3 dry=paint*vec3(1.,.97,.94)+ref*(.016+.024*fres);
+   rgb=mix(dry,rgb,rain);
+   rgb*=1.+(grain-.52)*.28*tarmac*close;
+ }
+ bool promenade=zz.x>-10. && zz.x<18. && ((zz.y>=12. && zz.y<=78.9) || (zz.y>85.25 && zz.y<111.9 && zz.x>5.));
+ if(close>0. && road.a>.5 && (promenade || paving || courtyard)){
    tile.x+=mod(floor(tile.y),2.)*.5;
    vec2 grout=abs(fract(tile+.5)-.5);
    vec2 panel=smoothstep(vec2(.002),vec2(.012)+footprint*.64,grout);
    float colour=fract(dot(floor(tile),vec2(.391,.193)))-.5;
    float inlay=(1.-smoothstep(.09,.27,max(footprint.x,footprint.y)))*close;
-   rgb=mix(rgb,rgb*(.89+.19*colour+.13*grain)+ref*.19,inlay);
+   rgb=mix(rgb,rgb*(.89+.19*colour+.13*grain)+ref*(hall || courtyard ? .04 : .19),inlay);
    rgb*=mix(1.,.53+.47*panel.x*panel.y,inlay);
  }
    ${parkFragment}
@@ -183,8 +213,12 @@ function wet(scene: T.Scene) {
     u.mirrors.value = quality > 0 ? 1 : 0;
   };
 }
+const boxForStreet = compact ? streetBox() : undefined;
 function shapes(put: Parameters<typeof mall>[3]) {
-  const cube = (m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, rot = 0) => put(new T.BoxGeometry(w, h, d).rotateY(rot).translate(x, y, z), m);
+  const cube = (m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, rot = 0) => {
+    const geometry = boxForStreet ? boxForStreet(m, w, h, d) : new T.BoxGeometry(w, h, d);
+    put(geometry.rotateY(rot).translate(x, y, z), m);
+  };
   const quad = (
     m: T.Material,
     x: number,
@@ -217,13 +251,12 @@ export function city(scene: T.Scene) {
   rim.position.set(-4, 6, -7);
   scene.add(rim);
   const ground = wet(scene);
-  const batches = new Map<T.Material, T.BufferGeometry[]>();
+  const batches = streetBatches(scene);
   let grade = 0;
   const put = (g: T.BufferGeometry, m: T.Material, flat?: number) => {
     if (grade) g.translate(0, grade, 0);
     if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
-    if (!batches.has(m)) batches.set(m, []);
-    batches.get(m)!.push(flat === undefined ? drape(g) : flat ? g.translate(0, flat, 0) : g);
+    batches.put(flat === undefined ? drape(g) : flat ? g.translate(0, flat, 0) : g, m);
   };
   const { cube, quad } = shapes(put);
   const lamps = new T.MeshBasicMaterial({
@@ -295,8 +328,10 @@ export function city(scene: T.Scene) {
   pressCourt(cube, quad, pool, put);
   const printer = printHouse(cube, quad, pool, put);
   const older = oldTown(cube, quad, pool, put);
+  const pier = pontoon(cube, quad, pool, put);
   const gate = dongmen(cube, quad, pool, put);
   const buildMall = mall(cube, quad, pool, put);
+  const buildHomes = riversideHomes();
   for (const s of solids) {
     grade = s.y < 0 && /^(tree|stall|planter|freight)$/.test(s.type) ? s.y : 0;
     if (
@@ -318,6 +353,7 @@ export function city(scene: T.Scene) {
       printer(s) ||
       older(s) ||
       gate(s) ||
+      pier(s) ||
       buildMall(s)
     ) continue;
     const { x, z, w, d, y, h, type } = s;
@@ -358,6 +394,7 @@ export function city(scene: T.Scene) {
       if (stepped) box(dark, x, h - drop / 2, z, w, drop, d);
       box(iron, x, Math.min(h - 0.1, 4.4), z, w + 0.6, 0.34, d + 0.6);
       if (h > 4.4) box(stone, x, h, z, w + 0.4, 0.45, d + 0.4);
+      const bays = buildHomes(s, box);
       for (let i = 0; i < 4; i++) {
         plane = stepped ? roof : undefined;
         const rot = (i * pi) / 2;
@@ -367,22 +404,53 @@ export function city(scene: T.Scene) {
         const dep = i % 2 ? w : d;
         const X = (u: number, v = 0) => x + dx * (dep / 2 + 0.025 + v) + dz * u;
         const Z = (u: number, v = 0) => z + dz * (dep / 2 + 0.025 + v) - dx * u;
-        if (X(0) < -150.5 || X(0) > 244 || Z(0) < -120.5 || Z(0) > 153 || length < 3) continue;
+        // Outside the playable rail the south and west faces are still
+        // in view from the bend and the high bridge. Keep them residential
+        // and do not consume the street's shared shop selection sequence.
+        if (type === 'block' && left >= eastLimit && x < eastBackdrop && (i === 0 || i === 3)) {
+          const rooms = Math.max(2, Math.round(length / 3.8));
+          const floors = Math.max(2, Math.round(h / 3.05));
+          front(
+            h < 12 ? flats : balcony,
+            X(0),
+            h / 2,
+            Z(0),
+            length,
+            h,
+            rot,
+            rooms / (h < 12 ? 6 : 4),
+            floors / 4,
+            (Math.round(x) % 4) / 4,
+            0,
+          );
+          box(iron, X(0, 0.06), h - 0.26, Z(0, 0.06), length + 0.38, 0.15, 0.36, rot);
+          box(h > 13 ? gold : white, X(0, 0.256), h - 0.34, Z(0, 0.256), length + 0.34, 0.107, 0.09, rot);
+          if (i === 0) {
+            box(stone, x + 0.69, h + 0.84, z, w * 0.41, 1.46, d * 0.39);
+            box(iron, x + 0.69, h + 1.64, z, w * 0.43, 0.18, d * 0.41);
+          }
+          continue;
+        }
+        if (X(0) < -150.5 || X(0) > eastLimit || Z(0) < -120.5 || Z(0) > 153 || length < 3) continue;
         const bright = Math.floor(x * 7 + z * 11 + w * 13) % 3 !== 0;
         const rows = Math.max(1, Math.round((h - 4.4) / 3.35));
-        if (h > 4.4) front(
-          bright ? balcony : flats,
-          X(0),
-          h / 2 + 2.2,
-          Z(0),
-          length,
-          h - 4.4,
-          rot,
-          Math.max(1, Math.round(length / 4.3)) * 0.25,
-          rows * 0.25,
-          Math.floor(rnd() * 4) * 0.25,
-          0,
-        );
+        if (h > 4.4) {
+          const offset = Math.floor(rnd() * 4) * 0.25;
+          const repeat = Math.max(1, Math.round(length / 4.3)) * 0.25;
+          front(
+            bays || (bright ? balcony : flats),
+            X(0),
+            h / 2 + 2.2,
+            Z(0),
+            length,
+            h - 4.4,
+            rot,
+            bays ? (i % 2 ? 0.625 : 1) : repeat,
+            bays ? 1 : rows * 0.25,
+            bays ? (i % 2 ? offset / 2 : 0) : offset,
+            0,
+          );
+        }
         if (bright) for (let k = 4; k < rows; k += 4) {
             box(stone, X(0, 0.03), 4.4 + ((h - 4.4) * k) / rows, Z(0, 0.03), length, 0.13, 0.26, rot);
           }
@@ -566,8 +634,8 @@ export function city(scene: T.Scene) {
     }
   }
   grade = 0;
-  waterfront(cube, quad, pool, put);
-  eastBank(cube, quad, pool, put);
+  const paving = waterfront(cube, quad, pool, put);
+  eastBank(paving, cube, quad, pool, put);
   wenhuiBridge(cube, quad, pool, put);
   const star = plaza(scene, put, pool);
   const people = civic(scene, cube, quad, pool, put);
@@ -579,6 +647,6 @@ export function city(scene: T.Scene) {
   overlooks(cube, quad, pool, put);
   southStop(cube, quad, pool, put);
   const strings = lanterns(scene, detail.lantern, iron);
-  const cull = streetBatches(scene, batches);
+  const cull = batches.finish();
   return { ground, strings, fountain, ringDisplay, cull };
 }

@@ -94,6 +94,10 @@ export class FollowCamera {
 
   frame(g: Game, dt: number, shot: ReturnType<typeof framing>) {
     const p = g.player;
+    // While boarding, wind the chase camera back from the saved look,
+    // independent from the visitor's turns inside the cabin.
+    const lookYaw = g.deckVisit?.yaw ?? g.yaw;
+    const lookPitch = g.deckVisit?.pitch ?? g.pitch;
     const head = shot?.head || eye(p, p.zipping ? 1.14 : p.riding ? 1.78 : 1.56);
     const headY = head.y;
     const airborne = p.jumping || p.landTime > 0 || p.vy < -4;
@@ -105,7 +109,7 @@ export class FollowCamera {
     this.aiming += (Number(trackingRing) - this.aiming) * (fresh ? 1 : (1 - Math.exp(-dt * 9)));
     if (this.aiming > 0.002 && !shot) {
       const offset = 0.832 * this.aiming;
-      const side = point(head.x + Math.cos(g.yaw) * offset, head.z + Math.sin(g.yaw) * offset, head.y);
+      const side = point(head.x + Math.cos(lookYaw) * offset, head.z + Math.sin(lookYaw) * offset, head.y);
       const fraction = clearance(head, side);
       head.x += (side.x - head.x) * fraction;
       head.z += (side.z - head.z) * fraction;
@@ -133,15 +137,15 @@ export class FollowCamera {
     const maxTurn = lockTurnRate * dt;
     if (fresh || shot || p.zipping) this.offset = 0;
     else if (g.lock >= 0) {
-      const turn = delta(this.yaw, g.yaw);
+      const turn = delta(this.yaw, lookYaw);
       this.offset = clamp(turn, -maxTurn, maxTurn) - turn;
     } else this.offset += clamp(-this.offset, -maxTurn, maxTurn);
-    const yaw = shot?.yaw ?? g.yaw + this.offset - (p.zipping ? 0.19 : 0);
+    const yaw = shot?.yaw ?? lookYaw + this.offset - (p.zipping ? 0.19 : 0);
     const towering = g.actors[g.lock]?.wild === 'xingsha';
     this.giant += (Number(towering) - this.giant) * blend;
     const normal = 4.3 + this.lock * 0.9 + this.bike + this.giant * 1.66;
     const d = normal + ((shot?.dist || normal) - normal) * (shot?.amount || 0);
-    const up = clamp(g.pitch + (0.438 - g.pitch) * this.aiming + this.lock * 0.11 - this.giant * 0.126, g.dream ? -0.92 : -0.48, 1.1) * (1 - (shot?.amount || 0) * 0.85);
+    const up = clamp(lookPitch + (0.438 - lookPitch) * this.aiming + this.lock * 0.11 - this.giant * 0.126, g.dream ? -0.92 : -0.48, 1.1) * (1 - (shot?.amount || 0) * 0.85);
     const reach = d * Math.cos(up);
     const rise = Math.max((p.y < 0 ? p.y : 0) + 0.42 - head.y, Math.sin(up) * d + (p.zipping ? 0.13 : 0.47));
     const end = (a: Point, angle: number) => {
@@ -150,7 +154,13 @@ export class FollowCamera {
       return point(x, z, a.y + rise + datum(a.x, a.z) - datum(x, z));
     };
     const dest = end(head, yaw);
-    const limit = armLimit(head, dest, airborne ? headY : head.y) * d;
+    let limit = armLimit(head, dest, airborne ? headY : head.y) * d;
+    // When a boat is alongside, do not back the chase camera through
+    // its near windows. Leave the open water unobstructed at other times.
+    const alongside = (g.boat.called && g.boat.arrival < 2.1) || (g.previewArrival !== null && g.previewArrival - g.time < 2.1);
+    if (alongside && head.z > 169 && dest.z > 177.41 && Math.abs(dest.x) < 10) {
+      limit = Math.min(limit, ((177.41 - head.z) * d) / (dest.z - head.z));
+    }
     let target = limit;
     let speed = 25;
 

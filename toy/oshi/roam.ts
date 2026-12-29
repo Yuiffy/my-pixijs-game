@@ -1,3 +1,4 @@
+import { atBoat, ferry, piers, slips, previewCrossing } from './voyage';
 import { fqGate, ringsAt } from './night-plan';
 import { pressLoft, pressPin } from './lianhua-plan';
 import { tastings } from './tastings';
@@ -28,13 +29,14 @@ export const views: Record<string, [number, number, number, number, number]> = {
   柳江大桥: [-88, 103, 0, Math.PI, -0.167],
   风情港夜市: [-30.62, 78.75, 0, 3.096, -0.053],
   水上喷泉: [79, 150, -6, 2.739, -0.168],
-  客运码头: [-14.7, 144.7, -4.7625, Math.PI, 0.026],
+  客运码头: [-15.64, 144.7, -4.7625, Math.PI, -0.048],
   星环百货: [-3, -39, 0, -Math.PI / 2, -0.094],
+  曙光西街牌坊: [-125.81, -2.2, 0, Math.PI + 0.193, -0.23],
   青云菜市: [-114, 43, 0, Math.PI, -0.186],
   联华印刷厂旧址: [120.4, -19.74, 0, -0.03, -0.224],
   青云路: [-112.9, 6, 0, Math.PI, -0.078],
   螺之神韵: [-119.5, 48.6, 0, -0.043, -0.371],
-  东门城楼: [190, 79.12, 0, 0, -0.085],
+  东门城楼: [190, 79.12, 0, 0, -0.209],
   罗池路东一巷: [120.3, 31.25, 0, 1.32, -0.079],
   滨江东路: [165, 107.68, 0, 1.12, -0.082],
   曙光东路: [172, 39.35, 0, 2.065, -0.157],
@@ -50,7 +52,7 @@ export const views: Record<string, [number, number, number, number, number]> = {
   骑楼里: [58, 59, 0, (263 * Math.PI) / 180, 0.114],
   星光影城: [65, -26, 0, 0.274, 0.032],
   龙城路桥头: [-88, 96, 0, 0, -0.05],
-  酒店天台: [99, 60, 9, 2.82, -0.078],
+  酒店天台: [99.03, 60.84, 9, 2.606, -0.103],
 };
 
 export function roam(g: Game, index = 0) {
@@ -214,12 +216,30 @@ export const walks = [
       { at: { ...point(-35, -29, 9), name: '天台金库' }, note: '站在屋顶能看见柳州宾馆顶端的圆形餐厅' },
     ],
   },
+  {
+    name: '迎船',
+    stops: [
+      { at: { ...point(80.55, 53), name: '酒店西梯' }, note: '走上灯带楼梯，左拐绕到上层楼梯口' },
+      { at: { ...point(98.6, 45, 4.5), name: '花园楼梯' }, note: '沿着扶手向上，花架下能望见江边骑楼' },
+      { at: place('酒店天台'), note: '回到北侧楼梯，找平台上亮着绿灯的机器' },
+      { at: slips[1], note: '出击时可以在这里领船票。下楼后绕到东门' },
+      { at: { ...point(190, 50.3), name: '城楼北面' }, note: '穿过城门，在洞口回头看看匾额' },
+      { at: { ...point(190, 70.5), name: '城门外' }, note: '沿江向东，走临江的石阶登城' },
+      { at: place('东门城楼'), note: '向东看文惠桥，原路下城回到滨江东路' },
+      { at: { ...point(189, 88), name: '江边石阶' }, note: '沿着滨江东路向西走，去水边看喷泉' },
+      { at: place('水上喷泉'), note: '继续向西，找东栈桥的黄色灯牌' },
+      { at: piers[1], note: '黄船正驶来，顺着地灯走到栈桥尽头' },
+      { at: ferry, note: '朝江心看，放下跳板后可以登船' },
+    ],
+  },
 ];
 export function beginStroll(g: Game, line: number) {
   if (!g.roaming || !walks[line]) return;
   // The sightseeing loop starts on the square. Do not reveal its raid
   // entrance or depend on a previously discovered crossing.
-  if (walks[line].name === '连桥') {
+  if (walks[line].name === '迎船') {
+    roam(g, sights.indexOf(place('观景酒店')));
+  } else if (walks[line].name === '连桥') {
     roam(g);
     Object.assign(g.player, point(-13.929, 6.17), { yaw: -1.111 });
     g.yaw = -1.111;
@@ -267,11 +287,20 @@ export function advanceStroll(g: Game) {
     return;
   }
   if (range(g.player, at) >= 2.45) return;
+  // From the stair landing the route marker is a little closer than the
+  // dispenser. Reach the *machine* before advancing. The guided walk calls
+  // a sightseeing boat automatically. Off this walk it is still manual.
+  if (name === '迎船') {
+    if ((at === slips[1] || at === piers[1]) && atBoat(g) !== at) return;
+    if (at === piers[1] && g.previewArrival === null && !previewCrossing(g)) return;
+  }
   state.step++;
   const next = stops[state.step];
   g.focus = next ? next.at : null;
   if (!next) g.stroll = null;
-  g.say(`${next ? at.name : `${name}走完了`} · ${note}`, 4);
+  const berthed = g.previewArrival !== null && g.time >= g.previewArrival;
+  const hint = at === piers[1] && berthed ? '船已靠岸，顺着地灯走到栈桥尽头' : note;
+  g.say(`${next ? at.name : `${name}走完了`} · ${hint}`, 4);
 }
 export function strollLabel(g: Game) {
   if (!g.stroll) return '';

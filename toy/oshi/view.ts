@@ -1,10 +1,11 @@
+import { compact, detail, pixelRatio, touch } from './mobile-profile';
 import { signature } from './loadout';
 import { displayWeapon } from './weapon';
 import { signatureFx, thunderFx, stepFlashes, type Flash } from './signature-fx';
 import { fanLabel, fans } from './fans';
 import { isBasement } from './river-ground';
 import { altitude } from './relief';
-import { exitPad } from './district';
+import { ExitBeacon } from './exit-beacon';
 import * as T from 'three';
 import { landingPoint } from './jump';
 import { barAt } from './octave';
@@ -78,30 +79,6 @@ function objectiveMesh(bank: boolean) {
   blob(g, '#ffca66', 4, 4, 0.53, true).position.y = 0.041;
   return g;
 }
-const escapeMat = basic(mint);
-function exit() {
-  const g = new T.Group();
-  ring(g, 3.58, mint).position.y = 0.04;
-  ring(g, 3.45, mint, 0.38).position.y = 0.04;
-  blob(g, mint, 9, 9, 0.44, true).position.y = 0.02;
-  for (let i = 0; i < 8; i++) {
-    const a = (i * pi) / 4;
-    box(g, escapeMat, Math.sin(a) * 3.51, 0.38, Math.cos(a) * 3.51, 0.063, 0.76, 0.063);
-  }
-  const tube = new T.Mesh(
-    new T.CylinderGeometry(3.56, 3.56, 4, 48, 1, true),
-    new T.MeshBasicMaterial({
-      color: mint,
-      transparent: true,
-      opacity: 0.065,
-      side: T.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  tube.position.y = 2;
-  g.add(tube);
-  return g;
-}
 function postBoxes(scene: T.Scene) {
   const teal = std('#20555b');
   const silver = std('#a8bdc4');
@@ -128,7 +105,7 @@ function postBoxes(scene: T.Scene) {
   });
 }
 export class View {
-  renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new T.WebGLRenderer({ antialias: !compact, powerPreference: compact ? 'default' : 'high-performance' });
   room?: Bedroom;
   scene = new T.Scene();
   stage = this.scene;
@@ -159,7 +136,7 @@ export class View {
   sparks = new Sparks(this.scene);
   positions: { x: number; y: number; width: number }[] = [];
   boxes: T.Group[] = [];
-  gates: T.Group[] = [];
+  gates: ExitBeacon[] = [];
   last: Actor | undefined;
   marks = document.getElementById('marks')!;
   labels: HTMLElement[] = [];
@@ -182,10 +159,10 @@ export class View {
     window.addEventListener('resize', () => this.resize());
   }
   resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
     const q = this.game.save.quality;
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, q === 0 ? 0.82 : 1.4, [1060, 1500, 1920][q] / w));
+    this.renderer.setPixelRatio(pixelRatio(w, h, q));
     this.renderer.setSize(w, h);
     this.night.size(this.renderer.domElement.width, this.renderer.domElement.height);
     this.camera.aspect = w / h;
@@ -204,12 +181,7 @@ export class View {
     for (const m of this.boxes) m.removeFromParent();
     for (const m of this.gates) {
       m.removeFromParent();
-      m.traverse((c) => {
-        if (c instanceof T.Mesh) {
-          if (c.material !== escapeMat) c.material.dispose();
-          if (!(c.geometry instanceof T.BoxGeometry)) c.geometry.dispose();
-        }
-      });
+      m.material.dispose();
     }
     this.effects = stepFlashes(this.effects, Infinity);
     const g = this.game;
@@ -227,12 +199,7 @@ export class View {
       return m;
     });
     this.gates = g.doors.map((l) => {
-      const m = exit();
-      const { yaw, scale } = exitPad(l);
-      m.rotation.y = yaw;
-      m.scale.z = scale;
-      m.userData.onSlope = true;
-      m.position.set(l.x, l.y, l.z);
+      const m = new ExitBeacon(l);
       this.stage.add(m);
       return m;
     });
@@ -301,9 +268,10 @@ export class View {
     this.count++;
     if (el.hidden) el.hidden = false;
     if (el.dataset.html !== html) {
-      el.innerHTML = html;
+      const label = touch && html.startsWith('H · ') ? `搭乘 · ${html.slice(4)}` : html;
+      el.innerHTML = label;
       el.dataset.html = html;
-      el.dataset.span = String(html.replace(/<[^>]+>/g, '').replace(/[\u0100-\uffff]/g, '**').length);
+      el.dataset.span = String(label.replace(/<[^>]+>/g, '').replace(/[\u0100-\uffff]/g, '**').length);
     }
     const w = window.innerWidth;
     const hpx = window.innerHeight;
@@ -578,9 +546,11 @@ export class View {
         shot?.roll ?? (g.save.cameraMotion ? g.mob.lean * 0.134 : 0),
         'YXZ',
       );
+      const firstPerson = this.river.visit(g, cam);
       this.fleet.watch(this, cam);
       cam.updateMatrixWorld();
       screen.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      this.gates.forEach((beacon, i) => beacon.update(g, i));
       const choice = downed(g).down;
       g.actors.forEach((a, i) => {
         let b = this.bodies[i];
@@ -620,7 +590,8 @@ export class View {
           this.fleet.enter(this, a, b);
         }
         if (i === 0) {
-          b.root.visible = body;
+          b.root.visible = body && !firstPerson;
+          if (firstPerson) b.shadow.visible = false;
           b.root.rotation.z = p.riding ? g.mob.lean : 0;
           if (b.star) b.star.visible = g.save.dreams > 0;
           return;
@@ -717,7 +688,7 @@ export class View {
           aim ? capBelow(aim) : -1,
           aim ? barAt(aim) : -1,
         );
-      else if (!g.practice) {
+      else if (!g.practice && !g.deckVisit) {
         const station = circuits[g.power];
         this.safe.position.set(vault.x, vault.y, vault.z);
         this.fuse.position.set(station.x, station.y, station.z);
@@ -734,7 +705,10 @@ export class View {
           const here = g.doorHere;
           this.gates.forEach((m, i) => {
             const q = g.doors[i];
-            if (q !== here && (!isBasement(p) || p.y >= -1) && range(q, p) < 82) this.mark(q, 3, `⇡ ${q.name}\u3000${Math.round(range(p, q))} m`, 'gate');
+            if (m.visible && q !== here && (!isBasement(p) || p.y >= -1) && range(q, p) < 82) {
+              const text = `${q.name}\u3000${Math.round(range(p, q))} m`;
+              this.mark(q, 2.35, q === g.rushDoor ? `<b style="color:#ffd078">⇈ ${text}</b>` : `⇡ ${text}`, 'gate');
+            }
           });
           for (const q of passage) if (range(q, p) < 22 && visible(q, p)) this.mark(q, 2.18, q.name, 'gate');
         }
@@ -760,15 +734,15 @@ export class View {
     this.outing.render(this, dt);
     for (let i = this.count; i < this.labels.length; i++) this.labels[i].hidden = true;
     if (g.dream && g.mode !== 'title') {
-      this.renderer.shadowMap.enabled = g.save.quality > 0;
+      this.renderer.shadowMap.enabled = detail(g.save.quality) > 0;
       this.night.render(cam, g, this.stage);
       this.renderer.shadowMap.enabled = false;
     } else {
       this.concealed = this.street.strings(cam.position, g.mode === 'title' ? null : p);
-      this.street.cull(cam.position, g.weather, !!g.outing.role);
-      this.street.ground(g.save.quality, g.time);
+      this.street.cull(cam.position, g.weather, !!g.outing.role, !!g.deckVisit);
+      this.street.ground(detail(g.save.quality), g.time);
       this.street.ringDisplay(g, this.bodies[0]);
-      this.street.fountain(cam.position, g.time, g.save.quality);
+      this.street.fountain(cam.position, g.time, detail(g.save.quality));
       this.river.update(g, (q, y, t, c) => this.mark(q, y, t, c));
       this.night.render(cam, g);
     }

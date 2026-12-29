@@ -1,4 +1,4 @@
-import { exitRadius, holdPrompt, holdStatus, vaultRadius, vaultSeconds } from './hold';
+import { entryRadius, exitRadius, holdPrompt, holdStatus, vaultRadius, vaultSeconds } from './hold';
 import { besidePress } from './lianhua-plan';
 import { startRing, ringState, ringTip, tickRing } from './night-plan';
 import { taste, tastingTip, finishBite } from './tastings';
@@ -19,7 +19,7 @@ import { startPlunge, guidePlunge, landPlunge, plungeReach, plungeDrop } from '.
 import { gravity, jumpButton, leap } from './jump';
 import { Recovery, carry, dropBeside, downed, putDown, selectDown } from './capture';
 import { bulletin, draw, encode, Itinerary, logVisit, streetStarts, Visit } from './itinerary';
-import { quickExit } from './nav';
+import { quickExit, route, streetDistances } from './nav';
 import { isBasement, shore } from './river-ground';
 import { dock, grab, jumpOff, zipState, zipStep } from './zip';
 import { fallen, insideRing, lesson, Practice, spar } from './practice';
@@ -36,7 +36,7 @@ import { album, absorbed, has, multiplier, points, tickAlbum } from './stamps';
 import { arts, Art } from './arts';
 import { outerDoors, districtDoors, bridgeWalkExit, padDistance, doorSeedPoint } from './district';
 import { eastCache } from './east-plan';
-import { sailing, ferryState, dockPrompt, call, onDeck } from './voyage';
+import { atPierPreview, canVisit, previewCrossing, sailing, ferryState, dockPrompt, call, onDeck } from './voyage';
 import { defaults, place, production } from './industry';
 import {
   point,
@@ -186,6 +186,7 @@ export class Game {
   loot: Loot[] = [];
   doors = exits.slice();
   keys = new Set<string>();
+  stick: number | null = null;
   yaw = 0;
   pitch = 0.19;
   lock = -1;
@@ -219,6 +220,55 @@ export class Game {
   }
   extract = 0;
   extractAt = -1;
+  // One consignment per raid. The offer stays at the original door even if
+  // the player changes direction or another cache is opened.
+  express: { origin: Point; door: (typeof exits)[number]; accepted: boolean; ambush: boolean; paid: boolean } | null = null;
+  get carryingCore() {
+    return this.express && this.player.bag >= 45 && !this.unknownCrossing(this.express.door) ? this.express : null;
+  }
+  get rushDoor() {
+    const offer = this.carryingCore;
+    return offer?.accepted ? offer.door : null;
+  }
+  offerDelivery() {
+    if (this.express || this.roaming || this.dream || this.practice || this.tour >= 0 || this.outing.role) return;
+    const doors = this.knownDoors;
+    const distances = streetDistances(this.player, doors);
+    const near = Math.min(...distances);
+    const options = doors.map((door, i) => ({ door, meters: distances[i] }))
+      .filter(o => Number.isFinite(o.meters) && o.meters >= near + 20 && o.meters <= near + 180)
+      .sort((a, b) => a.meters - b.meters);
+    if (!options.length) return;
+    this.express = { origin: point(this.player.x, this.player.z, this.player.y), door: options[0].door, accepted: false, ambush: false, paid: false };
+    this.say('矿芯到手 · N 就近撤离  /  M 加急交货 +25 矿、1 合金', 5);
+  }
+  selectDelivery() {
+    const offer = this.carryingCore;
+    if (!offer || this.extractAt >= 0 || this.boat.boarding) return false;
+    offer.accepted = true;
+    this.focus = offer.door;
+    this.say(`加急交货 · ${offer.door.name} · N 改为就近撤离`, 3);
+    return true;
+  }
+  private beginDelivery() {
+    const offer = this.express!;
+    this.holdSeconds += 3;
+    this.extract = this.holdSeconds;
+    this.alertStreet(this.player, 65);
+    if (offer.ambush) return;
+    offer.ambush = true;
+    // Spawn on the walkable approach, not at a random offset inside a building.
+    const approach = route(offer.door, offer.origin);
+    const q = approach.find(v => range(v, offer.door) >= 10 && range(v, offer.door) < 20);
+    if (!q) return;
+    const a = actor('imp', point(q.x, q.z, q.y), this.actors.length);
+    asFan(a, q.x > 0 ? 'jelly' : 'shark', 85);
+    a.guard = 2;
+    a.alert = 18;
+    a.target = 0;
+    a.goal = point(this.player.x, this.player.z, this.player.y);
+    this.actors.push(a);
+  }
   won = false;
   reason = '';
   earned = 0;
@@ -280,6 +330,8 @@ export class Game {
   parcel = manifest();
   album = album();
   boat = ferryState();
+  previewArrival: number | null = null;
+  deckVisit: { since: number; yaw: number; pitch: number } | null = null;
   intel: Intel[] = [];
   name = title;
   foot = 0;
@@ -599,7 +651,7 @@ export class Game {
   }
   get doorHere() {
     const p = this.player;
-    return this.doors.find((d) => Math.abs(p.x - d.x) < 3.6 && Math.abs(p.z - d.z) < 3.6 && padDistance(p, d) < 3.6);
+    return this.doors.find((d) => Math.abs(p.x - d.x) < entryRadius && Math.abs(p.z - d.z) < entryRadius && padDistance(p, d) < entryRadius);
   }
   navigateExit() {
     if (this.dream || this.practice) return;
@@ -608,6 +660,10 @@ export class Game {
       this.focus = null;
       this.say('已清除导航', 1.5);
       return;
+    }
+    if (this.express?.accepted && this.extractAt < 0) {
+      this.express.accepted = false;
+      this.focus = null;
     }
     const next = this.markedDoor ? null : quickExit(this.player, this.knownDoors);
     this.focus = next;
@@ -618,8 +674,24 @@ export class Game {
     const p = this.player;
     if (this.mode !== 'raid') return;
     if (this.outing.bond !== 'free') return;
+    if (this.deckVisit) {
+      if (code === 'KeyE') {
+        this.yaw = this.deckVisit.yaw;
+        this.pitch = this.deckVisit.pitch;
+        this.deckVisit = null;
+      }
+      return;
+    }
     if (this.roaming && code === 'KeyE') {
-      if (!startRing(this)) taste(this);
+      if (canVisit(this)) {
+        this.deckVisit = { since: this.time, yaw: this.yaw, pitch: this.pitch };
+        this.pitch = 0;
+        this.focus = null;
+        this.stroll = null;
+        p.pace = 0;
+      } else if (previewCrossing(this)) {
+        this.say('客船正在驶来，去栈桥尽头看靠岸吧', 3);
+      } else if (!startRing(this)) taste(this);
       return;
     }
     if (this.roaming && code === 'KeyN') return this.navigateExit();
@@ -737,6 +809,7 @@ export class Game {
   }
   input() {
     if (this.outing.bond === 'ride') return null;
+    if (this.stick !== null) return this.yaw + this.stick;
     const z = +this.keys.has('KeyW') - +this.keys.has('KeyS');
     const x = +this.keys.has('KeyD') - +this.keys.has('KeyA');
     return x || z ? this.yaw + Math.atan2(x, z) : null;
@@ -887,6 +960,9 @@ export class Game {
     if (canCall(this)) return '拨打电话';
     const outing = outingPrompt(this);
     if (outing) return outing;
+    if (this.deckVisit) return '回到码头';
+    if (canVisit(this)) return '登船夜游';
+    if (atPierPreview(this)) return '呼叫水上巴士靠岸';
     if (this.roaming) return besidePress(this) ? '印一张柳州版画' : ringTip(this) || tastingTip(this);
     const hold = holdStatus(this);
     if (hold) {
@@ -914,7 +990,7 @@ export class Game {
     if (ready(this)) return '领取夜运补给 · 65 矿石 / 2 合金';
     if (power) return '接通百货电源 · 开启天台金库';
     if (safe) return this.powered ? '开启金库 · 警报 8 秒' : `未通电 · 导航到${circuits[this.power].name}`;
-    if (door && this.extractAt < 0) return `呼叫撤离 · ${door.name}`;
+    if (door && this.extractAt < 0) return door === this.rushDoor ? '加急交货 · 追兵来袭 · 多守 3 秒' : `呼叫撤离 · ${door.name}`;
     if (shop) return `${shop.name} · ${shop.bonus}`;
     if (loot) {
       const bonus = this.lootBonus(loot);
@@ -963,6 +1039,7 @@ export class Game {
       }
       noise(this, a, 8, a.id);
       this.say(text, 1.2);
+      if (first && l.kind === 3) this.offerDelivery();
       const reward = first && l.kind === 2 && gilded(this.held);
       this.fx(a, reward ? 'jackpot' : 'pick', reward ? `双效 · ${text}` : text, l.kind === 2 ? gloss(this.held) : '#97ffee');
     }
@@ -1025,6 +1102,7 @@ export class Game {
       this.alertStreet(p, installed(this.save, 4) ? 15 : 38);
       this.extractAt = this.doors.indexOf(door);
       this.extract = this.beginHold();
+      if (door === this.rushDoor) this.beginDelivery();
       this.fx(p, 'alarm');
       this.say('撤离信号已发送 · 留在绿圈内');
     } else if (shop) {
@@ -1403,6 +1481,9 @@ export class Game {
     this.msgLife -= dt;
     this.shake = Math.max(0, this.shake - 1.1 * dt);
     this.expiry -= dt;
+    // Keep the visitor's return point on dry ground. Only the sightseeing
+    // camera travels over the river, never the extraction/nav actor.
+    if (this.deckVisit) return;
     if (this.practice && spar(this, dt)) return;
     if (!this.roaming && !this.practice && this.remaining <= 0) {
       this.finish(false, this.dream ? '闹钟响了' : '错过末班车');
@@ -1617,7 +1698,14 @@ export class Game {
         this.extractAt = -1;
         this.extract = 0;
         this.say('离开绿圈 · 撤离中断');
-      } else if (this.extract <= 0) this.finish(true, '成功撤离');
+      } else if (this.extract <= 0) {
+        if (this.express && this.doors[this.extractAt] === this.rushDoor && !this.express.paid) {
+          this.express.paid = true;
+          p.bag += 25;
+          this.bonus++;
+        }
+        this.finish(true, '成功撤离');
+      }
     }
   }
 }

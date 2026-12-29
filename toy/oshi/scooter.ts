@@ -1,3 +1,4 @@
+import { detail } from './mobile-profile';
 import { datum } from './relief';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons';
@@ -122,7 +123,7 @@ export class Bikes {
         this.beam.visible = true;
         const probe = road(pos.x + 3.14 * x, pos.z + 3.14 * z, pos.y - 3.14 * Math.tan(pitch));
         this.beam.position.set(pos.x + 3.14 * x, probe + 0.049, pos.z + 3.14 * z);
-        this.lamp.intensity = g.save.quality ? 6 : 0;
+        this.lamp.intensity = detail(g.save.quality) ? 6 : 0;
         this.lamp.position.set(pos.x + x * 1.6, pos.y + 1.02, pos.z + z * 1.6);
       } else if (v.power > 0 && g.mob.index < 0 && r < 14 && visible(g.player, v)) mark(v, 1.57, 'H · 小电驴', 'scoot');
     });

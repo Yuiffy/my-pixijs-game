@@ -53,7 +53,7 @@ async function run() {
           wire: entries.reduce((n, e) => n + e.transferSize, 0),
           bytes: entries.reduce((n, e) => n + e.decodedBodySize, 0),
           models: entries.filter((e) => e.name.endsWith('.glb')).length,
-          audio: entries.filter((e) => e.name.endsWith('.mp3')).length,
+          audio: entries.filter((e) => e.name.includes('/assets/phone/')).length,
         };
       });
       console.log(name, JSON.stringify(report));
@@ -146,13 +146,13 @@ async function run() {
     await page.click('#launch');
     const raid = await scene('raid', 'webRaid');
     assert(raid.decoded >= 7 && raid.decoded < 15);
-    assert.equal(await page.evaluate(() => JSON.parse(window.render_game_to_text()).player.ration),3);
+    assert.equal(await page.evaluate(() => JSON.parse(window.render_game_to_text()).player.ration), 3);
     assert(await page.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('/storefront48.'))));
     await page.keyboard.press('m');
     await page.click('[data-explore]');
     await page.click('button[data-layer="3"]');
-    await scene('map','webShops48');
-    assert.equal(await page.locator('.shopRow').count(),5);
+    await scene('map', 'webShops48');
+    assert.equal(await page.locator('.shopRow').count(), 5);
     assert((await page.locator('#atlas .mapPins title').allTextContents()).includes('看看书店'));
     await page.goto(url);
     await page.click('#dream');

@@ -1,3 +1,4 @@
+import { resource } from './resources';
 import { pantryStyle } from './pantry-style';
 import { headshot } from './models';
 import { dishes, favourites, reheat, specialty, validMeal } from './provisions';
@@ -5,14 +6,13 @@ import type { Save, Role } from './game';
 import { names } from './entity';
 import type { House } from './house';
 
-declare const assets: Record<string, string>;
 export function initMeals() {
   const style = document.createElement('style');
   style.textContent = pantryStyle;
   document.head.appendChild(style);
 }
 export function applyFoodSheet(el: HTMLElement) {
-  if (!el.style.getPropertyValue('--food')) el.style.setProperty('--food', `url("${assets['menu48.png']}")`);
+  if (!el.style.getPropertyValue('--food')) el.style.setProperty('--food', `url("${resource('menu48.png')}")`);
 }
 const mood = ['急救', '烘焙', '汤锅', '粉店', '茶饮', '外卖', '外卖', '主食', '冰柜'];
 const voices = ['', '岁己、瑞娅', '栞栞', '七海', '岁己', '岁己', '岁己', '岁己', ''];

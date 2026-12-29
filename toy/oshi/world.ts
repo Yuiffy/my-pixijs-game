@@ -2,6 +2,7 @@ import { fqMall, fqStairs } from './fq-plan';
 import { inPress } from './lianhua-plan';
 import { tastingFixtures } from './tastings';
 import { gardenZone, inGarden, bridgeAt, gardenTrace } from './garden-plan';
+import { westArch } from './market-plan';
 import { jiefang, starWalk, sidestreets, onRoad, marketWest, marketFork, marketWay } from './avenues';
 import { northZone } from './north-plan';
 import { easternZone, gateX, gateZ } from './east-plan';
@@ -477,6 +478,7 @@ export function zone(p: Point) {
   ) return p.y > 3 ? '五星环廊' : '五星街';
   if (p.x < -93 && p.z >= -3 && p.z <= 89 && p.y < 2.71) {
     if (p.x < -106 && Math.abs(p.z) <= 3.18) return '中山西路';
+    if (Math.abs(p.x - westArch.x) < westArch.pier && Math.abs(p.z - westArch.z) < 4) return '曙光西街牌坊';
     if (onRoad(marketWest, p.x, p.z, 1.06)) return marketWest.name;
     if (p.z < 43 && (onRoad(marketWay, p.x, p.z, 1.61) || onRoad(marketFork, p.x, p.z, 1.82))) return marketWay.name;
     if (p.z >= 39.1 && p.z < 48.1 && p.x <= -116 && p.x >= -125.5) return '螺神巷 · 螺之神韵';

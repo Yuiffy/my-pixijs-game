@@ -68,14 +68,16 @@ serial([false, true], (legacy) => {
           await step(Math.hypot(dx, dz) < 4 ? 75 : 145);
           await tick(n - 1);
         }
-        await tick(100);
+        await tick(rush ? 300 : 100);
         await page.keyboard.up('w');
         await page.keyboard.up('Shift');
         await step(100);
         assert(until(await state()));
       }
 
-      const tag = legacy ? 'return50Old' : 'return50New';
+      const rush = process.argv.includes('--express');
+      const loss = process.argv.includes('--loss');
+      const tag = (rush ? 'rush55' : loss ? 'loss55' : 'return55') + (legacy ? 'Old' : 'New');
       const code = legacy ? 'WX-0000006-E13WU1S0M' : 'WX-0000006-0000014';
       const spawn = legacy ? '青云菜市' : '风情港内街';
       if (legacy) {
@@ -125,38 +127,66 @@ serial([false, true], (legacy) => {
       await press('e');
       await step(200);
       assert.equal((await state()).player.bag, 45);
-      await eat(1, '冰豆花');
-      await press('n');
-      await step(180);
-      assert.equal((await state()).focus.name, '中山中路西段');
-      assert.match(await text('mission'), /绿圈.*撤离/);
-      await press('n');
-      await step(160);
-      assert.equal((await state()).focus, null);
-      assert((await text('mission')).includes(start.objective.name));
-      await press('n');
-      await step(180);
-      await walk((s) => s.prompt.includes('呼叫撤离'));
-      await press('e');
-      await step(700);
-      assert.match(await text('prompt'), /守住撤离点/);
-      assert.match(await text('mission'), /绿圈.*45 矿石/);
-      assert.match(await text('center'), /中山中路西段.*撤离中/);
-      await snap(`${tag}Hold`);
-      await step(6200);
+      if (rush) {
+        await press('m');
+        await snap(`${tag}Choice`);
+        await click('[data-delivery]');
+        await step(180);
+        const dest = (await state()).focus;
+        console.log('Destination', dest);
+        assert(dest && dest.name !== '中山中路西段');
+        await walk((s) => s.prompt.includes('加急交货'));
+        await press('e');
+        await step(400);
+        assert.match(await text('prompt'), /守住撤离点.*8/);
+        await snap(`${tag}Hold`);
+        await step(9100);
+      } else if (loss) {
+        await press('Escape');
+        await click('#retire');
+        await click('#retire');
+      } else {
+        await eat(1, '冰豆花');
+        await press('n');
+        await step(180);
+        assert.equal((await state()).focus.name, '中山中路西段');
+        assert.match(await text('mission'), /绿圈.*撤离/);
+        await press('n');
+        await step(160);
+        assert.equal((await state()).focus, null);
+        assert((await text('mission')).includes(start.objective.name));
+        await press('n');
+        await step(180);
+        await walk((s) => s.prompt.includes('呼叫撤离'));
+        await press('e');
+        await step(700);
+        assert.match(await text('prompt'), /守住撤离点/);
+        assert.match(await text('mission'), /绿圈.*45 矿石/);
+        assert.match(await text('center'), /中山中路西段.*撤离中/);
+        await snap(`${tag}Hold`);
+        await step(6200);
+      }
       const end = await state();
       assert.equal(end.mode, 'result');
-      assert.equal(end.reason, '成功撤离');
       const receipt = await text('overlay');
-      assert(receipt.includes('45 矿石已入库。'));
-      assert.equal(receipt.includes('回出租屋按 B 看库存，选「战备」换补给。'), !legacy);
+      const carried = loss ? 0 : rush ? 70 : 45;
+      if (loss) {
+        assert(receipt.includes('遗失 45 矿石。已入库的矿石不受影响。'));
+      } else {
+        assert.equal(end.reason, '成功撤离');
+        if (rush) {
+          assert(receipt.includes('70 矿石、1 合金已入库。'), receipt);
+          assert(receipt.includes('已含加急奖励'));
+        } else assert(receipt.includes('45 矿石已入库。'));
+      }
+      assert.equal(receipt.includes('回出租屋按 B 看库存，选「战备」换补给。'), !legacy && !loss && !rush);
       assert(!receipt.includes('首位住客会自动开始采矿'));
       const { bank } = end.save;
       const income = end.save.produced - initial.produced;
-      assert.equal(bank, initial.bank + 45 + income);
-      assert.equal(end.save.wins, initial.wins + 1);
+      assert.equal(bank, initial.bank + carried + income);
+      assert.equal(end.save.wins, initial.wins + Number(!loss));
       assert.equal(end.save.history[0].code, code);
-      assert.equal(end.save.history[0].ore, 45);
+      assert.equal(end.save.history[0].ore, carried);
       assert.equal((await saved()).bank, bank);
       await snap(`${tag}Result`);
 
@@ -170,6 +200,13 @@ serial([false, true], (legacy) => {
       assert.equal(home.bank, bank + home.produced - end.save.produced);
       assert.match(await text('pantry'), /蛋挞/);
       await snap(`${tag}Home`);
+      if (rush) {
+        await click('[data-tab="0"]');
+        await click('[data-buy="gear"]');
+        await snap(`${tag}Gear`);
+        assert.match(await text('overlay'), /下次出击生命 \+9/);
+        assert.equal((await saved()).level, 1);
+      }
       await click('#launch');
       await step(360);
       const again = await state();
@@ -177,17 +214,25 @@ serial([false, true], (legacy) => {
       assert.deepEqual(again.tasted, []);
       assert.equal(again.player.bag, 0);
       assert.equal(again.player.ration, 1);
-      assert.equal(again.save.bank, bank + again.save.produced - end.save.produced);
+      assert.equal(again.player.max, start.player.max + (rush ? 9 : 0));
+      assert.equal(again.save.bank, bank - (rush ? 50 : 0) + again.save.produced - end.save.produced);
       assert.equal(again.save.runs, initial.runs + 2);
       await snap(`${tag}Again`);
 
+      if (rush) {
+        await press('Escape');
+        await click('#retire');
+        await click('#retire');
+        assert.equal((await state()).mode, 'result');
+        assert.match(await text('overlay'), /没有损失矿石/);
+      }
       await page.reload();
       await page.waitForSelector('#routes');
       const reload = (await state()).save;
       assert.equal(reload.bank, again.save.bank);
       assert.equal(reload.ration, 1);
       assert.deepEqual(reload.owned, initial.owned);
-      if (legacy) assert.equal(reload.history[1].code, older.history[0].code);
+      if (legacy) assert.equal(reload.history[rush ? 2 : 1].code, older.history[0].code);
       await click('#routes');
       await page.fill('#routeInput', code);
       assert((await text('routeMsg')).includes(spawn));
@@ -199,7 +244,39 @@ serial([false, true], (legacy) => {
       assert.deepEqual(replay.doors, start.doors);
       assert.deepEqual(replay.objective, start.objective);
       assert.deepEqual(replay.loot, start.loot);
-      console.log('Ledger', tag, spawn, code, { carried: 45, income, bank, seconds: end.time });
+      if (rush && !legacy) {
+        await press('Escape');
+        await click('#retire');
+        await click('#retire');
+        await click('#title');
+        await click('#routes');
+        await page.fill('#routeInput', 'WX-0000007-0000015');
+        await click('#customStart');
+        await step(450);
+        assert.equal(await text('area'), '东街口');
+        await walk((s) => s.prompt.includes('稀有矿芯'), { x: 21, z: 6 });
+        await press('e');
+        await step(200);
+        assert.equal((await state()).player.bag, 45);
+        await press('m');
+        await snap('east55Choice');
+        await click('[data-delivery]');
+        await step(200);
+        assert((await state()).focus);
+        await press('n');
+        await step(200);
+        await walk((s) => s.prompt.includes('呼叫撤离'));
+        await press('e');
+        await step(6400);
+        const ordinary = await state();
+        assert.equal(ordinary.reason, '成功撤离');
+        assert.equal(ordinary.save.history[0].ore, 45);
+        await snap('east55Result');
+        await click('#base');
+        await step(700);
+        assert.equal((await state()).mode, 'house');
+      }
+      console.log('Ledger', tag, spawn, code, { carried, income, bank, seconds: end.time });
     },
     file,
     1366,

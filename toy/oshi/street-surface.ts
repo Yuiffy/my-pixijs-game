@@ -1,6 +1,9 @@
 import * as T from 'three';
 import {
   type Corner,
+  marketWay,
+  marketFork,
+  marketWest,
   eastLane,
   jiefang,
   riversidePass,
@@ -50,35 +53,13 @@ export function streetSurface() {
       c.strokeStyle = ink;
       c.stroke(p);
     };
-    // The town gate forecourt is paved in large, muted stone slabs.
-    // Give the ramp a separate set of joints parallel to the river.
+    // The ground shader cuts the joints and runoff channels in metres.
+    // Large painted joints on this mask blur to the width of a curb.
     c.save();
     const court = new Path2D('M165 55H209.4V71.22L168 101.03H165Z');
     c.clip(court);
-    c.fillStyle = '#525459';
+    c.fillStyle = '#747371';
     c.fillRect(164, 54, 48, 48);
-    for (let j = 0; j < 42; j++) {
-      for (let i = 0; i < 25; i++) {
-        const shade = ['#787673', '#7b7974', '#7a7a77', '#737570', '#797979'][(j * 37 + i * 11 + ((i * j) % 13)) % 5];
-        c.fillStyle = shade;
-        c.fillRect(163.9 + i * 1.98 + (j % 2) * 0.99, 54.42 + j * 1.19, 1.85, 1.073);
-      }
-    }
-    for (const s of [-1, 1]) {
-      const x = 190 + s * 3.67;
-      c.fillStyle = '#494a4a';
-      c.fillRect(x - 0.37, 59.5, 0.74, 33.3);
-      c.fillStyle = '#a69e87';
-      c.fillRect(x - 0.09, 59.5, 0.18, 33.3);
-    }
-    c.setLineDash([]);
-    for (let i = 0; i < 21; i++) {
-      const z = 107.53 + i * 0.312;
-      const strip = new Path2D();
-      strip.moveTo(165, z - 15 * 0.72);
-      strip.lineTo(212, z - 62 * 0.72);
-      run(strip, 0.231, i % 6 === 0 ? '#a3967b' : '#65615b');
-    }
     c.restore();
     const lane = path(eastLane);
     run(lane, 4.06, '#574f45');
@@ -86,6 +67,16 @@ export function streetSurface() {
     run(lane, 3.29, '#2b3136');
     run(lane, 3.05, '#706a65', [0.56, 0.04]);
     run(lane, 0.145, '#534a44');
+    // Rain-dark asphalt, a segmented stone walk and slot drains. Paint on
+    // the terrain mask so the kerb follows the change in grade at the hall.
+    const bazaar = [marketWest, marketFork, marketWay];
+    for (const road of bazaar) {
+      const l = path(road);
+      run(l, road.width + 4.86, '#4e4c46');
+      run(l, road.width + 4.65, '#877e70', [1.04, 0.064]);
+      run(l, road.width + 3.61, '#66645c');
+      run(l, road.width + 3.48, '#999080', [0.88, 0.067]);
+    }
     const roads = [...sidestreets, ...avenues];
     const paths = roads.map(path);
     // Slab gutters and concrete kerbs. Stroke the outlines before the
@@ -110,6 +101,50 @@ export function streetSurface() {
       along(wenhuiRd, side * 2.84, 0.105, pale, [2.41, 3.2]);
       along(luochi, side * 2.92, 0.11, '#644532', [1.1, 0.2]);
     }
+    c.save();
+    c.beginPath();
+    for (const [l, z, width, d] of [
+      [-149, 9, 9, 12.6], [-149, 27.1, 9, 12.4], [-133, 49.7, 7, 28.3],
+      [-115.61, 9, 5.8, 12.5], [-114.74, 30.04, 8.52, 10.63],
+      [-121.98, 50.97, 14, 28.02], [-142.11, 21.19, 10.98, 5.75],
+    ]) c.rect(l, z, width, d);
+    c.clip();
+    for (const road of bazaar) {
+      for (const e of [-1, 1]) {
+        const d = e * (road.width * 0.5 - 0.181);
+        along(road, d, 0.297, '#262b30');
+        along(road, d, 0.22, '#777974', [0.68, 5.1]);
+        along(road, d, 0.103, '#262b30', [0.064, 0.089]);
+        along(road, e * (road.width * 0.5 + 0.27), 0.189, '#948c79', [1.131, 0.104]);
+      }
+    }
+    c.restore();
+    // Both lifts of the cart path stop well short of the fair and the
+    // subway entrances. The arch frames paving, not a second named road.
+    const alley = new Path2D('M-128 4.19V23.95');
+    run(alley, 5.94, '#5f5b52');
+    run(alley, 5.6, '#a28d72', [0.84, 0.096]);
+    run(alley, 4.81, '#49474c');
+    run(alley, 4.62, '#777269', [0.63, 0.062]);
+    run(alley, 1.27, '#484b49');
+    run(alley, 1.115, '#998b70', [0.74, 0.088]);
+    c.save();
+    c.fillStyle = '#3a424a';
+    c.fillRect(-123.81, 52, 17.62, 26);
+    for (let i = 0; i < 26; i++) {
+      c.fillStyle = i % 3 ? '#847668' : '#897e6e';
+      c.fillRect(-123.81, 52 + i, 17.62, 0.919);
+    }
+    for (const s of [-1, 1]) {
+      const x = -115 + s * 2.42;
+      c.fillStyle = '#343739';
+      c.fillRect(x - 0.182, 52, 0.36, 26);
+      c.fillStyle = '#b29a68';
+      c.fillRect(x + s * 0.203 - 0.06, 52, 0.12, 26);
+      c.fillStyle = '#75726c';
+      for (let j = 0; j < 125; j++) c.fillRect(x - 0.159, 52 + j * 0.208, 0.295, 0.095);
+    }
+    c.restore();
     function at(x: number, z: number, yaw: number, body: () => void) {
       c.save();
       c.translate(x, z);
@@ -188,7 +223,7 @@ export function streetSurface() {
     cross(119.52, 77.81, 4.85, Math.PI / 2);
     cross(80.2, 85.62, 4.64, -0.112);
     cross(190.5, 45.93, 4.63, 0.27);
-    cross(200.15, 82.31, 4.73, -0.622);
+    cross(198.73, 84.17, 4.73, -0.44);
     cross(91.8, 116.8, 4.84);
     cross(219.92, -28.22, 6.31, -0.02);
     cross(228.47, -35.5, 10.69, Math.PI / 2);
@@ -241,6 +276,12 @@ export function streetSurface() {
       along(street, street.width / 2 + 0.34, 0.095, '#625947', [0.9, 0.28]);
     }
     for (const [x, z, yaw] of [
+      [-112.65, 11.8, -0.4],
+      [-111.44, 27.3, 0.16],
+      [-110.71, 36.8, -0.1],
+      [-118.54, 26.41, -1.13],
+      [-144.94, 24.3, -1.18],
+      [-130.55, 57.16, -0.734],
       [93.5, -22.4, -0.05],
       [135.2, -23.8, -0.01],
       [129.8, 82.05, -0.055],

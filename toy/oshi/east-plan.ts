@@ -85,9 +85,24 @@ for (const [x, z] of [
   [235.64, 5.5],
   [222.17, 13.48],
   [235.67, 21.65],
-  [198.75, 75.5],
+  [180.44, 81.61],
 ]) tree(x, z);
 
+// Gaps in these planted bands connect the stairs to the river road.
+export const gateBeds = [
+  [158.1, 161.4, 107.43, 113.25],
+  [168.88, 173.52, 107.4, 113.23],
+  [180.87, 182.74, 107.88, 113.46],
+  [196.28, 200.57, 107.58, 113.59],
+  [208.58, 211.68, 107.68, 113.72],
+];
+for (const [, right, top, foot] of gateBeds) {
+  const x = right - 0.125;
+  for (const r of [top, foot]) {
+    const z = bankZ(x, r);
+    block(x - 0.146, z - 0.146, x + 0.146, z + 0.146, 0.93, 'fixture');
+  }
+}
 // Low interpretive stone and clipped hedge west of the arch.
 block(176.14, 66.33, 179.46, 67.45, 1.48, 'fixture');
 block(172.91, 65.05, 183.2, 66.28, 0.716, 'fixture');
@@ -112,6 +127,7 @@ for (const z of [9.1, 19.11]) for (const [x, u] of [
 block(160, 15, 162, 16.4, 1.1, 'vent', 4.5);
 block(168.5, 11, 170.5, 12.4, 1.1, 'vent', 4.5);
 
+const firstGateFlight = easternStairs.length;
 // Dongmen, facing the river. Two independent stairs, arch and side alleys.
 {
   const x = gateX;
@@ -134,6 +150,7 @@ block(168.5, 11, 170.5, 12.4, 1.1, 'vent', 4.5);
   ramp(x - 18, z - 16.5, 0, 1, 5);
   ramp(x + 14.5, z + 16.5, 0, -1, 5);
 }
+export const gateFlights = easternStairs.slice(firstGateFlight);
 export const eastLamps = [
   [109, -16],
   [158, 31],

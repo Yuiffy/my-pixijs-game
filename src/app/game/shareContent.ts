@@ -1,7 +1,7 @@
 export const gameShareContent: Record<string, { title: string; description: string }> = {
   '/game/oshi': {
-    title: '猛攻我推 · 柳州五星街',
-    description: '从楼顶滑到街巷，搜集物资、弹反追兵，赶在撤离点关闭前带着战利品回家。',
+    title: '猛攻我推 · 麻袋套回家',
+    description: '在柳州地图上搜物资、甩开追兵，背着我推坐船撤离。回家一起做饭、看电影。',
   },
   '/game/suirun': {
     title: '岁己大冒险 · 少了一块！',

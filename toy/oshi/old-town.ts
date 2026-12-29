@@ -1,3 +1,4 @@
+import { terraces } from './gate-bank';
 import * as T from 'three';
 import { basic, paint, std, sign, texture } from './materials';
 import { random, type Solid } from './world';
@@ -225,9 +226,10 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
   const tile = new T.MeshStandardMaterial({
     map: texture('concrete_floor_02_diff_1k.jpg'),
     roughness: 0.78,
-    color: '#ab9885',
+    color: '#aaa7a1',
   });
-  const rnd = random(1904);
+  const eastRow = random(1904);
+  const westRow = random(1217);
   function plate(x: number, z: number, h: number, yaw: number, text: string, color = '#20564f', w = 4.6) {
     const mat = basic('#fff', sign(text, '#fff8d9', color, 640, 128));
     const dx = Math.sin(yaw);
@@ -245,19 +247,22 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
   // Their tops sit less than 8 cm above the smooth walking surface so
   // they cannot mask the edge of an enemy's ground warning.
   const treadCount = 24;
-  for (let j = 0; j < treadCount; j++) {
-    const step = new T.BoxGeometry(26.1, 0.09, 6.5 / treadCount);
-    const { position: p, uv, normal: n } = step.attributes;
-    for (let i = 0; i < p.count; i++) {
-      const x = 195.76 + p.getX(i);
-      const v = p.getZ(i);
-      const z = bankZ(x, 107.5 + ((j + 0.5) * 6.5) / treadCount + v);
-      const h = p.getY(i) - 0.042 + v * (3.55 / 6.5);
-      p.setXYZ(i, x, h, z);
-      uv.setXY(i, x / 3.47, (n.getY(i) ? z : h) / 3.47);
+  terraces(cube, quad, pool, put);
+  for (const [start, end] of [[161.4, 165.28], [173.52, 180.87], [182.74, 196.28]]) {
+    for (let j = 0; j < treadCount; j++) {
+      const step = new T.BoxGeometry(end - start, 0.169, 6.5 / treadCount);
+      const { position: p, uv, normal: n } = step.attributes;
+      for (let i = 0; i < p.count; i++) {
+        const x = (start + end) * 0.5 + p.getX(i);
+        const v = p.getZ(i);
+        const z = bankZ(x, 107.5 + ((j + 0.5) * 6.5) / treadCount + v);
+        const h = p.getY(i) - 0.078 + v * (3.55 / 6.5);
+        p.setXYZ(i, x, h, z);
+        uv.setXY(i, x / 3.47, (n.getY(i) ? z : h) / 3.47);
+      }
+      step.computeVertexNormals();
+      put(step, j % 8 === 0 ? grey : tile);
     }
-    step.computeVertexNormals();
-    put(step, j % 8 === 0 ? grey : tile);
   }
   // Stone bollards frame the mouth of the gate. The ground shader carries the inlays.
   for (const dx of [-1, 1]) {
@@ -284,7 +289,12 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     pool(u, 0.03, z, 7, 7, '#dc8a40');
   }
   return ({ x, z, w, d, h, type }: Solid) => {
-    if (type !== 'oldRow') return false;
+    const west = type === 'westRow';
+    if (!west && type !== 'oldRow') return false;
+    const rnd = west ? westRow : eastRow;
+    // A continuous stepped terrace at the western city limit. Only the
+    // shopfront faces the street there. Keep the enclosed seams unlit.
+    const edge = west && x < -150;
     cube(grey, x, h / 2, z, w, h, d);
     const stories = h < 8 ? 1 : h < 11 ? 2 : 3;
     const step = (h - 3.93) / stories;
@@ -299,6 +309,7 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     }
     cube(grey, x, h + 0.33 + d * 0.106, z, w + 1.14, 0.3, 0.24);
     for (let f = 0; f < 4; f++) {
+      if (edge && f !== 1) continue;
       const angle = f * (pi / 2);
       const dx = Math.round(Math.sin(angle));
       const dz = Math.round(Math.cos(angle));
@@ -357,6 +368,8 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
         bar(trim, column, h * 0.5, 0.063, 0.2, h, 0.28);
         bar(grey, column, 0.31, 0.105, 0.33, 0.62, 0.34);
         bar(brass, column, 3.82, 0.165, 0.41, 0.31, 0.39);
+        // Don't put low awnings or lanterns inside the fruit umbrellas.
+        if (west && !edge && (f === 0 || f === 3 || (f === 2 && z > 20))) continue;
         if (!home && i % 2 === 0) {
           const m = awning[(style + f) % 3];
           const b = new T.BoxGeometry(span - 0.14, 0.13, 1.14);
@@ -370,7 +383,7 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
           bar(warm, u, 2.86, 1.1, 0.057, 0.26, 0.057);
         }
       }
-      if (width > 12 && f % 2 === 0) {
+      if (width > 12 && (edge || f % 2 === 0)) {
         bar(bone, 0, h + 0.35, 0.04, 5.3, 0.76, 0.23);
         bar(trim, 0, h + 0.83, 0.05, 3.79, 0.42, 0.23);
         bar(bone, 0, h + 1.1, 0.05, 2.82, 0.24, 0.31);

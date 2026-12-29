@@ -43,3 +43,7 @@ src/components/autoChessGame/ai/chromeUnitValues.json text eol=crlf
 # URLs in this exported game include a content digest. Keep the served bytes stable.
 public/games/extra-seat-echo/play.html text eol=lf
 public/games/extra-seat-echo/esa-assets/** -text
+
+# Match content-hashed Oshi styles on Windows and the static host.
+public/games/oshi/assets/runtime/*.css text eol=lf
+public/games/oshi/assets/phone/*.bin binary

@@ -1,3 +1,8 @@
+import { dryingRacks } from './market-drying';
+import { counters } from './market-plan';
+import { marketMurals } from './market-murals';
+import { counterFood } from './market-counter';
+import { shuguang } from './shuguang';
 import { morningMarket } from './morning-market';
 import * as T from 'three';
 import type { mall } from './mall';
@@ -6,6 +11,7 @@ import { random, type Solid } from './world';
 
 const pi = Math.PI;
 export function market(...[cube, quad, pool, put]: Parameters<typeof mall>) {
+  shuguang(cube, quad, pool, put);
   const iron = std('#27413b');
   const rust = std('#843027');
   const pine = std('#bf8552');
@@ -31,7 +37,7 @@ export function market(...[cube, quad, pool, put]: Parameters<typeof mall>) {
   });
   rug.wrapS = T.RepeatWrapping;
   rug.wrapT = T.RepeatWrapping;
-  const tiles = new T.MeshStandardMaterial({ map: rug, roughness: 0.66 });
+  const tiles = new T.MeshStandardMaterial({ map: rug, roughness: 0.78 });
   const signboard = basic(
     '#ffe6bd',
     paint(1024, 208, (c, w, h) => {
@@ -66,19 +72,41 @@ export function market(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     }),
   );
   const tint = std('#99543c');
-  const names = [
-    '五色糯米饭',
-    '熟食烧卤',
-    '酸嘢',
-    '五彩木薯羹',
-    '水油堆',
-    '鸭脚煲',
-    '鲜肉卷粉',
-    '马蹄糕',
-    '凉拌牛杂',
-    '粉饺',
-  ];
-  const stallSigns = names.map((t, i) => basic('#fff', sign(t, '#ffefbb', ['#8e2a16', '#056357', '#934724', '#273c56'][i % 4], 512, 128)),);
+  marketMurals(cube, quad);
+  counterFood(cube, put);
+  // Shared enamel board. A small seal stays readable up close without
+  // adding another bright point to the wet-floor reflection.
+  const stallSigns = basic(
+    '#ffffff',
+    paint(1024, 640, (c) => {
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      for (const [i, { name }] of counters.entries()) {
+        c.save();
+        c.translate((i % 2) * 512, Math.floor(i / 2) * 128);
+        const bg = ['#73271e', '#154b49', '#803c20', '#21394a'][i % 4];
+        c.fillStyle = bg;
+        c.fillRect(0, 0, 512, 128);
+        c.strokeStyle = '#d3a265';
+        c.lineWidth = 3;
+        c.strokeRect(9, 10, 494, 108);
+        c.strokeRect(15, 16, 482, 96);
+        c.fillStyle = '#e8b779';
+        c.beginPath();
+        c.arc(63, 64, 31, 0, pi * 2);
+        c.fill();
+        c.fillStyle = bg;
+        c.font = 'bold 39px Georgia,serif';
+        c.fillText(String(i + 1).padStart(2, '0'), 63, 65);
+        c.fillStyle = '#f6dfb1';
+        c.font = '900 72px KaiTi,STKaiti,"Microsoft YaHei",sans-serif';
+        const step = Math.min(97, 375 / name.length);
+        for (let j = 0; j < name.length; ++j) c.fillText(name[j], 293 + (j - (name.length - 1) / 2) * step, 66);
+        c.restore();
+      }
+    }),
+  );
+  const label = (i: number, x: number, y: number, z: number, w: number, h: number, yaw: number) => quad(stallSigns, x, y, z, w, h, yaw, 0.496, 0.194, (i % 2) * 0.5 + 0.002, (4 - Math.floor(i / 2)) * 0.2 + 0.003);
   for (const side of [-1, 1]) {
     const z = 65 + side * 13;
     const rot = side === 1 ? 0 : pi;
@@ -95,36 +123,31 @@ export function market(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     }
     pool(-115, 0.027, z, 17, 9, '#ff702c');
   }
-  for (const x of [-121, -109]) {
-    for (let z = 55; z <= 75; z += 5) {
-      const i = (z - 55) / 5 + (x === -109 ? 5 : 0);
-      const a = x === -121 ? pi / 2 : -pi / 2;
-      const e = x === -121 ? 1 : -1;
-      cube(i % 2 ? bottle : rust, x, 0.44, z, 3.1, 0.87, 1.88);
-      cube(pine, x, 0.887, z, 3.18, 0.084, 1.96);
-      for (const u of [-1.47, 1.47]) for (const v of [-0.89, 0.89]) cube(iron, x + u, 1.59, z + v, 0.073, 1.65, 0.073);
-      cube(banner, x, 2.415, z, 3.4, 0.16, 2.32);
-      for (const side of [-1, 1]) {
-        quad(stallSigns[i], x, 2.13, z + side * 1.06, 3.15, 0.57, side < 0 ? pi : 0);
-        quad(stallSigns[i], x + 1.61 * side, 2.13, z, 2.09, 0.58, (side * pi) / 2);
+  for (const [i, { x, z, side: e }] of counters.entries()) {
+    const a = (e * pi) / 2;
+    cube(i % 2 ? bottle : rust, x, 0.44, z, 3.1, 0.87, 1.88);
+    cube(pine, x, 0.887, z, 3.18, 0.084, 1.96);
+    for (const u of [-1.47, 1.47]) for (const v of [-0.89, 0.89]) cube(iron, x + u, 1.59, z + v, 0.073, 1.65, 0.073);
+    cube(banner, x, 2.415, z, 3.4, 0.16, 2.32);
+    for (const side of [-1, 1]) {
+      // Frame the counter ends that are visible on the approach from the stairs.
+      const face = z + side * 0.944;
+      cube(iron, x, 0.1, face, 3.123, 0.136, 0.05);
+      for (const k of [-1, 1]) {
+        cube(pine, x + k * 1.42, 0.505, face, 0.094, 0.681, 0.054);
+        cube(brass, x, 0.501 + k * 0.266, face, 2.786, 0.028, 0.032);
       }
-      cube(cream, x, 2.27, z, 2.43, 0.1, 0.22);
-      for (let j = -1; j <= 1; j++) {
-        const cx = x + j * 0.93;
-        cube(rice, cx, 0.993, z, 0.87, 0.15, 1.6);
-        cube(pine, cx, 1.082, z, 0.8, 0.07, 1.47);
-        for (let k = 0; k < 10; k++) put(
-            new T.IcosahedronGeometry(0.182, 0)
-              .scale(1, 1 + (i % 2) * 0.38, 0.89)
-              .translate(cx + ((k % 2) - 0.5) * 0.37, 1.207, z + (Math.floor(k / 2) - 2) * 0.289),
-            produce[(i + j + 6) % 6],
-          );
-      }
-      pool(x + e * 1.5, 0.018, z, 7, 5, i % 2 ? '#ff9142' : '#ffe584');
-      // The street-facing edge of the deck is visible from the long central aisle.
-      cube(i % 2 ? rust : bottle, x + e * 3.04, 4.24, z, 0.18, 0.43, 4.74);
-      quad(stallSigns[i], x + e * 3.15, 4.26, z, 3.24, 0.43, a);
+      for (const k of [-1, 0, 1]) cube(tint, x, 0.492 + k * 0.106, face, 1.32, 0.052, 0.037);
+      label(i, x, 2.13, z + side * 1.06, 3.15, 0.57, side < 0 ? pi : 0);
+      label(i, x + 1.61 * side, 2.13, z, 2.09, 0.58, (side * pi) / 2);
     }
+    cube(cream, x, 2.27, z, 2.43, 0.1, 0.22);
+    pool(x + e * 1.5, 0.018, z, 7, 5, i % 2 ? '#ff9142' : '#ffe584');
+    // The street-facing edge of the deck is visible from the long central aisle.
+    cube(i % 2 ? rust : bottle, x + e * 3.04, 4.24, z, 0.18, 0.43, 4.74);
+    label(i, x + e * 3.15, 4.26, z, 3.24, 0.43, a);
+  }
+  for (const x of [-121, -109]) {
     for (let j = 0; j < 20; j++) cube(iron, x, 4.26, 52.25 + j * 1.32, 5.92, 0.16, 0.096);
     for (let j = 0; j < 5; j++) cube(cream, x, 4.171, 55 + j * 5, 3.58, 0.057, 0.134);
   }
@@ -428,6 +451,7 @@ export function market(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     }
     pool(x, 0.015, 43, 12, 8, '#ff7622');
   }
+  const racks = dryingRacks(cube, quad, pool, put);
   return (s: Solid) => {
     const { x, z, y, w, h, d, type } = s;
     if (type === 'stall' && (x === -121 || x === -109) && z >= 55 && z <= 75) return true;
@@ -455,13 +479,7 @@ export function market(...[cube, quad, pool, put]: Parameters<typeof mall>) {
           0.071,
         );
     } else if (type === 'baskets') {
-      cube(pine, x, y + h * 0.5, z, w, h, d);
-      for (let i = 0; i < 5; i++) cube(i % 2 ? bottle : rust, x, y + ((i + 0.5) * h) / 5, z, w + 0.032, h / 5 - 0.03, d + 0.032);
-      for (const m of [-1, 1]) {
-        cube(tint, x + m * w * 0.38, y + h * 0.5, z, 0.08, h + 0.023, d + 0.052);
-        cube(tint, x, y + h * 0.5, z + m * d * 0.38, w + 0.053, h + 0.033, 0.08);
-      }
-      for (let i = 0; i < 7; i++) cube(pine, x - w / 2 + (w * (i + 0.5)) / 7, y + h + 0.025, z, w / 7 - 0.026, 0.044, d + 0.03);
+      racks(s);
     } else return false;
     return true;
   };

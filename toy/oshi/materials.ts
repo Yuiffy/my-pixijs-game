@@ -1,4 +1,5 @@
-import { external } from './resources';
+import { compact, paintScale } from './mobile-profile';
+import { external, resource } from './resources';
 import * as T from 'three';
 
 declare const assets: Record<string, string>;
@@ -13,7 +14,7 @@ function source(file: string) {
   if (existing) return existing;
   const waiting: T.Texture[] = [];
   const base = loader.load(
-    assets[file],
+    resource(file),
     () => {
       for (const t of waiting) t.needsUpdate = true;
       waiting.length = 0;
@@ -39,11 +40,20 @@ export function texture(file: string, color = true) {
   t.anisotropy = 4;
   return t;
 }
-export function paint(w: number, h: number, draw: (c: CanvasRenderingContext2D, w: number, h: number) => void) {
+export function paint(
+  w: number,
+  h: number,
+  draw: (c: CanvasRenderingContext2D, w: number, h: number) => void,
+  rawPixels = false,
+) {
   const a = document.createElement('canvas');
-  a.width = w;
-  a.height = h;
-  draw(a.getContext('2d')!, w, h);
+  const scale = rawPixels ? 1 : paintScale(w, h);
+  a.width = Math.max(1, Math.round(w * scale));
+  a.height = Math.max(1, Math.round(h * scale));
+  const ctx = a.getContext('2d');
+  if (!ctx) throw new Error('画布内存不足，请关闭其他网页后重新打开');
+  if (scale !== 1) ctx.scale(a.width / w, a.height / h);
+  draw(ctx, w, h);
   const t = new T.CanvasTexture(a);
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = 4;
@@ -60,7 +70,7 @@ export function sign(text: string, color: string, bg: string, w = 1024, h = 192)
     c.textBaseline = 'middle';
     c.fillStyle = color;
     c.shadowColor = color;
-    c.shadowBlur = 14;
+    c.shadowBlur = compact ? 2 : 14;
     c.font = `900 ${Math.floor(H * 0.65)}px Microsoft YaHei, sans-serif`;
     c.fillText(text, W * 0.5, H * 0.52, W * 0.89);
   });

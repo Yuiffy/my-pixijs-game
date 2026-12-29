@@ -1,7 +1,8 @@
+import { touch } from './mobile-profile';
+import { resource } from './resources';
 import type { Game } from './game';
 import { names } from './entity';
 
-declare const assets: Record<string, string>;
 export function streetScene(g: Game) {
   if (g.dream) return 'dream';
   if (g.outing.role) return 'date';
@@ -78,7 +79,7 @@ export class Passage {
       if (this.sky !== sky) {
         this.sky = sky;
         pane.dataset.sky = sky;
-        const src = assets[files[sky]];
+        const src = resource(files[sky]);
         for (const image of Array.from(pane.querySelectorAll('img'))) {
           image.src = src;
         }
@@ -101,7 +102,7 @@ export class Passage {
         sky === 1 ? 'sun' : sky === 2 || sky === 3 ? 'night' : 'dusk',
         '回到出租屋',
         '柳江畔 · 1207',
-        residents ? '走近住客，轻按 F 牵手，长按 F 抱起。' : '按 B 打开管理菜单，布置你的小屋。',
+        touch ? '点「管理」布置小屋，靠近住客或家具点「互动」。' : residents ? '走近住客，轻按 F 牵手，长按 F 抱起。' : '按 B 打开管理菜单，布置你的小屋。',
         '收拾房间',
       );
     } else if (mode === 'dream') {
@@ -114,7 +115,7 @@ export class Passage {
         '进入梦境',
       );
     } else if (mode === 'date' && g.outing.role) {
-      show('dusk', '人民广场', `约会 · ${names[g.outing.role]}`, '按 Caps Lock 慢走，靠近她按 F 牵手。', '赴约途中');
+      show('dusk', '人民广场', `约会 · ${names[g.outing.role]}`, touch ? '点「慢走」散步，靠近她点「牵抱」牵手。' : '按 Caps Lock 慢走，靠近她按 F 牵手。', '赴约途中');
     } else if (mode === 'practice') {
       show('night', '街区陪练', '柳州 · 五星街', '按 T 重新开始练习。', '对手就位');
     } else {
@@ -122,7 +123,7 @@ export class Passage {
         'night',
         '五星街',
         g.roaming ? '柳州 · 自由逛街' : '柳州 · 出击',
-        g.roaming ? '按 M 查看地图，选一处地标作新起点。' : '按 M 查看地图，按 N 导航到最近的撤离点。',
+        touch ? (g.roaming ? '点右上角小地图，选择地标切换起点。' : '点「导航」寻找撤离点。进入光圈后点「互动」撤离。') : g.roaming ? '按 M 查看地图，选一处地标作新起点。' : '按 M 查看地图，按 N 导航到最近的撤离点。',
         g.roaming ? '走入街区' : '整装出发',
       );
     }

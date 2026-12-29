@@ -1,3 +1,5 @@
+import { kerbside } from './kerbside';
+import { gateFlights } from './east-plan';
 import { fqStairs } from './fq-plan';
 import { pressStair } from './lianhua-plan';
 import { bridgeStart, bridgeEnd } from './relief';
@@ -82,7 +84,7 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
   }
   for (const l of links) {
     const { x, z, dx, dz, width, y } = l;
-    if (l === pressStair || z < -157 || (x === 232 && z === bridgeStart) || z === 0 || (x === 95 && z === 84) || (x === 134 && z === 117)) continue;
+    if (gateFlights.includes(l) || l === pressStair || z < -157 || (x === 232 && z === bridgeStart) || z === 0 || (x === 95 && z === 84) || (x === 134 && z === 117)) continue;
     const a = dx ? 0 : pi / 2;
     const dir = Math.sign(dx + dz);
     for (const s of [-1, 1]) {
@@ -144,9 +146,12 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
     cube(lamp, x, 4.09, z, 0.19, 0.05, 3.57);
   }
   const bus = fleet(cube, quad, pool, put, black, chrome, lamp, red, cream);
+  const parked = kerbside(put);
   const carPaint = [std('#863d31'), std('#c2c7c1'), std('#354552')];
   return (s: Solid) => {
     const { x, y, z, w, h, d, type } = s;
+    // The T-shaped river terrace has a continuous, fitted floor.
+    if (type === 'slab' && z >= 117 && z <= 141 && x >= 5 && x <= 5.5 && y > 4) return true;
     if (type === 'stair' && x === 232 && z > bridgeStart && z < bridgeEnd) return true;
     if (type === 'stair' && z > 108 && z < 120 && x === -88) return true;
     if (type === 'marketHall') {
@@ -270,25 +275,7 @@ export function mall(cube: Cube, quad: Quad, pool: Pool, put: Put) {
       for (let i = 0; i < 9; i++) cube(iron, x, y + (h * (i + 1)) / 10, z, w * 0.86, 0.059, d + 0.03);
       put(new T.CylinderGeometry(0.71, 0.71, 0.14, 22).translate(x, y + h + 0.068, z), black);
     } else if (type === 'car') {
-      const mat = carPaint[Math.abs(Math.round(x)) % 3];
-      cube(mat, x, 0.71, z, w, 0.71, d);
-      cube(black, x + 0.12, 1.25, z, w * 0.57, 0.52, d * 0.92);
-      cube(mat, x + 0.12, 1.54, z, w * 0.6, 0.08, d * 0.96);
-      for (const f of [-1, 1]) for (const e of [-1, 1]) {
-          cube(f === 1 ? lamp : red, x + f * w * 0.5, 0.74, z + e * 0.71, 0.05, 0.19, 0.45);
-          put(
-            new T.CylinderGeometry(0.34, 0.34, 0.28, 18)
-              .rotateX(pi / 2)
-              .translate(x + f * 1.52, 0.38, z + e * 0.966),
-            black,
-          );
-          put(
-            new T.CylinderGeometry(0.19, 0.19, 0.31, 14)
-              .rotateX(pi / 2)
-              .translate(x + f * 1.52, 0.38, z + e * 0.966),
-            chrome,
-          );
-        }
+      parked(x, z);
     } else if (type === 'island') {
       cube(black, x, 0.68, z, w, 1.36, d);
       cube(warm, x, 1.3, z, w + 0.02, 0.04, d + 0.02);

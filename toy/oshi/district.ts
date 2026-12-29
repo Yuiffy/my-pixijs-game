@@ -7,7 +7,7 @@ import { signCorners } from './avenues';
 import { northern, northernStairs, northEdge, cityLimit } from './north-plan';
 import { eastern, eastCache, easternStairs, eastLand } from './east-plan';
 import { shore, waterline } from './river-ground';
-import { marketPlan, marketStairs } from './market-plan';
+import { counters, marketPlan, marketStairs } from './market-plan';
 import { links, Footprint } from './elevated';
 import { outingWalls } from './outing-plan';
 
@@ -23,7 +23,14 @@ function prop(x: number, z: number, t = 'stall', w = 3.1, d = 1.88, h = 2.48, y 
 const tree = (x: number, z: number) => prop(x, z, 'tree', 2.2, 2.2, 0.68);
 const ramp = (x: number, z: number, dx: number, dz: number, width = 4, y = 0) => links.push({ x, z, dx, dz, width, y });
 // Outer edge, with no gap through the backdrop.
-block(-155, -124, -150, 154, 36);
+block(-155, -124, -150, -23, 36);
+block(-155, -23, -150, -9, 16, 'westRow');
+block(-155, -9, -150, 8, 11, 'westRow');
+block(-155, 8, -150, 21, 8.8, 'westRow');
+block(-155, 21, -150, 32, 12.7, 'westRow');
+block(-155, 32, -150, 46, 9.6, 'westRow');
+block(-155, 46, -150, 64, 13.1, 'westRow');
+block(-155, 64, -150, 154, 36);
 block(150, -124, 155, -85, 29);
 // Open the west part of Wuyi Road to the actual Longcheng junction.
 // The shop fronts stop short of the stairs. The through lanes stay one-way.
@@ -100,8 +107,8 @@ block(-127, -21, -107, -9, 18);
 block(-100, -22, -91, -17, 13);
 // Qingyun branches behind the Zhongshan frontage. Preserve the shortcut
 // through the older hall and the narrow outer lane past its west stair.
-block(-141, 10, -131, 20, 14);
-block(-141, 28.5, -131, 38, 11);
+block(-141, 10, -131, 20, 11.4, 'westRow');
+block(-141, 28.5, -131, 38, 9.1, 'westRow');
 block(-125, 10, -117.4, 23, 14.6);
 block(-108.6, 10, -103.2, 23, 12.7);
 block(-97, 10, -91, 39, 17);
@@ -113,10 +120,7 @@ district.push(...marketPlan);
 links.push(...marketStairs);
 block(-150, 85, -127, 113, 19);
 block(-120, 88, -95, 111, 22);
-for (let z = 55; z < 76; z += 5) {
-  prop(-121, z);
-  prop(-109, z);
-}
+for (const { x, z } of counters) prop(x, z);
 for (const x of [-126, -91.7]) tree(x, 44);
 for (const x of [-146, -130, -109, -95]) prop(x, -4);
 for (const z of [-66, -38, -16, 20]) tree(z === 20 ? -89.65 : -91.5, z);
@@ -160,6 +164,7 @@ rail(110.83, 62, 111, 70);
 rail(95, 78.84, 99, 79);
 rail(104, 78.84, 112, 79);
 prop(103, 62, 'hotelBox', 2.44, 1.24, 1.25, 9);
+for (const x of [94.63, 111.07]) prop(x, 61.48, 'hotelBox', 0.89, 6.34, 1.2, 9);
 prop(99, 72, 'hotelBox', 2.32, 1.7, 1.36, 4.5);
 prop(103, 76.6, 'hotelBox', 1.96, 1.4, 1.16, 4.5);
 ramp(104, 27, 0, 1);
@@ -185,7 +190,7 @@ block(54, 91, 78, 112, 19);
 for (const [x, z] of signCorners) prop(x, z, 'fixture', 0.235, 0.235, 3.99);
 district.push(...eastern);
 links.push(...easternStairs);
-for (const x of [-79, -48, -24, 26, 50, 76, 104, 132]) tree(x, x > 45 ? 121 : 119);
+for (const x of [-79, -48, -24, 26, 50, 76, 104, 132]) tree(x, x === -24 || x === 26 ? 115.17 : x > 45 ? 121 : 119);
 for (const x of [-73, -41, 8, 34, 83, 123]) prop(x, x > 45 ? 113.3 : 115, 'car', 4.8, 2.1, 1.51);
 for (const [x, z] of [[-60, 81], [-21, 77.3], [14, 77.7], [61, 81], [114.3, 79.7]]) prop(x, z);
 prop(16.92, 98.4);
@@ -259,7 +264,7 @@ for (const [x, z, u] of gardens) block(x, z, u, z + 6, 2.93, 'fixture', shore(z 
 // Riverside garden seating, cargo terminal and water bus entrance.
 for (const x of [-144, -132, -110, -96, -73, -51, -38, -19, 36, 57, 73, 85, 103, 128, 143]) {
   tree(x, 132);
-  tree(x + 1, 149.3);
+  tree(x === -19 ? -22.54 : x + 1, 149.3);
 }
 for (const x of [-132, -123, -67, -40, 70, 108, 139]) {
   prop(x, 142, 'planter', 8.3, 3.4, 0.88);

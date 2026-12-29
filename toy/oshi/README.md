@@ -1,6 +1,22 @@
-# 猛攻我推 · 柳州五星街
+# 猛攻我推 · 麻袋套回家
 
 第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
+
+## 第 57 版 · 从东门到柳江
+
+- 「自由逛街」打开地图，选「跟走迎船」。从观景酒店上天台，穿东门、登城楼，再沿江堤到东栈桥。靠近柜机自动叫船。也可在地图上直达客运码头，手动呼船。
+- 舷梯放下后，到木平台中间按 E 或点「互动」夜游。环游约 45 秒，转动视角看喷泉和两岸，按 E 或点「上岸」随时返回。正式出击保留领票、付费和守点撤离规则。
+- 可在本地依次运行 `node toy/oshi/walkways57.cjs`、`node toy/oshi/voyage-path57.cjs`、`node toy/oshi/roam.cjs sim`。离线版用 `node toy/oshi/guide-walk.cjs --walk=12` 走迎船路线，移除该参数可走完 13 条路线。默认读取 output/oshi/dev.html，环境变量 OSHI_BUILD 指定 output/oshi 下不带扩展名的路径。
+- 分文件网页版用 `node toy/oshi/ios56.cjs water` 检查触控和提前上岸，用 `node toy/oshi/ios56.cjs sail` 检查 WebKit 的暂停、旋转屏幕和回航。需先安装下文的本地依赖。地标依据与游戏改编见[地图参考](./五星街地图参考.md)。
+
+## 第 56 版 · iOS 出击和青云路
+
+- 用 HTTP 服务打开 `/games/oshi/play.html`。iPhone、iPad 自动用轻量素材并逐个加载模型，横屏时左下摇杆移动，推到底奔跑，拖动画面转向，右侧「•••」打开额外操作。桌面端可用 `/games/oshi/play.html?lite=1` 核对画质和资源，触控面板只在触摸设备上显示。电脑离线单文件保留原素材。
+- 移动端在载入画面下先绘制街区再确认出击。模型请求或首次上传失败可重试。若进图时网页被系统刷新，三分钟内在同一标签页重载且会话存储可用时，会尝试更低分辨率。正常进图六秒后清除标记。此设计不恢复已经开始的战局，也不覆盖存档画质。
+- 自由逛街打开地图可去「曙光西街牌坊」和「青云菜市」。新增支巷、摊位、墙绘、晒台和随地面起伏的撤离圈。新档可用路线码 `WX-0000006-0000014` 对比就近撤离与加急交货。
+- 根目录运行 `node toy/oshi/pack.cjs --web --release --preview` 生成隔离预览。运行 `node toy/oshi/pack.cjs --web-only` 仅更新本地网页目录。桌面包和网页包分别验收。
+- 用 `node toy/oshi/ios56.cjs webkit` 测试进图、失败回滚和连续出击。把最后一个参数依次换成 `recovery`、`iphone`、`ipad`、`route`、`crowd` 检查中断后重载、双指操作与上下文恢复、iPad 桌面标识、触控撤离和满员宿舍。加 `--preview` 可测试隔离预览。依赖 tmp/oshi 的 playwright-core、sharp 和设备对应的 Playwright WebKit 或系统 Chrome。这些是模拟测试，需另做真机验收。
+- 场景定点检查可运行 `node toy/oshi/scene56.cjs arch alley bowls eastMural upper near inside edge rush quay`。离线旅程回归可令环境变量 `OSHI_BUILD` 为 `v56/play`，依次运行 `node toy/oshi/return50.cjs` 及其 `--express`、`--loss` 参数组合，每轮都覆盖新旧存档。
 
 ## 第 53 版 · 脱离险境
 
@@ -105,7 +121,7 @@ node toy/oshi/gear-export47.cjs
 
 ## 网页与离线打包
 
-从仓库根目录执行 `node toy/oshi/pack.cjs --web --release`。网页入口是 `public/games/oshi/play.html`，和同级 assets 目录一起发布。入口每次重新验证，脚本、GLB、贴图和 MP3 使用内容哈希与一年缓存。只用静态文件服务时也应照 next.config.mjs 设置响应头。离线单文件另存到 `output/oshi/play.html`，不覆盖网站入口。未提供本地 Tripo 原件时，构建器校验并复用上次网页发布的对应模型。
+从仓库根目录执行 `node toy/oshi/pack.cjs --web --release`。网页入口是 `public/games/oshi/play.html`，和同级 assets 目录一起发布。入口每次重新验证，脚本、GLB、贴图和语音包使用内容哈希与一年缓存。电话亭按两位角色一组打包，首次拨号的求助语音单独加载。按字节切出原始 MP3，保留原音质。可用 `node toy/oshi/phone-pack.cjs` 检查网页端的每段语音。只用静态文件服务时也应照 next.config.mjs 设置响应头。离线单文件另存到 `output/oshi/play.html`，不覆盖网站入口。未提供本地 Tripo 原件时，构建器校验并复用上次网页发布的对应模型。
 
 生产服务启动后运行 `node toy/oshi/web-test.cjs http://127.0.0.1:3000`，检查首屏、二次访问缓存、出击、梦境、基地和约会。运行 `node toy/oshi/gate42.cjs` 检查五星美食街和北线入口。
 

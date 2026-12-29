@@ -2,7 +2,7 @@ import type { Game } from './game';
 import { Role, names, roster, clock } from './entity';
 import { copyField, dayInfo } from './itinerary';
 import { payout } from './hunt';
-import { skill, duty } from './industry';
+import { skill, duty, purchasable } from './industry';
 import { services } from './support';
 import { zone } from './world';
 
@@ -12,17 +12,26 @@ export const recoveredAlloy = (g: Game) => (g.won ? g.bonus + (g.boss ? 3 : 0) :
 
 // The locker already credited sent ore. Production can also change the bank
 // during a raid, so report only what this extraction actually deposited.
+function deliveryReceipt(g: Game) {
+  if (!g.express?.paid) return '';
+  const next = purchasable(g.save, 'gear') ? '回家按 B → 建设，可强化战备。' : '';
+  return `已含加急奖励 25 矿、1 合金。${next}`;
+}
 export function settlementNote(g: Game) {
   let text = payout(g);
   if (g.won && g.dig.completed) text += '已打通百货天台货梯。';
   if (g.post.sent) text += `已提前寄回 ${g.post.sent} 矿石。`;
   if (!g.won) {
-    return text + (g.earned ? `零钱袋保住了 ${g.earned} 矿石。` : '背包遗失。出租屋和已经入库的矿石仍然保留。');
+    const lost = g.player.bag - g.earned;
+    if (g.earned) text += `零钱袋保住了 ${g.earned} 矿石。`;
+    text += lost ? `遗失 ${lost} 矿石。` : '没有损失矿石。';
+    return `${text}已入库的矿石不受影响。`;
   }
   const alloy = recoveredAlloy(g);
   const goods = [g.earned ? `${g.earned} 矿石` : '', alloy ? `${alloy} 合金` : ''].filter(Boolean);
   if (goods.length) text += `${goods.join('、')}已入库。`;
   else if (!g.post.sent) text += '本次撤离未携带矿石或合金。';
+  if (g.express?.paid) return text + deliveryReceipt(g);
   if (g.save.wins === 1) text += '回出租屋按 B 看库存，选「战备」换补给。';
   return text;
 }
@@ -62,6 +71,7 @@ export function introduction(g: Game, role: Role, buttons: string) {
     : `<div><b>${t.award}</b><time>${t.when} · ${t.where}</time></div><p>${t.story}</p>`;
   const actions = [
     payout(g),
+    deliveryReceipt(g),
     g.daily ? `今日追猎 · ${g.extraDaily ? '已含首胜 2 合金 · ' : ''}${dayInfo(g.save, g.daily)}` : '',
     g.dig.completed ? '百货天台货梯已开通。' : '',
     g.post.sent ? `另寄回 ${g.post.sent} 矿石。` : '',

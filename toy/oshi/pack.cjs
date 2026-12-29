@@ -9,6 +9,7 @@ const dep = createRequire(path.resolve('tmp/oshi/package.json'));
 const sharp = dep('sharp');
 const esbuild = dep('esbuild');
 const source = 'output/tripo-characters/';
+sharp.concurrency(1);
 const glbs = {
   cookie: '03-biscuit-person/biscuit-person-rigged',
   shiori: '01-shiori/shiori-no-umbrella-v2-rigged',
@@ -42,24 +43,45 @@ async function optimize(name, f) {
     throw Error(`Missing original and published GLB for ${name}`);
   }
   if (fs.existsSync(dest) && fs.statSync(dest).mtimeMs > fs.statSync(file).mtimeMs) return fs.readFileSync(dest);
-  const b = fs.readFileSync(file);
+  const result = await resizeGlb(fs.readFileSync(file));
+  fs.writeFileSync(dest, result);
+  console.log(name, result.length);
+  return result;
+}
+
+// Preserve all topology, meshopt streams, skinning and image formats. An iPhone
+// downloads just its chosen variant, without decoding a 2048px original first.
+async function resizeGlb(b, compact = false) {
   const end = 20 + b.readUInt32LE(12);
   const g = JSON.parse(b.subarray(20, end));
   const bin = b.subarray(end + 8);
   const chunks = [];
   let offset = 0;
+  const colors = new Set(g.materials.map((material) => {
+    const ref = material.pbrMetallicRoughness?.baseColorTexture;
+    const tex = ref && g.textures[ref.index];
+    return tex?.source ?? tex?.extensions?.EXT_texture_webp?.source;
+  }));
   const views = g.bufferViews.map((v) => v.extensions?.EXT_meshopt_compression || v).filter((v) => v.buffer === 0);
   await sequential(views, async (v) => {
     let part = bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength);
     const img = g.images.find((i) => g.bufferViews[i.bufferView] === v);
     if (img) {
-      const color =
-        g.textures[g.materials[0].pbrMetallicRoughness.baseColorTexture.index].source === g.images.indexOf(img);
-      part = await sharp(part)
-        .resize({ width: color ? 1536 : 512, withoutEnlargement: true })
-        .jpeg({ quality: color ? 90 : 80 })
-        .toBuffer();
-      img.mimeType = 'image/jpeg';
+      const color = colors.has(g.images.indexOf(img));
+      if (compact) {
+        const edge = color ? 512 : 128;
+        const image = sharp(part).resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true });
+        if (img.mimeType === 'image/webp') part = await image.webp({ quality: 84 }).toBuffer();
+        else if (img.mimeType === 'image/jpeg') part = await image.jpeg({ quality: color ? 87 : 76 }).toBuffer();
+        else if (img.mimeType === 'image/png') part = await image.png().toBuffer();
+        else throw new Error(`Unexpected model texture: ${img.mimeType}`);
+      } else {
+        part = await sharp(part)
+          .resize({ width: color ? 1536 : 512, withoutEnlargement: true })
+          .jpeg({ quality: color ? 90 : 80 })
+          .toBuffer();
+        img.mimeType = 'image/jpeg';
+      }
     }
     v.byteLength = part.length;
     v.byteOffset = offset;
@@ -73,16 +95,42 @@ async function optimize(name, f) {
   header.writeUInt32LE(28 + offset + json.length, 8);
   header.writeUInt32LE(json.length, 12);
   binHead.writeUInt32LE(offset);
-  const result = Buffer.concat([header, json, binHead, ...chunks]);
-  fs.writeFileSync(dest, result);
-  console.log(name, result.length);
-  return result;
+  return Buffer.concat([header, json, binHead, ...chunks]);
 }
 // Only the tiny HTML manifest changes when an individual asset is replaced.
 // Hash the exact output bytes, independent of build path and timestamps.
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 20);
-function publishWeb(data, code, shell) {
-  const root = 'public/games/oshi';
+// Group two speakers per request. Keep the shared distress call separate
+// because it plays alongside the first answer, regardless of the speaker.
+// The offsets are byte ranges, not playback timestamps. No transcoding.
+function packVoices(data, manifest, emit) {
+  const voices = new Map();
+  for (const key of Object.keys(data).sort()) {
+    if (!key.startsWith('phone/')) continue;
+    const name = key.slice(6);
+    const bytes = Buffer.from(data[key], 'base64');
+    if (name === 'sos') {
+      manifest[key] = emit('phone', name, 'mp3', bytes);
+      continue;
+    }
+    const speaker = name.slice(0, name.lastIndexOf('-'));
+    if (!voices.has(speaker)) voices.set(speaker, []);
+    voices.get(speaker).push({ key, bytes });
+  }
+  const groups = [...voices.values()];
+  for (let i = 0; i < groups.length; i += 2) {
+    const clips = groups.slice(i, i + 2).flat();
+    const url = emit('phone', 'voices', 'bin', Buffer.concat(clips.map((c) => c.bytes)));
+    let start = 0;
+    for (const { key, bytes } of clips) {
+      manifest[key] = `${url}#${start}:${start + bytes.length}`;
+      start += bytes.length;
+    }
+  }
+}
+
+async function publishWeb(data, code, shell) {
+  const root = process.argv.includes('--preview') ? 'output/oshi/preview/games/oshi' : 'public/games/oshi';
   const entry = `${root}/play.html`;
   const old = fs.existsSync(entry) ? fs.readFileSync(entry, 'utf8') : '';
   const manifest = {};
@@ -97,33 +145,49 @@ function publishWeb(data, code, shell) {
     sizes.set(url, bytes.length);
     return url;
   }
-  for (const [key, value] of Object.entries(data)) {
+  packVoices(data, manifest, emit);
+  await sequential(Object.entries(data), async ([key, value]) => {
+    if (key.startsWith('phone/')) return;
     const image = value.startsWith('data:image/');
-    const phone = key.startsWith('phone/');
     const folder = image
       ? key.startsWith('heads/')
         ? 'heads'
         : 'textures'
-      : phone
-        ? 'phone'
-        : key.startsWith('exhibits/')
-          ? 'exhibits'
-          : 'models';
-    const ext = image ? (value.startsWith('data:image/webp') ? 'webp' : 'jpg') : phone ? 'mp3' : 'glb';
+      : key.startsWith('exhibits/')
+        ? 'exhibits'
+        : 'models';
+    const ext = image ? (value.startsWith('data:image/webp') ? 'webp' : 'jpg') : 'glb';
     const base = path.parse(key).name;
     const bytes = Buffer.from(value.slice(value.indexOf(',') + 1), 'base64');
     manifest[key] = emit(folder, base, ext, bytes);
-  }
+    if (folder === 'models') {
+      manifest[`compact/${key}`] = emit(folder, `${base}-lite`, ext, await resizeGlb(bytes, true));
+    } else if (folder === 'textures') {
+      // Give shopfronts a few more pixels than terrain and material maps.
+      const edge = key.endsWith('_1k.jpg') ? 384 : 672;
+      const sourceImage = sharp(bytes);
+      const { width, height } = await sourceImage.metadata();
+      if (Math.max(width, height) > edge) {
+        const small = sourceImage.resize({ width: edge, height: edge, fit: 'inside' });
+        const bitmap = ext === 'webp' ? await small.webp({ quality: 87 }).toBuffer() : await small.jpeg({ quality: 88 }).toBuffer();
+        manifest[`compact/${key}`] = emit(folder, `${base}-lite`, ext, bitmap);
+      }
+    }
+  });
   const script = emit('runtime', 'game', 'js', Buffer.from(code));
-  // Leave the portable and web shells byte-identical up to the manifest.
-  const html = `${shell}<script>const assets=${JSON.stringify(manifest)};</script><script src="${script}"></script></body></html>`;
+  // Hash the sheet separately. The revalidated HTML now contains only the
+  // small entry and the manifest. Offline copies still embed their styles.
+  const webShell = shell.replace(/<style>([\s\S]*?)<\/style>/, (_, css) => {
+    const sheet = emit('runtime', 'style', 'css', Buffer.from(css));
+    return `<link rel="stylesheet" href="${sheet}">`;
+  });
+  const html = `${webShell}<script>const assets=${JSON.stringify(manifest)};</script><script src="${script}"></script></body></html>`;
   fs.writeFileSync(`${entry}.tmp`, html);
   fs.renameSync(`${entry}.tmp`, entry);
   // Retire only unchanged generated files referenced by the previous manifest.
   const pattern =
-    /\.\/assets\/(?:runtime|models|textures|heads|exhibits|phone)\/[\w-]+\.([a-f0-9]{20})\.(?:glb|jpg|webp|mp3|js)"/g;
-  for (const [quoted, hash] of old.matchAll(pattern)) {
-    const url = quoted.slice(0, -1);
+    /\.\/assets\/(?:runtime|models|textures|heads|exhibits|phone)\/[\w-]+\.([a-f0-9]{20})\.(?:glb|jpg|webp|mp3|bin|js|css)(?=(?:#\d+:\d+)?")/g;
+  for (const [url, hash] of old.matchAll(pattern)) {
     const file = path.join(root, url);
     if (!sizes.has(url) && fs.existsSync(file) && digest(fs.readFileSync(file)) === hash) fs.unlinkSync(file);
   }
@@ -208,9 +272,11 @@ async function pack() {
       if (clean.warnings.length) throw Error(clean.warnings[0].text);
       return `<style>${clean.code}</style>`;
     });
-  if (process.argv.includes('--web')) publishWeb(data, code, shell);
+  const webOnly = process.argv.includes('--web-only');
+  if (process.argv.includes('--web') || webOnly) await publishWeb(data, code, shell);
+  if (webOnly) return;
   const html = `${shell}<script>const assets=${JSON.stringify(data)};${code}</script></body></html>`;
-  const out = 'output/oshi/';
+  const out = process.argv.includes('--preview') ? 'output/oshi/preview/' : 'output/oshi/';
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(`${out}current.tmp`, html);
   fs.renameSync(`${out}current.tmp`, `${out}${process.argv.includes('--release') ? 'play' : 'dev'}.html`);

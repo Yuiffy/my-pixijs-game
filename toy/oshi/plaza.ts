@@ -42,7 +42,7 @@ export function monument(scene: T.Object3D) {
         pixels.data[i + 3] = 255;
       }
     c.putImageData(pixels, 0, 0);
-  });
+  }, true);
   granite.wrapS = T.RepeatWrapping;
   granite.wrapT = T.RepeatWrapping;
   const mineral = new T.MeshStandardMaterial({

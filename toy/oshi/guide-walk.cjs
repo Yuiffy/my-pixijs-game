@@ -4,6 +4,7 @@ const sequential = require('./serial.cjs');
 process.env.FIXED = '36';
 const { verify } = require('./verify.cjs');
 
+const capture = (name) => (process.env.OSHI_CAPTURE ? `${process.env.OSHI_CAPTURE}/${name}` : name);
 const packaged = process.argv.includes('--portable');
 const lines = [
   ['五星广场', '五星美食街', '五星街弯道', '公园路', '金鱼巷'],
@@ -27,6 +28,7 @@ const lines = [
   ['老潘广州风味面食', '18小时面包屋', '影城穿廊', '美意的茶', '联华印刷厂旧址', '旧址二楼', '前厅窗边'],
   ['风情港夜市', '夜市套圈', '观江平台西坡', '观江平台', '江堤东阶', '水上喷泉'],
   ['工贸大厦', '西侧楼梯', '工贸二层', '工贸楼顶花园', '天台连桥', '天台金库'],
+  ['酒店西梯', '花园楼梯', '酒店天台', '楼顶票亭', '城楼北面', '城门外', '东门城楼', '江边石阶', '水上喷泉', '东栈桥', '水上巴士'],
 ];
 verify(
   async ({ page, step, state, snap, assert }) => {
@@ -41,6 +43,10 @@ verify(
       await page.click('#roam');
       await step(200);
       await press('m');
+      if (i === 12) {
+        assert.equal(await page.locator('.strolls button').first().getAttribute('data-stroll'), '12');
+        await snap(capture('guidedWelcoming'));
+      }
       await page.click(`[data-stroll="${i}"]`);
       await step(200);
       const seen = [];
@@ -65,7 +71,7 @@ verify(
             names.push(
               text
                 .replace(/^↑\s*/, '')
-                .replace(/^(?:上楼|下楼|上坡|下坡|上桥|下桥) · /, '')
+                .replace(/^(?:\d+ m 后)?(?:上楼|下楼|上坡|下坡|上桥|下桥) · /, '')
                 .replace(/\s+\d+ m$/, ''),
             );
             window.turnOshi((Number(turn[1]) * Math.PI) / (180 * 0.0026 * speed));
@@ -86,7 +92,7 @@ verify(
           if (!seen.includes(target)) {
             console.log(i, n / 10, target);
             seen.push(target);
-            await snap(`guided${i}_${seen.length}`);
+            await snap(capture(`guided${i}_${seen.length}`));
           }
         });
         await walkStep(n + 10);
@@ -96,7 +102,7 @@ verify(
       const end = await state();
       console.log('Finished', i, end.time, end.player.x, end.player.z, end.player.y);
       assert.equal(end.focus, null);
-      assert.equal(end.player.y, [3, 4, 6, 10].includes(i) ? -6 : i === 9 ? 4.5 : i === 11 ? 9 : 0);
+      assert.equal(end.player.y, [3, 4, 6, 10, 12].includes(i) ? -6 : i === 9 ? 4.5 : i === 11 ? 9 : 0);
       assert.deepEqual(seen, stops);
       if (i === 1) {
         assert(directions.has('上桥'), 'missing bridge approach');
@@ -107,13 +113,66 @@ verify(
         assert.equal(end.player.altitude, -11.64);
         await press('m');
         assert.equal(await page.locator('.mapHeight span').textContent(), '比五星雕塑低 11.6 m');
-        await snap('guidedHeight');
+        await snap(capture('guidedHeight'));
         await press('m');
       }
       assert(
-        Math.abs(end.player.z - [-111, 111, -195, 104.98, 151.3, -111, -134.16, -116, 84, -29.288, 150, -28][i]) < 2.5,
+        Math.abs(end.player.z - [-111, 111, -195, 104.98, 151.3, -111, -134.16, -116, 84, -29.288, 150, -28, 173][i]) < 2.5,
       );
-      await snap(`guidedEnd${i}`);
+      if (i === 12) {
+        assert(directions.has('上楼') && directions.has('下楼'));
+        await page.evaluate(() => {
+          const s = JSON.parse(window.render_game_to_text());
+          const heading = Math.atan2(-s.player.x, s.player.z - 181);
+          window.turnOshi((heading - s.yaw) / 0.0026, (0.021 - s.pitch) / 0.0023);
+        });
+        await step(18300);
+        const arrived = await state();
+        assert(arrived.roaming && !arrived.boat.called && !arrived.boat.boarding);
+        assert.equal(arrived.mode, 'raid');
+      }
+      await snap(capture(`guidedEnd${i}`));
+      if (i === 12) {
+        const berthed = await state();
+        assert.equal(berthed.prompt, '登船夜游');
+        const pos = (s) => [s.player.x, s.player.y, s.player.z];
+        await press('e');
+        await step(2000);
+        await snap(capture('guidedAisle'));
+        const visit = await state();
+        assert.equal(visit.prompt, '回到码头');
+        assert(!(await page.locator('#radar').isVisible()));
+        await press('m');
+        assert.equal((await state()).mode, 'raid');
+        await press('p');
+        await sequential([
+          [2500, 'Cabin'],
+          [13000, 'Jets'],
+          [7000, 'Town'],
+          [7000, 'Bridge'],
+        ], async ([ms, name]) => {
+          await step(ms);
+          assert.deepEqual(pos(await state()), pos(berthed));
+          await snap(capture(`guided${name}`));
+        });
+        await page.evaluate((s) => window.turnOshi(Math.PI / (0.0026 * s), 51), visit.mouse.sensitivity);
+        await step(900);
+        await snap(capture('guidedSeats'));
+        await press('p');
+        await step(14000);
+        assert.equal(await page.locator('#center').textContent(), '船已靠岸');
+        await snap(capture('guidedLanding'));
+        await press('e');
+        await step(850);
+        await page.waitForTimeout(440);
+        const exit = await state();
+        assert.deepEqual(pos(exit), pos(berthed));
+        assert.equal(exit.prompt, '登船夜游');
+        assert.equal(exit.yaw, berthed.yaw);
+        assert.equal(exit.pitch, berthed.pitch);
+        assert(await page.locator('#radar').isVisible());
+        await snap(capture('guidedPier'));
+      }
       await press('Escape');
       await page.click('#endRoam');
       assert.equal((await state()).mode, 'title');

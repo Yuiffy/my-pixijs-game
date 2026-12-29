@@ -1,3 +1,4 @@
+import { detail } from './mobile-profile';
 import * as T from 'three';
 import type { House } from './house';
 import { extraSeats, floorY, amenities } from './loft';
@@ -593,7 +594,7 @@ export class FloorPlan {
     }
     const { renderer } = h.view;
     const { enabled } = renderer.shadowMap;
-    renderer.shadowMap.enabled = !!h.g.save.quality;
+    renderer.shadowMap.enabled = !!detail(h.g.save.quality);
     try {
       renderer.render(h.scene, this.camera);
     } finally {

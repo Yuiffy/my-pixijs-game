@@ -43,6 +43,12 @@ const products: [string, string, string][] = [
   ['kit', '打包补给', '出击额外补给，最多储备 5 个'],
   ['blade', '打造强化刃', '本局伤害提升 20%，最多储备 3 把'],
 ];
+function gearProgress(s: Save) {
+  if (s.level >= 8) return '已满级 · 生命 +72 · 伤害 +32%';
+  const [ore, alloy] = cost(s, 'gear');
+  const missing = [ore > s.bank ? `${ore - s.bank} 矿` : '', alloy > s.alloy ? `${alloy - s.alloy} 合金` : ''].filter(Boolean);
+  return `${missing.length ? `差 ${missing.join('、')}` : '可强化'} · 生命 +9 · 伤害 +4%`;
+}
 export class Workshop {
   tab = 0;
   arranged = false;
@@ -51,6 +57,7 @@ export class Workshop {
   review = 0;
   pending = 0;
   stock = '';
+  upgraded = false;
   tick(dt: number) {
     const { s } = this;
     if (!s.owned.length) return;
@@ -99,6 +106,7 @@ export class Workshop {
     panel.querySelectorAll<HTMLButtonElement>('button[data-buy]').forEach((el) => {
       const k = el.dataset.buy!;
       el.disabled = !purchasable(s, k);
+      if (k === 'gear') el.querySelector('p')!.textContent = gearProgress(s);
       if (k === 'kit' || k === 'blade' || k === 'alloy') {
         const level = k === 'kit' ? s.kits : k === 'alloy' ? s.alloy : s.blades;
         const full = k === 'kit' ? 5 : k === 'alloy' ? 99 : 3;
@@ -142,7 +150,7 @@ export class Workshop {
               : [ore ? `${ore} 矿` : '', alloy ? `${alloy} 合金` : ''].filter(Boolean).join(' + ');
         return `<button data-buy="${k}" ${purchasable(s, k) ? '' : 'disabled'}><span>${price}</span><b>${t}${
           i === 0 ? (s.room === 0 ? '工坊' : s.room === 1 ? '客厅' : '完成') : i <= 4 ? ` Lv.${level}` : ''
-        }</b><p>${desc}</p></button>`;
+        }</b><p>${k === 'gear' ? gearProgress(s) : desc}</p></button>`;
       })
       .join('');
     const team = s.owned.filter((r) => !this.specialty || skill[r] === jobs[this.specialty]);
@@ -202,7 +210,7 @@ export class Workshop {
       })
       .join('');
     const content = [
-      `<p>自动冶炼保留 ${s.oreFloor} 矿石。打开「生产」可自动排班、查看产出和设置留存。</p><div class="products">${upgrades}</div>`,
+      `<p>${this.upgraded ? `<em>战备 Lv.${s.level} · 下次出击生命 +${s.level * 9}、伤害 +${s.level * 4}%（累计）</em>` : `自动冶炼保留 ${s.oreFloor} 矿石。打开「生产」可自动排班、查看产出和设置留存。`}</p><div class="products">${upgrades}</div>`,
       `<p>${instructions} 「${shifts[s.rota].name}」换岗转手动。屋内 ${s.owned.length - s.hiddenResidents.length}/${s.owned.length} 人。隐藏会停工。</p>${filters}<div class="products staff">${
         staff || '<p>暂时没有住客。在五星街击倒干员，按 E 俘获后撤离。也可以先去窗边操作矿机。</p>'
       }</div>`,
@@ -241,6 +249,7 @@ export class Workshop {
     }
     if (data.roomlist !== undefined) { this.arranged = data.roomlist === '1'; return true; }
     if (data.tab !== undefined) {
+      this.upgraded = false;
       this.tab = Number(data.tab);
       this.arranged = false;
       this.specialty = 0;
@@ -256,8 +265,11 @@ export class Workshop {
     else if (data.support && this.s.owned.includes(data.support as Role)) this.s.support = data.support as Role;
     else if (data.theme !== undefined) this.s.style = Number(data.theme);
     else if (data.project !== undefined) build(this.s, Number(data.project));
-    else if (data.buy) buy(this.s, data.buy);
-    else if (data.weapon !== undefined && availableWeapon(this.s, Number(data.weapon))) this.s.gear = Number(data.weapon);
+    else if (data.buy) {
+      const before = this.s.level;
+      buy(this.s, data.buy);
+      this.upgraded = this.s.level > before;
+    } else if (data.weapon !== undefined && availableWeapon(this.s, Number(data.weapon))) this.s.gear = Number(data.weapon);
     else if (b.id === 'autoTeam' && this.s.owned.length > 7) this.s.autoTeam = !this.s.autoTeam;
     else if (b.id === 'autoPack') this.s.autoPack = !this.s.autoPack;
     else if (b.id === 'autoForge') this.s.autoForge = !this.s.autoForge;

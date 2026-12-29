@@ -16,7 +16,7 @@ function lino(role: Role, which: number) {
   const texture = paint(448, 392, (ctx, w, h) => {
     ctx.fillStyle = '#fff4da';
     ctx.fillRect(0, 0, w, h);
-  });
+  }, true);
   const entry = {
     material: basic('#ffffff', texture),
     canvas: texture.image as HTMLCanvasElement,

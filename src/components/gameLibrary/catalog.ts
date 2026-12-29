@@ -26,12 +26,13 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
     title: '动作与探索',
     games: [
       {
-        title: '猛攻我推 · 柳州五星街',
+        title: '猛攻我推 · 麻袋套回家',
         href: '/game/oshi',
-        description: '从楼顶滑到街巷，搜集物资、弹反追兵，赶在撤离点关闭前带着战利品回家。',
+        description: '在柳州地图上搜物资、甩开追兵，背着我推坐船撤离。回家一起做饭、看电影。',
         image: '/games/oshi/cover.png',
-        meta: '第三人称搜打撤 · 键鼠 · 试玩版',
+        meta: '第三人称搜打撤 · 键鼠 / 触屏 · 试玩版',
         releaseDate: '2026-12-20',
+        updateDate: '2026-12-29',
       },
       {
         title: '岁己 · 旅居之魂',

@@ -1,4 +1,5 @@
 import { nightCarts } from './night-plan';
+import { counters } from './market-plan';
 import * as T from 'three';
 import { basic, paint, soft, std, texture } from './materials';
 import { tastings } from './tastings';
@@ -479,6 +480,11 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
   for (const [x, z, dir, id] of nightCarts) {
     if ([0, 6, 8, 10, 13].includes(id)) steam.push(new T.Vector3(x + dir * 0.55, 1.462 + datum(x, z), z));
   }
+  for (const { x, z, hot, side } of counters) {
+    if (!hot) continue;
+    const u = x + side * 0.82;
+    steam.push(new T.Vector3(u, 1.4 + datum(u, z), z));
+  }
   const count = steam.length * 6;
   const geom = new T.BufferGeometry();
   const points = new T.BufferAttribute(new Float32Array(count * 3), 3);
@@ -502,7 +508,7 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
     const near =
       quality &&
       eye.y < 12 &&
-      ((eye.z > -11 && eye.z < 62 && ((eye.x < -82 && eye.x > -146) || (eye.x > 33 && eye.x < 72))) ||
+      ((eye.z > -11 && eye.z < 85 && ((eye.x < -82 && eye.x > -146) || (eye.x > 33 && eye.x < 72))) ||
         (eye.z > 60 && eye.z < 129 && eye.x > -71 && eye.x < 1));
     wisps.visible = !!near;
     if (!near) return;

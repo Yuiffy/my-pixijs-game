@@ -1,3 +1,5 @@
+import { TouchControls, touchLabel } from './touch';
+import { compact, detail, recoveryGraphics, settleEntry, touch, watchEntry } from './mobile-profile';
 import { besidePress } from './lianhua-plan';
 import { PrintRoom } from './print-room';
 import { chargeRing, releaseRing } from './night-plan';
@@ -49,6 +51,7 @@ import { StreetAudio } from './audio';
 import { agendas } from './intent';
 import { Tactical } from './tactics';
 import { onDeck } from './voyage';
+import { tourSeconds } from './voyage-path';
 import { original, Role, roster, suiTeam } from './entity';
 import { external } from './resources';
 import { appearance, wildlife } from './wildlife';
@@ -153,6 +156,7 @@ window.addEventListener('pagehide', () => {
 let v: View;
 let ready = false;
 let look: Look;
+let pad: TouchControls | undefined;
 const defaultGuide = $('guide').textContent || '';
 const overlay = $('overlay');
 watchSave(journal, overlay, () => menu('archive'));
@@ -167,7 +171,7 @@ for (const key of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] a
 
 const hud = $('hud');
 const button = (id: string, t: string, main = false, disabled = false) => `<button id="${id}" class="${main ? 'primary' : ''}" ${disabled ? 'disabled' : ''}>${t}</button>`;
-const controls = () => `<div class="keys"><kbd>WASD</kbd> 移动\u3000<kbd>Shift</kbd> 奔跑\u3000鼠标环视\u3000<kbd>Q</kbd> 锁定 / 滚轮切换\u3000<kbd>Space</kbd> ${spaceJumps(g) ? '跳跃' : '翻滚'}\u3000<kbd>Z</kbd> ${spaceJumps(g) ? '翻滚' : '跳跃'}<br>左键连击\u3000右键重击 / 蓄力 / 空中下砸\u3000<kbd>F</kbd> 弹反 / 长按防御\u3000<kbd>C</kbd> 战技\u3000<kbd>R</kbd> 治疗\u3000<kbd>E</kbd> 拾取 / 俘获 / 撤离<br><kbd>1 / 2</kbd> 换武器\u3000<kbd>M</kbd> 地图\u3000<kbd>Tab</kbd> 背包\u3000<kbd>Y</kbd> 放下干员\u3000<kbd>V</kbd> 集章\u3000<kbd>Esc</kbd> 暂停\u3000<kbd>Alt</kbd> 释放鼠标</div>`;
+const controls = () => (touch ? '<div class="keys">左侧摇杆移动，推到底奔跑 · 滑动画面转向 · 点右上角小地图查看撤离点</div>' : `<div class="keys"><kbd>WASD</kbd> 移动\u3000<kbd>Shift</kbd> 奔跑\u3000鼠标环视\u3000<kbd>Q</kbd> 锁定 / 滚轮切换\u3000<kbd>Space</kbd> ${spaceJumps(g) ? '跳跃' : '翻滚'}\u3000<kbd>Z</kbd> ${spaceJumps(g) ? '翻滚' : '跳跃'}<br>左键连击\u3000右键重击 / 蓄力 / 空中下砸\u3000<kbd>F</kbd> 弹反 / 长按防御\u3000<kbd>C</kbd> 战技\u3000<kbd>R</kbd> 治疗\u3000<kbd>E</kbd> 拾取 / 俘获 / 撤离<br><kbd>1 / 2</kbd> 换武器\u3000<kbd>M</kbd> 地图\u3000<kbd>Tab</kbd> 背包\u3000<kbd>Y</kbd> 放下干员\u3000<kbd>V</kbd> 集章\u3000<kbd>Esc</kbd> 暂停\u3000<kbd>Alt</kbd> 释放鼠标</div>`);
 const stats = (pairs: [string, string | number][]) => `<div class="stat">${pairs.map(([name, num]) => `<div><small>${name}</small><b>${num}</b></div>`).join('')}</div>`;
 const tactical = new Tactical(g);
 const passage = new Passage();
@@ -188,7 +192,11 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
   // flash a full-screen illustration for it, or for an in-place reinforcement.
   const crossing = scene && (!visited.has(scene) || (needs.length && (scene === 'house' || v.last !== g.player)))
     ? scene : undefined;
-  if (!needs.length && !crossing) return;
+  // A cold transition can survive decoding and still exhaust graphics
+  // memory during the first upload. Check cached replays here as well.
+  const firstFrame = compact && destination === 'raid' && g.deploying;
+  if (firstFrame) watchEntry(true);
+  if (!needs.length && !crossing && !firstFrame) return;
   const total = new Set(roles).size;
   let timer: number | undefined;
   // Dossier changes can be made in quick succession. Only a true scene
@@ -198,10 +206,10 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
     timer = window.setTimeout(() => {
       if (stamp === requestNo) blocker.hidden = false;
     }, 125);
-    blocker.textContent = `干员就位 · ${needs.map((r) => names[r]).join('  ')}`;
+    blocker.textContent = needs.length ? `干员就位 · ${needs.map((r) => names[r]).join('  ')}` : '走入街区';
   }
   const loadScene = async () => {
-    if (crossing) await afterPaint();
+    if (crossing || firstFrame) await afterPaint();
     if (stamp !== requestNo) return;
     const report = (n: number) => {
       if (crossing && stamp === requestNo) {
@@ -209,7 +217,7 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
       }
     };
     if (needs.length) report(0);
-    const people = preload(needs, report);
+    const people = preload(needs, report, () => stamp === requestNo);
     // If the player skipped the title, finish only the skins in this raid
     // while the street illustration is up. Roaming and dates need none.
     if (crossing && destination === 'raid' && !g.roaming && !g.dream) {
@@ -236,10 +244,36 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
       await afterPaint();
       if (stamp !== requestNo) return;
     }
+    if (firstFrame) {
+      // Render under the loading card without ticking combat or committing
+      // provisions. Yield a frame for WebKit to present it or signal loss.
+      const gl = v.renderer.getContext();
+      if (document.hidden) {
+        menu('pause');
+        return;
+      }
+      if (gl.isContextLost()) throw new Error('画面已中断');
+      v.render(0);
+      await afterPaint();
+      if (stamp !== requestNo) return;
+      if (gl.isContextLost()) throw new Error('画面已中断');
+      // A driver can report more than one error flag for the first upload.
+      // Only drain on entry, never in the steady-state render loop.
+      for (let i = 0; i < 8; i++) {
+        const error = gl.getError();
+        if (error === gl.NO_ERROR) break;
+        if (error === gl.OUT_OF_MEMORY) throw new Error('图形内存不足');
+      }
+      if (document.hidden) {
+        menu('pause');
+        return;
+      }
+    }
     clearTimeout(timer);
     blocker.hidden = true;
     waiting = null;
     if (destination === 'raid') g.deploy();
+    if (firstFrame) settleEntry();
     advance(destination === 'house' ? 0.01 : needs.length ? 0.001 : 0);
     if (crossing && stamp === requestNo) {
       visited.add(crossing);
@@ -272,6 +306,7 @@ function visitReport() {
   }).join('')}</div>`;
 }
 function menu(mode: Mode) {
+  pad?.clear();
   press = undefined;
   pantry = undefined;
   living = undefined;
@@ -308,8 +343,12 @@ function menu(mode: Mode) {
   }
   if (mode !== 'phone' && mode !== 'raid') receiver.stop();
   if (old === 'house' && mode !== 'house') house?.cancelThrow();
+  if (mode !== 'base') desk.upgraded = false;
   g.mode = mode;
   if (!playing() && mode !== 'hunt') prepare([]);
+  // WebKit can blur the frame immediately before discarding it. A pause
+  // isn't a cancellation: keep the loading marker through that transition.
+  if (mode === 'title' || mode === 'result' || mode === 'house') watchEntry(false);
   g.outing.pressed = -1;
   g.hoops.since = -1;
   g.keys.clear();
@@ -317,6 +356,7 @@ function menu(mode: Mode) {
   look.resetAlt();
   overlay.hidden = playing();
   hud.classList.toggle('roaming', g.roaming);
+  hud.classList.toggle('aboard', !!g.deckVisit);
   hud.hidden = mode !== 'raid' || g.photo;
   $('marks').hidden = !playing() || g.photo;
   $('homeHud').hidden = mode !== 'house';
@@ -338,7 +378,7 @@ function menu(mode: Mode) {
     prepare(residents, 'house');
     sound.start();
     sound.volume(save.volume * 0.42);
-    look.capture();
+    if (!pad) look.capture();
     advance(0.01);
     return;
   }
@@ -349,7 +389,7 @@ function menu(mode: Mode) {
       if (g.outing.role) active.push(g.outing.role);
       if (!g.roaming) {
         active.push(...g.parcel.reserve, ...g.called);
-        if (g.finale.active || !external('cookie')) active.push(...save.dates);
+        if (g.finale.active || (!compact && !external('cookie'))) active.push(...save.dates);
       }
       const helper = availableRole(g);
       if (helper) active.push(helper);
@@ -373,7 +413,7 @@ function menu(mode: Mode) {
     $('radar').hidden = !!g.practice || race;
     sound.start();
     sound.volume(save.volume);
-    look.capture();
+    if (!pad) look.capture();
     return;
   }
   if (mode === 'result') {
@@ -403,14 +443,15 @@ function menu(mode: Mode) {
   if (mode === 'phone') body = phoneMenu(g, reply);
   if (mode === 'title') body = `<small>01\u3000/\u3000LIUZHOU\u3000\u3000\u3000柳州 · 五星街</small><h1>猛攻<em>我推</em></h1><p>${save.clears ? `人民广场\u3000·\u3000已通关 ${save.clears} 次` : '今夜，带谁回家？'}<br>赶上末班车，或去街北的人民广场，战到天亮。</p><div class="actions">${
       launch
-    }${button('hunt', '点名追猎')}${home}${preview ? button('tryFinale', '试玩广场决战') : ''}${dream}${button('archive', archive.label())}</div><div class="shortcut"><button id="outfitter">主角换装</button>${mealButton(save)}<button id="suiLooks">岁己小队</button><button id="book">推荐路线\u3000F1</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${button('full', '全屏')}${headline(save)}</div>${controls()}${cityCredits}`;
-  if (mode === 'pause') body = `<small>暂停\u3000/\u3000${zone(p)}</small><h2>稍息片刻</h2>${controls()}<p>鼠标灵敏度\u3000<input id="sens" type="range" min="0.25" max="2.5" step=".05" value="${
+    }${button('hunt', '点名追猎')}${home}${preview ? button('tryFinale', '试玩广场决战') : ''}${dream}${button('archive', archive.label())}</div><div class="shortcut"><button id="outfitter">主角换装</button>${mealButton(save)}<button id="suiLooks">岁己小队</button><button id="book">推荐路线${touch ? '' : '\u3000F1'}</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${document.fullscreenEnabled ? button('full', '全屏') : ''}${headline(save)}</div>${controls()}${cityCredits}`;
+  if (mode === 'title' && recoveryGraphics) body += '<div class="entryNotice">上次出击载入中断，这次已进一步降低画质。</div>';
+  if (mode === 'pause') body = `<small>暂停\u3000/\u3000${zone(p)}</small><h2>稍息片刻</h2>${controls()}<p>${touch ? '转向' : '鼠标'}灵敏度\u3000<input id="sens" type="range" min="0.25" max="2.5" step=".05" value="${
       save.sensitivity
     }"><br>游戏音量\u3000<input id="volume" type="range" min="0" max="1" step=".05" value="${
       save.volume
-    }"><br>空格操作\u3000<select id="jumpMode"><option value="1">空格跳跃 / Z 翻滚</option><option value="2">空格翻滚 / Z 跳跃</option></select><br>画面质量\u3000<select id="quality"><option value="2">精细 · 光晕和动态灯光</option><option value="1">均衡 · 动态灯光</option><option value="0">流畅 · 关闭实时倒影</option></select><br><label><input type="checkbox" id="motion" ${save.cameraMotion ? 'checked' : ''}> 镜头震动、骑行倾斜和追击特写</label><br><label><input type="checkbox" id="arrows" ${save.arrows ? 'checked' : ''}> 显示导航箭头、跳跃落点和竞速音符</label><br><label><input type="checkbox" id="showPack" ${save.showPack ? 'checked' : ''}> 显示主角的背包和挂件</label></p>${
+    }"><br><span class="keyboardHint">空格操作\u3000<select id="jumpMode"><option value="1">空格跳跃 / Z 翻滚</option><option value="2">空格翻滚 / Z 跳跃</option></select><br></span>画面质量\u3000<select id="quality"><option value="2">精细 · 光晕和动态灯光</option><option value="1">均衡 · 动态灯光</option><option value="0">流畅 · 关闭实时倒影</option></select><br><label><input type="checkbox" id="motion" ${save.cameraMotion ? 'checked' : ''}> 镜头震动、骑行倾斜和追击特写</label><br><label><input type="checkbox" id="arrows" ${save.arrows ? 'checked' : ''}> 显示导航箭头、跳跃落点和竞速音符</label><br><label><input type="checkbox" id="showPack" ${save.showPack ? 'checked' : ''}> 显示主角的背包和挂件</label></p>${
       resume
-    }${button('full', '全屏')}${g.roaming ? button('endRoam', g.outing.role ? '结束约会 · 回家' : '结束逛街') : g.practice ? button('endPractice', g.practice.fan ? '返回应援怪' : g.practice.site ? '返回街区异兽' : '结束陪练') : button('retire', '放弃本局')}`;
+    }${document.fullscreenEnabled ? button('full', '全屏') : ''}${g.roaming ? button('endRoam', g.outing.role ? '结束约会 · 回家' : '结束逛街') : g.practice ? button('endPractice', g.practice.fan ? '返回应援怪' : g.practice.site ? '返回街区异兽' : '结束陪练') : button('retire', compact && g.deploying ? '取消出击' : '放弃本局')}`;
   if (mode === 'archive') body = archive.html();
   if (mode === 'book') body = brochure();
   if (mode === 'hunt') {
@@ -514,6 +555,7 @@ function menu(mode: Mode) {
   if (mode === 'base') body = desk.html(house ? (r) => house!.whereabouts(r) : undefined);
   if (mode === 'title' && preview) body = document.getElementById('flatWelcome')?.innerHTML || body;
   if (mode === 'title' && offlineSeconds > 0 && save.belt > 0) body += `<small>离线生产 ${clock(offlineSeconds)}\u3000${journal.report}</small>`;
+  if (touch && mode === 'result') body = touchLabel('result', body);
   overlay.innerHTML = `<section>${body}</section>`;
   if (mode === 'archive' && archive.tab === 5) displayFans(v.renderer);
   if (mode === 'base' && desk.tab === 5)showCards(v.renderer, furnish);
@@ -541,7 +583,11 @@ function menu(mode: Mode) {
       persist();
     };
     const q = $('quality') as HTMLSelectElement;
-    q.value = String(save.quality);
+    q.value = String(detail(save.quality));
+    if (compact) {
+      q.selectedOptions[0].textContent = recoveryGraphics ? '省内存 · 恢复模式' : '省内存 · 适配移动设备';
+      q.disabled = true;
+    }
     q.onchange = () => {
       save.quality = Number(q.value);
       persist();
@@ -702,8 +748,9 @@ overlay.onclick = (e) => {
     menu('raid');
     return;
   }
-  if (g.roaming && g.mode === 'map' && b.dataset.stroll !== undefined) {
-    if (g.stroll?.line !== Number(b.dataset.stroll)) beginStroll(g, Number(b.dataset.stroll));
+  const stroll = g.roaming && g.mode === 'map' ? b.closest('button[data-stroll]')?.getAttribute('data-stroll') : null;
+  if (stroll != null) {
+    if (g.stroll?.line !== Number(stroll)) beginStroll(g, Number(stroll));
     menu('raid');
     return;
   }
@@ -791,7 +838,7 @@ overlay.onclick = (e) => {
     return;
   }
   if (g.mode === 'map' && !g.dream && tactical.handle(e)) {
-    if (b.closest('[data-continue-tour]')) {
+    if (b.closest('[data-continue-tour],[data-delivery]')) {
       menu('raid');
       return;
     }
@@ -989,10 +1036,15 @@ overlay.onclick = (e) => {
       menu('raid');
       break;
     case 'full':
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-      else document.documentElement.requestFullscreen().catch(() => {});
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      else document.documentElement.requestFullscreen?.().catch(() => {});
       break;
     case 'retire':
+      if (compact && g.deploying) {
+        g.reset();
+        menu('title');
+        break;
+      }
       if (b.textContent === '确认放弃') {
         g.mode = 'raid';
         g.finish(false, '主动撤退');
@@ -1006,12 +1058,12 @@ overlay.onclick = (e) => {
 const displayed = new Map<string, string>();
 function show(id: string, html: string) {
   if (displayed.get(id) === html) return;
-  $(id).innerHTML = html;
+  $(id).innerHTML = touch ? touchLabel(id, html) : html;
   displayed.set(id, html);
 }
 function showText(id: string, value: string) {
   if (displayed.get(id) === value) return;
-  $(id).textContent = value;
+  $(id).textContent = touch ? touchLabel(id, value) : value;
   displayed.set(id, value);
 }
 function hide(id: string, flag: boolean) {
@@ -1157,7 +1209,7 @@ function hudUpdate() {
   } else if (g.dream) {
     const d = g.dream;
     center = compass(g);
-    mission = `${leapKeys(g)}\u3000[M] 路线`;
+    mission = touch ? '点地图查看路线' : `${leapKeys(g)}\u3000[M] 路线`;
     show('time', `<small>${d.rehearsal ? '键盘练习' : d.trial ? '梦境试玩' : '梦境'}</small> ${clock(g.remaining)}`);
     show('backup', !d.rehearsal && p.y > 17.6 && p.x < 534 ? `风力 ${Math.round(d.gust * 100)}%\u3000长按 F 站稳` : '');
     if (g.time - lastMap > 0.09 || g.time < lastMap || document.getElementById('dynamic')) {
@@ -1210,7 +1262,24 @@ function hudUpdate() {
     else if (leaving) mission = '到绿圈按 E 撤离\u3000[N] 取消导航';
     if (g.roaming && !g.outing.role) {
       mission = strollLabel(g) || 'M 选择地标\u3000·\u3000P 隐藏界面';
-      center = tactical.hint || '自由探索\u3000·\u3000不计时，不结算';
+      const wait = g.previewArrival === null ? 0 : g.previewArrival - g.time;
+      const pier = wait > 0 && p.z > 145 && Math.abs(p.x) < 25;
+      center = tactical.hint || (pier ? `水上巴士 · ${Math.ceil(wait)} 秒后靠岸` : '自由探索\u3000·\u3000不计时，不结算');
+      if (g.deckVisit) {
+        area = '柳江夜游';
+        district = '水上巴士';
+        mission = g.time - g.deckVisit.since < 7 ? (touch ? '滑动画面环视' : '鼠标环视　·　P 隐藏界面') : '';
+        center = g.time - g.deckVisit.since >= tourSeconds ? '船已靠岸' : '';
+      }
+    }
+    const rush = g.rushDoor;
+    if (rush && !g.boat.boarding && !g.unlock && (atExit ? exit === rush : leaving === rush)) {
+      mission = atExit
+        ? `加急交货 · ${g.extractAt >= 0 ? '守住绿圈' : 'E 呼叫'} · 成功 +25 矿、1 合金`
+        : '加急交货 · 带足 45 矿 · N 改为就近撤离';
+    }
+    if (g.express?.accepted && p.bag < 45 && !g.boat.boarding && !g.unlock && (leaving === g.express.door || exit === g.express.door)) {
+      mission = `交货还差 ${45 - p.bag} 矿 · 当前仅普通撤离`;
     }
     if (g.scan > g.time) mission += `\u3000侦察 ${Math.ceil(g.scan - g.time)}s`;
   }
@@ -1224,6 +1293,7 @@ function hudUpdate() {
     center = leaving ? tactical.hint || tactical.exitHint || 'N 导航撤离' : wave;
     mission = leaving ? `广场战 · 第 ${f.wave}/3 轮 · 余 ${f.left} 敌` : '人民广场 · 守到天亮';
   }
+  if (g.roaming && hud.classList.contains('aboard') !== !!g.deckVisit) hud.classList.toggle('aboard', !!g.deckVisit);
   showText('area', area);
   showText('district', district);
   showText('mission', mission);
@@ -1254,7 +1324,7 @@ function hudUpdate() {
   $('vignette').style.boxShadow = p.blink > 0 ? 'inset 0 0 120px #fb392d97' : p.hp < 40 ? 'inset 0 0 80px #b8121266' : '';
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) house?.games.tv.suspend();
+  if (document.hidden) { pad?.clear(); house?.games.tv.suspend(); }
 });
 window.addEventListener('keydown', (e) => {
   if (!ready || e.defaultPrevented || e.isComposing) return;
@@ -1454,6 +1524,7 @@ window.addEventListener('keydown', (e) => {
       $('marks').hidden = g.photo;
       return;
     }
+    if (g.deckVisit && k === 'KeyM') return;
     if (k === 'KeyV' || k === 'Tab') return;
   }
   if (g.practice && g.mode === 'raid' && ['KeyV', 'Tab', 'KeyM'].includes(k)) return;
@@ -1567,7 +1638,11 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  const returnToPier = g.deckVisit && k === 'KeyE';
   g.key(k);
+  if (returnToPier && !g.deckVisit && g.save.cameraMotion) {
+    $('vignette').animate?.([{ backgroundColor: '#0c2334' }, { backgroundColor: 'transparent' }], 405);
+  }
   if ((g.mode as Mode) === 'result') menu('result');
 });
 window.addEventListener('keyup', (e) => {
@@ -1608,8 +1683,8 @@ window.addEventListener('wheel', (e) => {
   } else if (e.deltaY && g.mode === 'raid') g.cycle(Math.sign(e.deltaY));
 });
 window.addEventListener('mousedown', (e) => {
-  if (!playing() || look.altHeld || waiting) return;
-  look.capture();
+  if (!playing() || look.altHeld || waiting || (e.target instanceof Element && e.target.closest('#touchPad'))) return;
+  if (!pad) look.capture();
   if (g.mode === 'house') {
     if (house?.spar?.manual) {
       if (e.button === 0) house.spar.punch();
@@ -1630,6 +1705,7 @@ window.addEventListener('mouseup', (e) => {
   g.keys.delete(['light', 'KeyQ', 'heavy'][e.button]);
 });
 window.addEventListener('blur', () => {
+  pad?.clear();
   shutter = -1;
   changeActivity = -1;
   house?.cancelThrow();
@@ -1640,7 +1716,7 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 function advance(dt: number) {
-  if (!ready || waiting) return;
+  if (!ready || waiting || (compact && v.renderer.getContext().isContextLost())) return;
   if (fitting) {
     if (g.mode === 'base') desk.tick(dt);
     fitting.render(dt);
@@ -1716,7 +1792,7 @@ function advance(dt: number) {
           ? `E ${current.label}`
           : `WASD ${house.slow ? "慢走" : "走动"}\u3000CapsLock ${house.slow ? "恢复步速" : "慢走"}\u3000${leapKeys(g)}\u3000B 管理`;
     show('homeHint', hint);
-    $('homeTip').style.bottom = house.using || evening ? '3%' : '16%';
+    if (!touch) $('homeTip').style.bottom = house.using || evening ? '3%' : '16%';
     hide('homeTip', evening ? !life : !help && house.ttl <= 0);
     show('homeTip', evening ? life : !house.player.riding && !house.testRide && house.ttl > 0 && !house.companion && !house.finish?.hint() ? house.msg : help);
     return;
@@ -1749,6 +1825,7 @@ function frame(now: number) {
     g.mode === 'base' ||
     ((g.mode === 'title' || g.mode === 'hunt') && Math.floor(now / 50) !== Math.floor((now - dt * 1000) / 50))
   ) advance(dt);
+  pad?.sync(playing() && ready && !waiting);
   requestAnimationFrame(frame);
 }
 Object.assign(window, {
@@ -1786,7 +1863,10 @@ Object.assign(window, {
         daily: g.daily,
         boat: g.boat,
         weather: g.weather,
-        quality: save.quality,
+        quality: detail(save.quality),
+        touch,
+        recoveryGraphics,
+        graphics: compact ? 'compact' : 'standard',
         power: g.power,
         focus: g.focus,
         pathLength: !g.dream && !g.practice && g.focus ? tactical.route.length : 0,
@@ -1888,7 +1968,7 @@ Object.assign(window, {
 // Bake one species per idle slice. All puppets share its fixed geometry,
 // while their skeletons, animation clocks and materials stay independent.
 function warmFans() {
-  if (typeof requestIdleCallback !== 'function') return;
+  if (compact || typeof requestIdleCallback !== 'function') return;
   let i = 0;
   const warm = (idle: IdleDeadline) => {
     if (g.mode !== 'title' || waiting || document.hidden) return;
@@ -1897,16 +1977,53 @@ function warmFans() {
   };
   requestIdleCallback(warm);
 }
+// WebKit may discard a canvas while the browser is in the background.
+// Keep the save and simulation intact. Three rebuilds its own GL resources.
+function guardGraphics() {
+  const canvas = v.renderer.domElement;
+  const curtain = document.createElement('div');
+  curtain.id = 'graphicsLost';
+  curtain.hidden = true;
+  curtain.setAttribute('role', 'alert');
+  const hint = document.createElement('b');
+  const retry = document.createElement('button');
+  retry.textContent = '重新载入页面';
+  retry.onclick = () => window.location.reload();
+  curtain.append(hint, retry);
+  document.body.appendChild(curtain);
+  let delayed = 0;
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    if (ready && playing()) menu(g.mode === 'house' ? 'base' : 'pause');
+    hint.textContent = g.deploying ? '正在恢复画面，尚未扣除补给' : '画面暂时中断，正在恢复';
+    curtain.hidden = false;
+    retry.hidden = true;
+    window.clearTimeout(delayed);
+    delayed = window.setTimeout(() => {
+      retry.hidden = false;
+    }, 5000);
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    window.clearTimeout(delayed);
+    curtain.hidden = true;
+    watchEntry(false);
+    v.resize();
+    previous = performance.now();
+  });
+}
+
 async function boot() {
   passage.open('title', g);
   await afterPaint();
   v = new View(g);
+  if (compact) guardGraphics();
   look = new Look(
     g,
     () => v.renderer.domElement,
     () => menu(g.mode === 'house' ? 'base' : 'pause'),
   );
-  const starters: Role[] = external('cookie') ? ['cookie'] : ['cookie', 'imp', ...original];
+  if (touch) pad = new TouchControls(g, look, v.renderer.domElement);
+  const starters: Role[] = compact || external('cookie') ? ['cookie'] : ['cookie', 'imp', ...original];
   await Promise.all([
     load((n) => {
       passage.stage(`干员就位\u3000${n} / ${starters.length}`);
@@ -1926,5 +2043,18 @@ async function boot() {
 boot().catch((e) => {
   passage.close();
   console.error(e);
-  $('progress').textContent = `载入失败，请用支持 WebGL 2 的 Chrome 或 Edge 打开。${String(e)}`;
+  // The first title render replaces #progress. Keep a usable retry button
+  // even if the renderer fails after that replacement.
+  ready = false;
+  const section = document.createElement('section');
+  const message = document.createElement('p');
+  message.id = 'progress';
+  message.setAttribute('role', 'alert');
+  message.textContent = `载入失败，请确认浏览器支持 WebGL 2，关闭其他标签页后重试。${String(e)}`;
+  const reload = document.createElement('button');
+  reload.textContent = '重新载入页面';
+  reload.onclick = () => window.location.reload();
+  section.append(message, reload);
+  overlay.hidden = false;
+  overlay.replaceChildren(section);
 });

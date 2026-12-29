@@ -6,13 +6,22 @@ export const marketStairs: typeof links = [
   { x: -125.78, z: 72, dx: 0, dz: -1, width: 3.29, y: 0 },
   { x: -102.5, z: 54, dx: 0, dz: 1, width: 3.84, y: 0 },
 ];
+// At the north mouth the monument frames a narrow passage. Shuguang
+// West itself bends off to the west. Keep the two routes independently open.
+export const westArch = { x: -128, z: 9.4, pier: 2.78, clearance: 4.63 };
+const { x: ax, z: az, pier, clearance } = westArch;
 export const marketPlan: Footprint[] = [
+  [ax - 3.34, az - 0.62, ax + 3.34, az + 0.62, 6.41, 'fixture', clearance],
   [-125, 39, -114.8, 39.455, 4.5, 'fixture', 0],
   [-124.6, 39.45, -122, 39.894, 3.51, 'fixture', 0],
   [-119.06, 39.45, -115.4, 39.766, 2.072, 'fixture', 0],
   [-122, 39.45, -117.8, 42.246, 4.72, 'fixture', 4.38],
   [-124.98, 39, -114.89, 39.6, 7.35, 'fixture', 4.48],
 ];
+for (const side of [-1, 1]) {
+  const u = ax + side * pier;
+  marketPlan.push([u - 0.54, az - 0.67, u + 0.54, az + 0.67, clearance, 'fixture', 0]);
+}
 for (const [l, t, r, b] of [
   [-124, 52, -118, 78],
   [-112, 52, -106, 78],
@@ -65,3 +74,16 @@ for (const [x, z, axis] of barrows) {
   marketPlan.push([x - u, z - v, x + u, z + v, 1.271, 'fixture', 0]);
   marketPlan.push([x - 1.715, z - 1.715, x + 1.715, z + 1.715, 0.726, 'fixture', 2.418]);
 }
+
+// Coordinates belong to the carts on the two sides of the through aisle.
+// Share the placement with the steam emitter and the four-light night rig.
+export const counters = [
+  '五色糯米饭', '熟食烧卤', '酸嘢', '五彩木薯羹', '水油堆',
+  '鸭脚煲', '鲜肉卷粉', '马蹄糕', '凉拌牛杂', '粉饺',
+].map((name, i) => ({
+  name,
+  x: i < 5 ? -121 : -109,
+  z: 55 + (i % 5) * 5,
+  side: i < 5 ? 1 : -1,
+  hot: [0, 3, 4, 5, 6, 9].includes(i),
+}));

@@ -1,6 +1,7 @@
+import { terraceFlowers } from './terrace-flowers';
 import * as T from 'three';
 import type { mall } from './mall';
-import { basic, std, sign, texture } from './materials';
+import { basic, std, sign as lettering, texture } from './materials';
 import { bankZ, eastBackdrop, eastLimit, wenhui } from './east-plan';
 import { bridgeFinish } from './bridge-finish';
 import { shore, terraces } from './river-ground';
@@ -98,13 +99,70 @@ export function wenhuiBridge(...[cube, quad, pool, put]: Parameters<typeof mall>
     beam(site(side * 5.7, 0.9, bridgeStart), site(side * 5.7, 5.4, bridgeEnd), 0.045, 0.055, gold);
     cube(concrete, 232 + side * 4.5, 0.13, 74, 1.44, 7.84, 1.8);
     cube(concrete, 232 + side * 4.5, 3.54, 74, 2.96, 0.91, 2.42);
-    cube(gold, 232 + side * 4.5, 3.15, 74, 2.99, 0.07, 2.45);
+    const xFoot = 232 + side * 4.5;
+    const bed = shore(74, xFoot);
+    cube(gold, xFoot, 3.15, 74, 2.99, 0.07, 2.45);
+    // Both abutments meet the sloping riverwalk. Sink the plinth past
+    // the downhill side of the crossfall, keeping its top level.
+    cube(iron, xFoot, bed - 0.12, 74, 1.573, 1.648, 1.956);
+    cube(gold, xFoot, bed + 0.706, 74, 1.583, 0.054, 1.97);
+    for (const sign of [-1, 1]) {
+      const u = xFoot + sign * 0.73;
+      cube(iron, u, (3.11 + bed) / 2, 74, 0.091, 3.11 - bed, 0.639);
+      cube(pearl, u + sign * 0.053, (3.196 + bed) / 2, 74, 0.027, 2.376 - bed, 0.11);
+    }
   }
-  cube(red, 232, 5.16, 90.48, 12, 1.31, 0.94);
-  cube(concrete, 232, 5.84, 90.48, 12.1, 0.16, 1.05);
-  const name = basic('#fff', sign('文 惠 桥', '#ffecc1', '#902d27', 512, 128));
-  quad(name, 232, 5.21, 89.99, 4.36, 1.09, pi);
-  for (let i = -5; i <= 5; i++) if (Math.abs(i) > 2) cube(pearl, 232 + i, 5.22, 89.99, 0.3, 0.12, 0.06);
+  // Longitudinal girders and warm cross-beams over the lower paths.
+  for (const x of [226.63, 230.48, 233.52, 237.37]) {
+    cube(iron, x, 3.819, 76.314, 0.407, 0.417, 30.67);
+    cube(concrete, x, 3.63, 76.314, 0.634, 0.104, 30.68);
+  }
+  for (let z = 63; z < 92; z += 5.5) {
+    cube(iron, 232, 3.763, z, 11.62, 0.296, 0.322);
+    for (const x of [228.54, 235.46]) cube(pearl, x, 3.612, z, 2.221, 0.053, 0.113);
+    cube(gold, 232, 3.612, z, 1.452, 0.045, 0.117);
+  }
+  // A low overlook at the limit of the playable approach. The deck and
+  // guard rails continue in perspective, with a clear line to the red ribs.
+  const lilac = terraceFlowers(put);
+  const base = std('#515257');
+  const stone = std('#a4967d');
+  const trim = basic('#f6c475');
+  const soil = std('#2c4238');
+  const glass = new T.MeshBasicMaterial({
+    color: '#71e4ef', transparent: true, opacity: 0.092, depthWrite: false, side: T.DoubleSide,
+  });
+  cube(base, 232, 4.642, 90.505, 11.702, 0.284, 0.875);
+  cube(stone, 232, 4.82, 90.505, 11.746, 0.077, 0.903);
+  cube(trim, 232, 4.751, 90.056, 11.682, 0.052, 0.037);
+  for (const side of [-1, 1]) {
+    const x = 232 + side * 4.146;
+    cube(base, x, 5.012, 90.492, 3.394, 0.382, 0.92);
+    cube(stone, x, 5.246, 90.492, 3.467, 0.109, 0.979);
+    cube(soil, x, 5.294, 90.49, 3.36, 0.052, 0.871);
+    for (let i = 0; i < 11; i++) {
+      const u = x + (i - 5) * 0.291;
+      lilac(u, 5.271, 90.413, 0.523 + 0.057 * Math.sin(i), i % 2);
+      lilac(u, 5.298, 90.012, 0.356, 2, true);
+    }
+  }
+  for (let i = 0; i <= 8; i++) {
+    const x = 232 + (i - 4) * 1.447;
+    cube(iron, x, 5.487, 90.901, 0.069, 1.301, 0.094);
+    cube(iron, x, 4.916, 90.869, 0.143, 0.137, 0.189);
+    if (i < 8) quad(glass, x + 0.7235, 5.477, 90.903, 1.37, 1.207, pi);
+  }
+  cube(red, 232, 6.157, 90.901, 11.692, 0.084, 0.093);
+  cube(trim, 232, 6.122, 90.849, 11.679, 0.023, 0.025);
+  const name = basic('#fff', lettering('文 惠 桥', '#ffe9c6', '#872d27', 512, 128));
+  cube(iron, 232, 5.212, 90.414, 2.814, 0.737, 0.649);
+  cube(stone, 232, 5.607, 90.392, 2.914, 0.08, 0.716);
+  quad(name, 232, 5.22, 90.06, 2.67, 0.647, pi);
+  for (const x of [230.175, 233.825]) {
+    cube(iron, x, 4.997, 90.475, 0.18, 0.425, 0.192);
+    cube(pearl, x, 5.195, 90.475, 0.219, 0.149, 0.218);
+    pool(x, 4.521, 89.852, 3.179, 3.386, '#ffbf75');
+  }
   for (const s of [-1, 1]) {
     const x = 232 + s * 4.9;
     for (const z of [68.9, 87.7]) {
@@ -145,12 +203,26 @@ export function wenhuiBridge(...[cube, quad, pool, put]: Parameters<typeof mall>
         beam(site(0.47 * s, top(u) - 0.3, zAt(u)), site(5.91 * s, top(u) - 0.3, zAt(u)), 0.28, 0.17, red);
       }
   }
+  // The north-west corner of the first footing would cut across
+  // the oblique bank. Clip that end of the foundation to the water
+  // side of the guardrail, including the wider cap and lighting trim.
+  function footing(m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const g = new T.BoxGeometry(w, h, d).translate(x, y, z);
+    if (z === 98) {
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        p.setZ(i, Math.max(p.getZ(i), bankZ(p.getX(i), 153.42)));
+      }
+      g.computeVertexNormals();
+    }
+    put(g, m);
+  }
   for (const z of [98, 144, 206, 252, 277]) {
     for (const side of [-1, 1]) {
       const x = xAt(z) + side * 3.18;
-      cube(concrete, x, -5.58, z, 6.05, 4.9, 4.42);
-      cube(iron, x, -3.52, z, 6.38, 0.65, 4.63);
-      cube(gold, x, -3.17, z, 6.34, 0.075, 4.67);
+      footing(concrete, x, -5.58, z, 6.05, 4.9, 4.42);
+      footing(iron, x, -3.52, z, 6.38, 0.65, 4.63);
+      footing(gold, x, -3.17, z, 6.34, 0.075, 4.67);
       cube(concrete, x, 0.06, z, 1.37, 6.7, 1.95);
     }
     beam(site(-6, 3.49, z), site(6, 3.49, z), 1.8, 0.77, concrete);
@@ -164,6 +236,12 @@ export function wenhuiBridge(...[cube, quad, pool, put]: Parameters<typeof mall>
       [0.13, 4.75, 0.15, 0.77, iron],
       [6.1, 3.79, 0.1, 0.079, gold],
     ] as const) beam(site(dx * s, y, 92), site(dx * s, y, 300), w, h, m);
+    // Continue the lane markings beyond the public lookout.
+    beam(site(3.05 * s, 4.129, 91), site(3.05 * s, 4.129, 94), 5.966, 0.532, road);
+    beam(site(5.317 * s, 4.444, 92), site(5.317 * s, 4.444, 279), 0.084, 0.024, pearl);
+    for (let z = 93; z <= 253; z += 7) {
+      beam(site(2.878 * s, 4.444, z), site(2.878 * s, 4.444, z + 2.673), 0.091, 0.026, concrete);
+    }
     for (let z = 94; z < 289; z += 3.4) {
       cube(iron, xAt(z) + s * 6.04, 4.9, z, 0.064, 0.94, 0.064);
       cube(pearl, xAt(z) + s * 6.09, 4.91, z, 0.17, 0.2, 0.22);
@@ -185,13 +263,10 @@ export function wenhuiBridge(...[cube, quad, pool, put]: Parameters<typeof mall>
   }
 }
 
-export function eastBank(...[cube, , pool, put]: Parameters<typeof mall>) {
-  const tile = new T.MeshStandardMaterial({
-    map: texture('concrete_floor_02_diff_1k.jpg'),
-    normalMap: texture('concrete_floor_02_nor_gl_1k.jpg', false),
-    color: '#9aafbf',
-    roughness: 0.52,
-  });
+export function eastBank(
+  { pavement, slate }: { pavement: T.Material; slate: T.Material },
+  ...[cube, , pool, put]: Parameters<typeof mall>
+) {
   const cream = std('#ccb9a1');
   const bronze = std('#393d47');
   const amber = basic('#ffc76a');
@@ -206,7 +281,10 @@ export function eastBank(...[cube, , pool, put]: Parameters<typeof mall>) {
       const v = 1 - uv.getY(i);
       const xx = x + w * u;
       p.setXYZ(i, xx, y + (h - y) * v, bankZ(xx, a + (b - a) * v));
-      uv.setXY(i, xx / 5, (a + (b - a) * v) / 5);
+      // Match the quay at the 150 m seam, then let each course follow
+      // the diagonal river. Use a level tread even on steep flights.
+      const run = (xx - 150) * Math.hypot(1, bankSkew);
+      uv.setXY(i, run / 5, ((b - a) * (1 - v)) / 5);
     }
     g.computeVertexNormals();
     put(g, m);
@@ -216,16 +294,22 @@ export function eastBank(...[cube, , pool, put]: Parameters<typeof mall>) {
     const b = terraces[i];
     const h = shore(a);
     const k = shore(b);
-    strip(tile, a, b, h, k);
+    strip(h === k ? pavement : slate, a, b, h, k);
     if (h === k) {
-      strip(bronze, a + 0.1, a + 0.23, h + 0.009, h + 0.009);
-      strip(cream, a + 0.23, a + 0.31, h + 0.01, h + 0.01);
+      for (const r of [a + 0.25, b - 0.25]) {
+        strip(bronze, r - 0.065, r + 0.065, h + 0.018, h + 0.018);
+        strip(cream, r + 0.085, r + 0.175, h + 0.017, h + 0.017);
+      }
       continue;
     }
     for (const x of [157, 187, 207]) for (let j = 0; j < Math.round((b - a) / 0.4); j++) {
         const v = a + j * 0.4;
-        const y = shore(v) + 0.018;
-        strip(cream, v, v + 0.4, y, y, x, 7);
+        const y = shore(v) + 0.006;
+        strip(pavement, v, v + 0.4, y, y, x, 7);
+        strip(cream, v + 0.29, v + 0.39, y + 0.009, y + 0.009, x, 7);
+        if (j % 3 === 0) for (const u of [0.322, 6.098]) {
+          strip(amber, v + 0.402, v + 0.403, y - 0.041, y - 0.095, x + u, 0.58);
+        }
         strip(bronze, v + 0.4, v + 0.401, y, y - 0.17, x, 7);
         for (const side of [0.05, 6.88]) strip(j % 3 ? bronze : amber, v, v + 0.4, y + 0.01, y + 0.01, x + side, 0.085);
       }
@@ -234,15 +318,49 @@ export function eastBank(...[cube, , pool, put]: Parameters<typeof mall>) {
     const mid = (x + u) / 2;
     cube(m, mid, y, bankZ(mid, r), Math.hypot(u - x, bankSkew * (u - x)), h, width, Math.atan(bankSkew));
   }
-  // Close the path with a low stone return, leaving a view up the river.
-  for (let i = 106; i < 153; i++) {
-    const z = bankZ(eastLimit, i);
-    const h = shore(i);
-    cube(bronze, eastLimit + 0.03, h - 0.21, z, 0.32, 1.93, 1.023);
-    cube(cream, eastLimit + 0.03, h + 0.78, z, 0.416, 0.138, 1.027);
-    if (i % 4 === 0) {
-      cube(cream, eastLimit + 0.03, h + 0.59, z, 0.47, 1.07, 0.47);
-      cube(amber, eastLimit + 0.03, h + 1.155, z, 0.42, 0.063, 0.42);
+  // Slope each rail between the actual landings instead of a stack of
+  // one-metre boxes. Keep this view through the last bend unobstructed.
+  const xEnd = eastLimit + 0.034;
+  const stops = [106, 113, 118, 122, ...terraces];
+  for (let j = 1; j < stops.length; j++) {
+    const a = stops[j - 1];
+    const b = stops[j];
+    const slope = shore(b) - shore(a);
+    const run = Math.hypot(slope, b - a);
+    const mid = (shore(a) + shore(b)) / 2;
+    const z = bankZ(eastLimit, (a + b) / 2);
+    const rail = (m: T.Material, y: number, w: number, h: number) => put(new T.BoxGeometry(w, h, run + 0.031).rotateX(-Math.atan2(slope, b - a)).translate(xEnd, mid + y, z), m);
+    rail(bronze, 0.183, 0.206, 0.641);
+    rail(cream, 0.482, 0.276, 0.085);
+    rail(bronze, 0.906, 0.109, 0.086);
+    rail(amber, 0.849, 0.068, 0.033);
+    const n = Math.ceil(run / 1.29);
+    for (let k = 0; k < n; k++) {
+      const at = a + ((b - a) * k) / n;
+      const center = bankZ(eastLimit, at);
+      if (!k) {
+        cube(cream, xEnd, shore(at) + 0.484, center, 0.301, 1.038, 0.336);
+        cube(amber, xEnd, shore(at) + 1.058, center, 0.237, 0.146, 0.248);
+        cube(bronze, xEnd, shore(at) + 1.147, center, 0.314, 0.046, 0.297);
+      } else cube(bronze, xEnd, shore(at) + 0.688, center, 0.092, 0.434, 0.086);
+    }
+  }
+  // Interrupted flower strips on the sloping margins of the stairs.
+  // Roots follow the same shear as the paving, never the central walking line.
+  const blooms = terraceFlowers(put);
+  const leaves = std('#3e563e');
+  for (const x of [157, 187, 207]) for (const dx of [-0.85, 7.85]) {
+    const edge = x + dx;
+    for (const [a, b] of [[123, 129], [134, 140], [144, 148]]) {
+      const top = a + 0.19;
+      const bottom = b - 0.19;
+      strip(leaves, top, bottom, shore(top) + 0.027, shore(bottom) + 0.027, edge - 0.47, 0.94);
+      for (const sign of [-1, 1]) strip(cream, top, bottom, shore(top) + 0.043, shore(bottom) + 0.043, edge + sign * 0.485, 0.079);
+      for (let j = 0; j < b - a - 0.5; j += 0.417) {
+        const xAt = edge + Math.sin(j * 7.19) * 0.093;
+        const r = top + 0.182 + j;
+        blooms(xAt, shore(r) + 0.025, bankZ(xAt, r), 0.521, j % 2 < 0.8 ? 2 : x < 180 ? 1 : 0);
+      }
     }
   }
   for (const h of [0.25, 0.89]) line(150, eastBackdrop, 152.7, -6 + h, 0.106, 0.11, bronze);
@@ -250,10 +368,10 @@ export function eastBank(...[cube, , pool, put]: Parameters<typeof mall>) {
   line(150, eastBackdrop, 152.7, -5.05, 0.115, 0.025, mint);
   for (let x = 150; x <= eastBackdrop; x += 2) cube(bronze, x, -5.52, bankZ(x, 152.7), 0.092, 0.98, 0.092);
   for (const x of [153, 170, 185, 200, 216, 223, 245, 259, 276, 293]) {
-    const z = bankZ(x, 150.9);
+    const z = bankZ(x, 152.68);
     cube(bronze, x, -3.86, z, 0.13, 4.3, 0.13);
     cube(amber, x, -1.96, z, 0.33, 0.8, 0.33);
     cube(bronze, x, -1.48, z, 0.43, 0.13, 0.43);
-    pool(x, -5.97, z, 6.3, 5.8, '#ffc977');
+    pool(x, -5.97, z - 0.82, 6.3, 5.8, '#ffc977');
   }
 }

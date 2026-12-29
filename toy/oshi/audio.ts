@@ -19,7 +19,14 @@ export class StreetAudio {
   start() {
     if (!window.AudioContext) return;
     if (!this.ctx) {
-      const c = new AudioContext();
+      let c: AudioContext;
+      try {
+        c = new AudioContext();
+      } catch {
+        // iOS can deny a new audio session. Allow the sortie to continue
+        // silently and retry on a later user gesture.
+        return;
+      }
       this.ctx = c;
       const mix = c.createGain();
       this.bus = mix;

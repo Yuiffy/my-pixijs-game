@@ -1,7 +1,9 @@
 import * as T from 'three';
-import { basic, paint, sign, std, texture } from './materials';
+import { basic, paint, sign, std } from './materials';
 import { random, type Solid } from './world';
 import type { mall } from './mall';
+import { hotelLobby } from './hotel-lobby';
+import { hotelGarden } from './hotel-garden';
 
 // Fictional hotel. Bronze fins and warm room lights are visible along the
 // east approach; a second pair of stairs link the two outdoor terraces.
@@ -43,10 +45,13 @@ export function hotel(...[cube, quad, pool, put, lane, retail]: [...Parameters<t
       }
     }),
   );
-  const lobby = basic('#ffead1', texture('boutique.png'));
-  const direction = basic('#ffffff', sign('露台楼梯', '#ffe2b1', '#12393b', 480, 119));
-  const arrow = basic('#fff', sign('↑   观 景 天 台', '#ffdc93', '#162028', 512, 112));
-  const glow = basic('#fff', sign('空 中 花 园', '#fff3ce', '#105349', 512, 124));
+  const lobby = hotelLobby();
+  const steel = std('#20232e');
+  const brass = std('#ca9351');
+  const wick = basic('#ffc578');
+  const direction = basic('#ffffff', sign('露台楼梯', '#ffdc9c', '#12393b', 480, 119));
+  const arrow = basic('#ffffff', sign('观景天台', '#ffdc9c', '#12393b', 480, 119));
+  const glow = basic('#fff', sign('空 中 花 园', '#ffefbd', '#174844', 512, 118));
   const room = paint(1024, 1024, (c, w, h) => {
     const rng = random(155);
     const ww = w / 8;
@@ -118,25 +123,66 @@ export function hotel(...[cube, quad, pool, put, lane, retail]: [...Parameters<t
           cube(i % 4 ? pearl : jade, X(u, 0.52), 2.867, Z(u, 0.52), w / n - 0.29, 0.048, 0.079, rot);
           pool(X(u, 0.96), 0.025, Z(u, 0.96), 5.37, 5.37, i % 4 ? '#ffc388' : '#96e6df');
         }
-      } else quad(lobby, X(u, 0.06), 1.86, Z(u, 0.06), w / n - 0.06, 3.62, rot, 0.482, 0.368, 0.009, 0.513);
+      } else {
+        // Lobby panes continue a single view. On long elevations a screen
+        // and a pair of lounge windows bookend the central reception.
+        const screen = !main && (units || (n > 3 && (i === 0 || i === n - 1)));
+        const pane = !main && n > 3 ? n - 2 : n;
+        const clip = !main && n > 3 ? i - 1 : i;
+        const size = screen ? 0.24 : 0.748 / pane;
+        const offset = screen ? 0.755 : 0.001 + (size * clip);
+        quad(lobby, X(u, 0.061), 1.97, Z(u, 0.061), w / n - 0.012, 3.89, rot, size, 1, offset, 0);
+        if (!main) {
+          const m = w / n;
+          cube(steel, X(u, 0.104), 3.54, Z(u, 0.104), m, 0.118, 0.09, rot);
+          for (const dir of [-0.25, 0.25]) {
+            const p = u + m * dir;
+            cube(bronze, X(p, 0.111), 1.82, Z(p, 0.111), 0.065, 3.62, 0.08, rot);
+          }
+        }
+      }
     }
     for (let i = 0; i <= n; i++) {
       const u = (i * w) / n - w / 2;
-      cube(bronze, X(u, 0.13), 2, Z(u, 0.13), 0.14, 4, 0.19, rot);
-      cube(pearl, X(u, 0.241), 1.94, Z(u, 0.241), 0.038, 3.22, 0.026, rot);
+      if (main && Math.abs(u) < 1.42) continue;
+      cube(steel, X(u, 0.12), 2, Z(u, 0.12), 0.245, 4, 0.175, rot);
+      cube(bronze, X(u, 0.21), 2, Z(u, 0.21), 0.154, 4, 0.038, rot);
+      cube(wick, X(u, 0.234), 2.06, Z(u, 0.234), 0.034, 1.13, 0.026, rot);
     }
     cube(stone, X(0, 0.17), 4.19, Z(0, 0.17), w, 0.56, 0.43, rot);
-    cube(bronze, X(0, 0.17), 0.34, Z(0, 0.17), w, 0.66, 0.18, rot);
-    for (const h of [0.64, 4.23]) cube(sun, X(0, 0.41), h, Z(0, 0.41), w, 0.038, 0.053, rot);
+    cube(steel, X(0, 0.17), 0.117, Z(0, 0.17), w, 0.218, 0.18, rot);
+    for (const height of [0.219, 4.23]) {
+      const out = height < 1 ? 0.268 : 0.41;
+      cube(wick, X(0, out), height, Z(0, out), w, 0.032, 0.035, rot);
+    }
     if (main) {
-      cube(bronze, X(0, 0.43), 3.52, Z(0, 0.43), w - 0.07, 1.26, 0.26, rot);
-      quad(logo, X(0, 0.58), 3.54, Z(0, 0.58), w - 0.21, 1.14, rot);
-      cube(steel, X(0, 0.92), 2.94, Z(0, 0.92), w - 0.09, 0.12, 1.58, rot);
-      cube(pearl, X(0, 1.74), 2.94, Z(0, 1.74), w - 0.12, 0.042, 0.04, rot);
-      pool(X(0, 1.67), 0.027, Z(0, 1.67), 9, 9, '#ffb94d');
+      // Pair of brass-framed doors under a canopy. The roof garden is
+      // accessed outside, so there is no walk-through gap in the glass.
+      for (const dir of [-1, 1]) {
+        for (const u of [dir * 1.37, dir * 0.034]) {
+          cube(brass, X(u, 0.198), 1.43, Z(u, 0.198), 0.068, 2.829, 0.188, rot);
+        }
+        const u = dir * 0.239;
+        cube(brass, X(u, 0.324), 1.319, Z(u, 0.324), 0.049, 1.125, 0.072, rot);
+        for (const height of [0.95, 1.69]) cube(bronze, X(u, 0.226), height, Z(u, 0.226), 0.065, 0.042, 0.237, rot);
+        const p = dir * 1.702;
+        cube(steel, X(p, 0.168), 1.57, Z(p, 0.168), 0.38, 3.14, 0.295, rot);
+        cube(brass, X(p, 0.323), 1.62, Z(p, 0.323), 0.201, 1.69, 0.069, rot);
+        cube(pearl, X(p, 0.361), 1.72, Z(p, 0.361), 0.116, 0.944, 0.025, rot);
+      }
+      cube(steel, X(0, 0.16), 2.76, Z(0, 0.16), 3.45, 0.16, 0.22, rot);
+      cube(bronze, X(0, 0.43), 3.54, Z(0, 0.43), 5.51, 1.26, 0.26, rot);
+      quad(logo, X(0, 0.566), 3.54, Z(0, 0.566), 5.397, 1.149, rot);
+      cube(steel, X(0, 0.99), 2.913, Z(0, 0.99), 6.98, 0.157, 1.875, rot);
+      cube(brass, X(0, 1.938), 2.924, Z(0, 1.938), 6.98, 0.114, 0.04, rot);
+      cube(pearl, X(0, 1.952), 2.882, Z(0, 1.952), 6.9, 0.034, 0.033, rot);
+      for (let k = -3; k <= 3; k++) {
+        cube(pearl, X(k, 1.614), 2.819, Z(k, 1.614), 0.108, 0.032, 0.108, rot);
+        cube(bronze, X(k, 0.929), 2.823, Z(k, 0.929), 0.022, 0.021, 1.034, rot);
+      }
+      pool(X(0, 1.67), 0.027, Z(0, 1.67), 8.6, 8.6, '#ffb94d');
     }
   }
-  const steel = std('#20232e');
   front(93, 45, 11.6, -pi / 2, true);
   front(93, 58.55, 6.2, -pi / 2);
   front(116, 50.5, 22.9, pi / 2);
@@ -162,13 +208,7 @@ export function hotel(...[cube, quad, pool, put, lane, retail]: [...Parameters<t
   quad(logo, 150.32, 27.75, 58.5, 18.62, 4.06, pi / 2);
   // Narrow back-of-house passage. Shallow relief keeps both ways through
   // the western corner open at street level.
-  for (let i = 0; i < 9; i++) {
-    const z = 42.04 + 4.113 * i;
-    quad(lobby, 150.038, 1.932, z, 4.05, 3.77, pi / 2, 0.482, 0.368, 0.009, 0.513);
-    cube(oak, 150.11, 2, z - 2, 0.168, 4, 0.164);
-    cube(steel, 150.14, 0.32, z, 0.113, 0.64, 4.07);
-  }
-  cube(sun, 150.169, 3.94, 58.5, 0.037, 0.052, 36.92);
+  front(150, 58.5, 36.92, pi / 2);
   for (const f of [-1, 1]) quad(glass, 136.5, 20, 58.5 + 18.53 * f, 27, 31, f < 0 ? pi : 0, 0.875, 1);
   for (let i = 0; i <= 10; i++) {
     const z = 40 + i * 3.7;
@@ -188,7 +228,14 @@ export function hotel(...[cube, quad, pool, put, lane, retail]: [...Parameters<t
     cube(jade, 119.5, 5.48, z, 7.19, 0.051, 0.072);
   }
 
-  // Brass edge lighting marks both street stairs and all climbs above street level.
+  // On the side wall the chevron points towards the foot of the flight.
+  // Above the first tread it points up. No glowing sign over the walk line.
+  function chevron(x: number, y: number, z: number, yaw: number, turn: number) {
+    for (const side of [-1, 1]) {
+      const bar = new T.BoxGeometry(0.257, 0.071, 0.04).rotateZ((-side * pi) / 4);
+      put(bar.translate(-0.04, side * 0.082, 0).rotateZ(turn).rotateY(yaw).translate(x, y, z), wick);
+    }
+  }
   for (const [x, z, y, dx, dz, width] of [
     [81, 53, 0, 1, 0, 4],
     [104, 27, 0, 0, 1, 4],
@@ -204,65 +251,42 @@ export function hotel(...[cube, quad, pool, put, lane, retail]: [...Parameters<t
       for (let k = 0; k < 30; k++) {
         const h = 0.15 * (k + 1);
         const t = k * 0.4 + 0.2;
-        cube(k % 4 === 0 ? clay : oak, along(t), y + h / 2, depth(t), 0.384, h, 0.064, facing);
-        cube(bronze, along(t), y + h * 0.52, depth(t), 0.05, h * 0.94, 0.073, facing);
+        cube(k % 6 === 0 ? clay : steel, along(t), y + h / 2, depth(t), 0.406, h, 0.064, facing);
+        cube(bronze, along(t), y + h * 0.5, depth(t), 0.061, h * 0.97, 0.088, facing);
       }
-      const cx = along(8.65);
-        const cz = depth(8.65);
-      cube(steel, cx + side * dz * 0.071, y + 1.41, cz - side * dx * 0.071, 5.63, 1.18, 0.081, facing);
-      quad(y > 1 ? arrow : direction, cx + side * dz * 0.121, y + 1.41, cz - side * dx * 0.121, 5.37, 1.07, facing);
+      const u = (t: number, f: number) => along(t) + side * dz * f;
+      const v = (t: number, f: number) => depth(t) - side * dx * f;
+      cube(bronze, u(8.55, 0.078), y + 1.43, v(8.55, 0.078), 4.163, 0.92, 0.088, facing);
+      cube(steel, u(8.55, 0.119), y + 1.43, v(8.55, 0.119), 4.119, 0.849, 0.038, facing);
+      quad(y > 1 ? arrow : direction, u(8.92, 0.142), y + 1.43, v(8.92, 0.142), 3.18, 0.81, facing);
+      for (const t of [6.79, 7.052]) chevron(u(t, 0.151), y + 1.43, v(t, 0.151), facing, side > 0 ? 0 : pi);
+      // Run a narrow base trim along the skirt.
+      cube(bronze, along(6), y + 0.098, depth(6), 11.93, 0.094, 0.119, facing);
+      if (side === -1) {
+        // Narrow, lit newel on the stair edge.
+        cube(steel, along(0.56), y + 1.031, depth(0.56), 0.238, 1.713, 0.181, rot);
+        cube(bronze, along(0.56), y + 1.713, depth(0.56), 0.451, 0.49, 0.192, rot);
+        cube(steel, along(0.56), y + 1.713, depth(0.56), 0.399, 0.425, 0.201, rot);
+        chevron(along(0.444), y + 1.713, depth(0.444), rot, pi / 2);
+      }
     }
-    for (let i = 0; i < 30; i += 2) cube(sun, x + 0.4 * i * dx, y + 0.089 + 0.15 * i, z + 0.4 * i * dz, width - 0.17, 0.052, 0.034, rot);
-    for (const e of [-1, 1]) {
-      const u = x + dx * 1.83 + dz * e * width * 0.5;
-      const v = z + dz * 1.83 + dx * e * width * 0.5;
-      cube(bronze, u, y + 1.75, v, 0.095, 2.04, 0.095);
-      cube(steel, u, y + 2.496, v, 1.61, 0.476, 0.15, rot);
-      quad(y > 1 ? arrow : glow, u - 0.087 * dx, y + 2.496, v - 0.087 * dz, 1.56, 0.44, rot);
-    }
+    for (let i = 0; i < 30; i += 3) cube(wick, x + 0.4 * i * dx - dx * 0.019, y + 0.089 + 0.15 * i, z + 0.4 * i * dz - dz * 0.019, width - 0.17, 0.035, 0.034, rot);
   }
-  // Decking at the belvedere, and a sheltered bench on the hotel side.
-  for (let i = 0; i < 31; i++) cube(i % 4 ? oak : bronze, 94.29 + 0.57 * i, 9.026, 61.5, 0.552, 0.024, 6.92);
+  const terrace = hotelGarden(cube, pool, put);
   for (const z of [58.24, 64.79]) cube(sun, 102.8, 8.74, z === 58.24 ? 57.96 : 65.045, 17.64, 0.063, 0.057);
-  cube(bronze, 105.61, 8.61, 57.87, 8.04, 0.92, 0.15);
-  quad(glow, 105.61, 8.59, 57.78, 7.96, 0.85, pi);
+  cube(bronze, 105.61, 8.61, 57.87, 4.1, 0.94, 0.15);
+  quad(glow, 105.61, 8.59, 57.78, 4.02, 0.89, pi);
+  cube(steel, 102.85, 8.594, 61.5, 17.63, 0.063, 6.92);
   for (const x of [95.7, 98.33, 100.96, 103.59, 106.22, 108.85]) {
     cube(bronze, x, 8.56, 61.5, 0.1, 0.12, 6.96);
     cube(pearl, x, 8.49, 61.5, 0.058, 0.031, 6.76);
   }
-  for (const [x, z] of [
-    [95, 60],
-    [109, 63],
-    [100, 59],
-  ]) pool(x, 9.057, z, 6, 6, '#ff9f53');
-  const shrubs = [std('#285037'), std('#357633'), std('#477c4e')];
-  const rng = random(67);
-  return ({ x, z, w, d, y, h, type }: Solid) => {
-    if (type === 'hotelTower') return true;
-    if (type === 'podium' && x >= 93) {
-      cube(stone, x, 2.25, z, w, 4.5, d);
-      for (let i = 0; i < Math.floor(w); i++) {
-        const u = x - w / 2 + 0.5 + i;
-        cube(i % 3 ? bronze : clay, u, 4.506, z, 0.976, 0.008, d - 0.055);
-      }
-      return true;
-    }
+  return (s: Solid) => {
+    const { x, z, w, d, y, h, type } = s;
+    if (type === 'hotelTower' || terrace(s)) return true;
     if (type === 'hotelPost') {
       cube(bronze, x, y + h / 2, z, w, h, d);
       for (const t of [0.14, 0.77, 3.78]) cube(sun, x, y + t, z, w + 0.04, 0.056, d + 0.04);
-      return true;
-    }
-    if (type === 'hotelBox') {
-      cube(steel, x, y + 0.376, z, w, 0.752, d);
-      cube(jade, x, y + 0.653, z, w + 0.024, 0.05, d + 0.024);
-      for (let i = 0; i < 14; i++) {
-        const q = x + (rng() - 0.5) * w * 0.8;
-        const v = z + (rng() - 0.5) * d * 0.69;
-        put(
-          new T.IcosahedronGeometry(0.286, 0).scale(1.27, 1 + rng() * 0.53, 1.05).translate(q, y + h - 0.357, v),
-          shrubs[i % 3],
-        );
-      }
       return true;
     }
     return false;

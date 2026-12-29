@@ -1,3 +1,4 @@
+import { westArch } from './market-plan';
 import { fqGate, ringsAt } from './night-plan';
 import { showSeat } from './river-jets';
 import { pressLoft, pressPin } from './lianhua-plan';
@@ -50,6 +51,7 @@ export const sights = [
   { ...point(-73.03, 11.79), name: '风情港商场', icon: '电' },
   { ...point(-31.5, -6.78), name: '工贸大厦', icon: '贸' },
   { ...point(12.25, -10.45), name: '东都百货', icon: '东' },
+  { ...point(westArch.x, westArch.z + 1), name: '曙光西街牌坊', icon: '坊' },
 ];
 export const levels = ['街面', '二层', '天台', 'B1'];
 export const floorNumber = (q: Point) => (isBasement(q) ? 3 : Math.min(2, Math.max(0, Math.round(q.y / 4.5))));
@@ -410,7 +412,7 @@ export function overview(
         // E and the bridgehead use the same pavement. Let the stair own
         // this icon so it cannot obscure the basement entrance.
         if (q.name === '龙城路桥头') return;
-        if (zoom > 180 && ['东都百货', '青云路', '螺之神韵'].includes(q.name)) return;
+        if (zoom > 180 && ['东都百货', '青云路', '螺之神韵', '曙光西街牌坊'].includes(q.name)) return;
         // At counter scale keep the location name clickable, but leave
         // the icon space to the nearby stalls.
         const labelOnly = zoom <= 132 && ['青云路', '东都百货'].includes(q.name);

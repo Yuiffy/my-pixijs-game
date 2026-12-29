@@ -4,6 +4,7 @@ import { shore, terraces, waterline } from './river-ground';
 import { gardens } from './district';
 import { random } from './world';
 import { liujiang } from './liujiang';
+import { riverTerrace } from './river-terrace';
 
 type M = T.Material;
 type Cube = (m: M, x: number, y: number, z: number, w: number, h: number, d: number, rot?: number) => void;
@@ -159,11 +160,17 @@ export function waterfront(cube: Cube, quad: Quad, pool: Pool, put: Put) {
       quad(m, x, -2.39, 142 + 1.992 * side, 5, 1.25, side > 0 ? 0 : pi);
     }
   }
+  const nonslip = std('#24606a');
+  const lane = std('#deab54');
   for (const x of [-16, 16]) {
-    strip(crimson, x, 4.6, 148.01, 152.99, waterline + 0.012, waterline + 0.012);
+    strip(nonslip, x, 4.6, 148.01, 152.99, waterline + 0.012, waterline + 0.012);
+    for (let i = 0; i < 12; i++) cube(graphite, x, waterline + 0.016, 148.187 + i * 0.414, 4.47, 0.007, 0.025);
+    for (const s of [-1, 1]) cube(lane, x + s * 2.11, waterline + 0.022, 150.5, 0.087, 0.009, 4.971);
     for (const s of [-1, 1]) cube(cream, x + s * 2.28, waterline + 0.018, 150.5, 0.12, 0.02, 5);
   }
+  riverTerrace(works, pavement);
   liujiang(works);
+  return { pavement, slate };
 }
 export type Works = {
   cube: Cube;

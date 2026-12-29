@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>猛攻我推 · 柳州五星街</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>猛攻我推 · 麻袋套回家</title>
 <style>
 *{box-sizing:border-box;user-select:none}
 :root{--accent:#ffce53;--mint:#7cf4d9;--panel:#0b151dee}
@@ -346,6 +346,8 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 #prompt:has(+#downChoice:not(:empty)){bottom:calc(17% + 92px)}
 #hud:has(#downChoice:not(:empty)) #action{bottom:calc(17% + 143px)}
 #downChoice{font-size:13px}#downChoice>div:last-child{white-space:nowrap}
+.entryNotice{font-size:13px;margin:8px 0;color:#8ef9df}
+#graphicsLost{position:fixed;inset:0;z-index:200;background:#06141ef2;display:flex;gap:20px;align-items:center;justify-content:center;flex-direction:column;color:#ffde86}
 #wardrobe{position:fixed;right:3vw;bottom:4vh;pointer-events:none;font-size:13px;color:#ccffef;padding:9px 16px;background:#071828e3;border-left:2px solid var(--mint);z-index:30}
 #hud.race :is(#gear,#status,#backup,#riding,#action,#ambush,#feed,#quarry){display:none}
 #hud.race #mission{top:calc(4% + 64px);font-size:14px;letter-spacing:1px}
@@ -379,8 +381,18 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 @keyframes locate{from{opacity:.46}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.locatePulse{animation:none}}
 .shortcut #roam{margin:0;color:#99eddb;border-color:#4e8d87;background:#102f35bc}
+#hud.aboard :is(#radar,#guide,#time,#riding){display:none}
+#hud.aboard #prompt{left:auto;right:3%;transform:none;bottom:4%;font-size:13px;padding:6px 11px;background:#071926b0;border:1px solid #98dfde4a;border-radius:5px}
 #hud.roaming :is(#gear,#status,#backup,#action:not(.mealTime),#ambush,#feed,#quarry){display:none}
 .tactical .strolls{display:flex;flex-wrap:wrap;gap:5px}.tactical .pins .strolls button{flex:1 1 29%;background:#263331;color:#ffdb8c;text-align:center;padding:1vh 3px;border-color:#715d33}
+.tactical .pins .strolls .walkLead{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:1vh 10px;min-height:34px;color:#ffdd93;background:#1e3841;border-color:#729994;text-align:left;white-space:nowrap}
+.tactical .pins .strolls .walkLead span{pointer-events:none;float:none;font-family:inherit;color:#b4e6db;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.tactical .pins .strolls .selected{border-color:#ffcf67;background:#564324;color:#fff1c3}
+/* Five route rows share the scroll view with four short gutters. */
+.touchOshi .tactical .pins .strolls{margin:0 3px 6px;gap:3px 5px}
+.touchOshi .tactical .pins .strolls button{min-height:clamp(31px,calc(18.2vh - 37.5px),41px);margin:0;font-size:12px;line-height:1.15}
+.touchOshi .tactical .pins .strolls .walkLead{font-size:13px}
+.touchOshi .tactical .pins .strolls button:not(.walkLead){padding:2px 0}
 .tactical .pins .waypoint{display:flex;align-items:stretch}
 .tactical .pins .waypoint button[data-pin]{flex:1;width:auto;min-width:0}
 .tactical .pins [data-hop]{color:#82f3de;padding-inline:9px;white-space:nowrap;background:#113838;border-color:#376966}
@@ -661,6 +673,106 @@ button.selected{border-color:var(--accent);color:var(--accent);background:#f1c44
 @media(max-height:390px){#passage .cross{flex-direction:row;align-items:center;bottom:12px}#passage .status{margin-left:auto}#passage .ferry{width:142px;top:70%}#passage .hint{font-size:11px}}
 #passage.still *,#passage.still{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){#passage *,#passage{animation:none!important;transition:none!important}}
+/* Small touch screens keep the center clear for aiming. Menus still use native scrolling. */
+.touchOshi{overscroll-behavior:none;-webkit-text-size-adjust:100%;--safe-x:max(12px,env(safe-area-inset-left));--safe-r:max(12px,env(safe-area-inset-right));--safe-b:max(9px,env(safe-area-inset-bottom));--safe-t:max(8px,env(safe-area-inset-top))}
+.touchOshi #overlay{align-items:safe center}
+.touchOshi button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.touchOshi .keyboardHint,.touchOshi #gear kbd,.touchOshi #guide,.touchOshi #homeHint,.touchOshi #stampHint,.touchOshi #backup{display:none}
+.touchOshi #hud{font-size:12px}
+.touchOshi #location{left:var(--safe-x);top:var(--safe-t);padding:2px 7px;min-width:0;max-width:32vw}
+.touchOshi #location small{display:none}
+.touchOshi #location b{font-size:14px;letter-spacing:0}
+.touchOshi #mission,.touchOshi #feed{top:calc(var(--safe-t) + 26px);left:var(--safe-x);font-size:11px;max-width:31vw}
+.touchOshi #feed{top:calc(var(--safe-t) + 51px);font-size:10px;max-height:56px;overflow:hidden}
+.touchOshi #time{top:var(--safe-t);right:var(--safe-r);font-size:15px}
+.touchOshi #radar{top:calc(var(--safe-t) + 24px);right:var(--safe-r);width:84px}
+.touchOshi #center{top:var(--safe-t);max-width:32vw;font-size:11px;letter-spacing:0;white-space:normal}
+.touchOshi #notice{top:calc(var(--safe-t) + 25px);font-size:12px;white-space:normal;max-width:40vw;width:max-content;padding:5px 15px}
+.touchOshi #status{bottom:var(--safe-b);left:var(--safe-x);width:min(30vw,158px);font-size:12px}
+.touchOshi #health{height:7px}
+.touchOshi #energy{height:4px}
+.touchOshi #gear{right:50%;transform:translateX(50%);bottom:var(--safe-b);font-size:10px;text-align:center;max-width:40vw;width:max-content}
+.touchOshi #gear b{font-size:14px}
+.touchOshi #prompt,.touchOshi #homeTip,.touchOshi #riding{font-size:12px;white-space:normal;padding:5px 10px;bottom:calc(var(--safe-b) + 73px);max-width:40vw;width:max-content}
+.touchOshi #prompt kbd{display:none}
+.touchOshi #riding{bottom:calc(var(--safe-b) + 43px)}
+.touchOshi #action{font-size:13px;bottom:34%}
+.touchOshi #boss{bottom:auto;top:23%;font-size:11px}
+.touchOshi #marks>div{font-size:11px}
+.touchOshi #homePlace,.touchOshi #homeWallet{font-size:12px}
+#touchPad{pointer-events:none;position:fixed;inset:0;-webkit-touch-callout:none;--key:46px;--side:calc(var(--safe-r) + 8px);--base:calc(var(--safe-b) + 12px)}
+#touchPad [data-touch]{pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;display:grid;place-items:center;border:1px solid #d8efff69;background:#081927a6;width:var(--key);height:var(--key);border-radius:100%;font-size:12px;color:#fff;padding:0;margin:0;box-shadow:0 2px 10px #0613222e;transform:none;transition:none}
+#touchPad [data-touch=move]{position:absolute;bottom:calc(var(--base) + 32px);left:calc(var(--safe-x) + 16px);width:106px;height:106px;background:#0b243b4f;box-shadow:inset 0 0 0 6px #bddbee17}
+#touchPad [data-touch=move] i{display:block;width:43px;height:43px;border:1px solid #d9f1ff9c;background:#f1f7ff64;box-shadow:0 2px 9px #00112a3d;border-radius:50%;pointer-events:none}
+#touchPad [data-touch=move].down i{background:#c3ffebaf}
+#touchPad .padTop{position:absolute;right:calc(var(--safe-r) + 94px);top:var(--safe-t);display:flex;gap:4px;flex-direction:row-reverse}
+#touchPad .padFerry{right:var(--safe-r);gap:7px}
+#touchPad .padFerry [data-touch=KeyE]{border-color:#84ffe8;color:#b5ffee;background:#093932b3}
+.touchOshi #hud.aboard #prompt{display:none}
+#touchPad .padTop button,#touchPad .padExtra button,#touchPad [data-touch=more]{width:44px;height:39px;border-radius:12px;font-size:12px}
+#touchPad [data-touch=KeyM]{position:absolute;top:calc(var(--safe-t) + 24px);right:var(--safe-r);width:84px;height:84px;align-items:end;background:transparent;border:0;box-shadow:none;font-size:10px;color:#e1faff;text-shadow:0 1px 4px #000}
+#touchPad .padHands button,#touchPad [data-touch=more]{position:absolute;bottom:var(--base);right:var(--side)}
+#touchPad .padHands [data-touch=light],#touchPad .padHands [data-touch=KeyF],#touchPad .padHands [data-touch=KeyH]{right:calc(var(--side) + 29px);bottom:calc(var(--base) + 23px);background:#ffcf68da;color:#172533;width:61px;height:61px;border-color:#ffecc5;font-size:15px}
+#touchPad .padHands [data-touch=KeyE]{bottom:calc(var(--base) + 93px);right:calc(var(--side) + 51px);border-color:#84ffe8;color:#b5ffee;background:#093932b3}
+#touchPad .padHands [data-touch=heavy],#touchPad .padHands [data-touch=throw]{bottom:calc(var(--base) + 51px);right:calc(var(--side) + 98px)}
+#touchPad .padHands [data-touch=KeyJ]{bottom:calc(var(--base) + 80px);right:calc(var(--side) - 2px)}
+#touchPad .padHands [data-touch=dodge]{bottom:calc(var(--base) - 2px);right:calc(var(--side) + 94px)}
+#touchPad .padHands [data-touch=KeyR]{bottom:calc(var(--base) + 12px);right:calc(var(--side) + 150px)}
+#touchPad [data-touch=more]{bottom:calc(var(--base) + 64px);right:calc(var(--side) + 151px)}
+#touchPad .padExtra{position:absolute;bottom:calc(var(--base) + 8px);right:calc(var(--side) + 204px);display:none;grid-template-columns:repeat(3,44px);gap:5px;background:#0a1726de;border-radius:15px;padding:5px}
+#touchPad.expanded .padExtra{display:grid}
+#touchPad .padHands button.down,#touchPad.expanded [data-touch=more],#touchPad button.down{color:#101c26;background:#b6ffec;border-color:#fff}
+.touchOshi .tactical aside h3{margin:4px 0;font-size:17px}
+.touchOshi .tactical aside #resume{position:sticky;bottom:0}
+.touchOshi .tactical aside p:not(.caseLegend){display:none}
+.touchOshi .tactical aside .mapGoal{margin:6px 0}
+@media(orientation:portrait){
+.touchOshi #location,.touchOshi #mission,.touchOshi #feed{max-width:62vw}
+.touchOshi #center{top:calc(var(--safe-t) + 90px);max-width:78vw}
+.touchOshi #notice{top:calc(var(--safe-t) + 118px);max-width:92vw}
+.touchOshi #gear{right:var(--safe-r);transform:none;text-align:right;max-width:58vw}
+.touchOshi #prompt,.touchOshi #homeTip,.touchOshi #riding{bottom:calc(var(--safe-b) + 234px);max-width:85vw}
+.touchOshi #riding{bottom:calc(var(--safe-b) + 197px)}
+.touchOshi #boss{top:28%;left:16%;width:68%}
+#touchPad{--base:calc(var(--safe-b) + 52px)}
+#touchPad .padTop{left:var(--safe-x);right:auto;top:calc(var(--safe-t) + 46px);flex-direction:row}
+#touchPad [data-touch=move]{left:var(--safe-x);width:98px;height:98px}
+#touchPad .padExtra{bottom:calc(var(--base) + 150px);right:var(--side);grid-template-columns:repeat(5,44px)}
+.touchOshi #feed{display:none}
+.touchOshi .tactical{flex-direction:column}
+.touchOshi .tactical #atlas{width:min(89vw,51vh);max-height:51vh}
+.touchOshi .tactical aside{width:89vw;max-height:41vh;position:relative}
+.touchOshi .tactical aside .pins{max-height:calc(40vh - 162px);min-height:75px}
+.touchOshi .tactical aside #resume{min-width:55%;padding:12px}
+.touchOshi #overlay:not(.center){padding:22px 6vw}
+}
+@media(max-height:560px){
+.touchOshi #overlay{padding:10px 4vw;align-items:flex-start}
+.touchOshi #overlay section{margin-block:auto}
+.touchOshi #overlay:has(#launch) section{max-width:min(725px,97vw)}
+.touchOshi #overlay h1,.touchOshi #overlay h2{font-size:34px;margin:6px 0}
+.touchOshi #overlay p,.touchOshi .keys{font-size:12px;margin:5px 0;line-height:1.55}
+.touchOshi #overlay .actions{margin:7px 0;gap:4px}
+.touchOshi #overlay .actions button,.touchOshi #overlay section>button{font-size:13px;padding:9px 12px;margin:2px}
+.touchOshi #overlay button.primary{min-width:130px}
+.touchOshi .tactical .pins{max-height:calc(91vh - 174px)}
+.touchOshi .tactical aside button.primary{padding:9px}
+.touchOshi #overlay .tactical aside #resume.primary{min-width:0;width:58%}
+@media(orientation:landscape){.touchOshi .tactical aside{width:min(295px,max(29vw,225px),calc(91vw - 84vh))}}
+.touchOshi .shortcut button{font-size:12px;min-height:31px}
+.touchOshi #homeWallet{top:53px}
+}
+@media(orientation:landscape) and (max-width:810px){
+.touchOshi #center,.touchOshi #notice{left:45%;max-width:34vw}
+.touchOshi #notice{top:calc(var(--safe-t) + 44px)}
+#touchPad .padTop{gap:3px;right:calc(var(--safe-r) + 80px)}
+#touchPad .padTop button{width:40px;height:38px}
+.touchOshi #radar,#touchPad [data-touch=KeyM]{width:72px;height:72px}
+}
+@media(max-height:355px){
+#touchPad{--base:var(--safe-b);--key:43px}
+.touchOshi #radar,#touchPad [data-touch=KeyM]{width:68px;height:68px}
+}
 </style></head>
 <body>
 <div id="homeHud" hidden><div id="homeCaption" hidden></div><div id="homePlace"></div><div id="homeWallet"></div><div id="homeTip"></div><div id="homeHint">WASD 走动　E 互动　B 据点管理　Esc 菜单</div></div><div id="vignette"></div><div id="marks"></div>

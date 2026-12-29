@@ -1,3 +1,4 @@
+import { compact } from './mobile-profile';
 import { LivingRoom } from './living-room';
 import { cleaningSpot } from './cleaning-rack';
 import { Seats, circle } from './home-seats';
@@ -1442,7 +1443,7 @@ export class House {
     });
     const prior = renderer.shadowMap.enabled;
     try {
-      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.enabled = !compact;
       return renderer.compileAsync(batch, this.camera, this.scene);
     } finally {
       renderer.shadowMap.enabled = prior;
@@ -1626,7 +1627,7 @@ export class House {
         root.visible = false;
       }
     }
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !compact;
     try {
       renderer.render(this.scene, cam);
     } finally {

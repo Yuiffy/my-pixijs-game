@@ -96,7 +96,18 @@ failed.album.stamps.push(12);
 failed.player.bag = 25;
 failed.boss = true;
 failed.finish(false, '错过末班车');
-assert.equal(settlementNote(failed), '已提前寄回 20 矿石。零钱袋保住了 10 矿石。');
+assert.equal(settlementNote(failed), '已提前寄回 20 矿石。零钱袋保住了 10 矿石。遗失 15 矿石。已入库的矿石不受影响。');
+for (const [bag, kept] of [[0, 0], [1, 0], [13, 5]]) {
+  const down = street(fresh(), market);
+  sendOre(down);
+  down.album.stamps.push(12);
+  down.player.bag = bag;
+  down.finish(false, '被击倒');
+  const note = settlementNote(down);
+  assert(note.includes(bag ? `遗失 ${bag - kept} 矿石。` : '没有损失矿石。'));
+  assert.equal(note.includes('零钱袋'), kept > 0);
+  assert.equal(down.save.bank, 20 + kept);
+}
 assert.deepEqual([failed.save.bank, failed.save.wins, recoveredAlloy(failed)], [30, 0, 0]);
 const empty = street(failed.save, market);
 empty.finish(true, '成功撤离');

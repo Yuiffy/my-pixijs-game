@@ -1,3 +1,4 @@
+import { detail } from './mobile-profile';
 import * as T from 'three';
 import { Atmosphere, palette } from './home-atmosphere';
 import { paint, std, texture, box, blob, basic } from './materials';
@@ -127,7 +128,7 @@ export class HomeMaterials {
     this.hemi.color.set('#c8dcff').lerp(this.morning, 0.28 + 0.48 * a.lamp);
     this.hemi.groundColor.set('#bb7c5d').lerp(this.morning, 0.34 * a.lamp);
     this.sun.intensity = level;
-    this.sun.castShadow = !!s.quality;
+    this.sun.castShadow = !!detail(s.quality);
     this.sun.color.copy(this.skyColor).lerp(a.light, 0.19 * a.lamp);
     // Snap the shadow focus to small zones to avoid shimmering during walks.
     const f = 4 * Math.round(x / 4);

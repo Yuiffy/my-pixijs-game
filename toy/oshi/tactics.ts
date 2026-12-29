@@ -1,3 +1,4 @@
+import { touch } from './mobile-profile';
 import { counterAt, tastings } from './tastings';
 import { gilded } from './finds';
 import { altitude } from './relief';
@@ -417,16 +418,22 @@ export class Tactical {
     const detail = this.detailed ? this.objects() : '';
     const h = altitude(p);
     const elevation = Math.abs(h) < 0.05 ? '与五星雕塑等高' : `比五星雕塑${h > 0 ? '高' : '低'} ${Math.abs(h).toFixed(1)} m`;
-    const walksUI = g.roaming
-      ? walks
-          .map(({ name, stops }, i) => {
-            if ((this.browsing && name !== '探店') || (this.tasting && !['老街', '赶早'].includes(name))) return '';
-            const active = g.stroll?.line === i;
-            const title = stops.map((s) => s.at.name).join(' → ');
-            return `<button data-stroll="${i}" title="${title}" class="${active ? 'selected' : ''}">${active ? `继续${name} ${g.stroll!.step + 1}/${stops.length}` : `跟走${name}`}</button>`;
-          })
-          .join('')
-      : '';
+    // A short landscape screen cuts off the fifth row. Put the current
+    // route first without changing any navigation or keyboard identifiers.
+    let lead = '';
+    let buttons = '';
+    if (g.roaming) walks.forEach(({ name, stops }, i) => {
+      if ((this.browsing && name !== '探店') || (this.tasting && !['老街', '赶早'].includes(name))) return;
+      const step = g.stroll?.line === i ? g.stroll.step : null;
+      const title = stops.map((s) => s.at.name).join(' → ');
+      const walkLabel = step !== null ? `继续${name} ${step + 1}/${stops.length}` : `跟走${name}`;
+      const info = step !== null ? stops[step].at.name : name === '迎船' && !g.stroll ? '酒店 · 东门 · 夜游船' : '';
+      const attr = `data-stroll="${i}" title="${title}"`;
+      if (info) {
+        const state = step === null ? '' : ' selected';
+        lead = `<button ${attr} class="walkLead${state}">${walkLabel}<span>${info}</span></button>`;
+      } else buttons += `<button ${attr}>${walkLabel}</button>`;
+    });
     const map = `<svg id="atlas" viewBox="${this.bounds}" xmlns="http://www.w3.org/2000/svg"><g>${base}${detail}</g><g class="mapPins">${this.pins()}</g></svg>`;
     const goal = g.focus;
     const length = goal ? walkingDistance(p, this.plan(), goal) : 0;
@@ -446,6 +453,10 @@ export class Tactical {
       missing.forEach(({ d }, i) => this.distances.set(locationKey(d), values[i]));
     } else for (const { d } of missing) this.meters(d);
     const stop = resumeStop(g);
+    const offer = g.carryingCore;
+    const delivery = offer && g.extractAt < 0 && !g.boat.boarding
+      ? `<button data-delivery="1" class="shopRow${offer.accepted ? ' selected' : ''}" style="--shop:#ffd26b;width:96%;text-align:left"><span>${this.meters(offer.door)}</span><small>加急交货</small>${offer.door.name}<em>带足 45 矿 · 引来追兵 · 多守 3 秒</em><em>成功 +25 矿、1 合金 · ↗ 导航</em></button>`
+      : '';
     const continuation = stop
       ? `<button data-continue-tour="1" style="width:96%;text-align:left;color:#ffdb8c;border-color:#ba914c">继续路线 · ${stop.name} <span>${this.meters(stop.target)}</span></button>`
       : '';
@@ -475,6 +486,7 @@ export class Tactical {
           distance(a.d) - distance(b.d))
       : [...top, ...rest];
     const dest = rows
+      .filter(({ d }) => !offer || d.type !== '撤离' || range(d, offer.door) > 0.1 || !delivery || d === this.nearest)
       .map(({ d, i, selected }) => {
         const near = d === first || (d.type === '撤离' && this.nearest && range(this.nearest, d) < 0.5);
         const store = d.type === '探店' ? stores.find((s) => range(d, s) < 0.05) : undefined;
@@ -506,10 +518,10 @@ export class Tactical {
      </div><aside><div class="mapHeight"><small>柳州\u3000/\u3000五星街</small><span>${elevation}</span></div><h3>${zone(p)} <small>· ${layerName(p)}</small></h3>
       <nav>${levels.map((t, i) => `<button data-layer="${i}" class="${i === layer ? 'selected' : ''}">${t}</button>`).join('')}</nav>
       <div class="mapGoal">${this.warning || (goal ? `<strong>◆ ${current}</strong>\u3000${Number.isFinite(length) ? `沿路 ${Math.round(length)} m` : this.unknown(goal) ? '未探明过街路线' : '步行不可达'}` : this.tasting ? (layer > 1 ? '点店名查看街面或二楼的小吃' : '选一家尝鲜 · 同层按距离排序') : this.browsing ? (layer === 2 ? '天台没有商店，点店名切换楼层' : '点店名导航 · 本层优先') : '点选导航 · 下方为步行距离')}${goal && !this.warning && Number.isFinite(length) ? this.nextStep() : ''}</div>
-      <div class="pins">${continuation}${g.roaming ? `<div class="strolls">${walksUI}</div>` : ''}${dest}</div>
+      <div class="pins">${delivery}${continuation}${g.roaming ? `<div class="strolls">${lead}${buttons}</div>` : ''}${dest}</div>
       ${this.detailed && !g.roaming ? '<p class="caseLegend"><b style="color:#83daff">Ⅰ 单效</b>　<b style="color:#ffe26b">Ⅱ 双效</b>　点武器箱导航</p>' : ''}
-      <p>${this.tasting ? (g.roaming ? '靠近柜台按 E，逛街可再尝' : '每局各尝一次 · 不消耗随身补给') : this.browsing ? (g.roaming ? '逛街可看店景，出击时可领加成' : '每局每店限一次，效果可叠加') : g.roaming ? '点地标导航，点直达换起点' : '滚轮缩放，拖动平移　·　N 找出口'}</p>
-      <button id="resume" class="primary">M\u3000返回街区</button><button data-pin="-1">清除</button></aside></div>`;
+      <p>${this.tasting ? (g.roaming ? '靠近柜台按 E，逛街可再尝' : '每局各尝一次 · 不消耗随身补给') : this.browsing ? (g.roaming ? '逛街可看店景，出击时可领加成' : '每局每店限一次，效果可叠加') : g.roaming ? '点地标导航，点直达换起点' : touch ? '点选路线，拖动平移' : '滚轮缩放，拖动平移　·　N 找出口'}</p>
+      <button id="resume" class="primary">${touch ? '' : 'M\u3000'}返回街区</button><button data-pin="-1">清除</button></aside></div>`;
   }
   pan(svg: SVGSVGElement, e: PointerEvent) {
     if (e.button !== 0 || this.zoom >= this.frame.size || !e.isPrimary) return;
@@ -550,6 +562,7 @@ export class Tactical {
     const node = e.target as HTMLElement;
     this.warning = '';
     const data = node.closest<HTMLElement>('button,[data-layer],[data-locate],[data-where],[data-sight],[data-case],[data-cluster]')?.dataset;
+    if (data?.delivery) return this.g.selectDelivery();
     if (data?.continueTour) {
       const stop = resumeStop(this.g);
       if (!stop) return false;
@@ -703,7 +716,9 @@ export class Tactical {
         // Passing the edge of an offset console can show the E prompt
         // for one frame. Keep the pin until used so it directs us back
         // if we run through or get knocked out of the interaction area.
-        const terminal = !g.roaming && passage.find((q) => q.x === target.x && q.z === target.z && q.y === target.y);
+        // A guided walk advances only when the offset terminal is actually
+        // in reach. A plain sightseeing pin still clears as we pass it.
+        const terminal = (!g.roaming || g.stroll) && passage.find((q) => q.x === target.x && q.z === target.z && q.y === target.y);
         if (!terminal) g.focus = null;
         else if (atBoat(g) === terminal) terminalName = terminal.name;
       }

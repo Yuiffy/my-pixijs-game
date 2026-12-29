@@ -1,3 +1,4 @@
+import { recoveryGraphics } from './mobile-profile';
 import { slope } from './underground-plan';
 import { lampPosts } from './avenues';
 import * as T from 'three';
@@ -51,7 +52,7 @@ export function street(cube: Cube, put: Put, pool: Pool) {
   for (const s of solids) {
     if (s.y > 0 || s.type === 'stair') continue;
     shadow(s.x, s.z, s.w * 1.7 + 1.9, s.d * 1.7 + 1.9);
-    if (s.type === 'block') {
+    if (s.type === 'block' || s.type === 'westRow') {
       for (const sign of [-1, 1]) {
         for (let i = 0; i <= s.w; i += 5) shadow(s.x + i - s.w / 2, s.z + (sign * s.d) / 2, 9, 3.45);
         for (let i = 0; i <= s.d; i += 5) shadow(s.x + (sign * s.w) / 2, s.z + i - s.d / 2, 3.45, 9);
@@ -76,12 +77,18 @@ export function street(cube: Cube, put: Put, pool: Pool) {
         const endX = u + Math.sin(a) * b;
         const endY = v + 0.07 + seed() * 0.97;
         const endZ = w + Math.cos(a) * b;
-        put(segment(u, v, w, endX, endY, endZ, 0.023, 0.009), bark);
+        // In recovery mode keep the silhouette with fewer thin branches.
+        // Consume every random roll so this never relocates another tree.
+        const sparse = recoveryGraphics && k % 2 === 1;
+        if (!sparse) put(segment(u, v, w, endX, endY, endZ, 0.023, 0.009), bark);
         for (let m = 0; m < 2; m++) {
           const l = 1.03 + seed() * 0.86;
+          const roll = (seed() - 0.5) * pi;
+          const pitch = (seed() - 0.5) * pi;
+          if (sparse) continue;
           const g = new T.PlaneGeometry(l, l);
-          g.rotateZ((seed() - 0.5) * pi);
-          g.rotateX((seed() - 0.5) * pi);
+          g.rotateZ(roll);
+          g.rotateX(pitch);
           g.rotateY(a + m * 1.57);
           g.translate(endX, endY, endZ);
           put(g, leaves[(j + k + m) % 3]);

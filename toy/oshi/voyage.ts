@@ -1,3 +1,4 @@
+import { crossingSeconds } from './voyage-path';
 import { asFan } from './fans';
 import { shore, waterline } from './river-ground';
 import { booths, offset } from './district';
@@ -13,6 +14,7 @@ export const piers = [
   { ...east, name: '东栈桥' },
 ];
 export const boardingRadius = 4.6;
+export const callRadius = 4.45;
 const fare = 28;
 const alloy = 4;
 function crossingReward(f: FerryState) {
@@ -42,7 +44,7 @@ export type FerryState = ReturnType<typeof ferryState>;
 const terminals = passage.map((site) => ({ site, at: point(offset(site.x), site.z, site.y) }));
 export function onDeck(g: Game) {
   const p = g.player;
-  return Math.abs(p.z - ferry.z) < 4.45 && range(p, ferry) < 4.45 && visible(p, ferry);
+  return Math.abs(p.z - ferry.z) < callRadius && range(p, ferry) < callRadius && visible(p, ferry);
 }
 export function atBoat(g: Game) {
   const p = g.player;
@@ -51,6 +53,22 @@ export function atBoat(g: Game) {
     if (Math.abs(p.x - at.x) < 2.68 && Math.abs(p.z - at.z) < 2.68 && range(p, at) < 2.68) return site;
   }
   return undefined;
+}
+// The same pier button on a free walk can bring the bus alongside for
+// photographs. This stays out of the extraction, AI and economy state.
+export function atPierPreview(g: Game) {
+  if (!g.roaming || g.outing.role || g.previewArrival !== null || g.player.z < 147 || g.player.z > 153) return false;
+  return terminals.some(({ site, at }) => piers.includes(site) && range(g.player, at) < 2.68);
+}
+export function previewCrossing(g: Game) {
+  if (!atPierPreview(g)) return false;
+  g.previewArrival = g.time + crossingSeconds;
+  return true;
+}
+export function canVisit(g: Game) {
+  const p = g.player;
+  return g.roaming && !g.outing.role && g.previewArrival !== null && g.time >= g.previewArrival
+    && !p.jumping && !p.riding && !p.zipping && !p.vy && onDeck(g);
 }
 export function dockPrompt(g: Game) {
   const f = g.boat;
@@ -101,13 +119,13 @@ export function call(g: Game) {
     g.player.bag -= f.paid;
     f.west = d.x < 0;
     f.called = true;
-    f.arrival = 18;
+    f.arrival = crossingSeconds;
     f.ticket = false;
     g.focus = ferry;
     g.alertStreet(ferry, 66);
     g.fx(d, 'alarm');
     signal(g, '水上巴士驶向客运码头');
-    g.say('18 秒后靠岸 · 沿栈桥向江心推进', 4);
+    g.say(`${crossingSeconds.toString()} 秒后靠岸 · 沿栈桥向江心推进`, 4);
     for (const s of [-1, 1]) patrol(g, s * 15, 169);
   } else {
     g.focus = quickExit(g.player, piers);

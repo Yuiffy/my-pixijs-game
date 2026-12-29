@@ -44,8 +44,8 @@ for (const [i, walk] of walks.entries()) for (const fps of [30, 60, 144]) {
     g.keys.add('KeyW');
     g.keys.add('ShiftLeft');
     let path;
-      let goal = null;
-      let stops = 0;
+    let goal = null;
+    let stops = 0;
     for (let j = 0; j < 210 * fps && g.stroll; j++) {
       if (goal !== g.focus || j % Math.round(0.25 * fps) === 0) path = route(p, g.focus);
       if (goal !== g.focus) {
@@ -73,9 +73,41 @@ for (const [i, walk] of walks.entries()) for (const fps of [30, 60, 144]) {
         '联华印刷厂旧址 · 二楼',
         '柳江水上喷泉',
         '百货天台',
+        '客运码头',
       ][i],
     );
-    check.equal(p.y, [3, 4, 6, 10].includes(i) ? -6 : i === 9 ? 4.5 : i === 11 ? 9 : 0);
+    if (walk.name === '迎船') {
+      check(g.previewArrival !== null && g.previewArrival > g.time);
+      check(!g.boat.called && !g.boat.ticket && !g.boat.boarding);
+      g.key('KeyE');
+      check(!g.deckVisit, 'boarding before the gangway came down');
+      for (let j = 0; j < fps * 20; j++) {
+        g.keys.clear();
+        g.tick(1 / fps);
+      }
+      check(g.time > g.previewArrival);
+      check.equal(g.prompt(), '登船夜游');
+      const origin = [p.x, p.y, p.z, g.yaw, g.pitch];
+      for (const duration of [13, 49]) {
+        g.key('KeyE');
+        check.equal(g.prompt(), '回到码头');
+        g.keys.add('KeyW');
+        g.key('Jump');
+        g.key('KeyH');
+        g.yaw += 2.23;
+        g.pitch = -0.3;
+        for (let j = 0; j < fps * duration; j++) g.tick(1 / fps);
+        check(!p.jumping && !p.riding && !p.zipping);
+        check(!g.boat.called && !g.boat.ticket && !g.boat.boarding);
+        g.keys.clear();
+        g.key('KeyE');
+        check.deepEqual(origin, [p.x, p.y, p.z, g.yaw, g.pitch]);
+        check.equal(g.prompt(), '登船夜游');
+      }
+      check.equal(g.mode, 'raid');
+      check.equal(g.actors.length, 1);
+    }
+    check.equal(p.y, [3, 4, 6, 10, 12].includes(i) ? -6 : i === 9 ? 4.5 : i === 11 ? 9 : 0);
   }
 roam(g);
 Object.assign(g.player, point(zips[0].x, zips[0].z, zips[0].y));

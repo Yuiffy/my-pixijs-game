@@ -5,7 +5,9 @@ import { range, vault } from './world';
 
 export const vaultSeconds = 8;
 export const vaultRadius = 6;
+export const entryRadius = 3.6;
 export const exitRadius = 3.8;
+export const warningRadius = exitRadius * 0.83;
 
 // Countdown and range share the same rules as the simulation, including
 // the rotated, shallow pads along the river. Entering has a smaller radius
@@ -15,7 +17,7 @@ export function holdStatus(g: Game) {
   const p = g.player;
   if (g.extractAt >= 0) {
     const d = g.doors[g.extractAt];
-    return { label: '守住撤离点', left: g.extract, duration: g.holdSeconds, nearEdge: padDistance(p, d) > exitRadius * 0.83 };
+    return { label: '守住撤离点', left: g.extract, duration: g.holdSeconds, nearEdge: padDistance(p, d) > warningRadius };
   }
   if (g.boat.boarding) {
     return { label: '守住登船区', left: g.boat.hold, duration: g.holdSeconds, nearEdge: range(p, ferry) > boardingRadius * 0.83 };

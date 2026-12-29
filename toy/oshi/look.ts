@@ -149,6 +149,10 @@ export class Look {
       this.dropped++;
       return;
     }
+    this.turn(x, y);
+  }
+
+  turn(x: number, y: number) {
     const { g } = this;
     const speed = g.save.sensitivity;
     if (g.lock < 0) g.yaw += x * 0.0026 * speed;

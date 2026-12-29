@@ -2,7 +2,10 @@
 // check and an actor walking to the north end of Wenhui Bridge.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const build = require('../../tmp/oshi/node_modules/esbuild');
+const dep = require('node:module').createRequire(path.resolve('tmp/oshi/package.json'));
+
+const build = dep('esbuild');
+
 const output = path.resolve('tmp/oshi/height43.cjs');
 build.buildSync({
   stdin: {
@@ -15,12 +18,12 @@ build.buildSync({
   format: 'cjs',
   outfile: output,
 });
-const { PlaneGeometry, point, drape, datum, altitude, reliefTrace, gravity, floor, move, random, clear } = require(
-  output,
-);
+const { PlaneGeometry, point, drape, datum, altitude, reliefTrace, gravity, floor, move, random, clear } = dep(output);
+
 const rng = random(124515);
 const test = (name, err, where) => {
-  const entry = (worst[name] ??= { n: 0, d: -1 });
+  worst[name] ??= { n: 0, d: -1 };
+  const entry = worst[name];
   entry.n++;
   if (err > entry.d) Object.assign(entry, { d: err, where });
 };
@@ -41,15 +44,14 @@ for (const [u, v, w, h, divisions] of [
   }
 }
 for (let i = 0; i < 12000; i++) {
-  const q = () =>
-    point(i % 2 ? 207 + rng() * 52 : -150 + rng() * 400, i % 2 ? 22 + rng() * 61 : rng() * 300 - 134, rng() * 13 - 4);
-  const a = q(),
-    b = q();
-  const aa = altitude(a),
-    ab = altitude(b);
+  const q = () => point(i % 2 ? 207 + rng() * 52 : -150 + rng() * 400, i % 2 ? 22 + rng() * 61 : rng() * 300 - 134, rng() * 13 - 4);
+  const a = q();
+    const b = q();
+  const aa = altitude(a);
+    const ab = altitude(b);
   reliefTrace(a, b, 0, (p, h) => {
-    const x = (p.x + h.x) / 2,
-      z = (p.z + h.z) / 2;
+    const x = (p.x + h.x) / 2;
+      const z = (p.z + h.z) / 2;
     const t = Math.hypot(x - a.x, z - a.z) / Math.hypot(b.x - a.x, b.z - a.z);
     const expected = aa + (ab - aa) * t;
     test('ray', Math.abs(datum(x, z) + (p.y + h.y) / 2 - expected), [p, h]);
@@ -57,18 +59,24 @@ for (let i = 0; i < 12000; i++) {
   });
 }
 const high = datum(232, 75) + 4.5;
-for (let x = 164; x <= 209.55; x += 0.075)
-  for (let z = 55; z <= 64; z += 0.093) {
+for (let x = 164; x <= 209.55; x += 0.075) for (let z = 55; z <= 64; z += 0.093) {
     test('rampart', Math.abs(datum(x, z) - high), [x, z]);
   }
+// The two ends of every step must agree even when the river bank bends
+// across the stair. Also sample the seams in both shoulders.
+for (let j = 0; j <= 120; j++) {
+  const z = 76 - j / 10;
+  for (let x = 202; x < 207.01; x += 0.1) {
+    test('gate tread', Math.abs(datum(x, z) - datum(204.5, z)), [x, z]);
+  }
+}
 for (const x of [226.55, 228, 230, 232, 234, 236, 237.45]) {
   for (let z = 46; z <= 85; z += 0.053) {
     const y = floor(x, z, 4.5);
     test('deck', Math.abs(datum(x, z) + y - high), [x, y, z]);
   }
 }
-for (const fps of [30, 60, 144])
-  for (const direction of [-1, 1]) {
+for (const fps of [30, 60, 144]) for (const direction of [-1, 1]) {
     const body = {
       ...point(232, direction < 0 ? 84 : 42, direction < 0 ? 4.5 : 0),
       vy: 0,
@@ -88,4 +96,4 @@ for (const [name, v] of Object.entries(worst)) {
   console.log(name, v.n, 'max error', v.d.toExponential(3));
   if (v.d >= 0.0001) console.error(v.where);
 }
-for (const [k, v] of Object.entries(worst)) assert(v.d < 0.0001, k + ' ' + v.d);
+for (const [k, v] of Object.entries(worst)) assert(v.d < 0.0001, `${k} ${v.d}`);

@@ -1,10 +1,13 @@
+import { detail } from './mobile-profile';
+import { westArch, counters } from './market-plan';
 import { inPress } from './lianhua-plan';
 import { tastings } from './tastings';
 import { fallingPetals } from './blossoms';
 import { lampPosts } from './avenues';
 import { TerrainFrame } from './relief-mesh';
 import { datum } from './relief';
-import { shore } from './river-ground';
+import { excursion } from './voyage-path';
+import { shore, underSail } from './river-ground';
 import { coveredFood } from './food';
 import { inArcade, eaves } from './arcade-plan';
 import { inBook } from './book-plan';
@@ -16,6 +19,13 @@ import { gradient } from './materials';
 // Test the actual roof at the drop, not the floor the player occupies.
 // Looking out through an open doorway should still show rain outside.
 function underCover(x: number, z: number, y: number) {
+  if (z > 152 && underSail(x, z, y)) return true;
+  if (z > 37 && z < 81 && y < 2.96 && x > 91 && x < 107) {
+    if ((x < 93 && Math.abs(z - 45) < 3.49)
+      || (z < 39 && Math.abs(x - 98.45) < 3.49)
+      || (z > 79 && Math.abs(x - 103.5) < 3.49)) return true;
+  }
+  if (x > 178.5 && x < 201.5 && Math.abs(z - 59.5) < 6.4 && y < 8.75) return true;
   if ((inBook(x, z) || (x > -57 && x < -11 && z > -52 && z < -26)) && y < 9) return true;
   if ((inArcade(x, z) && y < eaves) || (coveredFood(x, z) && y < 4.6)) return true;
   for (const s of candidates(x, z)) {
@@ -28,6 +38,7 @@ function underCover(x: number, z: number, y: number) {
 // This keeps WebGL MSAA and the HUD independent of the glow treatment.
 export class Night {
   private terrain = new TerrainFrame();
+  private riverFog = new T.Color('#142949');
   screen = new T.Scene();
   ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   sceneTex = new T.WebGLRenderTarget(32, 32, { type: T.HalfFloatType, samples: 2 });
@@ -146,6 +157,12 @@ export class Night {
        [-16.964, 8.328, -18.437], [14.892, 7.829, -14.58], [20.824, 7.717, -18.882], [17.231, 3.687, -16.447]]) {
       this.hot.push({ p: point(x, z, y), color: '#ffd09f', intensity: 7.2 });
     }
+    for (const side of [-1, 1]) {
+      this.hot.push({ p: point(westArch.x + side * 2.05, westArch.z, 3.76), color: '#ffad5c', intensity: 7.2 });
+    }
+    for (const { x, z, side } of counters) {
+      this.hot.push({ p: point(x + side * 0.87, z, 2.1), color: '#ffda99', intensity: 2.6 });
+    }
     for (const stall of tastings) {
       const p = stall.at(0, 1.08);
       this.hot.push({ p: point(p.x, p.z, p.y + 2.479), color: stall.food === 4 ? '#b9fff3' : '#ffd594', intensity: 4.3 });
@@ -187,9 +204,12 @@ export class Night {
     const t = g.mode === 'title' ? performance.now() / 1000 : g.time;
     const { x, z } = cam.position;
     const y = cam.position.y - datum(x, z);
-    const q = g.save.quality;
+    const q = detail(g.save.quality);
     const below = y - shore(z, x) < 0.58;
     this.petals(x, z, t, below ? 0 : q);
+    const ship = g.deckVisit && excursion(g.time, g.time - g.deckVisit.since);
+    const sYaw = ship ? Math.sin(ship.yaw) : 0;
+    const cYaw = ship ? Math.cos(ship.yaw) : 1;
     const inside = below || underCover(x, z, y);
     this.rain.visible = !below && q > 0 && !g.outing.role && !g.finale.won;
     if (this.rain.visible) {
@@ -206,6 +226,11 @@ export class Night {
         const py = cam.position.y + 10 - dt * 16;
         const foot = py - datum(px, pz) - 0.28;
         if (foot < shore(pz, px) || underCover(px, pz, foot)) continue;
+        if (ship) {
+          const dx = px - ship.x;
+          const dz = pz - ship.z;
+          if (Math.abs(cYaw * dx - sYaw * dz) < 8 && Math.abs(sYaw * dx + cYaw * dz) < 2.87) continue;
+        }
         const k = lines * 6;
         lines++;
         a[k] = px;
@@ -245,6 +270,12 @@ export class Night {
     const fog = this.scene.fog as T.FogExp2;
     fog.density = inside ? 0.012 : g.weather === 2 ? 0.035 : g.weather === 1 ? 0.024 : 0.017;
     fog.color.set(g.weather === 2 ? '#536777' : '#2a405b');
+    if (ship) {
+      const far = clamp((z - 175) / 11, 0, 1);
+      const density = g.weather === 2 ? 0.0095 : g.weather === 1 ? 0.0076 : 0.0063;
+      fog.density += (density - fog.density) * far;
+      fog.color.lerp(this.riverFog, far);
+    }
     if (g.outing.role) {
       fog.density = 0.013;
       fog.color.set('#544776');
@@ -267,7 +298,7 @@ export class Night {
     }
   }
   private hdr(g: Game) {
-    return g.save.quality === 2 && this.renderer.extensions.has('EXT_color_buffer_float');
+    return detail(g.save.quality) === 2 && this.renderer.extensions.has('EXT_color_buffer_float');
   }
   // Queue the same programs as draw(). In HDR mode the offscreen target
   // changes which shader variants Three will use. Never hold renderer state
@@ -278,7 +309,7 @@ export class Night {
     const shadows = r.shadowMap.enabled;
     try {
       if (this.hdr(g)) r.setRenderTarget(this.sceneTex);
-      r.shadowMap.enabled = stage !== this.scene && g.save.quality > 0;
+      r.shadowMap.enabled = stage !== this.scene && detail(g.save.quality) > 0;
       return r.compileAsync(stage, cam);
     } finally {
       r.shadowMap.enabled = shadows;
