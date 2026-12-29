@@ -14,17 +14,18 @@ const sharp = dep('sharp');
 const { quiet } = require('./verify.cjs');
 const serial = require('./serial.cjs');
 const sightseeing = require('./sightseeing57.cjs');
+const checkControls = require('./touch57.cjs');
 const { roster, techNodes } = require('./sim.cjs');
 
 const profile = process.argv[2] || 'webkit';
 assert(
-  ['webkit', 'recovery', 'iphone', 'ipad', 'route', 'crowd', 'water', 'sail'].includes(profile),
-  'Expected webkit, recovery, iphone, ipad, route, crowd, water, or sail',
+  ['webkit', 'recovery', 'iphone', 'ipad', 'route', 'crowd', 'water', 'sail', 'controls'].includes(profile),
+  'Expected webkit, recovery, iphone, ipad, route, crowd, water, sail, or controls',
 );
 const wk = ['webkit', 'recovery', 'sail'].includes(profile);
 const byBoat = profile === 'water' || profile === 'sail';
 const base = path.resolve(process.argv.includes('--preview') ? 'output/oshi/preview/games/oshi' : 'public/games/oshi');
-const folder = process.env.OSHI_CAPTURE || (byBoat ? 'v57' : 'v56');
+const folder = process.env.OSHI_CAPTURE || (byBoat || profile === 'controls' ? 'v57' : 'v56');
 assert(/^[a-zA-Z0-9_-]+$/.test(folder));
 const out = path.resolve('output/oshi', folder, 'ios');
 fs.mkdirSync(out, { recursive: true });
@@ -250,8 +251,10 @@ async function run() {
   });
   const origin = `http://127.0.0.1:${server.address().port}`;
   assert((await fetch(`${origin}/games/oshi/play.html`, { method: 'HEAD' })).ok);
+  const args = ['--mute-audio', '--disable-speech-api'];
+  if (process.env.OSHI_SOFTWARE === '1') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader');
   const browser = await (wk ? webkit : chromium).launch(
-    wk ? { headless: true } : { headless: true, channel: 'chrome', args: ['--mute-audio', '--disable-speech-api'] },
+    wk ? { headless: true } : { headless: true, channel: 'chrome', args },
   );
   try {
     const device = { ...devices['iPhone 13'], viewport: { width: 844, height: 390 }, deviceScaleFactor: 3 };
@@ -432,6 +435,12 @@ async function run() {
     assert.equal(first.drops, 0);
     if (profile === 'crowd') assert.equal((await get()).decoded, 33);
     assert.doesNotMatch(await frame.innerText('#marks'), /H · /);
+    if (profile === 'controls') {
+      await checkControls({ page, frame, get, touch, tap, wait, report });
+      assert.deepEqual(stock(await disk()), runBefore);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (profile === 'iphone') {
       const ext = await frame.evaluate(() => {
         const gl = document.querySelector('canvas').getContext('webgl2');
@@ -492,14 +501,25 @@ async function run() {
       await frame.waitForFunction(() => !sessionStorage.getItem('oshi.mobile.deploy'), null, { timeout: 9000 });
       assert.deepEqual(stock(await disk()), runBefore);
     }
+    let verifyPayout;
     if (profile === 'route') {
-      await extract(page, frame, get, touch, report);
+      const initial = await disk();
+      const carried = await extract(page, frame, get, touch, report);
+      verifyPayout = async (phase) => {
+        const saved = await disk();
+        const bankDelta = saved.bank - initial.bank - (saved.produced - initial.produced);
+        assert.equal(saved.wins, initial.wins + 1);
+        assert.equal(saved.history.length, initial.history.length + 1);
+        assert.equal(saved.history[0].ore, carried);
+        assert.equal(bankDelta, carried);
+        console.log(phase, { carried, bankDelta, wins: saved.wins, history: saved.history.length });
+      };
       await wait('result');
       await report('result');
       const result = await frame.innerText('#overlay');
       assert.match(result, /点「管理」看库存/);
       assert.doesNotMatch(result, /按 B|Ctrl\+C/);
-      assert.equal((await disk()).wins, 1);
+      await verifyPayout('result');
     } else {
       const retire = async () => {
         await touch('Escape');
@@ -526,11 +546,13 @@ async function run() {
     await tap('base');
     await wait('house');
     await report('home');
+    if (verifyPayout) await verifyPayout('home');
     await touch('Escape');
     await wait('base');
     await tap('launch');
     await wait('raid');
     await report('again');
+    if (verifyPayout) await verifyPayout('again');
     assert.equal((await disk()).runs, runs + 1);
     assert.deepEqual(errors, []);
   } finally {
@@ -587,6 +609,14 @@ async function extract(page, frame, get, touch, report) {
   await report('chest');
   await touch('KeyE');
   assert((await get()).player.med > initial.player.med);
+  // A victory with an empty bag cannot detect duplicated ore payouts.
+  const ore = initial.loot
+    .filter((q) => q.kind === 0 && Math.abs(q.y - initial.player.y) < 1.6)
+    .sort((a, b) => dist(a) - dist(b))[0];
+  assert(ore && dist(ore) < 16);
+  await walk(ore, (s) => s.prompt.includes('拾取 矿石'));
+  await touch('KeyE');
+  assert((await get()).player.bag > 0);
   await touch('KeyN');
   await page.waitForTimeout(260);
   assert((await get()).focus);
@@ -595,6 +625,9 @@ async function extract(page, frame, get, touch, report) {
   await page.waitForTimeout(320);
   assert.match((await get()).prompt, /守住撤离点/);
   await report('hold');
+  const carried = (await get()).player.bag;
+  if (process.env.OSHI_SOFTWARE === '1') await frame.evaluate(() => window.advanceTime(6300));
+  return carried;
 }
 run()
   .catch((e) => {

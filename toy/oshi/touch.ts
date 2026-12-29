@@ -19,6 +19,7 @@ export class TouchControls {
     private g: Game,
     private look: Look,
     private canvas: HTMLCanvasElement,
+    private cancelGesture: (code: string) => void,
   ) {
     document.body.classList.add('touchOshi');
     canvas.style.touchAction = 'none';
@@ -172,7 +173,10 @@ export class TouchControls {
     if (!finger) return;
     const dx = event.clientX - finger.x;
     const dy = event.clientY - finger.y;
-    if (finger.code === 'move') this.steer(dx, dy, finger.button.clientWidth * 0.36);
+    // Captured pointers keep targeting their original control even outside it.
+    // A stick or camera drag, unlike a button hold, has no outer boundary.
+    if (this.outside(finger, event)) this.finish(event.pointerId, true);
+    else if (finger.code === 'move') this.steer(dx, dy, finger.button.clientWidth * 0.36);
     else if (finger.code === 'look') {
       const gain = Math.min(4.4, 2100 / window.innerWidth);
       this.look.turn(dx * gain, dy * gain);
@@ -195,23 +199,34 @@ export class TouchControls {
     }
   }
 
+  private outside({ button, code }: Finger, e: PointerEvent) {
+    if (code === 'move' || code === 'look') return false;
+    const r = button.getBoundingClientRect();
+    const pad = 8; // Allow slight finger drift at the edge of a small button.
+    return e.clientX < r.left - pad || e.clientX > r.right + pad || e.clientY < r.top - pad || e.clientY > r.bottom + pad;
+  }
+
   private end = (event: PointerEvent) => {
     const finger = this.fingers.get(event.pointerId);
-    if (!finger) return;
-    this.fingers.delete(event.pointerId);
-    const { button, code } = finger;
-    button.classList.remove('down');
-    if (code === 'move') this.steer(0, 0, 1);
-    else if (code !== 'look') this.send(code, false);
+    if (finger) this.finish(event.pointerId, event.type !== 'pointerup' || this.outside(finger, event));
   };
 
-  clear() {
-    for (const { button, code } of this.fingers.values()) {
-      button.classList.remove('down');
-      this.g.keys.delete(code);
-      if (code === 'move') this.steer(0, 0, 1);
+  private finish(id: number, cancelled: boolean) {
+    const { code, button } = this.fingers.get(id)!;
+    this.fingers.delete(id);
+    button.classList.remove('down');
+    if (code === 'move') this.steer(0, 0, 1);
+    else if (code !== 'look') {
+      if (cancelled) {
+        // A normal key-up can commit an interaction or throw a passenger.
+        this.g.keys.delete(code);
+        this.cancelGesture(code);
+      } else this.send(code, false);
     }
-    this.fingers.clear();
+  }
+
+  clear() {
+    for (const id of this.fingers.keys()) this.finish(id, true);
     this.extra = false;
     this.root.classList.remove('expanded');
     this.root.hidden = true;

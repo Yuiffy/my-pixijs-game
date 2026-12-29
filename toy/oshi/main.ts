@@ -2022,7 +2022,17 @@ async function boot() {
     () => v.renderer.domElement,
     () => menu(g.mode === 'house' ? 'base' : 'pause'),
   );
-  if (touch) pad = new TouchControls(g, look, v.renderer.domElement);
+  if (touch) {
+    pad = new TouchControls(g, look, v.renderer.domElement, (code) => {
+      if (code === 'throw') house?.cancelThrow();
+      if (code === 'KeyT') house?.seats.cancel();
+      if (code === 'KeyE') g.hoops.since = -1;
+      if (code === 'KeyF') {
+        changeActivity = -1;
+        g.outing.pressed = -1;
+      }
+    });
+  }
   const starters: Role[] = compact || external('cookie') ? ['cookie'] : ['cookie', 'imp', ...original];
   await Promise.all([
     load((n) => {
