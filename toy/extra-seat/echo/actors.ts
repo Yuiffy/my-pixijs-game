@@ -365,7 +365,18 @@ export function actors() {
   };
 }
 export function projectiles() {
-  const preview = Array.from({ length: 15 }, () => piece(scene, bright(0xf1d5a3), 0, 0, 0, 0.037, 0.037, 0.037, 1),);
+  // All dots use one material. Upload their transforms once per visible
+  // throw rather than submitting each tiny sphere to the driver separately.
+  const dots = 15;
+  const preview = new T.InstancedMesh(new T.SphereGeometry(0.5, 8, 5), bright(0xf1d5a3), dots);
+  preview.name = "硬币轨迹";
+  preview.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  // Always ahead of this camera, but moves between rooms. A cached
+  // world bounding sphere from the first throw would hide later throws.
+  preview.frustumCulled = false;
+  preview.visible = false;
+  const dot = new T.Matrix4();
+  scene.add(preview);
   const impact = new T.Mesh(
     new T.RingGeometry(0.26, 0.3, 32),
     new T.MeshBasicMaterial({
@@ -398,21 +409,30 @@ export function projectiles() {
     // At arm's length the first dots would pass through the camera.
     // Leave the ring on the floor, and limit the dots' apparent width.
     const range = hit ? dist(p, hit.b) : 0;
-    preview.forEach((o, i) => {
-      o.visible = range >= 0.85;
-      if (!hit || !o.visible) return;
-      const k = (i + 1) / 15;
+    preview.visible = !!hit && !hit.pane && range >= 0.85;
+    if (hit && preview.visible) {
       const y = p.y - 0.25;
-      o.position.set(
-        p.x + (hit.b.x - p.x) * k,
-        y + (hit.y - y) * k + 0.45 * Math.sin(k * pi),
-        p.z + (hit.b.z - p.z) * k,
-      );
-      const size = i === 14 ? Math.min(0.092, range * 0.03) : Math.min(0.014 + 0.026 * k, range * k * 0.017);
-      o.scale.setScalar(size);
-    });
+      for (let i = 0; i < dots; i++) {
+        const k = (i + 1) / dots;
+        const size = i === dots - 1 ? Math.min(0.092, range * 0.03) : Math.min(0.014 + 0.026 * k, range * k * 0.017);
+        dot.makeScale(size, size, size).setPosition(
+          p.x + (hit.b.x - p.x) * k,
+          y + (hit.y - y) * k + 0.45 * Math.sin(k * pi),
+          p.z + (hit.b.z - p.z) * k,
+        );
+        preview.setMatrixAt(i, dot);
+      }
+      preview.instanceMatrix.needsUpdate = true;
+    }
     impact.visible = !!hit;
-    if (hit) {
+    if (hit?.pane) {
+      // A short ring on the actual pane, instead of a trail straight
+      // across the approaching face and a landing circle on the floor.
+      impact.rotation.set(0, hit.pane.axis === "x" ? half : 0, 0);
+      impact.position.set(hit.b.x, hit.y, hit.b.z);
+      impact.scale.setScalar(clamp(range * 0.108, 0.06, 0.47));
+    } else if (hit) {
+      impact.rotation.set(-half, 0, 0);
       impact.position.set(hit.b.x, ground(hit.b.z, hit.b.x) + 0.051, hit.b.z);
       impact.scale.setScalar(clamp(range / 2, 0.32, 1));
     }

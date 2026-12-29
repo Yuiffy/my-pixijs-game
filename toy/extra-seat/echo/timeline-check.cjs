@@ -20,7 +20,7 @@ const script = esbuild.buildSync({
       export { audio } from "./audio";
       export { extraHUD } from "./sideHud";
       export { dreamHUD } from "./storyHud";
-      export { chargeOrigin, datePlan } from "./datePlan";
+      export { chargeOrigin, datePlan, meetingPaths } from "./datePlan";
       export { shutters } from "./lastFlight";
       export { framePace } from "./framePace";
       export { enterYears } from "./pressureYears";
@@ -92,6 +92,7 @@ require("./ring-return-check.cjs")({ read, firstHoliday });
 require("./bank-check.cjs")({ read, city });
 require("./lin-replay-check.cjs")({ read, city });
 require("./date-return-check.cjs")({ read, city, visibility, ...box.exports });
+require("./farewell-check.cjs")({ read, city, ...box.exports });
 require("./corridor-hints-check.cjs")({ read, city, visibility, ...box.exports });
 require("./storage-check.cjs")(script, city);
 
@@ -623,6 +624,7 @@ require("./keepsakes-check.cjs")({ read, city });
 require("./turnstiles-check.cjs")({ read, city });
 require("./tea-return-check.cjs")({ read, city });
 require("./walk-reply-check.cjs")({ read, city, ...box.exports });
+require("./rain-check.cjs")({ read, city, ...box.exports });
 require("./wharf-aisle-check.cjs")({ read, nightAt: box.exports.nightAt });
 require("./crossing-input-check.cjs")({ read, city });
 require("./old-door-check.cjs")({ read, city });

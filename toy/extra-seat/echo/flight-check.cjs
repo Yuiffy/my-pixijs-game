@@ -26,6 +26,8 @@ const source = esbuild.buildSync({
 const box = { exports: {} };
 runInNewContext(source, { module: box, exports: box.exports, console, performance, AbortController });
 const { Play, clear, dist, shutters, datePlan } = box.exports;
+require("./window-check.cjs")({ Play, clear, dist });
+
 function game() {
   const p = new Play();
   p.story.restore({

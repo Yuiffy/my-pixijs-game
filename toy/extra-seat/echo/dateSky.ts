@@ -283,6 +283,7 @@ export function atmosphere(k: Kit) {
     `,
     fragmentShader: `${dateFog + panorama}
       varying vec3 normalV;
+      uniform vec4 paneWave;
       float scatter(vec2 p){return fract(sin(dot(p,vec2(38.948,11.971)))*19845.525);}
       void main(){
         vec3 eye=normalize(wp-cameraPosition);
@@ -298,7 +299,46 @@ export function atmosphere(k: Kit) {
         float drip=1.-smoothstep(.0,.031,abs(fract(s.x*21.34)-.4));
         drip*=smoothstep(.89,1.,fract(s.y*.24+t*.14+scatter(vec2(floor(s.x*21.34)))));
         vec3 shade=tint+refl*1.5+vec3(.53,.74,.85)*(drop*.36+drip*.44);
-        gl_FragColor=vec4(air(shade),.14+.24*f+.09*drop+.17*drip);
+        float opacity=.14+.24*f+.09*drop+.17*drip;
+        // One pulse on the actual shop pane. The first is a bright coin
+        // strike, then the water shivers where the knuckles touch it.
+        if(paneWave.w>=0.){
+          vec3 off=wp-paneWave.xyz;
+          if(dot(off,off)<.23){
+            float r=length(off);
+            float count=min(3.,floor(paneWave.w));
+            float age=paneWave.w-count;
+            float hand=step(1.,count);
+            float smear=scatter(cell)-.5;
+            float ripple=abs(r-.033-.34*sqrt(age)+.018*smear);
+            float ring=1.-smoothstep(.002,.018+age*.041,ripple);
+            float flare=(1.-smoothstep(.012,.055,r))*(1.-smoothstep(.01,.154,age));
+            float pulse=(1.-smoothstep(.02,.38,age))*(ring*(.29-.12*hand)+drop*.86+flare*.58);
+            shade+=mix(vec3(.51,.83,1.),vec3(1.,.63,.38),hand)*pulse;
+            opacity+=pulse*.37;
+            if(count>0.){
+              // Four warm, imperfect knuckle prints in the condensation.
+              // On the final knock the wrist slips and leaves thin runs.
+              vec2 q=vec2(abs(n.x)>.6?off.z:off.x,off.y);
+              q.x+=q.y*.105;
+              float j=clamp(floor(q.x*40.+2.),0.,3.)-1.5;
+              q-=vec2(j*.025,.024-.007*j*j+.005*j);
+              float end=step(3.,count);
+              float line=end*(.085+.053*(j+1.5))*smoothstep(.09,1.21,age);
+              float tail=clamp(-q.y,0.,line);
+              q.x+=.004*sin(tail*68.+j)+.0019*smear;
+              float width=.012-.009*smoothstep(.0,.085,tail);
+              float nick=length(vec2(q.x,max(0.,abs(q.y+tail)-.005)));
+              float mark=(1.-smoothstep(.001,width+.004,nick))*
+                (1.-smoothstep(.14,mix(.81,1.78,end),age));
+              float bead=(1.-smoothstep(.001,.008,length(q+vec2(.0,line))))*end;
+              float dew=mark*.54+bead*.34*(1.-smoothstep(.86,1.77,age));
+              shade+=vec3(.56,.72,.73)*dew;
+              opacity+=dew*.43;
+            }
+          }
+        }
+        gl_FragColor=vec4(air(shade),min(.96,opacity));
         #include <colorspace_fragment>
       }
     `,

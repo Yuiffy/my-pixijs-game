@@ -9,6 +9,7 @@ import { LastTrain } from "./trainStory";
 import { SideRoutes, type SideSave } from "./sideRoutes";
 import { WalkHome, type WalkSave } from "./underOneUmbrella";
 import { Dream, type DreamSave } from "./dream";
+import { hitWindow, type PaneHit } from "./windowReply";
 import { reunionSpawn } from "./reunionPlan";
 import { Echoes } from "./echoes";
 import { Watcher, type Sound } from "./hunt";
@@ -37,6 +38,7 @@ import {
 } from "./plan";
 
 type Flight = Point & {
+  pane?: PaneHit;
   a: Point;
   y: number;
   end: number;
@@ -561,6 +563,18 @@ export class Play {
       this.hunter.hear(d, false, 10);
     }
   }
+  // Hide only the throw preview over the pane we're watching. A turn
+  // towards a new distraction restores it, without changing the throw.
+  get watchingPane() {
+    const s = this.story;
+    if (!this.listening || !s.chase || s.last || s.phone) return false;
+    const target = s.pane?.hit ?? this.shots.find(coin => coin.pane)?.pane;
+    if (!target) return false;
+    const d = dist(this, target);
+    if (d > 6.4) return false;
+    const along = (target.x - this.x) * Math.sin(this.yaw) + (target.z - this.z) * Math.cos(this.yaw);
+    return along > d * 0.79 && Math.abs(this.pitch - Math.atan2(target.y - this.y, d)) < 0.61;
+  }
   get showCoinArc() {
     if (!this.listening || this.mode !== "play" || this.echoes.arrived >= 0 || this.story.phone || this.story.frozen) return false;
     if (this.years || this.lab || this.extra || this.walk.framing || this.walk.alarm || this.walk.sitDown) return false;
@@ -569,12 +583,16 @@ export class Play {
       // opening visible. This affects the preview only, never the throw.
       if (this.region === 0 && this.story.landing.open <= 0.74) return false;
       if (this.region === 7 && this.echoes.meal.looking >= 0) return false;
+      // Keep her hand and the rising shutter clear. The side street's
+      // named decoys still have their full throwing cue.
+      if (this.pair && this.region === 1 && (this.walk.finale || (gates[1].open && this.z > 40.1)) &&
+          !this.coinTarget()) return false;
       if ((this.region === 5 || this.region === 6) && this.echoes.tracks.watching(this)) return false;
       // The card has two readable sides, even after turning it. Allow the
       // player to inspect both without drawing a throw line down the middle.
       return this.region !== 6 || !this.side.visit.lookingAtEasel(this, 4.6);
     }
-    return this.story.carrying && !(this.story.chapter === "date" && this.story.before.active && !this.story.chase);
+    return this.story.carrying && !this.watchingPane && !(this.story.chapter === "date" && this.story.before.active && !this.story.chase);
   }
   // The reticle needs only a named target. Trace the full path through the
   // room only when displaying an arc or actually throwing a coin.
@@ -668,7 +686,7 @@ export class Play {
   }
   aim() {
     const target = this.coinTarget();
-    if (target) return target;
+    if (target) return { ...target, pane: undefined };
     const x = Math.sin(this.yaw);
     const z = Math.cos(this.yaw);
     const slope = Math.tan(this.pitch);
@@ -692,11 +710,14 @@ export class Play {
       ) break;
       d += 0.07;
     }
+    const pane = this.story.chase && !this.story.last && d < far
+      ? hitWindow(a, a.x + x * d, y, a.z + z * d) : undefined;
     d = Math.max(0.1, d - 0.1);
     const floor = ground(a.z + z * d, a.x);
     return {
       b: { x: a.x + x * d, z: a.z + z * d },
       y: clamp(y, floor + 0.04, floor + 2.65),
+      pane,
       index: -1,
     };
   }
@@ -724,9 +745,10 @@ export class Play {
     }
     this.last = this.clock;
     this.ammo[i] = 4.2;
-    const { b, y } = this.aim();
+    const { b, y, pane } = this.aim();
     this.sound("flick");
     this.shots.push({
+      pane,
       a: { x: this.x, z: this.z },
       ...this.pos(),
       y: this.y - 0.25,
@@ -739,7 +761,7 @@ export class Play {
   pos() {
     return { x: this.x, z: this.z };
   }
-  noise(p: Point, toss: boolean) {
+  noise(p: Point, toss: boolean, pane?: PaneHit) {
     const radius = toss ? 2.68 : 1.96;
     this.rings.push({
       x: p.x,
@@ -749,7 +771,10 @@ export class Play {
       type: toss ? "coin" : "run",
     });
     if (!this.story.city) {
-      if (toss) { this.sound("coin", p); this.story.noise(p) }
+      if (toss) {
+        this.sound(pane ? "paneCoin" : "coin", p);
+        this.story.noise(p, pane);
+      }
       return;
     }
     if (this.stage === 0) this.story.landing.noise(this, p);
@@ -932,7 +957,7 @@ export class Play {
       const k = clamp(s.t / s.duration);
       s.x = s.a.x + (s.b.x - s.a.x) * k;
       s.z = s.a.z + (s.b.z - s.a.z) * k;
-      if (k >= 1) this.noise(s.b, true);
+      if (k >= 1) this.noise(s.b, true, s.pane);
       return k < 1;
     });
     const inCity = this.story.city;

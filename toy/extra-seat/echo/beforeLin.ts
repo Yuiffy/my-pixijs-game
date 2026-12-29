@@ -75,6 +75,7 @@ export class BeforeLin {
   private entered = false;
   private offered = false;
   private count = 0;
+  private heardBowl = false;
   private queue: Phrase[] = [];
   private report: Phrase = "firstRumor";
   pending?: Phrase;
@@ -99,14 +100,27 @@ export class BeforeLin {
   get turning() {
     return this.phase === "reel";
   }
+  get carriesReel() {
+    return !this.result && (this.phase === "outside" || this.phase === "hello" || this.turning);
+  }
+  get offeringReel() {
+    if (!this.carriesReel || this.phase === "outside") return 0;
+    const lift = this.entered ? 1 : ramp((this.age - 0.19) / 0.68);
+    return lift * (1 - ramp((this.viewer - 0.34) / 0.47));
+  }
   get rolling() {
     return this.turning && Math.abs(this.roll) > 0.03;
   }
   get gathering() {
     return this.phase === "hello" || this.phase === "offer" || this.phase === "receive" || this.looking;
   }
-  restore(earlier?: Meetings, pending?: Phrase) {
+  get cupWaiting() {
+    return this.pending === "benchShiver" && this.result === "proof" && this.cupAge < 0;
+  }
+  private resumeBeforeCup = false;
+  restore(earlier?: Meetings, pending?: Phrase, waiting = false) {
     this.pending = pending;
+    this.resumeBeforeCup = pending === "benchShiver" && waiting;
     this.record = outcomes.map((allowed, i) => {
       const value = earlier?.[i];
       return value && allowed.some((a) => a === value) ? value : null;
@@ -122,8 +136,10 @@ export class BeforeLin {
       if (this.pending !== report && !reply.includes(this.pending)) this.pending = undefined;
     }
     this.justShot = false;
-    this.cupAge = this.result === "proof" && (!this.pending || this.pending === "benchShiver" ||
-      this.pending === "firstRumor") ? 3 : -1;
+    const landed = !this.pending || this.pending === "firstRumor" ||
+      (this.pending === "benchShiver" && !this.resumeBeforeCup);
+    this.cupAge = this.result === "proof" && landed ? 3 : -1;
+    this.resumeBeforeCup = false;
     this.entered = false;
     this.overlap = 0;
     this.offered = false;
@@ -132,6 +148,7 @@ export class BeforeLin {
     this.focus = 0;
     this.roll = 0;
     this.count = 0;
+    this.heardBowl = false;
     this.flash = 0;
     this.lens = 0;
     this.viewer = 0;
@@ -143,9 +160,23 @@ export class BeforeLin {
     this.phase = next;
     this.age = 0;
   }
+  private reading(g: Play) {
+    // At the table a phone gives the player time to read. Once they're
+    // down the aisle the parting words follow them, even with Tab open.
+    return g.story.phone && (this.phase !== "farewell" || dist(g, g.story.seat) < 7.8);
+  }
   private next(g: Play) {
     const s = g.story;
-    if (s.line || !this.queue.length || s.phone) return;
+    if (s.line || !this.queue.length) return;
+    if (this.reading(g)) {
+      // A finished line is no longer the resume point. Keep the next
+      // line queued until the phone closes, including the cup's impact.
+      if (this.phase === "farewell" && this.pending !== this.queue[0]) {
+        [this.pending] = this.queue;
+        g.save();
+      }
+      return;
+    }
     // It existed in the viewfinder only. Let her finish the ordinary
     // exchange before the same cup lands on the real table, in silence.
     if (this.queue[0] === "benchShiver") {
@@ -381,6 +412,18 @@ export class BeforeLin {
       g.sound("reelStop");
     }
   }
+  // Follow the lines that actually played. Scrolling quickly can find
+  // the quay before Fang finishes her greeting. A phone can also hold
+  // the next line in the queue as long as the player likes.
+  private sharingFilm(g: Play) {
+    if (this.phase !== "found") return false;
+    const { line } = g.story;
+    return this.queue.length > 0 || line?.id === "reelHere" ||
+      (line?.id === "reelLaugh" && g.clock - line.start < 0.54);
+  }
+  detail(g: Play) {
+    return this.phase === "found" && !g.story.phone ? ramp(g.focus) * ramp(this.viewer) * ramp(this.age / 0.34) : 0;
+  }
   ticketGrip(g: Play) {
     if (!g.keys.has("KeyE") && !g.keys.has("Space") && !g.keys.has("MouseLeft")) return "open";
     return this.ticketArmed ? "holding" : "release";
@@ -419,19 +462,21 @@ export class BeforeLin {
     const d = dist(g, who);
     const seen = d < 3.86 && visible(g, who, 0.03, 1.22);
     this.age += dt;
-    if (this.phase === "farewell" && (s.line?.id === "reelLaugh" || s.line?.id === "flowerPrivate")) this.overlap += dt;
+    if (this.phase === "farewell" && (
+      s.line?.id === "reelLaugh" || s.line?.id === "flowerPrivate" ||
+      (!s.line && this.queue.length > 0 && this.reading(g))
+    )) this.overlap += dt;
     if (this.cupAge >= 0) this.cupAge += dt;
     this.flash = Math.max(0, this.flash - dt);
     const framing =
       this.phase === "lens" || (this.justShot && this.phase === "farewell" && this.age < 1.5);
     this.lens = clamp(this.lens + dt * (framing ? 3.4 : -3.4));
-    this.viewer = clamp(
-      this.viewer +
-        dt *
-          (this.turning || (this.phase === "found" && this.age < lines.reelHere.seconds + 1.32)
-            ? 2.6
-            : -2.4),
-    );
+    const sharing = this.sharingFilm(g);
+    this.viewer = clamp(this.viewer + dt * (this.turning || sharing ? 2.6 : -2.4));
+    if (sharing && !this.heardBowl && this.detail(g) > 0.86) {
+      this.heardBowl = true;
+      g.sound("porcelain", who);
+    }
     // Let the hands carry the unspoken alternative. A glance away lowers
     // the tickets. Only actually walking away changes the encounter.
     const passing = this.phase === "offer" || this.phase === "receive";
@@ -500,6 +545,10 @@ export class BeforeLin {
       ready: this.ready(g),
       input: this.near(g),
       spool: this.spool,
+      viewer: this.viewer,
+      detail: this.detail(g),
+      rightTicket: this.rightTicket,
+      heldOut: g.story.round === 1 && !g.story.chase && g.story.carrying ? this.offeringReel : 0,
       focus: this.focus,
       push: this.push,
       tickets: this.slip,

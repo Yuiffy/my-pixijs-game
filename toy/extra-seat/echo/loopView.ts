@@ -3,11 +3,12 @@ import { scene } from "./art";
 import { ownResources } from "./firstFrame";
 import type { Point } from "./plan";
 
-// Keep the full projection and texture coordinates. Only shade the rectangle
-// sampled by the doorway, including a two-texel margin for linear filtering.
+// Keep texture coordinates in the full target. Allow two texels for filtering
+// at the edge of the doorway, including when it grazes the edge of the screen.
 function cropDoor(target: T.WebGLRenderTarget, box: T.Box3, clip: T.Matrix4, corner: T.Vector4) {
   target.scissorTest = false;
   const { width, height } = target;
+  target.viewport.set(0, 0, width, height);
   let left = width;
   let right = 0;
   let bottom = height;
@@ -30,6 +31,20 @@ function cropDoor(target: T.WebGLRenderTarget, box: T.Box3, clip: T.Matrix4, cor
   if (left >= right || bottom >= top || (right - left === width && top - bottom === height)) return;
   target.scissor.set(left, bottom, right - left, top - bottom);
   target.scissorTest = true;
+  target.viewport.copy(target.scissor);
+}
+
+// Scissoring alone still submits the shops on both sides of a narrow
+// doorway. Crop the view frustum after the oblique cut. The matching
+// viewport cancels this transform in pixels, including on a tilted view.
+// Leave depth and w unchanged so the threshold clips as before.
+function narrowView(target: T.WebGLRenderTarget, projection: T.Matrix4, scratch: T.Matrix4) {
+  if (!target.scissorTest) return;
+  const { width, height } = target;
+  const { x, y, z: w, w: h } = target.viewport;
+  scratch.makeScale(width / w, height / h, 1);
+  scratch.setPosition((width - w - 2 * x) / w, (height - h - 2 * y) / h, 0);
+  projection.premultiply(scratch);
 }
 
 // Only one doorway can be seen in a district at a time. All three surfaces
@@ -119,6 +134,7 @@ export function loopView(
       plane.multiplyScalar(2 / plane.dot(far));
       const m = camera.projectionMatrix.elements;
       m[2] = plane.x; m[6] = plane.y; m[10] = plane.z + 1; m[14] = plane.w;
+      narrowView(target, camera.projectionMatrix, clip);
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       preview?.();
       buffer.bind(renderer);

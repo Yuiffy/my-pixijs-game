@@ -20,9 +20,14 @@ function concoursePatch() {
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   };
   add(0, 63.11, 12.8, 7.78, 0);
+  // A runner can stop for the picture just beyond the turnstiles.
+  // Keep the second slab flush against the first at z=67.
+  add(0, 69.95, 10.4, 5.9, 0);
+  add(2.6, 70, 5.2, 0.3, 0.014);
   add(0, 63.48, 0.31, 6.66, 0.014);
   add(0, 60, 10, 0.3, 0.014);
   for (const side of [-1, 0, 1]) {
+    add(2.6, 70 + side * 0.082, 5.2, 0.027, 0.023);
     add(side * 0.082, 63.48, 0.027, 6.66, 0.023);
     add(0, 60 + side * 0.082, 10, 0.027, 0.023);
   }
@@ -119,7 +124,7 @@ export function stationWet(): (p: Play) => void {
   return (p: Play) => {
     const w = p.walk;
     const girl = w.lin;
-    const here = p.together && p.stage === 2 && p.z > 58;
+    const here = p.together && (p.stage === 2 || p.stage === 3) && p.z > 58 && p.z < 71.6;
     if (here) {
       player(p);
       other(girl);
@@ -208,7 +213,7 @@ void main() {
   projected+=ripple*(.79+water);
   float x=abs(projected.x);
   float lampX=1.63+4.02*floor((x+0.38)/4.02);
-  float lampZ=min(abs(projected.y-62.26),abs(projected.y-65.9));
+  float lampZ=min(min(abs(projected.y-62.26),abs(projected.y-65.9)),abs(projected.y-71.2));
   vec2 fixture=max(vec2(abs(x-lampX)-.784,lampZ-.062),vec2(0.));
   float white=.68*pool(fixture/vec2(.15,.068))+.19*pool(fixture/.26)+.097*pool(fixture/.64);
   vec2 parallel=max(vec2(abs(x-lampX)-.73,abs(projected.y-62.49)-.023),vec2(0.));
@@ -239,11 +244,12 @@ void main() {
   reflected+=vec3(.62,.83,1.)*(point*.82+rim*.115+wave*.17);
   // Rubber panels gather dirt at their seams and along the raised ribs.
   // Keep the puddle clear of the edges and leave only beads on this strip.
-  bool upright=w.y>60.15;
-  vec2 course=upright?w.xy:vec2(w.y-60.,w.x);
+  bool platform=w.y>=67.;
+  vec2 course=platform?vec2(w.y-70.,w.x):(w.y>60.15?w:vec2(w.y-60.,w.x));
   float across=abs(course.x);
   float edge=abs(across-.155);
   float stripShadow=.335*pool(vec2(edge/.014,0.))*(1.-rubber);
+  if(platform&&w.x<0.)stripShadow=0.;
   if(rubber>.5) {
     float grainy=texture2D(grain,course*vec2(3.19,.31)).a;
     float lip=step(.021,at.y+7.2);

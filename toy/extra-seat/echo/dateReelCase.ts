@@ -210,3 +210,78 @@ export function reelCase(root: T.Group, photo: T.Texture) {
     },
   };
 }
+
+// Camera and world models share the front aperture origin, in millimetres.
+export function fangReel(height: number) {
+  const kit = furnishing(1.46);
+  const dark = 0x3d3530;
+  const black = 0x1e2220;
+  const inlay = (x: number, y: number, z: number, w: number, h: number, c: number) => kit.add(new T.PlaneGeometry(w, h).translate(x, y, z), c);
+  const axle = (x: number, y: number, z: number, r: number, d: number, c: number, n = 10) => kit.add(new T.CylinderGeometry(r, r, d, n).rotateX(Math.PI / 2).translate(x, y, z), c, 0.32);
+
+  // Worn walnut case, brass edging and a black left roller.
+  kit.cuboid(0, 0, -24, 246, 108, 48, 0x804729, 6);
+  kit.cuboid(0, 0, -48, 231, 95, 4, 0x4a2d20);
+  kit.disk(-138, 0, -12, 17.8, 89, black, 12);
+  for (const y of [-46, 46]) {
+    kit.cuboid(-126, y, -12, 30, 7, 14, dark);
+    kit.disk(-138, y, -12, 19, 6, brass, 12);
+  }
+  for (const s of [-1, 1]) {
+    inlay(0, s * 48, 0.35, 232, 3, gold);
+    inlay(s * 109, 0, 0.38, 15, 93, black);
+    for (let i = -3; i <= 3; i++) inlay(s * 109, 10 * i, 0.8, 6, 4, gold);
+    for (const y of [-40, 40]) axle(s * 109, y, 1, 6.2, 4, brass, 8);
+  }
+  inlay(0, 0, 0.5, 202, 89, brass);
+  inlay(0, 0, 0.95, 197, 84, black);
+
+  // A few broad bands read as a sunset at the river. Leave the pier unseen.
+  inlay(0, 0, 1.4, 194, 79, 0xf7b478);
+  inlay(0, 31, 1.8, 194, 17, 0xce7974);
+  inlay(0, -18, 1.8, 194, 43, 0x694859);
+  inlay(-39, 10, 2.2, 115, 5, 0x583948);
+  for (const x of [-85, -51, -17, 15]) inlay(x, 4, 2.6, 4, 14, 0x513547);
+  axle(36, 18, 2.3, 7.7, 1.2, 0xfff2bd);
+  for (const [x, y, w] of [[36, -3, 26], [32, -11, 17], [38, -20, 10], [-32, -24, 32]]) {
+    inlay(x, y, 2.35, w, 3.8, 0xffbc78);
+  }
+
+  // The same little two-storey ferry is visible through the glass
+  // before the player takes the case. No print texture is needed here.
+  inlay(-34, -8, 2.7, 79, 10, 0x2a3841);
+  inlay(-34, -2, 2.88, 76, 6, 0xd57241);
+  for (let deck = 0; deck < 2; deck++) {
+    const y = deck ? 11 : 3;
+    const w = deck ? 46 : 64;
+    inlay(-34, y, 3, w, 7.1, 0xffdc9c);
+    for (let x = 3; x < w - 3; x += 7) inlay(-34 - w / 2 + x, y, 3.2, 4.6, 4.3, black);
+  }
+  inlay(-34, 19, 3.2, 2.2, 11, dark);
+  inlay(-29, 23, 3.4, 9, 4, 0xde3d2c);
+
+  // Match the crank angle of the opening exposure in dateReelCase.
+  const angle = 0.39 - 6 * Math.PI * 0.038;
+  const dx = Math.cos(angle) * 29;
+  const dy = Math.sin(angle) * 29;
+  kit.cuboid(130, 0, -17, 35, 38, 27, dark);
+  axle(143, 0, -10, 32, 21, dark, 14);
+  axle(143, 0, 1.2, 30, 3, brass, 14);
+  axle(143, 0, 3.2, 24, 2, black, 12);
+  axle(143, 0, 6, 14, 5, gold, 10);
+  kit.cuboid(143 + dx / 2, dy / 2, 11, 33, 11, 6, brass, 0, 0, 0, angle);
+  axle(143 + dx, dy, 19, 12, 12, brass);
+  axle(143 + dx, dy, 54, 15.7, 62, black);
+  axle(143 + dx, dy, 86, 14, 4, brass);
+
+  const body = new T.Mesh(kit.finish(), new T.MeshBasicMaterial({ vertexColors: true }));
+  body.name = "方遥 · 借看片器";
+  body.scale.setScalar(0.001);
+  // The table rig's right wrist faces down. The middle finger curls over
+  // the upper rim with the housing hanging below the palm.
+  body.position.set(0.067, -height * 0.053 - 0.024, 0.08);
+  body.quaternion.setFromEuler(new T.Euler(-Math.PI / 2, Math.PI / 2, 0)).invert();
+  body.rotateX(-0.11);
+  body.visible = false;
+  return body;
+}

@@ -9,10 +9,13 @@ const at = (x: number, z: number) => ({ x: riverX + x, z });
 const face = (x: number, z: number, yaw = Math.PI) => ({ ...at(x, z), yaw });
 
 export type DateSceneState = {
+  pane?: import("./windowReply").WindowReply;
   hours?: import("./afterHours").AfterHours;
   wharf?:import("./wharf").Wharf;
   round: number;
   chase: boolean;
+  echoDoor?: boolean;
+  echoEntrance?: Point & { yaw: number };
   posterEntrance?: boolean;
   backEntrance?: boolean;
   kind: boolean;
@@ -31,6 +34,7 @@ const entrances = [face(0, 30), face(11.5, 43.45), face(-11.5, 35.86)];
 const backEntrance = face(0, 5, 0);
 export function chargeOrigin(state: DateSceneState) {
   if (state.backEntrance) return backEntrance;
+  if (state.echoEntrance) return state.echoEntrance;
   return state.posterEntrance ? posterEntrance.behind : entrances[state.round] ?? entrances[0];
 }
 

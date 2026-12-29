@@ -73,6 +73,8 @@ walk: q.walk,
     })) : [],
     meetingAt: s.chapter === "date" ? s.seat : null,
     extraCalls: s.extraCalls,
+    echoDoor: s.echoDoor,
+    backThrough: s.eventFlags.has("backThrough"),
     lobby: s.city ? { open: s.landing.open, light: s.landing.light, hold: s.landing.hold, photo: s.landing.photo } : null,
     clink: s.clink,
 phone: s.phone,
@@ -85,6 +87,14 @@ speaker: state?.speaker,
 chaseTime: s.chaseTime,
 alert: p.warning,
     gates: dateGates.map((gate, i) => ({ x: gate.x, z: gate.z, open: gateIsOpen(i, s) })),
+    pane: s.pane ? {
+      owner: s.pane.who.variant,
+      at: s.pane.mark,
+      taps: s.pane.count,
+      hand: s.pane.weight,
+      beat: s.pane.tap,
+      age: s.pane.age,
+    } : null,
     pursuers: s.visibleThreats.map(q => ({
       x: q.x,
       z: q.z,
@@ -225,7 +235,15 @@ export function subtitles(p:Play) {
   } else {
     set("speaker", phrase.speaker);
     set("spoken", phrase.text);
+    // Follow her voice at the latch and after the photo. A glance is
+    // enough to lose the cue. Never turn the camera for the player.
+    const wave = s.line.id === "otherWay" || s.line.id === "platformGoodbye";
+    const side = !p.together ? 0 : wave ? p.walk.goodbyeSide(p)
+      : s.line.id === "holdDoor" ? p.walk.latchSide(p) : 0;
+    el("subtitle").classList.toggle("from-left", side < 0);
+    el("subtitle").classList.toggle("from-right", side > 0);
     el("subtitle").classList.toggle("distant", s.line.id === "hiss");
+    el("subtitle").classList.toggle("raised", s.line.id === "safeNow" || s.line.id === "reelHello");
   }
 }
 type Pin = (i:number, q:Point, y:number, title:string, detail:string, color:string)=>void;
@@ -236,14 +254,27 @@ export function dreamHUD(p:Play, mark:Pin) {
   const location = placeName(p);
   el("aimer").classList.remove("lock");
   const appointment = s.chapter === "date" && s.before.active && !s.chase && !s.phone;
+  const { watchingPane } = p;
   if (!s.hours.inside && !s.wharf.active) {
-    setHidden(el("aimer"), appointment || s.frozen || s.rising > 0.36 || s.kind || s.clink > 0 ||
+    setHidden(el("aimer"), appointment || watchingPane || s.frozen || s.rising > 0.36 || s.kind || s.clink > 0 ||
       (s.indoors && p.z > 51.5 && p.z < 65 && !p.listening));
     setHidden(el("money"), appointment || !s.carrying);
   }
-  set("info", p.listening ? location : "");
+  set("info", p.listening && !watchingPane ? location : "");
   const handAction = nearby?.kind === "slat" || nearby?.kind === "talk";
-  controls(el("cmd"), nearby && !s.phone && s.clink <= 0
+  // Use the same ray as the coin. Looking at a mullion or a handrail
+  // should never advertise a knock that the player can't reproduce.
+  const toWindow = s.chase && !s.last && p.shots.some(coin => coin.pane);
+  const nearWindow = s.pane && dist(p, s.pane.hit) < 13;
+  const listeningForSteps = toWindow || nearWindow;
+  const paneTarget = s.chase && !s.last && !s.pane && !toWindow && p.guided && !s.phone &&
+    p.z > 2 && p.z < 44.6 && p.aim().pane;
+  if (paneTarget) {
+    el("aimer").classList.add("lock");
+    controls(el("cmd"), keyAction("敲窗", "左键"), p.low ? "" : { ...keyAction("放轻脚步", "C"), hold: true });
+  } else if (listeningForSteps && !p.low && p.guided && !s.phone && !nearby) {
+    controls(el("cmd"), { ...keyAction("放轻脚步", "C"), hold: true });
+  } else controls(el("cmd"), nearby && !s.phone && s.clink <= 0
     ? handAction ? keyAction(nearby.label, "左键", "E") : keyAction(nearby.label, "E") : "");
   set("trace", p.traceTime > 0 ? p.trace : "");
   el("veil").style.setProperty("--danger", String(s.shade * 0.21 + p.warning * 0.61));
@@ -282,20 +313,39 @@ export function dreamHUD(p:Play, mark:Pin) {
   } else if (!s.last) {
     if (s.chase) {
       if (s.chaseTime > 0.92 && s.chaseTime < 7.24)hint = s.round === 2 ? "水声停了  ·  绿灯处能过" : "Shift  跑  ·  左键掷币引开她  ·  Q 侧耳";
+      if (s.echoDoor && p.z >= 38 && !s.phone) {
+        hint = s.chaseTime > 0.7 ? "脚步声从背后追了上来。" : "";
+      } else if (p.z > 42.18) hint = "";
       if (!s.round && s.retry && s.chaseTime > 3.7 && s.chaseTime < 7.24 && !p.low) {
         hint = "绕过墙角，按住 C 收住脚步";
       }
+      // Let the window answer in the same place as the footsteps. The
+      // distance of every other runner stays visible when listening.
+      const { pane } = s;
+      // Another toss would call her away. Leave the silence between
+      // throwing and the first knock, and between the three replies.
+      if (listeningForSteps && pane?.count && pane.age < 0.56 && !s.phone) {
+        hint = ["", "笃", "笃　笃", "笃　笃　笃"][pane.count];
+      } else if (listeningForSteps || paneTarget) hint = "";
       if (p.listening) {
         if (p.z < 38) openPassages(p, s).forEach(({ turn, name }, i) => {
           mark(i, turn, 1.51, "↓", name, "#b2ffe6");
         });
         else {
           const next = southPassage(p);
-          mark(0, next, 1.51, next === datePlan.exit ? "门" : "↓", "南区连廊", "#b2ffe6");
+          if (s.echoDoor) mark(0, next, 1.51, "↶", "背后有脚步声", "#ffc18c");
+          else mark(0, next, 1.51, next === datePlan.exit ? "门" : "↓", "南区连廊", "#b2ffe6");
         }
         s.visibleThreats.sort((a, b) => dist(p, a) - dist(p, b))
           .forEach((q, i) => {
             const d = dist(p, q);
+            // Her hand, the streaks on the glass and the three taps
+            // identify her in close-up. Keep every other pursuer marked.
+            if (watchingPane && p.low && pane?.who === q && dist(q, pane.hit) < 2.45) return;
+            if (nearWindow && pane?.who === q && pane.weight > 0.36) {
+              mark(i + 6, pane.hand, 2.15, "!", pane.count ? "玻璃在响" : "贴着窗", "#ffc18c");
+              return;
+            }
             const paused = d < 12 && !q.tracking && q.search > 0.7;
             mark(i + 6, q, 2, "!", paused ? "脚步停了" : `${Math.round(d)} m`, paused ? "#ffc18c" : "#ff8062");
           });
@@ -308,7 +358,8 @@ export function dreamHUD(p:Play, mark:Pin) {
       // A retry starts at the lift. The far exit is still shut until
       // the player returns to this table, even if Mom's note was skipped.
       const returning = s.before.phase === "outside" && !!s.before.result && !s.before.pending;
-      if (p.guided && !s.before.near(p) && !s.before.looking && (!s.before.result || returning)) point(0, s.seat, "灯", spot);
+      if (p.guided && !s.before.near(p) && !s.before.looking && s.before.phase !== "found" &&
+          (!s.before.result || returning)) point(0, s.seat, "灯", spot);
       if (returning) {
         if (!p.listening && s.time > 6.18 && s.time < 11.18) hint = "按住 Q 侧耳";
       } else if (!s.retry) {

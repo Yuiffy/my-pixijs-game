@@ -1,4 +1,5 @@
 import * as T from "three";
+import { filmSatchel } from "./filmSatchel";
 import { paint, pi } from "./art";
 import { dateProps, rendezvous, riverX } from "./datePlan";
 import { Kit, ceramic, cloth, lamp, metal, palette as p, plaster, wood } from "./dateKit";
@@ -194,6 +195,7 @@ function sideSeats(k: Kit) {
     chair(k, place.x, place.z, place.yaw, true);
     if (cafe) {
       coffee(k, x, y, 20.416, pi, true);
+      filmSatchel(k);
       k.box(x - 0.014, y + 0.012, z + 0.211, 0.194, 0.026, 0.102, p.rosewood, wood, -0.247);
       k.box(x - 0.014, y + 0.028, z + 0.211, 0.176, 0.011, 0.087, p.linen, cloth, -0.247);
     } else {

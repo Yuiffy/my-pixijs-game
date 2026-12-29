@@ -1,8 +1,11 @@
 import { controls, setHidden, keyAction, type StreetHints } from "./controls";
 import type { Play } from "./play";
-import { clamp, dist, gates, ground, plates, type Point } from "./plan";
+import { clamp, dist, gates, ground, plates, visible, type Point } from "./plan";
 import { seesTable, snapPoint, streetTurn, supperPoint, supperReach } from "./underOneUmbrella";
 
+// The latch is on Lin's side. End the walking cue on the carpet,
+// where both the shutter and her hand stay in view.
+const waitingPlace = { x: 0.91, z: 42.41 };
 type Mark = (i: number, q: Point, y: number, title: string, detail: string, color: string) => void;
 const el = (id: string) => document.getElementById(id)!;
 const set = (id: string, value: string) => {
@@ -60,7 +63,7 @@ export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget
   setHidden(frame, !danger);
   const ready = w.covered;
   const recovering = !ready && !w.canLower;
-  const urgent = t >= 0.49 && !ready;
+  const urgent = w.duckNow;
   if (danger) {
     frame.style.setProperty("--focus", String(1 - 0.53 * t));
     frame.style.setProperty("--tint", ready ? "#8bffcf" : urgent ? "#ff795f" : "#ffecbc");
@@ -80,7 +83,10 @@ export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget
     return;
   }
   if (p.stage > 2) {
-    if (p.together && !p.listening && (w.farewell || near?.kind === "wave" || (w.goodbye < 3.8 && p.z < 72))) {
+    if (p.guided && !near && w.goodbyeSide(p)) {
+      mark(3, w.lin, ground(w.lin.z) + 1.91, "◇", "林雨", "#ffe2b7");
+    }
+    if (p.together && !p.listening && (w.farewell || near?.kind === "wave" || (w.waveTime < 3.8 && p.z < 72))) {
       hints.hideAimer = true;
       hints.hideMoney = true;
       hints.info = "";
@@ -94,7 +100,7 @@ export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget
   if (p.stage < 2 && p.z > 4 && !gate.open) {
     if (w.story.seen && (!w.group || danger) && !s.phone) {
       tip = w.finale
-        ? "回头看，替林雨挡住这一张"
+        ? "林雨在开门"
         : danger
           ? "等框变红按空格　·　也能躲到遮挡后"
           : w.cooldown > 0
@@ -113,8 +119,16 @@ export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget
       const next = p.stage === 1 ? streetTurn(p) : gate;
       const meal = p.stage === 1 && !w.story.supper && !w.finale ? streetTurn(p, true) : null;
       const shared = meal && dist(next, meal) < 0.5;
-      mark(1, next, ground(next.z) + (next === gate ? 2.25 : 1.62), "↓", shared ? "雨巷" : gate.name, "#95f6de");
-      if (meal && !shared) mark(2, meal, ground(meal.z) + 1.36, "♨", "云吞面", "#ffe8a9");
+      // Keep the original corner choices until the last leg. Never
+      // point back onto the carpet when the player walked past the dot.
+      const station = p.stage === 1 && next === gate;
+      const here = station && dist(p, gate) < 3.53 && (p.z > waitingPlace.z || dist(p, waitingPlace) < 0.42);
+      const target = station && visible(p, waitingPlace, 0.249, 0.01) ? waitingPlace : next;
+      if (!w.finale && !here) {
+        const height = target === waitingPlace ? 0.84 : target === gate ? 2.25 : 1.62;
+        mark(1, target, ground(target.z) + height, "↓", shared ? "雨巷" : gate.name, "#95f6de");
+      }
+      if (meal && !shared && !here) mark(2, meal, ground(meal.z) + 1.36, "♨", "云吞面", "#ffe8a9");
     }
   } else if (p.stage === 0 && p.z <= 4 && !s.landing.taken && p.z > -0.4 && p.x < -3.2) {
     if (listening) tip = "信箱里有张纸在响";
@@ -127,15 +141,22 @@ export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget
       if (listening && dist(p, snapPoint) > 3.1) mark(1, snapPoint, -5.25, "◇", "林雨", "#f5e3b6");
     }
   }
-  if (listening && dist(w.lin, p) > 2.9) mark(3, w.lin, ground(w.lin.z) + 1.89, "人", "林雨", "#ffe7af");
+  if (listening && !urgent && (dist(w.lin, p) > 2.9 || w.latchSide(p))) {
+    mark(3, w.lin, ground(w.lin.z) + 1.89, "人", "林雨", "#ffe7af");
+  }
   if (danger && !near && !hasCoinTarget) hints.hideCommand = true;
   const busy = s.phone || near || w.photo || s.line;
   hints.help = busy ? (danger && !s.phone ? "对焦框变红时按空格" : "") : tip;
-  if (danger && !s.phone && (ready || recovering)) hints.help = recovering ? "退到墙后，避开镜头" : "";
+  if (danger && !s.phone && (ready || recovering)) {
+    hints.help = !recovering ? "" : w.finale ? "等伞撑开，再替林雨挡一下" : "退到墙后，避开镜头";
+  }
   if (p.stage === 1 && !s.phone && !danger && !near && listening && w.lockers.waiting && !s.line) {
     hints.help = "看向林雨，回应她";
   }
-  if (w.finale && !s.phone && w.canLower && !urgent && Math.cos(p.yaw) > -0.32) hints.help = "回头看，替林雨挡住这一张";
+  // Timing is all that matters. Asking for a turn during the red frame
+  // takes the player away from the key that actually covers them both.
+  if (urgent) hints.help = "";
+  else if (w.finale && !s.phone && w.canLower && !s.line) hints.help = "林雨在开门，等框变红再压伞";
   if (p.stage < 2) hints.info = listening ? (gate.open ? "门开了" : p.stage ? "一起去棠下站" : "一起下楼") : "";
   if (danger && p.traceTime <= 0) hints.hideAimer = true;
   if (w.sitDown) {

@@ -49,6 +49,7 @@ type Update = (
   kind: boolean,
   open: boolean,
   canLeave?: boolean,
+  echoDoor?: boolean,
 ) => void;
 const axis = new T.Vector3(0, 1, 0);
 const half = pi / 2;
@@ -64,12 +65,12 @@ export class Kit {
   private state = 49731;
   private batches = new Map<string, Stamp>();
   private cube = new T.BoxGeometry();
-  private wire=new T.CylinderGeometry(.5,.5,1,4,1,true);
+  private wire = new T.CylinderGeometry(0.5, 0.5, 1, 4, 1, true);
   private tube = new T.CylinderGeometry(0.5, 0.5, 1, 8);
   private small = new T.CylinderGeometry(0.5, 0.5, 1, 14);
   private round = new T.CylinderGeometry(0.5, 0.5, 1, 32);
   private sphere = new T.SphereGeometry(0.5, 14, 9);
-  private pollen = new T.SphereGeometry(.5,5,3);
+  private pollen = new T.SphereGeometry(0.5, 5, 3);
   private taper = new T.CylinderGeometry(0.5, 0.365, 1, 18);
   private flares: { x: number; y: number; z: number; w: number; h: number; c: number; a: number }[] =
     [];
@@ -97,7 +98,7 @@ export class Kit {
     rotation?: T.Quaternion,
   ) {
     const section = Math.floor((z + 3) / 18);
-    const lateral = z>=15&&z<33?(x>riverX+7?1:x<riverX-7?-1:0):0;
+    const lateral = z >= 15 && z < 33 ? (x > riverX + 7 ? 1 : x < riverX - 7 ? -1 : 0) : 0;
     const id = `${g.id}-${section}-${lateral}`;
     let data = this.batches.get(id);
     if (!data) {
@@ -176,7 +177,7 @@ export class Kit {
     if (length < 0.00001) return;
     const q = new T.Quaternion().setFromUnitVectors(axis, v.normalize());
     this.shape(
-      r<.0115?this.wire:this.tube,
+      r < 0.0115 ? this.wire : this.tube,
       (x + xx) * 0.5,
       (y + yy) * 0.5,
       (z + zz) * 0.5,
@@ -189,7 +190,7 @@ export class Kit {
     );
   }
   cyl(x: number, y: number, z: number, r: number, h: number, c: number, m = matte, ry = 0, rx = 0) {
-    this.shape(r<.047?this.tube:r < 0.146 ? this.small : this.round, x, y, z, r * 2, h, r * 2, c, m, this.rot(ry, rx));
+    this.shape(r < 0.047 ? this.tube : r < 0.146 ? this.small : this.round, x, y, z, r * 2, h, r * 2, c, m, this.rot(ry, rx));
   }
   pot(x: number, y: number, z: number, r: number, h: number, c: number, m = ceramic) {
     this.shape(this.taper, x, y, z, r * 2, h, r * 2, c, m);
@@ -382,11 +383,11 @@ export class Kit {
       }
     }
     this.root.add(terrace, interiors);
-    const refresh=camera?plazaCells(this.root,camera):undefined;
+    const refresh = camera ? plazaCells(this.root, camera) : undefined;
     return (z: number, open: boolean) => {
-      if(camera)z=camera.position.z;
+      if (camera)z = camera.position.z;
       terrace.visible = open || z < 49.33;
-      interiors.visible = z > 18.54||open;
+      interiors.visible = z > 18.54 || open;
       refresh?.(open);
     };
   }
@@ -394,12 +395,12 @@ export class Kit {
     this.lights.uniforms.structure.value = bakeOcclusion(this.batches);
   }
   bake() {
-    const foliage=dateSurface(this.lights);
-    foliage.side=T.DoubleSide;
+    const foliage = dateSurface(this.lights);
+    foliage.side = T.DoubleSide;
     this.batches.forEach((group) => {
       const geometry = group.shape.clone();
       geometry.setAttribute("iKind", new T.InstancedBufferAttribute(new Float32Array(group.kinds), 1));
-      const mesh = new T.InstancedMesh(geometry,group.shape.userData.foliage?foliage:this.material,group.transforms.length);
+      const mesh = new T.InstancedMesh(geometry, group.shape.userData.foliage ? foliage : this.material, group.transforms.length);
       group.transforms.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
         mesh.setColorAt(i, group.tints[i]);

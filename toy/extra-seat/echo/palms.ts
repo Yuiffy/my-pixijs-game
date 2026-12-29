@@ -9,6 +9,7 @@ import { reunionActions } from "./reunionPlan";
 import { dist } from "./plan";
 import type { Play } from "./play";
 import { ramp } from "./walker";
+import { replyDuration } from "./stationWave";
 
 // The exposed wrist and cuff overlap in all three poses. Keep the same
 // charcoal knit, folded ribbing and warm edging as the wrist at the tea table.
@@ -144,7 +145,7 @@ export function dailyGestures(camera: T.Camera) {
     const reply = p.walk.farewell;
     wave.visible = p.together && reply > 0.52;
     if (wave.visible) {
-      const time = 2.62 - reply;
+      const time = replyDuration - reply;
       const raised = ramp(time / 0.38) * ramp((reply - 0.52) / 0.49);
       const tilt = Math.sin(8.17 * time) * raised;
       wave.position.set(0.278 - 0.039 * raised + 0.018 * tilt, -0.46 + 0.404 * raised, -0.461);

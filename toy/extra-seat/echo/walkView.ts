@@ -2,8 +2,12 @@ import { passerBy } from "./castDateStyle";
 import { lines } from "./lines";
 import { twoPairs } from "./stationBoots";
 import { stationWet } from "./stationWet";
+import { firstWave, herTrain, replyWave } from "./stationWave";
+import { stairRain } from "./stairRain";
+import { gateFlowers } from "./gateFlowers";
+import { stationPull } from "./stationSteps";
 import * as T from "three";
-import { bright, vec, glow, half, paint, pi, piece, plane, realtime, scene } from "./art";
+import { bright, vec, glow, half, joinTrim, paint, pi, piece, plane, realtime, scene } from "./art";
 import { cast } from "./cast";
 import { foldedRedUmbrella } from "./reunionUmbrella";
 import { clamp, dist, gates, ground } from "./plan";
@@ -144,9 +148,12 @@ function procession() {
     plane(seal, 0, -0.5, -0.655, 0.32, 0.32, pi, 0, 0, lantern);
     const warmth = glow(0, -0.473, -0.47, 0xff5624, 2.74, 2.36, 0.53);
     lantern.add(warmth);
+    joinTrim(lantern);
+    joinTrim(post);
     return lantern;
   });
-  const stamp = plane(seal, 0, -2.29, 44.81, 1.62, 1.62, pi, 0, 0, group);
+  const stamp = gateFlowers();
+  group.add(stamp);
   const carpet = paint(320, 640, (c, w, h) => {
     c.fillStyle = "#701f21";
     c.fillRect(0, 0, w, h);
@@ -170,8 +177,8 @@ function procession() {
     group.visible = p.pair && p.z > 20 && p.z < 55;
     if (!group.visible) return;
     const height = gates[1].progress;
-    stamp.position.y = -2.29 + height * 2.5;
-    stamp.visible = height < 0.88;
+    stamp.position.y = -2.41 + height * 2.5;
+    stamp.visible = height < 1;
     ribbons.forEach((v, i) => {
       v.rotation.z = Math.sin(p.clock * 1.54 + i) * 0.085;
     });
@@ -237,9 +244,11 @@ export function walkView() {
   const letter = postLetter();
   const feet = twoPairs();
   const wet = stationWet();
+  const stair = stairRain();
   const laundry = hangingLaundry();
   const party = procession();
   const girl = cast("date", 0);
+  const grip = { point: new T.Vector3(), weight: 0 };
   const folded = foldedRedUmbrella();
   scene.add(girl.root, folded);
   const onlookers = cameraSpots.map((at) => {
@@ -254,6 +263,7 @@ export function walkView() {
     letter(p);
     feet(p);
     wet(p);
+    stair(p);
     laundry(p);
     party(p);
     const w = p.walk;
@@ -270,42 +280,71 @@ export function walkView() {
       const inviting = speaking === "teaAway" && p.story.line && !passing?.engaged && p.z < 29.2;
       const beat = inviting && p.story.line ? p.clock - p.story.line.start : 0;
       const nod = ramp(beat / 0.46) * (1 - ramp((beat - 1.43) / 0.63));
+      const chair = w.seatedGirl;
       const toUs = angleDelta(facing(l, p) - l.yaw);
       const looking = toUs * (1 - nod) + angleDelta(facing(l, noodleDoor) - l.yaw) * nod;
       const toHer = angleDelta(facing(l, w.lockers.resident.person) - l.yaw);
-      const greeting = ramp((w.goodbye - 0.26) * 3) * ramp((3.7 - w.goodbye) * 1.6);
-      const answer = ramp((2.21 - w.farewell) * 3) * ramp(w.farewell * 2.2);
-      const wave = p.stage === 3 ? Math.max(greeting, answer) : 0;
-      const running = clamp((d - 1.92) / 2.1);
+      // She is a step lower on the slope. Check the damp shoulder first,
+      // then look back up. If she saved the shot, glance back at the crowd.
+      const steps = gates[1].open && !w.framing && d < 3.8
+        ? ramp((p.z - 43.4) / 1.73) * ramp((52.8 - p.z) / 2.38) : 0;
+      const comment = speaking === "safeNow" && p.story.line ? p.clock - p.story.line.start : -1;
+      const check = steps * ramp((comment + 0.12) / 0.46) * ramp((2.04 - comment) / 0.87);
+      const mine = w.crossing === "player" || w.story.heldForLin || comment >= 0;
+      const lookBack = steps * (mine ? 1 : w.crossing === "lin" ? 0.81 : 0.46);
+      const beside = lookBack * clamp(toUs, -1.43, 1.43);
+      const face = (looking * (1 - glance) + toHer * glance) * (1 - chair);
+      const groundGap = steps * (ground(l.z) - ground(p.z));
+      const answer = p.stage === 3 ? replyWave(w.waveTime, w.farewell) : undefined;
+      const wave = p.stage === 3 ? Math.max(firstWave(w.waveTime), answer?.lift ?? 0) : 0;
+      const leaving = p.stage === 3 && w.leavingPlatform;
+      const running = leaving ? 0 : clamp((d - 1.92) / 2.1);
       girl.root.position.set(l.x, ground(l.z), l.z);
-      const chair = w.seatedGirl;
       const friendly = chair * w.tea.delighted;
       const smile = ramp((w.tea.together - 1.62) * 3.04) * (1 - ramp((w.tea.together - 2.32) * 2.22)) * friendly;
       const bashful = p.stage === 0 ? ramp((4.14 - w.shy) * 1.9) * ramp(w.shy * 0.86) * (1 - l.walk) : 0;
       girl.root.position.lerp(vec(w.opposite.x, ground(l.z), w.opposite.z), chair);
       girl.root.rotation.y =
         l.yaw + Math.atan2(Math.sin(w.seatSide * half - l.yaw), Math.cos(w.seatSide * half - l.yaw)) * chair;
+      const hand = ramp(w.grip);
+      const lookout = hand * ramp((w.opening - 0.11) / 0.39) * ramp((1.57 - w.opening) / 0.53);
+      if (hand) {
+        const handleX = clamp(l.x - 0.23, stationPull.x - 0.106, stationPull.x + 0.106);
+        const lift = Math.min(0.115, gates[1].progress * 2.5);
+        grip.point.set(handleX, ground(l.z) + stationPull.height + lift, stationPull.z);
+        girl.root.worldToLocal(grip.point);
+        grip.weight = hand;
+      }
+      // Ease her turn from the handle to the staircase without snapping
+      // the shoulders when the walking cycle begins.
+      const clearing = p.stage === 1 && gates[1].open && !chair && p.z >= 40.1;
+      const strideWeight = clearing ? ramp((l.walk - 0.1) / 0.8) : Number(l.walk > 0.55);
+      const gaze = leaving
+        ? clamp(toUs, -1.08, 1.08) * ramp(1 - l.walk * 1.65) * ramp((dist(l, herTrain) - 0.22) / 0.85)
+        : face * (1 - strideWeight) + beside * strideWeight;
       girl.update({
         time: p.clock,
+        cup: hand ? grip : undefined,
         distance: d,
         seated: chair,
         posing: w.closeup,
         shoes: w.closeup,
         eyelids: smile > 0.02 ? smile : undefined,
-        tilt: 0.085 * friendly + 0.1 * bashful - 0.112 * sulk + 0.095 * pardon,
+        tilt: 0.085 * friendly + 0.1 * bashful - 0.112 * sulk + 0.095 * pardon + check * 0.135,
         annoyed: sulk,
-        smile: clamp(0.72 * bashful - 1.21 * sulk + 0.66 * pardon + 0.37 * friendly + 0.22 + 0.48 * wave + 0.59 * chair + w.closeup - 1.27 * w.focus - 1.77 * w.tea.threat * chair, -1, 1),
+        smile: clamp(lookBack * (mine ? 0.38 - check * 0.36 : -0.34) + 0.72 * bashful - 1.21 * sulk + 0.66 * pardon + 0.37 * friendly + 0.22 + 0.48 * wave + 0.59 * chair + w.closeup - 1.27 * w.focus - 1.77 * w.tea.threat * chair, -1, 1),
         thanks: chair * w.tea.reply,
         knock: w.tea.tap,
         walk: l.walk,
         stride: l.stride,
         attack: running,
-        reach: Math.max(wave, w.shield * 0.42),
-        offer: w.finale ? 1 : folded.visible ? 0.63 : 0,
+        reach: Math.max(wave, clearing || w.finale ? 0 : w.shield * 0.42),
+        waveReply: answer,
+        offer: folded.visible ? 0.63 : 0,
         carrying: folded.visible ? 1 : 0,
         speak: speaking && lines[speaking].speaker === "林雨" ? 1 : 0,
-        targetYaw: chair > 0.5 ? 0.43 * w.tea.threat - 0.19 * w.tea.reply : l.walk > 0.55 || w.finale || w.framing ? 0 : (looking * (1 - glance) + toHer * glance) * (1 - chair),
-        targetPitch: chair > 0.5 ? 0.10 + 0.126 * smile + 0.33 * w.tea.reply + 0.28 * w.tea.threat : w.framing ? 0.8 : Math.atan2(1.54 - p.eye, d) + 0.09 + 0.06 * bashful - sulk * 0.117 + pardon * 0.046,
+        targetYaw: chair > 0.5 ? 0.43 * w.tea.threat - 0.19 * w.tea.reply : w.finale ? -1.32 * lookout : w.framing || w.sharingPrint ? 0 : gaze * (1 - hand),
+        targetPitch: chair > 0.5 ? 0.10 + 0.126 * smile + 0.33 * w.tea.reply + 0.28 * w.tea.threat : w.finale ? (0.43 - 0.49 * lookout) * hand : w.framing || w.sharingPrint ? 0.8 : Math.atan2(1.54 + groundGap - p.eye, d) + 0.09 + check * 0.249 + 0.06 * bashful - sulk * 0.117 + pardon * 0.046,
         light: 1.14 + w.flash - 0.56 * w.tea.threat * chair,
         warm: w.filming ? -0.2 : 0.43,
       });
@@ -322,6 +361,9 @@ export function walkView() {
       if (!rig.root.visible) return;
       rig.root.position.set(c.x, ground(c.z), c.z);
       rig.root.rotation.y = c.yaw;
+      const pan = ramp(c.pan);
+      const toPlayer = c.bait ? 0 : angleDelta(facing(c, p) - c.yaw);
+      const toLin = pan ? clamp(angleDelta(facing(c, l) - c.yaw), -0.55, 0.55) : 0;
       rig.update({
         time: p.clock,
         distance: range,
@@ -332,7 +374,9 @@ export function walkView() {
         warm: 0.45 - c.raise,
         speak: index === 0 && p.story.line?.id === "closer" ? 1 : 0,
         targetPitch: 0.35 * (1 - c.raise),
-        targetYaw: c.bait ? 0 : facing(c, p) - c.yaw,
+        targetYaw: toPlayer * (1 - pan) + toLin * pan,
+        posing: pan,
+        tilt: (index % 2 ? 1 : -1) * 0.065 * pan,
       });
       const beam = c.raise * (0.36 + 0.22 * Math.sin(7 * p.clock)) + c.light;
       lamp.material.opacity = clamp(beam + 0.33 * w.focus * c.raise);

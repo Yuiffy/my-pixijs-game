@@ -79,7 +79,8 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
     const inFilm = h?.end && h.film >= 1.41;
     dock.root.visible = !!w?.active;
     floors.forEach((k, i) => { k.root.visible = !!h?.inside && !inFilm && i === state.round; });
-    if (inFilm || (onTerrace && !state.open)) buffer?.dispose();
+    const previewOpen = w?.active ? w.open > 0.67 : h?.inside ? h.open > 0.67 && h.unlocked : state.open;
+    if (inFilm || !previewOpen) buffer?.dispose();
     if (inFilm) return;
     const floor = floors[state.round];
     const previewStreet = (next:number, round:number) => () => {
@@ -104,16 +105,22 @@ export function* stagedDates(camera?:Camera, renderer?:WebGLRenderer):Generator<
     }
     const dt = last < 0 ? 0 : Math.max(0, clock - last);
     last = clock;
+    // A single borrowed view of the north entrance. Draw the same
+    // kit into the existing door target, then restore cell visibility
+    // for the player's real position. No recursive portal or extra target.
+    if (onTerrace && state.open && state.echoDoor) {
+      inward?.(kit.root, riverX, 0.5, () => show(0.5, false));
+    }
     show(viewer?.z ?? 25, state.open);
     setDateGates(state);
     moveMood(kit.mood, clock, state, dt);
-    if (onTerrace && state.open && h) inward?.(floor.root, hallX, 0.5, () => {
+    if (onTerrace && state.open && !state.echoDoor && h) inward?.(floor.root, hallX, 0.5, () => {
       // The doorway uses a separate oblique projection, not the last
       // camera from inside the hall. Restore the full set on a replay.
       if (state.round === 2) banquetView?.();
       floor.draw(h, clock);
     });
-    for (const update of kit.actions)update(clock, dt, state.round, state.chase, state.kind, state.open, state.canLeave);
+    for (const update of kit.actions)update(clock, dt, state.round, state.chase, state.kind, state.open, state.canLeave, state.echoDoor);
   };
 }
 

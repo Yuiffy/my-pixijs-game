@@ -10,7 +10,12 @@ const src = load("esbuild").buildSync({
   stdin: {
     resolveDir: __dirname,
     contents: `
-      export { Group } from "three";
+      export { Group, PerspectiveCamera, Vector3, Vector4 } from "three";
+      export { cast } from "./cast";
+      export { attire } from "./linWardrobe";
+      export { firstWave, replyWave, replyDuration, herTrain, walkToTrain } from "./stationWave";
+      export { Walker, angleDelta, facing } from "./walker";
+      export { loopBuffer, loopView } from "./loopView";
       export { scene, fuse } from "./art";
       export { dawn } from "./dawn";
       export { Play } from "./play";
@@ -39,9 +44,12 @@ const document = {
   createElement: () => ({ getContext: () => pen }),
 };
 const box = { exports: {} };
-runInNewContext(src, { module: box, exports: box.exports, console, document, performance, AbortController });
+runInNewContext(src, { module: box, exports: box.exports, console, document, performance, AbortController, Path2D: class {} });
 const api = box.exports;
 const { scene } = api;
+require("./door-view-check.cjs")(api);
+require("./wave-check.cjs")(api);
+
 const b = new api.LaneBatch(-7.2, "check");
 const cards = api.platformPrint();
 const update = [

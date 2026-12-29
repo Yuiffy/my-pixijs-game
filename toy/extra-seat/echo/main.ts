@@ -433,7 +433,7 @@ function menu() {
       $("kicker").textContent = "西堤暗房　/　留底";
       $("desc").textContent = labHelp(p.lab);
     } else if (p.story.chapter === "date" && p.story.chase && p.story.carrying) {
-      $("desc").textContent = "按住 Shift 跑，左键掷币引开她。\n绕到墙后，按住 C 蹲走。按住 Q 听脚步。";
+      $("desc").textContent = "按住 Shift 跑，左键掷币引开她。玻璃窗也能敲响。\n绕到墙后，按住 C 蹲走。按住 Q 听脚步。";
     } else if (p.story.chapter === "date" && p.story.before.phase === "lens") {
       $("kicker").textContent = "汀岸里　 /　 露台";
     } else if (p.story.wharf.active) {
@@ -830,7 +830,9 @@ function hud() {
   saturdayHud(p);
   if (p.echoes.meal.saturday.open) return;
   if (!p.pair) setHidden($("walk"), true);
+  const cmd = $("cmd");
   if (!p.story.city) {
+    setHidden(cmd, false);
     coins.forEach((el, i) => { el.style.background = p.ammo[i] > 0 ? "#26252086" : "#edd495" });
     dreamHUD(p, placeMarker);
     return;
@@ -1016,7 +1018,9 @@ function hud() {
   extraHUD(p, (...args) => placeMarker(marks.length - 1, ...args), hints);
   setHidden($("money"), hints.hideMoney);
   setHidden($("aimer"), hints.hideAimer);
-  const cmd = $("cmd");
+  // Keep the coin strip in the DOM while the red frame calls for cover.
+  // Its space anchors the captions and keeps the coin meter from flashing.
+  setHidden(cmd, !!(p.together && !n && target && p.walk.duckNow));
   if (hints.hideCommand || (morning && !n)) controls(cmd, "");
   else if (n) {
     const both = morning ? n.kind === "tickets" : n.kind === "extra" && "activity" in n && n.activity === "portrait";
@@ -1638,6 +1642,7 @@ function beginNight() {
           lockers: p.stage === 1 ? p.walk.lockers.snapshot() : null,
           teaTable: p.walk.tea.snapshot(p),
           framing: p.walk.framing,
+          sharingPrint: p.walk.sharingPrint,
           ready: p.walk.ready(p),
           sitting: p.walk.seated,
           lin: p.together ? p.walk.lin : null,

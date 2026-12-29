@@ -106,6 +106,11 @@ void main() {
     p.z += wind*(.29*cos(phase)-1.14*act.y*(1.-.95*smoothstep(.015,.14,position.z)));
     p.y += wind*.25*cos(phase*.83);
   }
+  #ifndef PORTRAIT
+    // Only the woman touching the glass supplies a local plane here.
+    // Loose threads settle just behind the palm as she draws it back.
+    if(drape.z>0.)p.xz-=drape.xy*max(0.,dot(drape.xy,p.xz)-drape.z+.015*step(.0001,wind));
+  #endif
   vec4 pos=modelViewMatrix*vec4(p,1.);
   eyeP=-pos.xyz;
   viewN=normalMatrix*mat3(skin)*norm;

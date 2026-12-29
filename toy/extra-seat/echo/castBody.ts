@@ -44,6 +44,8 @@ export interface CastPose {
   listen?: number;
   sneak?: number;
   reach?: number;
+  /** Acknowledging a returned wave with a nod and a smaller wrist gesture. */
+  waveReply?: { nod: number; accent: number; sway: number };
   /** Extend the right hand, curling the fingers around a vertical handle. */
   offer?: number;
   /** Bend to pick up a handle at local (-.29, .10, .36). Grip axis lies along +Z. */

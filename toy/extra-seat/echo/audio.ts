@@ -555,6 +555,19 @@ export function audio(p: Play, away = () => document.hidden) {
         );
         if (kind === "keys") for (let k = 0; k < 3; k++) tone(2124 + 191 * k, 2080 + 191 * k, 0.31, 0.046, 0.06 * k);
         break;
+      case "paneCoin":
+        hit(3910, 0.044, 0.31);
+        tone(2205, 2070, 0.33, 0.13);
+        tone(694, 660, 0.17, 0.14);
+        hit(2400, 0.06, 0.12, 0.18);
+        break;
+      case "paneTap":
+        // A short nail and a dull resonance through the pane. Each tap
+        // is scheduled by gameplay so pausing cannot play the next one.
+        hit(560, 0.074, 0.235);
+        tone(236, 151, 0.14, 0.156);
+        tone(762, 674, 0.098, 0.053);
+        break;
       case "coin":
         for (let i = 0; i < 3; i++) {
           hit(4100, 0.12, 0.36, 0.103 * i);

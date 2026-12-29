@@ -14,6 +14,7 @@ export function makeMood() {
     peace: { value: 0 },
     shockOrigin: { value: new T.Vector2() },
     shock: { value: 99 },
+    paneWave: { value: new T.Vector4(0, 0, 0, -1) },
   };
 }
 
@@ -365,6 +366,16 @@ export function moveMood(mood: ShadeState, seconds: number, state: DateSceneStat
   const origin = chargeOrigin(state);
   mood.shockOrigin.value.set(origin.x, origin.z);
   mood.t.value = seconds;
+  const { pane } = state;
+  const trace = mood.paneWave.value;
+  if (pane && pane.age < (pane.count ? 0.88 : 0.42) && state.chase && !state.kind) {
+    const { mark } = pane;
+    trace.set(mark.x, mark.y, mark.z, pane.age + pane.count);
+  } else if (!pane && state.chase && !state.kind && trace.w >= 3 && trace.w + dt < 4.82) {
+    // Let the last streaks run down even after the pursuer turns away.
+    // Don't retain the character, a sound source, or another render target.
+    trace.w += dt;
+  } else trace.w = -1;
   const approach = (from: number, to: number, rate: number) => {
     const adjusted = from + (to - from) * (1 - Math.exp(-dt * rate));
     return Math.abs(adjusted - to) < 0.001 ? to : adjusted;

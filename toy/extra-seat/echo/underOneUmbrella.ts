@@ -1,13 +1,16 @@
+import { StationSteps } from "./stationSteps";
+import { herTrain, replyDuration, walkToTrain } from "./stationWave";
 import { AtTheLockers } from "./atTheLockers";
 import { clamp, clear, dist, gates, plates, visible, type Point } from "./plan";
 import type { Play } from "./play";
-import { Walker, facing, ramp, turn } from "./walker";
+import { Walker, angleDelta, facing, ramp, turn } from "./walker";
 import type { Phrase } from "./lines";
 
 import { Tea } from "./tea";
 
 export interface WalkSave {
   atGate?: true;
+  heldForLin?: true;
   invited?: boolean;
   looked?: boolean;
   tea?: boolean;
@@ -104,6 +107,7 @@ function exposed(a: Point, b: Point, low: boolean) {
 type Picture = "" | "group" | "ours" | "caught";
 export class WalkHome {
   tea = new Tea();
+  private steps = new StationSteps();
   lockers = new AtTheLockers();
   glance = 0;
   shy = 0;
@@ -115,6 +119,8 @@ export class WalkHome {
     stride: 0,
     yaw: v.x > 0 ? -1.57 : 1.57,
     raise: 0,
+    pan: 0,
+    baitYaw: 0,
     watching: false,
     light: 0,
     bait: 0,
@@ -130,15 +136,23 @@ export class WalkHome {
   alarm = 0;
   savedByLin = false;
   opening = 0;
+  grip = 0;
   finale = false;
-  crossing = 0;
+  crossing: "player" | "lin" | "" = "";
   press = 0;
   pad = -1;
   goodbye = 0;
+  private waitingToWave = 0;
+  get waveTime() { return this.goodbye - this.waitingToWave; }
+  get leavingPlatform() { return this.waveTime >= 3.57 && !this.farewell; }
   responded = false;
   farewell = 0;
   departed = false;
   private photoReply = false;
+  // A real, just-taken shot. Reopening the album, loading a save or
+  // looking back down later must never call Lin back from her train.
+  private printPose?: Point & { yaw: number; until: number };
+  get sharingPrint() { return !!this.printPose; }
   private boarded = false;
   holdCalled = false;
   // Hold the failed print across the reset, so it conceals the change of place.
@@ -214,6 +228,7 @@ export class WalkHome {
       data.invited = g.story.eventFlags.has("invite");
     }
     if (g.stage !== 1 && g.stage !== 2 && !data.atGate) delete data.reply;
+    if (g.stage !== 1 || !gates[1].open) delete data.heldForLin;
     return data;
   }
   photo: Picture = "";
@@ -233,6 +248,7 @@ export class WalkHome {
     // her back. The old train checkpoint and chapter shortcuts stay solo.
     delete this.story.atGate;
     delete this.story.invited;
+    if (p.stage !== 1 || !gates[1].open || prior.heldForLin !== true) delete this.story.heldForLin;
     const { reply, signal, looked } = this.story;
     const teaReply = signal && reply === "signalTwo";
     const lockerReply = looked && (reply === "passSorry" || reply === "passBack");
@@ -279,13 +295,30 @@ export class WalkHome {
     return Math.abs(g.pitch) < 0.73 && dist(g, this.lin) < 16 &&
       Math.cos(facing(g, this.lin) - g.yaw) > 0.88 && visible(g, this.lin);
   }
+  // Keep the direction of the voice out of the controls. If the player
+  // has already turned, or moved on to the train, there is nothing to show.
+  goodbyeSide(g: Play) {
+    if (g.stage !== 3 || this.boarded || this.departed || this.responded || this.goodbye <= 0.34 ||
+        this.waveTime > 7 || g.story.phone || g.z >= 72.9 || Math.abs(g.pitch) > 0.87 ||
+        dist(g, this.lin) >= 13) return 0;
+    return this.voiceSide(g, 0.88);
+  }
+  latchSide(g: Play) {
+    if (!this.finale || this.duckNow || g.stage !== 1 || g.story.phone || Math.abs(g.pitch) > 0.95) return 0;
+    return this.voiceSide(g, 0.73);
+  }
+  private voiceSide(g: Play, aligned: number) {
+    const angle = facing(g, this.lin) - g.yaw;
+    if (Math.cos(angle) > aligned) return 0;
+    return Math.sin(angle) > 0 ? -1 : 1;
+  }
   // The PA can wait for the reply to a real shutter. Her first wave is
   // short; after that only answer someone who turned back and waved too.
   stationReply(g: Play) {
     if (this.departed || this.boarded || g.z >= 72.9) return false;
     if (this.photoReply || this.story.reply) return true;
     if (!this.goodbye || g.story.eventFlags.has("otherWay")) return false;
-    const waving = this.goodbye < 3.7;
+    const waving = this.waveTime < 3.7;
     return (waving && dist(g, this.lin) < 5.6) || ((waving || this.responded) && this.facingLin(g));
   }
   near(g: Play) {
@@ -323,7 +356,7 @@ export class WalkHome {
     }
     if (action === "wave") {
       this.responded = true;
-      this.farewell = 2.62;
+      this.farewell = replyDuration;
       g.sound("fabric");
       return;
     }
@@ -382,14 +415,15 @@ export class WalkHome {
     this.framing = false;
     this.story.photo = true;
     this.photoReply = true;
+    this.printPose = { x: g.x, z: g.z, yaw: g.yaw, until: g.clock + 14.5 };
     this.picture(g, "ours", 5.85);
     g.save();
   }
   distract(g: Play, at: Point, radius = 8.4) {
     for (const c of this.cameras) {
       if (stageOf(c) !== g.stage || dist(c, at) > radius || dist(at, g) < 2.6 || !visible(c, at, 0, 1.5)) continue;
-      c.yaw = facing(c, at);
-      c.bait = Math.max(c.bait, 2.95);
+      c.baitYaw = facing(c, at);
+      c.bait = 2.95;
     }
   }
   get canLower() { return this.cooldown <= 0; }
@@ -410,17 +444,29 @@ export class WalkHome {
       g.flash("林雨拉低了伞沿。", 2.15);
     }
   }
+  private focusTime(stage: number) {
+    return (stage ? 1.91 : 2.31) + Math.min(this.story.misses, 3) * 0.22;
+  }
+  // The last flash and the earlier shutters share this threshold. Never
+  // promise a press while the canopy is still on its way back up.
+  get duckNow() { return this.focus >= 0.49 && this.canLower && !this.covered; }
   private shutter(g: Play) {
     // One introduction to the timing. A quiet meal earns a second assist
     // outdoors. Neither distraction nor taking the side path is obligatory.
-    if (!this.covered && !this.savedByLin && (g.stage === 0 || this.story.supper)) this.hide(g, true);
+    // The meal may have earned her help or she may already have used it
+    // outside. Only credit the umbrella that actually stopped this shot.
+    const byPlayer = this.covered;
+    if (!byPlayer && !this.savedByLin && (g.stage === 0 || this.story.supper)) this.hide(g, true);
     for (const c of this.cameras) if (c.watching) c.light = 0.67;
     if (this.covered) {
       this.sheltered = g.stage ? 2.79 : 3.42;
       this.flash = 0.31;
       this.deflected++;
       g.sound("deflect");
-      if (this.finale) this.crossing = 1;
+      if (this.finale) {
+        this.crossing = byPlayer ? "player" : "lin";
+        if (byPlayer) this.story.heldForLin = true;
+      }
     } else {
       this.picture(g, "caught", 2.07);
       this.story.misses++;
@@ -481,7 +527,17 @@ export class WalkHome {
         nearest = d;
       }
       const taking = i === 0 && this.intro >= 0 && !this.story.seen;
-      if (!c.bait && aligned && d < c.range + 4) c.yaw = turn(c.yaw, facing(c, g), dt, 5.5);
+      // Bait breaks focus immediately. Let the shoulders follow the
+      // clang even on a second throw in the middle of the first turn.
+      if (c.bait) c.yaw += clamp(angleDelta(c.baitYaw - c.yaw), -dt * 6.2, dt * 6.2);
+      else if (aligned && d < c.range + 4) c.yaw = turn(c.yaw, facing(c, g), dt, 5.5);
+      // At the latch the nearest left phone stays on the player. Ease
+      // the other three back even if we step out of range mid-focus.
+      const spot = cameraSpots[i];
+      if (spot.z > 42 || (spot.z > 38 && spot.x > 0)) {
+        const framing = this.finale && c.watching && this.focus >= 0.048 * (i % 3);
+        c.pan = clamp(c.pan + (framing ? dt / (0.33 * this.focusTime(1)) : -dt / 0.32));
+      }
       const height = c.watching || taking ? 1 : c.bait ? 0 : 0.12;
       c.raise += (height - c.raise) * clamp(dt * 6);
       if (aligned && (c.watching || c.pace > 0.01)) this.advance(g, c, dt);
@@ -493,7 +549,7 @@ export class WalkHome {
     } else {
       if (!before) g.sound("meter", this.cameras[best]);
       this.lead = best;
-      const seconds = (stage ? 1.91 : 2.31) + Math.min(this.story.misses, 3) * 0.22;
+      const seconds = this.focusTime(stage);
       this.focus += dt / seconds;
       if (before < 0.53 && this.focus >= 0.53) g.sound("focus", this.cameras[best]);
       if (this.focus >= 1) this.shutter(g);
@@ -534,8 +590,13 @@ export class WalkHome {
     if (!this.finale) {
       this.finale = true;
       this.opening = 0;
-      this.crossing = 0;
-      this.sheltered = Math.max(this.sheltered, 1.17);
+      this.crossing = "";
+      delete this.story.heldForLin;
+      // A timely duck at the last shop can overlap Lin reaching the latch.
+      // Let those phones pan to her during recovery. Leave the full red
+      // reaction window intact, without forgiving a mistimed second press.
+      const approach = 0.43 * this.focusTime(i);
+      this.sheltered = Math.max(this.sheltered, 1.17, this.cooldown - approach);
       this.press = 1;
       g.sound("crowd");
       this.focus = 0;
@@ -576,12 +637,17 @@ export class WalkHome {
       if (this.pad >= 0) return plates[this.pad];
       return { x: 0.4, z: 59.91 };
     }
-    if (g.stage >= 3) return this.goodbye < 3.57 ? { x: -1.72, z: 69.86 } : { x: -13.84, z: 70.91 };
+    if (g.stage >= 3) return this.leavingPlatform ? herTrain : { x: -1.72, z: 69.86 };
     return undefined;
   }
   private follow(g: Play, dt: number) {
     const w = this.lin;
     const d = dist(g, w);
+    if (this.sharingPrint) {
+      w.idle(dt);
+      w.decision = 0;
+      return;
+    }
     // She notices you watching at the lift and pauses. Either of you
     // moving away, or the end of her short joke, releases her immediately.
     const pauseForYou = g.stage === 0 && this.glance > 0.052 && this.glance < 5.31 && d < 2.8;
@@ -590,28 +656,47 @@ export class WalkHome {
     const listening = this.responded && !this.boarded && !g.story.phone &&
       (this.photoReply || g.story.line?.id === "twoShoes") && this.facingLin(g);
     if (this.farewell > 0 || pauseForYou || listening) {
+      const { yaw } = w;
       w.idle(dt, g);
+      // If they wave late she may already have her back to them.
+      if (this.farewell > 0) w.yaw = yaw + clamp(angleDelta(w.yaw - yaw), -5 * dt, 5 * dt);
       w.decision = 0;
       return;
     }
+    // Release the handle before sidestepping. The bars are still low for
+    // a moment longer, so this never holds the player up.
+    if (gates[1].open && this.grip > 0) {
+      w.idle(dt);
+      w.decision = 0;
+      return;
+    }
+    if (this.steps.follow(g, w, dt)) return;
     const point = this.destination(g);
+    if (point === herTrain) {
+      if (walkToTrain(w, dt)) g.sound("softStep", w);
+      return;
+    }
     if (point) {
-      if (dist(w, point) < (this.framing ? 0.067 : 0.22)) {
+      const precise = this.framing || this.finale;
+      if (dist(w, point) < (precise ? 0.067 : 0.22)) {
         if (this.framing) {
           w.idle(dt);
           w.yaw = turn(w.yaw, g.yaw, dt);
           w.decision = 0;
           return;
         }
-        w.idle(dt, this.finale ? gates[1] : g);
+        if (this.finale) {
+          w.idle(dt);
+          w.yaw = turn(w.yaw, -0.21, dt, 6.2);
+        } else w.idle(dt, g);
         w.decision = 0;
       } else if (
         w.approach(
           point,
           dt,
           g.stage === 2 ? 3.68 : Math.min(5.15, 2.42 + d * 0.54),
-          this.framing ? 0.045 : 0.16,
-          this.framing ? 0.062 : 0.25,
+          precise ? 0.045 : 0.16,
+          precise ? 0.062 : 0.25,
         )
       ) g.sound("softStep", w);
     } else if (d > 1.42 || !visible(g, w, 0.04, 1.12)) {
@@ -749,9 +834,16 @@ export class WalkHome {
     if (g.stage === 3) {
       // If they stepped back for the picture, let them cross again before
       // waving goodbye. The checkpoint stays on the far side throughout.
-      if (this.framing || this.atTurnstiles(g) || (!this.goodbye && g.z < gates[2].z)) return;
+      if (this.framing || this.sharingPrint || this.atTurnstiles(g) || (!this.goodbye && g.z < gates[2].z)) return;
       if (!this.goodbye) s.finishWalkIntro();
       const leaving = !this.goodbye && !this.story.photo;
+      // If he looks up before his answer is out, she waits by the
+      // turnstile and waves on her own line. He can wave first or walk
+      // away at any point. Never bring her back from the platform.
+      if (this.waveTime < 0.24 && !this.responded && !s.phone && !this.boarded &&
+          (this.photoReply || s.line?.id === "twoShoes") && g.z < 71.5 && dist(g, this.lin) < 4.2) {
+        this.waitingToWave += dt;
+      }
       this.goodbye += dt;
       if (leaving) g.save();
       this.farewell = Math.max(0, this.farewell - dt);
@@ -764,7 +856,15 @@ export class WalkHome {
   }
   tick(g: Play, dt: number) {
     this.press = Math.max(0, this.press - dt * 0.168);
-    const overhead = this.framing && this.roomForTwo(g) ? ramp((-g.pitch - 0.51) / 0.64) : 0;
+    const here = this.printPose;
+    if (here && (
+      g.clock >= here.until || this.boarded || this.responded || g.story.phone ||
+      (!this.photoReply && g.story.line?.id !== "twoShoes") ||
+      g.pitch > -0.98 || dist(here, g) > 0.12 || Math.cos(g.yaw - here.yaw) < 0.98
+    )) this.printPose = undefined;
+    // Put the phone down after the shutter. Leave the shoes where they
+    // were until the player moves, looks up, or finishes the exchange.
+    const overhead = this.framing && this.roomForTwo(g) ? ramp((-g.pitch - 0.51) / 0.64) : this.sharingPrint ? 0.955 : 0;
     this.closeup += (overhead - this.closeup) * clamp(dt * 12);
     this.sheltered = Math.max(0, this.sheltered - dt);
     this.flash = Math.max(0, this.flash - dt * 1.7);
@@ -787,5 +887,9 @@ export class WalkHome {
     if (this.alarm) return;
     this.events(g, dt);
     this.follow(g, dt);
+    // Reach after planting a foot, let go as the crossbar starts to move.
+    // Walking back out of range releases the grip just as gently.
+    const reaching = this.finale && dist(this.lin, shutter(1)) < 0.11;
+    this.grip = clamp(this.grip + dt * (reaching ? 2.38 : -3.7));
   }
 }

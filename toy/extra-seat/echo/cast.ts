@@ -96,6 +96,7 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
     const stoop = wraith ? clamp(pose.stoop ?? 0) : 0;
     const rush = clamp(pose.attack ?? 0);
     const stretch = clamp(pose.reach ?? 0);
+    const reply = pose.waveReply;
     const offer = clamp(pose.offer ?? 0);
     const pickup = date ? clamp(pose.pickup ?? 0) : 0;
     const carrying = date ? clamp(pose.carrying ?? 0) : 0;
@@ -231,6 +232,11 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
         : gauss(off % 4.37, 1.087, 0.068) +
           0.967 * gauss(off % 7.61, 3.217, 0.071);
     eyes.scale.y = (1 - 0.984 * clamp(pose.eyelids ?? blink)) * (1 - 0.225 * annoyed);
+    if (reply) {
+      head.rotation.x += 0.153 * reply.nod;
+      head.rotation.z -= 0.055 * reply.nod;
+      eyes.scale.y *= 1 - 0.36 * reply.nod;
+    }
     // Brief eye contact returns between glances. The irises shift in the
     // sockets, while the wetline and eyelashes stay attached to the lids.
     if (!dead && !wedding && !commuter) {
@@ -244,11 +250,11 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
     if (person) {
       const warmth = pose.smile ?? (offer * 0.8 + 0.17 * talking + toast * 0.5 - 0.81 * alarm);
       expression.set(
-r.gaze.position.x * 90 + yaw * 0.076 - (pose.lookAtLens ?? 0) * 0.71,
+        r.gaze.position.x * 90 + yaw * 0.076 - (pose.lookAtLens ?? 0) * 0.71,
         r.gaze.position.y * 90 - 0.097 * pitch,
-eyes.scale.y,
-clamp(warmth, -1, 1)
-);
+        eyes.scale.y,
+        clamp(warmth + (reply ? 0.24 * reply.nod : 0), -1, 1),
+      );
     }
     const speech = clamp(
       0.527 + 0.325 * Math.sin(t * 21.64) + 0.238 * Math.cos(t * 13.17),
@@ -387,12 +393,18 @@ clamp(warmth, -1, 1)
       if (stoop) {
         // One wrist hangs just off the tiles. The opposite forearm folds
         // against the chest instead of reaching forward in the run pose.
-        const loose = s === (p.i === 1 ? 1 : -1);
+        const loose = s === (p.i === 1 && !pose.cup ? 1 : -1);
         upper = mix(upper, loose ? -0.79 : -1.08, stoop);
         fore = mix(fore, loose ? -0.18 : -1.95, stoop);
         spread = mix(spread, s * (loose ? 0.14 : 0.43), stoop);
         turn = mix(turn, loose ? 0 : -s * 0.93, stoop);
         liftHand = mix(liftHand, loose ? 0.28 : -0.21, stoop);
+      }
+      if (wraith && s > 0 && pose.cup) {
+        // The free hand stays out of the glass as she turns to knock.
+        const folding = clamp(pose.cup.weight + stoop);
+        upper = mix(upper, 0.21, folding);
+        fore = mix(fore, -0.31, folding);
       }
       if (listen && s > 0) {
         // Gather the keys close while the coin is still ringing.
@@ -426,6 +438,13 @@ clamp(warmth, -1, 1)
       arm.rotation.set(upper, turn, spread, "YXZ");
       elbow.rotation.set(fore, 0, 0);
       hand.rotation.set(liftHand, roll, 0.031 * s);
+      if (reply && s < 0) {
+        // A small sideways sweep at the shoulder leads the free hand.
+        // Rolling around the fingers alone barely moves its silhouette.
+        arm.rotation.y += 0.102 * reply.sway;
+        hand.rotation.y *= 1 - 0.78 * reply.accent;
+        hand.rotation.z += 0.18 * reply.sway;
+      }
       if (kind === "relative" && s < 0) {
         // Keep the fingers on the cup through the whole toast. Its local
         // +Y lines up with the spread of the fingers along the hand's +Z.
@@ -474,6 +493,9 @@ clamp(warmth, -1, 1)
         prop.rotateX(0.882);
       } else if (date) {
         prop.rotateX(-stepArm * 0.358);
+      } else if (kind === "camera" && s < 0 && pose.posing) {
+        prop.rotateY((yaw + 0.044) * pose.posing);
+        prop.rotateX(toast * 0.117 - 0.14 * pose.posing);
       } else prop.rotateX(toast * 0.117);
     }
     if (person) drape.set(limbs[0].thigh.rotation.x, limbs[1].thigh.rotation.x, seat, shoes);
@@ -488,5 +510,5 @@ clamp(warmth, -1, 1)
     shadow.position.z = seat * 0.23 - 0.092 * movement;
   }
   update({ time: 0 });
-  return { root, head, eyes, palm, leftHand: limbs[1].hand, rightHand: limbs[0].hand, device: limbs[0].prop, update, height: p.height };
+  return { root, head, eyes, palm, paneFold: drape, leftHand: limbs[1].hand, rightHand: limbs[0].hand, device: limbs[0].prop, update, height: p.height };
 }

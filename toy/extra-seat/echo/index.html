@@ -383,11 +383,20 @@
         background:url("voice-shade.png") center / 100% 100%;
         padding:.36em 2.2em;
       }
+      /* Keep Lin's face and the hand-to-hand exchange clear. */
+      #game:has(#phone[hidden]) #subtitle.raised {top:10%;bottom:auto}
       #subtitle.distant {
         letter-spacing:.48em;
         color:#ffaf9b;
         font-family:SimSun,serif;
       }
+      #subtitle.from-left::before,#subtitle.from-right::after {
+        content:"";position:absolute;top:50%;height:.53em;width:.53em;
+        border-style:solid;border-color:#ffd2a0;border-width:0 .12em .12em 0;
+        filter:drop-shadow(0 1px 2px #000);
+      }
+      #subtitle.from-left::before{left:.65em;transform:translateY(-50%) rotate(135deg)}
+      #subtitle.from-right::after{right:.65em;transform:translateY(-50%) rotate(-45deg)}
       #speaker:not(:empty){
         color:#f4bf8d;
         margin-right:1.25em;
@@ -643,7 +652,9 @@
         background-repeat:no-repeat;
       }
       #duck { position:absolute;bottom:100%;margin-bottom:.67em;left:50%;transform:translateX(-50%);
-        white-space:nowrap;letter-spacing:.18em;font-size:clamp(13px,1.16vw,22px);font-weight:600}
+        white-space:nowrap;letter-spacing:.16em;font-size:clamp(13px,1.16vw,22px);font-weight:600;
+        padding:.14em 1.62em;text-shadow:0 1px 2px #000;
+        background:linear-gradient(90deg,transparent,#130d0bea 18%,#130d0bea 82%,transparent)}
       @media(prefers-reduced-motion:reduce) {
         #portrait, #portrait.printed {animation:none}
         #portrait.printed {transform:translate(-50%,-50%)}
@@ -938,7 +949,7 @@
       #date-spare {display:block;color:#dfded3;font-size:.85em;margin-top:.29em}
       #date-response {margin:.53em 1.44em .33em;background:#f9e5bf4d;height:2px}
       #date-response:after {content:"";display:block;transform:scaleX(var(--returned));transform-origin:left center;width:100%;height:100%;background:#ffd6a2}
-      #dates[data-act="reel"] #date-action {bottom:1.5vh}
+      #dates:is([data-act="reel"],[data-act="found"]) #date-action {bottom:1.5vh}
       #dates[data-act="reel"] #date-spare {display:inline-block;margin-left:1em}
       #game:has(#dates:not([hidden])[data-act="reel"]) #subtitle,
       #game:has(#dates:not([hidden])[data-act="found"]) #subtitle,

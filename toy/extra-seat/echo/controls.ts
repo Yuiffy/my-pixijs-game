@@ -1,6 +1,6 @@
 // Keep the keys for one action together. Different actions wrap as units
 // instead of relying on runs of spaces (which collapse in HTML).
-type Key = "Q" | "E" | "左键" | "空格" | "A" | "D" | "滚轮" | "Tab" | "C";
+type Key = "Q" | "E" | "右键" | "左键" | "空格" | "A" | "D" | "滚轮" | "Tab" | "C";
 type Action = { text: string; keys: Key[]; hold: boolean; lead?: string };
 export type Hint = string | Action;
 

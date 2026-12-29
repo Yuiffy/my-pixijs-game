@@ -20,7 +20,7 @@ export function datingHud(p: Play) {
   const active = !s.last && b.active;
   const first = s.time;
   const when = el("season");
-  setHidden(when, first > 7.6 && !p.listening);
+  setHidden(when, (first > 7.6 && !p.listening) || (s.round === 1 && active && b.viewer > 0));
   when.style.opacity = String(p.listening ? 1 : ramp(first / 0.62) * ramp((7.6 - first) / 1.68));
   word("season-number", `${meetingAge[index]} 岁\u3000·\u3000${m.when}`);
   word("season-set", m.where);
@@ -67,6 +67,10 @@ export function datingHud(p: Play) {
     if (b.spool < 0.001) extra = "已到片头，按 D 或向下滚";
     else if (b.spool > 0.999) extra = "已到片尾，按 A 或向上滚";
     else extra = b.spool > 0.79 ? "倒回去一点，找码头" : "找到码头，停一停";
+  } else if (b.phase === "found") {
+    if (b.age > 0.41 && b.viewer > 0.98 && !p.listening) {
+      main = { ...keyAction("凑近看", "Q", "右键"), hold: true };
+    }
   } else if (b.phase === "offer") {
     if (b.near(p)) main = keyAction("递给她一张", "左键", "E");
     else if (p.guided) extra = "手里还捏着两张连座";
@@ -80,9 +84,9 @@ export function datingHud(p: Play) {
     el("date-response").style.setProperty("--returned", String(b.push));
   } else if (b.phase === "hello") {
     const action = b.near(p);
-    if (action) {
+    if (action && b.viewer <= 0.17) {
       main = keyAction(action, "左键", "E");
-    } else if (!s.line && p.guided) {
+    } else if (b.viewer <= 0.17 && !s.line && p.guided) {
       main = dist(p, s.seat) > 3.46 ? `走近${m.name}` : `看向${m.name}`;
     }
   }

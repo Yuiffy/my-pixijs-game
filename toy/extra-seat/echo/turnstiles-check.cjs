@@ -58,6 +58,7 @@ module.exports = ({ read, city }) => {
     p.toss();
     assert.equal(p.walk.story.print, print);
     assert(!p.walk.framing);
+    assert(p.walk.sharingPrint);
     if (side > 0) {
       wait(1);
       assert.equal(p.walk.goodbye, 0);
@@ -67,12 +68,95 @@ module.exports = ({ read, city }) => {
     const again = read();
     assert.equal(again.stage, 3);
     assert.equal(again.walk.story.print, print);
+    assert(!again.walk.sharingPrint);
     assert(!again.saved.walk.atGate);
     assert.notEqual(again.nearby?.kind, "keep");
     for (let i = 0; i < 120; i++) {
       again.tick(1 / 60);
       assert.notEqual(again.story.line?.id, "twoShoes");
     }
+  }
+
+  // Wait with both pairs of shoes, or break the moment deliberately.
+  // Looking down again shouldn't put her back into the photo pose.
+  for (const release of ["look", "turn", "step", "phone", "line"]) {
+    const { p, run, wait, tick } = enter(-1);
+    run(0, 68.84);
+    p.use();
+    p.pitch = -1.37;
+    wait(2.3);
+    assert(p.walk.ready(p));
+    p.capture = () => print;
+    p.toss();
+    wait(2.1);
+    assert.equal(p.story.line?.id, "twoShoes");
+    const w = p.walk;
+    assert(w.sharingPrint && w.closeup > 0.91 && w.goodbye === 0);
+    assert(Math.hypot(w.lin.x - p.x, w.lin.z - p.z) < 0.64);
+    const { yaw } = p;
+    if (release === "look") p.pitch = -0.84;
+    if (release === "turn") p.yaw += 0.55;
+    if (release === "step") run(0, 70.1);
+    if (release === "phone") p.story.togglePhone(p);
+    if (release === "line") wait(4.5);
+    tick();
+    assert(!w.sharingPrint, release);
+    p.yaw = yaw;
+    p.pitch = -1.37;
+    if (p.story.phone) p.story.togglePhone(p);
+    wait(1.2);
+    assert(!w.sharingPrint && w.goodbye > 0 && w.closeup < 0.01);
+  }
+
+  // Look up from an actual gate photo with no camera correction. A
+  // speaker behind either shoulder only needs a cue until we turn back.
+  for (const side of [-1, 1]) {
+    const { p, run, wait, tick } = enter(side);
+    run(0, 68.84);
+    p.use();
+    p.pitch = -1.37;
+    wait(2.3);
+    p.capture = () => print;
+    p.toss();
+    const w = p.walk;
+    assert.equal(w.goodbyeSide(p), 0);
+    p.pitch = 0;
+    wait(1.6);
+    const turn = () => Math.atan2(w.lin.x - p.x, w.lin.z - p.z);
+    p.yaw = turn() + side * 2.28;
+    assert.equal(w.goodbyeSide(p), side);
+    p.story.togglePhone(p);
+    assert.equal(w.goodbyeSide(p), 0);
+    p.story.togglePhone(p);
+    p.yaw = turn();
+    assert.equal(w.goodbyeSide(p), 0);
+    assert.equal(p.nearby?.kind, "wave");
+    assert.equal(w.farewell, 0);
+    if (side > 0) p.use();
+    else {
+      // Time the limit from the gesture, not the instant the shutter
+      // closes. A very early glance can precede the player's own reply.
+      for (let i = 0; i < 60 * 20 && w.waveTime <= 7; i++) tick();
+      assert(w.waveTime > 7 && w.waveTime < 7.06);
+      assert(!w.responded && !w.farewell);
+      // Past her initial wave, looking back alone still does nothing.
+      p.yaw = turn();
+      assert.equal(p.nearby?.kind, "wave");
+      p.use();
+    }
+    assert(w.responded && w.farewell > 0);
+    const { yaw } = p;
+    wait(0.68);
+    assert.equal(p.yaw, yaw);
+    assert.notEqual(p.nearby?.kind, "wave");
+    const left = w.farewell;
+    p.use();
+    assert.equal(w.farewell, left);
+    wait(2);
+    assert.equal(w.farewell, 0);
+    assert.notEqual(p.nearby?.kind, "wave");
+    p.yaw = turn() + side * 2.28;
+    assert.equal(w.goodbyeSide(p), 0);
   }
 
   // A quick exposure leaves the invitation playing all the way to the
@@ -101,6 +185,7 @@ module.exports = ({ read, city }) => {
       run(14, 70);
       run(14, 75);
       wait(10);
+      assert(!p.walk.responded && !p.walk.farewell);
     }
     const replies = spoken.filter(id => ["ourPicture", "twoShoes", "otherWay"].includes(id));
     assert.deepEqual(replies, wave ? ["ourPicture", "twoShoes", "otherWay"] : ["ourPicture", "twoShoes"]);
@@ -193,7 +278,7 @@ module.exports = ({ read, city }) => {
 
   // A fast shutter while Lin is still speaking must not make Zhou skip
   // his answer and tell her to send the photo instead.
-  for (const hz of [30, 60, 120]) for (const current of [true, false]) {
+  for (const hz of [30, 60, 120]) for (const current of [true, false]) for (const early of [false, true]) {
     const ask = current ? "gateBoundary" : "seeYou";
     const answer = current ? "gateReply" : "myReply";
     const seed = city(3, { walk: { seen: true, photo: false, supper: false, misses: 0, atGate: true, invited: false } });
@@ -219,8 +304,15 @@ module.exports = ({ read, city }) => {
     p.toss();
     assert.equal(p.walk.story.print, print);
     assert(!p.saved.walk.atGate);
-    tick(17);
+    tick(0.8);
+    if (early) p.pitch = 0; // Look up while she is still talking, without turning.
+    tick(16.2);
     assert.deepEqual(heard.slice(0, 3), [ask, answer, "twoShoes"]);
+    assert.equal(heard[3], current ? "platformGoodbye" : "otherWay");
+    if (early) {
+      assert(p.walk.waveTime < p.walk.goodbye);
+      assert(p.walk.goodbyeSide(p) > 0);
+    }
     assert(!heard.includes("ourPicture"));
     assert(!read().together);
   }

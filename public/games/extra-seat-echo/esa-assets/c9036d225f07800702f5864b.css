@@ -377,11 +377,20 @@
         background:url("data:image/png;base64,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") center / 100% 100%;
         padding:.36em 2.2em;
       }
+      /* Keep Lin's face and the hand-to-hand exchange clear. */
+      #game:has(#phone[hidden]) #subtitle.raised {top:10%;bottom:auto}
       #subtitle.distant {
         letter-spacing:.48em;
         color:#ffaf9b;
         font-family:SimSun,serif;
       }
+      #subtitle.from-left::before,#subtitle.from-right::after {
+        content:"";position:absolute;top:50%;height:.53em;width:.53em;
+        border-style:solid;border-color:#ffd2a0;border-width:0 .12em .12em 0;
+        filter:drop-shadow(0 1px 2px #000);
+      }
+      #subtitle.from-left::before{left:.65em;transform:translateY(-50%) rotate(135deg)}
+      #subtitle.from-right::after{right:.65em;transform:translateY(-50%) rotate(-45deg)}
       #speaker:not(:empty){
         color:#f4bf8d;
         margin-right:1.25em;
@@ -637,7 +646,9 @@
         background-repeat:no-repeat;
       }
       #duck { position:absolute;bottom:100%;margin-bottom:.67em;left:50%;transform:translateX(-50%);
-        white-space:nowrap;letter-spacing:.18em;font-size:clamp(13px,1.16vw,22px);font-weight:600}
+        white-space:nowrap;letter-spacing:.16em;font-size:clamp(13px,1.16vw,22px);font-weight:600;
+        padding:.14em 1.62em;text-shadow:0 1px 2px #000;
+        background:linear-gradient(90deg,transparent,#130d0bea 18%,#130d0bea 82%,transparent)}
       @media(prefers-reduced-motion:reduce) {
         #portrait, #portrait.printed {animation:none}
         #portrait.printed {transform:translate(-50%,-50%)}
@@ -932,7 +943,7 @@
       #date-spare {display:block;color:#dfded3;font-size:.85em;margin-top:.29em}
       #date-response {margin:.53em 1.44em .33em;background:#f9e5bf4d;height:2px}
       #date-response:after {content:"";display:block;transform:scaleX(var(--returned));transform-origin:left center;width:100%;height:100%;background:#ffd6a2}
-      #dates[data-act="reel"] #date-action {bottom:1.5vh}
+      #dates:is([data-act="reel"],[data-act="found"]) #date-action {bottom:1.5vh}
       #dates[data-act="reel"] #date-spare {display:inline-block;margin-left:1em}
       #game:has(#dates:not([hidden])[data-act="reel"]) #subtitle,
       #game:has(#dates:not([hidden])[data-act="found"]) #subtitle,

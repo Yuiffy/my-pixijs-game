@@ -241,6 +241,21 @@ true,
 false,
 true,
     );
+    // The lettering changes before the player reaches the threshold.
+    const loop = last ? k.sign(
+      x,
+      3.321,
+      signZ - 0.031,
+      width - 0.26,
+      0.742,
+      pi,
+      "↶  北区入口",
+      "原桌留座　｜　NORTH",
+      "#46280f",
+      "#ffdda7",
+      false,
+      true,
+    ) : undefined;
     const shutter = roller(k, x, z - 0.091, width, last, center);
     const ledMat = new T.MeshBasicMaterial({ color: 0x61ffc2 });
     const line = new T.Mesh(new T.BoxGeometry(width - 0.07, 0.074, 0.042), ledMat);
@@ -248,12 +263,23 @@ true,
     k.root.add(line);
     k.light(x, z + (last ? -0.99 : -1.62), last ? 0xffc073 : 0x5ccead, 3.75, 0.76);
     k.shadow(x, z, width * 1.34, last ? 1.7 : 4.56, 0.5);
-    k.actions.push((t, _dt, round, chase, kind, open, canLeave) => {
+    let slide = 0;
+    k.actions.push((t, dt, round, chase, kind, open, canLeave, echoDoor) => {
       const on = gateIsOpen(i, { round, chase, kind, open, canLeave });
-      band.visible = on;
+      const repeated = last && !!echoDoor && on;
+      if (loop) loop.visible = repeated;
+      band.visible = on && !repeated;
       red.visible = !on;
-      shutter.visible = !on;
-      ledMat.color.setHex(on ? 0x60ffc0 : 0xff422f).multiplyScalar(0.89 + 0.11 * Math.sin(7.1 * t));
+      // The south shutter used to disappear at full height. The gate
+      // opens far enough ahead to finish rolling clear on a sprint.
+      if (last) {
+        if (dt > 0) slide = on ? Math.min(1, slide + dt * 1.35) : 0;
+        const up = on ? slide * slide * (3 - 2 * slide) : 0;
+        shutter.scale.y = 1 - up;
+        shutter.position.y = 1.4145 * (1 + up);
+      }
+      shutter.visible = !on || (last && slide < 1);
+      ledMat.color.setHex(repeated ? 0xffad5b : on ? 0x60ffc0 : 0xff422f).multiplyScalar(0.89 + 0.11 * Math.sin(7.1 * t));
     });
   });
 }
@@ -279,7 +305,8 @@ function floorGuide(k: Kit) {
     const arrow = k.board(x, 0.03, z, 0.95, 0.72, 0, pathMap, true, true);
     arrow.rotation.set(-half, ry + pi, 0, "YXZ");
     arrow.renderOrder = 5;
-    k.actions.push((_, __, round, chase, kind) => {
+    k.actions.push((_, __, round, chase, kind, _open, _leave, echoDoor) => {
+      if (z > 42 && x === mid) arrow.rotation.y = echoDoor ? ry : ry + pi;
       arrow.visible = (chase || kind) && enabled(round);
     });
   }

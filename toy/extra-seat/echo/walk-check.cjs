@@ -281,9 +281,20 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       const w = snapshot.walk;
       if (w.focus > 0.55 && w.cooldown <= 0) {
         if (!coveredCall && process.env.COVER_CALL) {
+          // Aim at a working distraction. A window too short to wait for
+          // a coin must still offer the umbrella, including over the phone.
+          await toward(4.2, 43.82, -0.08);
+          await step(16);
+          assert(await page.locator("#aimer").evaluate(el => el.classList.contains("lock")));
+          const command = page.locator("#cmd");
+          assert(await command.isHidden());
+          assert.match(await command.textContent(), /掷币.*电动车/);
+          assert(await page.locator("#money").isHidden());
+          await peek("redAtScooter");
           await press("Tab");
           assert((await state()).story.phone);
           assert.match(await page.locator("#duck").innerText(), /压伞/);
+          assert(await command.isHidden());
           await peek("callAtGate");
           const stash = (await state()).ammo;
           await press("Space");
@@ -291,6 +302,10 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
           assert(!deflect.story.phone && deflect.walk.shield > 0);
           assert.deepEqual(deflect.ammo, stash);
           assert.equal(await page.locator("#duck").innerText(), "伞已压低");
+          assert(await command.isVisible());
+          assert.match(await command.innerText(), /掷币.*电动车/);
+          await peek("safeAtScooter");
+          await look(0);
           coveredCall = true;
         } else await press("Space");
       }

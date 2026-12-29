@@ -1,7 +1,9 @@
+import { rainUmbrella } from "./canopy";
+import type { WindowReply } from "./windowReply";
 import { flowerGuest } from "./castDateStyle";
 import { flightView } from "./flightView";
 import { hoursPaper } from "./hoursPaper";
-import { dateReel } from "./dateReel";
+import { dateReel, offerReel } from "./dateReel";
 import { dateTickets } from "./dateTickets";
 import { dailyGestures, grasp, raisingCup } from "./palms";
 import * as T from "three";
@@ -136,38 +138,6 @@ function ribbon(index: number) {
   }
 }
 
-function umbrella() {
-  const cover = new T.Group();
-  const ribs = 10;
-  const rim = (a:number, r:number) => vec(Math.sin(a) * r, 0.84 - r * r * 0.64, Math.cos(a) * r);
-  for (let k = 0; k < ribs; k++) {
-    const a = (2 * pi * k) / ribs;
-    const b = a + (2 * pi) / ribs;
-    const points:number[] = [];
-    const put = (v:T.Vector3) => points.push(v.x, v.y, v.z);
-    for (let i = 0; i < 6; i++) {
-      const r = i * 0.104; const h = r + 0.104;
-      put(rim(a, r)); put(rim(b, h)); put(rim(a, h));
-      put(rim(a, r)); put(rim(b, r)); put(rim(b, h));
-    }
-    const geo = new T.BufferGeometry();
-    geo.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    const material = new T.MeshBasicMaterial({ color: [0xbe4436, 0x912126, 0xaa3025, 0x842725, 0xba442e][k % 5], side: T.DoubleSide });
-    cover.add(new T.Mesh(geo, material));
-    const path = new T.CatmullRomCurve3([rim(a, 0), rim(a, 0.32), rim(a, 0.64)]);
-    cover.add(new T.Mesh(new T.TubeGeometry(path, 8, 0.004, 5), bright(0x402326)));
-    const v = rim(a, 0.632);
-    piece(cover, bright(0xf3b683), v.x, v.y, v.z, 0.016, 0.031, 0.016, 2);
-  }
-  piece(cover, bright(0xb9b0a6), 0, 0.421, 0, 0.014, 0.945, 0.014, 2);
-  piece(cover, bright(0x71422b), 0, -0.005, 0, 0.043, 0.18, 0.043, 2);
-  cover.add(new T.Mesh(new T.TorusGeometry(0.075, 0.017, 6, 17, pi), bright(0x70422a)));
-  const handle = cover.children[cover.children.length - 1];
-  handle.position.set(0.075, -0.09, 0); handle.rotation.z = pi;
-  scene.add(cover);
-  return cover;
-}
-
 export function* meetings(camera: T.Camera) {
   const frustum = new T.Frustum();
   const screen = new T.Matrix4();
@@ -184,9 +154,14 @@ export function* meetings(camera: T.Camera) {
     shades.push(cast("wraith", i % 3));
     if (i % 2) yield 0.73 + 0.15 * ((i + 1) / datePlan.ghosts.length);
   }
+  const offer = offerReel(camera, girls[2].rightHand, girls[2].height);
+  const up = vec(0, 1, 0);
   const flight = flightView();
-  const red = umbrella();
+  const openRed = rainUmbrella();
+  const red = openRed.root;
+  scene.add(red);
   const fx = shades.map((_, i) => ribbon(i));
+  const release = shades.map(() => ({ pane: undefined as WindowReply | undefined, time: 0 }));
   [...girls, ...shades].forEach(f => scene.add(f.root));
   return (p:Play) => {
     const s = p.story;
@@ -217,12 +192,15 @@ export function* meetings(camera: T.Camera) {
         warm: s.kind ? 0.57 : 0.15,
       });
     });
+    offer(p);
     let closest = 35;
     realtime[5].w = 0;
     if (s.chase && !s.last) frustum.setFromProjectionMatrix(screen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     shades.forEach((rig, i) => {
       const ghost = s.last ? s.woman : s.shades[i];
       const render = s.chase && !blink && (s.last ? i === 0 : s.shades[i].awake);
+      const previous = release[i];
+      if (!render || s.last) previous.pane = undefined;
       if (!render) {
         rig.root.visible = false;
         fx[i](undefined, t, 0);
@@ -242,9 +220,42 @@ export function* meetings(camera: T.Camera) {
       const shade = s.shades[i];
       const ghostAge = s.last ? s.chaseTime : shade.age;
       const listen = s.last ? 0 : shade.listen;
-      const stoop = s.last ? 0 : shade.stoop;
+      // The distraction ends the instant the player stands or throws
+      // again. Give just the pose enough time to draw her fingers back.
+      const live = !s.last && s.pane?.who === shade ? s.pane : undefined;
+      const elapsed = s.chaseTime - previous.time;
+      if (live) {
+        previous.pane = live;
+        previous.time = s.chaseTime;
+      } else if (elapsed < 0 || elapsed >= 0.18) previous.pane = undefined;
+      const window = previous.pane;
+      const linger = live ? 1 : window ? ramp(1 - elapsed / 0.18) : 0;
+      const knock = (window?.weight ?? 0) * linger;
+      const stoop = s.last ? 0 : shade.stoop * (1 - knock);
+      // Use the same shoulder/elbow solve as a hand reaching for a cup.
+      // The forearm draws back. The point on the glass remains fixed.
+      let at: Point & { yaw: number; walk: number } = ghost;
+      let palm: CastPose["cup"];
+      if (window) {
+        const { hand, hit } = window;
+        const { axis, side } = hit;
+        const along = axis === "x" ? "z" : "x";
+        const face = axis === "x" ? -side * (pi / 2) : side > 0 ? pi : 0;
+        // Step out of the mullion and face the glass. Collision and
+        // pathfinding stay on the original side of the window.
+        at = { x: ghost.x, z: ghost.z, yaw: ghost.yaw + angleDelta(face - ghost.yaw) * knock, walk: ghost.walk };
+        at[axis] += (hit[axis] + side * 0.4 - ghost[axis]) * knock;
+        at[along] += (ghost[along] - hand[along]) * 0.5 * knock;
+        const turn = face - at.yaw;
+        rig.paneFold.set(Math.sin(turn), Math.cos(turn), (at[axis] - hit[axis]) * side, 0);
+        const draw = 1 - window.tap * linger;
+        const target = vec(hand.x - at.x, hand.y + draw * 0.052 - (1 - knock) * 0.28, hand.z - at.z);
+        target[axis] += side * (0.057 + draw * 0.128 + (1 - knock) * 0.30);
+        target.applyAxisAngle(up, -at.yaw);
+        palm = { point: target, weight: knock };
+      } else if (rig.paneFold.z) rig.paneFold.set(0, 0, 0, 0);
       const falloff = s.last ? 1 : ramp((castRange - d) / 5);
-      fx[i](ghost, t, falloff * Math.min(appeared, ramp(ghostAge * 1.81)), stoop);
+      fx[i](at, t, falloff * Math.min(appeared, ramp(ghostAge * 1.81)), stoop);
       // When she reaches the last footfall, let her search the aisle.
       // A hidden player's eyes and crouch height can't steer her head.
       const search = s.last ? 0 : shade.search;
@@ -254,20 +265,22 @@ export function* meetings(camera: T.Camera) {
       const normal = facing(ghost, tracked ? p : shade.attention);
       const look = normal + angleDelta(facing(ghost, shade.attention) - normal) * listen;
       const pitch = tracked ? Math.atan2(rig.height - 0.125 - p.eye, d) : 0.08;
-      show(rig, ghost, p, {
+      show(rig, at, p, {
         walk: ghost.walk,
         stride: ghost.stride,
-        attack: charge,
+        attack: charge * (1 - knock),
+        cup: palm,
         alarm: (0.77 + 0.21 * Math.cos(t * 8 + i * 2.11)) * (1 - 0.76 * stoop),
-        speak: charge,
-        targetYaw: look - ghost.yaw + 1.18 * sweep,
-        targetPitch: pitch * (1 - listen) + 0.39 * listen + 0.12 * search,
-        tilt: (i % 2 ? 1 : -1) * (0.26 * listen + 0.32 * stoop) - 0.24 * sweep,
+        speak: charge * (1 - knock),
+        targetYaw: (angleDelta(look - ghost.yaw) + 1.18 * sweep) * (1 - knock),
+        targetPitch: (pitch * (1 - listen) + 0.39 * listen + 0.12 * search) * (1 - knock) +
+          (0.45 - 0.085 * (window?.tap ?? 0)) * knock,
+        tilt: (i % 2 ? 1 : -1) * (0.26 * listen + 0.32 * stoop) - 0.24 * sweep + knock * 0.29,
         stoop,
         pickup: s.last ? s.flight.reach : 0,
         carrying: s.last ? s.flight.grip : 0,
         light: 1.12,
-        reach: s.last ? 0.17 : clamp((4.8 - d) / 3.6) * (1 - listen) * Number(tracked),
+        reach: s.last ? 0.17 : clamp((4.8 - d) / 3.6) * (1 - listen) * Number(tracked) * (1 - knock),
         warm: -0.36,
         seated: s.last ? 1 - ramp((s.chaseTime - 0.41) / 1.14) : 0,
       });
@@ -276,6 +289,7 @@ export function* meetings(camera: T.Camera) {
     flight(p, s.kind ? girls[0].palm : shades[0].palm);
     red.visible = s.kind && s.cover > 0 && s.handover < 0.77;
     if (red.visible) {
+      openRed.tick(t, s.cover * (1 - s.handover), 0, 0);
       const w = s.woman;
       girls[0].palm.getWorldPosition(red.position);
       red.position.lerp(vec(p.x - 0.26 * Math.cos(p.yaw) + 0.31 * Math.sin(p.yaw), p.y - 0.31, p.z + 0.26 * Math.sin(p.yaw) + 0.31 * Math.cos(p.yaw)), s.handover);
@@ -292,7 +306,8 @@ export function firstPerson(camera:T.Camera) {
   const papers = hoursPaper(camera);
   const hand = new T.Group();
   camera.add(hand);
-  const canopy = umbrella();
+  const heldRed = rainUmbrella();
+  const canopy = heldRed.root;
   camera.add(canopy);
   canopy.add(grasp());
   // Ceramic glazing, a gilt rim, tea, and the player's fingertips.
@@ -326,10 +341,16 @@ export function firstPerson(camera:T.Camera) {
     if (canopy.visible) {
       const duck = p.canShield ? p.walk.raised : 0;
       const raise = 1 - showing;
+      const wet = p.stage === 1 && s.city && p.z > 29 && p.z < 45 ? ramp((showing - 0.57) / 0.35) : 0;
+      const flash = p.canShield && p.walk.deflected && p.walk.sheltered ? clamp(p.walk.flash / 0.31) : 0;
+      heldRed.tick(p.clock, wet, flash, duck);
       const moving = p.walking * Math.cos(p.stride * 3.14);
-      canopy.position.set(0.206 - 0.064 * duck + 0.24 * raise + 0.002 * moving, -0.142 - duck * 0.096 + 0.007 * moving - 0.71 * raise, -0.358 - 0.098 * raise);
+      canopy.position.set(0.206 - 0.064 * duck + (s.city ? 0.53 : 0.24) * raise + 0.002 * moving, -0.142 - duck * 0.096 + 0.007 * moving - 0.71 * raise, -0.358 - (s.city ? 0.308 : 0.098) * raise);
       canopy.rotation.set(0.024 - duck * 0.73 + 0.23 * raise, 0.018 * Math.cos(p.clock) + 0.14, 0.066 - 0.42 * raise);
-      canopy.scale.set(0.72 + 0.28 * showing, 1.06, 0.72 + 0.28 * showing);
+      // Close the ribs on the way under the awning. A full-sized rim
+      // moving across the camera used to hang over the stairs.
+      const radius = s.city ? 0.16 + 0.84 * ramp(showing / 0.82) : 0.72 + 0.28 * showing;
+      canopy.scale.set(radius, 1.06, radius);
       // Keep the hand-held layer inside the clearance of the camera, even
       // when the player presses right up to a rising security shutter.
       if (s.city) {

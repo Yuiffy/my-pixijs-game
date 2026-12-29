@@ -20,6 +20,7 @@ export type TableMotion = {
   turn: number;
   flinch: number;
   point: number;
+  caseLift: number;
   reach: number;
   pass: number;
 };
@@ -33,6 +34,7 @@ export function atTable(g: Play): Partial<CastPose> {
   const speaking = herLine ? smooth(lineAge * 10) * smooth((lines[id].seconds - lineAge) * 6) : 0;
   const terrace = s.round === 0;
   const film = s.round === 1;
+  const caseLift = film ? b.offeringReel : 0;
   const idle = phase === "outside" && !result;
   const call =
     terrace && (idle || id === "benchPhone" || (phase === "hello" && id !== "benchDeal" && age < 4.5))
@@ -88,7 +90,7 @@ export function atTable(g: Play): Partial<CastPose> {
   const watch = film ? b.viewer * (phase === "found" ? 0.041 : 0.198) : camera;
   const glance = clamp(
     0.82 * reading + 0.67 * watch + 0.53 * reach + (film ? 0.061 : 0.201) * point +
-      0.63 * call - 0.477 * waiting + 0.639 * checkSeats - 0.055 * question,
+      0.63 * call + 0.72 * caseLift * gauss(age, 0.49, 0.33) - 0.477 * waiting + 0.639 * checkSeats - 0.055 * question,
   );
   const nod =
     0.123 * speaking * gauss(lineAge, 0.47, 0.152) +
@@ -135,8 +137,9 @@ export function atTable(g: Play): Partial<CastPose> {
       reach,
       pass,
       point,
+      caseLift,
       lean:
-        -0.061 * b.viewer +
+        0.03 * caseLift - 0.061 * b.viewer +
         0.023 * pier +
         0.054 * reach +
         0.017 * question -
@@ -218,6 +221,7 @@ export function tableRig(r: Rig, p: Person) {
       spot.z = mix(0.258, 0.443, smooth((point - 0.41) / 0.59));
     } else spot.lerp(target.set(-0.109, 0.897, 0.431), point);
     spot.lerp(target.set(-0.018, 0.899 + 0.015 * pass, 0.456 + 0.109 * pass), reach);
+    if (p.i === 5) spot.lerp(target.set(-0.069, 1.005 + 0.004 * quiet, 0.448), a.caseLift);
     // One palm turns outward at the noise. Leave the other on the thigh
     // to brace the turn, keeping both elbows below the shoulders.
     const recoil = Math.abs(turn);
