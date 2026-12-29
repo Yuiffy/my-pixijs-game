@@ -1,0 +1,45 @@
+[Unit]
+Description=Summit hiking rooms
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=summit-game
+Group=summit-game
+StateDirectory=summit-game
+StateDirectoryMode=0700
+Environment=SUMMIT_SAVES=/var/lib/summit-game
+WorkingDirectory=/opt/summit/current
+ExecStart=/opt/summit/bin/node --max-old-space-size=48 --max-semi-space-size=2 /opt/summit/current/server.cjs
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=4179
+Environment=SUMMIT_WEB_ORIGIN=https://rank.daifish.top
+Environment=SUMMIT_EGRESS_KBPS=2000
+Environment=SUMMIT_PACKED_ONLY=1
+Environment=SUMMIT_MAX_ROOMS=48
+Environment=SUMMIT_STATUS=1
+EnvironmentFile=-/etc/summit.env
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=128M
+TasksMax=64
+LimitNOFILE=4096
+Restart=on-failure
+RestartSec=4
+TimeoutStopSec=12
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

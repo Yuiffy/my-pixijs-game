@@ -1,0 +1,13 @@
+{
+  "parserOptions": { "project": "./toy/summit/tsconfig.json" },
+  "settings": { "react": { "version": "18.3" } },
+  "overrides": [
+    {
+      "files": ["*.cjs"],
+      "parserOptions": { "sourceType": "script", "ecmaVersion": 2022 },
+      "extends": ["eslint:recommended"],
+      "rules": { "import/no-extraneous-dependencies": ["error", { "devDependencies": true }] },
+      "env": { "node": true, "es2022": true }
+    }
+  ]
+}

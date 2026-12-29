@@ -1,0 +1,36 @@
+{
+  "name": "summit-together",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.cjs",
+    "portable": "node build.cjs --portable",
+    "start": "node ../../output/summit/online/server.cjs --lan",
+    "test": "node test.cjs && node traverse.cjs && node open.cjs",
+    "test:saves": "node build.cjs && node saves.cjs",
+    "verify:trek": "node build.cjs && node verify.cjs archive field hosted flock boardTogether wind spurs bands",
+    "verify:journey": "node build.cjs && node verify.cjs journey angles frames",
+    "verify:traffic": "node build.cjs && node bandwidth.cjs 1 32 mix && node bandwidth.cjs 6 32 trek",
+    "check": "tsc --noEmit -p tsconfig.json",
+    "verify": "node build.cjs && node verify.cjs first screens dye duo nest touch party hike order court catch portrait box",
+    "verify:live": "node build.cjs && node rooms.cjs crowd expiry pair && node verify.cjs roam playBall relay",
+    "verify:toy": "node build.cjs && node verify.cjs archive toyRooms box"
+  },
+  "dependencies": {
+    "fflate": "0.8.3",
+    "qrcode-generator": "1.4.4",
+    "three": "0.162.0",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.25",
+    "@types/three": "0.162.0",
+    "@types/ws": "^8.18.1",
+    "esbuild": "0.28.2",
+    "jsqr": "^1.4.0",
+    "playwright-core": "1.66.1",
+    "sharp": "0.35.6",
+    "typescript": "5.9.3"
+  }
+}
