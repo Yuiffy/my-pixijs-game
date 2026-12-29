@@ -14,13 +14,14 @@ import { datePlan } from "./datePlan";
 import { reunionDoors, reunionEmpty, reunionTable } from "./reunionPlan";
 import { clamp, dist, type Point } from "./plan";
 import type { Play } from "./play";
-import { facing, ramp } from "./walker";
+import { angleDelta, facing, ramp } from "./walker";
 
+const castRange = 37;
 type Rig = ReturnType<typeof cast>;
 function show(rig:Rig, at:Point & { yaw:number }, p:Play, pose:Partial<CastPose>, look?: T.Vector3) {
   const target = look ?? p;
   const distance = dist(target, at);
-  rig.root.visible = distance < 37;
+  rig.root.visible = distance < castRange;
   if (!rig.root.visible) return;
   rig.root.position.set(at.x, 0, at.z);
   rig.root.rotation.y = at.yaw;
@@ -86,7 +87,7 @@ toast: relative.toast,
 
 // Small scraps of wet red paper corkscrew into the pursuer's slipstream.
 // They remain in the world when the player turns or runs past the creature.
-function ribbon() {
+function ribbon(index: number) {
   const count = 98;
   const chips = new T.InstancedMesh(new T.PlaneGeometry(0.041, 0.119), new T.MeshBasicMaterial({
     color: 0xfffcf4, side: T.DoubleSide, transparent: true, depthWrite: false, opacity: 0.8
@@ -95,7 +96,7 @@ function ribbon() {
   chips.instanceMatrix.setUsage(T.DynamicDrawUsage);
   const d = new T.Object3D();
   const data = Array.from({ length: count }, (_, i) => {
-    const value = Math.sin(i * 588.14) * 173.157;
+    const value = Math.sin(i * 588.14 + index * 17.38) * 173.157;
     const k = value - Math.floor(value);
     chips.setColorAt(i, new T.Color([0x61050e, 0x350711, 0xcb1e23, 0x330212, 0xff501b, 0xc28347, 0x18090a][i % 7]));
     return { k, phase: i * 9.17, reach: 0.27 + 0.63 * k };
@@ -103,7 +104,7 @@ function ribbon() {
   const flame = glow(0, 0, 0, 0xff2c08, 2.85, 3.33, 0.27);
   const groundGlow = glow(0, 0, 0, 0xee1607, 1.78, 0.32, 0.5);
   scene.add(chips);
-  return (at:(Point & { yaw:number;walk:number }) | undefined, time:number, amount:number) => {
+  return (at:(Point & { yaw:number;walk:number }) | undefined, time:number, amount:number, stoop = 0) => {
     const visible = !!at && amount > 0;
     flame.visible = visible;
     groundGlow.visible = visible;
@@ -111,17 +112,21 @@ function ribbon() {
     if (!at || !visible) return;
     chips.position.set(at.x, 0.05, at.z);
     chips.rotation.y = at.yaw;
+    time += index * 1.483;
     const bob = 0.5 + 0.5 * Math.cos(time * 11.8);
     flame.position.set(at.x, 1.05, at.z);
     flame.material.opacity = amount * (0.19 + 0.104 * bob);
     groundGlow.position.set(at.x, 0.1, at.z);
     groundGlow.material.opacity = amount * (0.28 + 0.24 * bob);
-    chips.material.opacity = amount * 0.91;
+    const lift = 1 - 0.918 * stoop;
+    flame.material.opacity *= 1 - 0.71 * stoop;
+    flame.position.y -= stoop * 0.64;
+    chips.material.opacity = amount * (0.91 - 0.38 * stoop);
     data.forEach(({ k, phase, reach }, i) => {
       const life = (time * (0.42 + k * 0.9) + i * 0.13372) % 1;
       const a = phase + life * 4.6;
       const size = (0.43 + 0.92 * k) * Math.sin(life * pi);
-      d.position.set((0.26 + reach * life) * Math.cos(a), life * (1.1 + reach * 1.38), Math.sin(a) * reach - 0.14 - life * at.walk * 2.98);
+      d.position.set((0.26 + reach * life) * Math.cos(a), lift * life * (1.1 + reach * 1.38), Math.sin(a) * reach - 0.14 - life * at.walk * 2.98);
       d.rotation.set(a + time * 4, a * 5, a * 2);
       d.scale.setScalar(size);
       d.updateMatrix();
@@ -163,7 +168,12 @@ function umbrella() {
   return cover;
 }
 
-export function* meetings() {
+export function* meetings(camera: T.Camera) {
+  const frustum = new T.Frustum();
+  const screen = new T.Matrix4();
+  // Include the 3 m trail behind the rig. Never cull the final woman's
+  // hand while the umbrella follows it, even when the player looks away.
+  const plume = new T.Sphere(new T.Vector3(), 4.54);
   const girls: ReturnType<typeof cast>[] = [];
   const shades: ReturnType<typeof cast>[] = [];
   for (const i of [0, 4, 5, flowerGuest]) {
@@ -176,7 +186,7 @@ export function* meetings() {
   }
   const flight = flightView();
   const red = umbrella();
-  const fx = shades.map(() => ribbon());
+  const fx = shades.map((_, i) => ribbon(i));
   [...girls, ...shades].forEach(f => scene.add(f.root));
   return (p:Play) => {
     const s = p.story;
@@ -209,30 +219,52 @@ export function* meetings() {
     });
     let closest = 35;
     realtime[5].w = 0;
+    if (s.chase && !s.last) frustum.setFromProjectionMatrix(screen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     shades.forEach((rig, i) => {
       const ghost = s.last ? s.woman : s.shades[i];
       const render = s.chase && !blink && (s.last ? i === 0 : s.shades[i].awake);
-      rig.root.visible = render;
-      const ghostAge = s.last ? s.chaseTime : s.shades[i].age;
-      fx[i](render ? ghost : undefined, t, Math.min(appeared, ramp(ghostAge * 1.81)));
-      if (!render) return;
+      if (!render) {
+        rig.root.visible = false;
+        fx[i](undefined, t, 0);
+        return;
+      }
       const d = dist(p, ghost);
       if (d < closest) {
         closest = d;
         realtime[5].set(ghost.x, 1.16, ghost.z, 5.4 + 0.88 * Math.cos(t * 5.71));
       }
-      const charge = ramp((ghostAge - 0.6) * 1.6);
-      show(rig, ghost, p, { walk: ghost.walk,
-stride: ghost.stride,
-attack: charge,
-        alarm: 0.77 + 0.21 * Math.cos(t * 8),
-speak: charge,
+      plume.center.set(ghost.x, 1.19, ghost.z);
+      if (!s.last && (d >= castRange || !frustum.intersectsSphere(plume))) {
+        rig.root.visible = false;
+        fx[i](undefined, t, 0);
+        return;
+      }
+      const shade = s.shades[i];
+      const ghostAge = s.last ? s.chaseTime : shade.age;
+      const listen = s.last ? 0 : shade.listen;
+      const stoop = s.last ? 0 : shade.stoop;
+      const falloff = s.last ? 1 : ramp((castRange - d) / 5);
+      fx[i](ghost, t, falloff * Math.min(appeared, ramp(ghostAge * 1.81)), stoop);
+      const charge = ramp((ghostAge - 0.6) * 1.6) * (1 - 0.64 * listen - 0.36 * stoop);
+      const normal = facing(ghost, p);
+      const look = normal + angleDelta(facing(ghost, shade.attention) - normal) * listen;
+      show(rig, ghost, p, {
+        walk: ghost.walk,
+        stride: ghost.stride,
+        attack: charge,
+        alarm: (0.77 + 0.21 * Math.cos(t * 8 + i * 2.11)) * (1 - 0.76 * stoop),
+        speak: charge,
+        targetYaw: look - ghost.yaw,
+        targetPitch: Math.atan2(rig.height - 0.125 - p.eye, d) * (1 - listen) + 0.39 * listen,
+        tilt: (i % 2 ? 1 : -1) * (0.26 * listen + 0.32 * stoop),
+        stoop,
         pickup: s.last ? s.flight.reach : 0,
         carrying: s.last ? s.flight.grip : 0,
-light: 1.12,
-reach: s.last ? 0.17 : clamp((4.8 - d) / 3.6),
+        light: 1.12,
+        reach: s.last ? 0.17 : clamp((4.8 - d) / 3.6) * (1 - listen),
         warm: -0.36,
-seated: s.last ? 1 - ramp((s.chaseTime - 0.41) / 1.14) : 0 });
+        seated: s.last ? 1 - ramp((s.chaseTime - 0.41) / 1.14) : 0,
+      });
       if (i >= 3)rig.root.position.y = -2.14 * (1 - ramp(ghostAge / 0.94));
     });
     flight(p, s.kind ? girls[0].palm : shades[0].palm);

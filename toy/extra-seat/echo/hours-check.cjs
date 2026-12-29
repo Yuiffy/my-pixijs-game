@@ -158,6 +158,17 @@ module.exports = async function takeEvening(i, tools) {
     if (carry) await release();
     await check("assign");
     await shot(`assign${i}`);
+    // Release and press again without an intervening simulation step.
+    await page.keyboard.down("e");
+    await step(995);
+    await page.keyboard.up("e");
+    await page.keyboard.down("e");
+    await step(250);
+    const again = await shift();
+    assert(again.charge > 0.18 && again.charge < 0.25, JSON.stringify(again));
+    assert.equal((await state()).story.hours.kept[i], null);
+    await page.keyboard.up("e");
+    await step(32);
     await hold("e", 526);
     assert(!(await shift()).open);
     await hold("e", 1352);

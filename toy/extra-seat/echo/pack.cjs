@@ -3,10 +3,15 @@ const { deflateSync, crc32 } = require("node:zlib");
 const { createRequire } = require("node:module");
 const { execFileSync } = require("node:child_process");
 
-const base = "toy/extra-seat/echo/";
-const out = `${process.env.ECHO_OUT || "output/extra-seat/echo"}/`;
-const entry = `${base}main.ts`;
 const path = require("node:path");
+const { sameFolder, checkEntry, writeAtomic } = require("../../../scripts/lib/echo-output.cjs");
+
+const base = "toy/extra-seat/echo/";
+const site = "public/games/extra-seat-echo";
+const siteOnly = process.env.ECHO_OUT && sameFolder(process.env.ECHO_OUT, site);
+const out = `${process.env.ECHO_OUT || "output/extra-seat/echo"}/`;
+const web = siteOnly || process.argv.includes("--site") ? site : process.env.ECHO_WEB_OUT;
+const entry = `${base}main.ts`;
 
 // Small UI ramps are stretched by the compositor. Baking these also
 // avoids recompiling large gradient and blur effects over live WebGL.
@@ -89,7 +94,7 @@ function bakeShade(name) {
 }
 
 function bundle() {
-  if (process.argv[2]) return execFileSync(process.argv[2], [entry, "--bundle", "--legal-comments=inline", "--minify"], {
+  if (process.argv[2] && process.argv[2] !== "--site") return execFileSync(process.argv[2], [entry, "--bundle", "--legal-comments=inline", "--minify"], {
       maxBuffer: 5000000,
     });
   const load = createRequire(path.resolve("tmp/seat/package.json"));
@@ -102,8 +107,12 @@ function bundle() {
     write: false,
   }).outputFiles[0].text;
 }
-const code = bundle();
 const preview = process.env.ECHO_PREVIEW === "1";
+if (!siteOnly && web && sameFolder(web, out)) throw new Error("ECHO_WEB_OUT needs its own directory");
+if (preview && web && sameFolder(web, site)) throw new Error("Preview shortcuts cannot be published");
+if (!siteOnly) checkEntry(path.join(out, "play.html"), "offline", preview);
+if (web) checkEntry(path.join(web, "play.html"), "web", preview);
+const code = bundle();
 const scans = Object.fromEntries(
   fs
     .readdirSync(`${base}../maps`)
@@ -139,9 +148,7 @@ const scoreBank = Object.fromEntries(
     ]),
 );
 fs.mkdirSync(out, { recursive: true });
-fs.writeFileSync(
-  `${out}play.html`,
-  `${fs
+const portable = `${fs
     .readFileSync(`${base}index.html`, "utf8")
     // Keep the standalone file identical after a Windows checkout.
     .replace(/\r\n?/g, "\n")
@@ -159,7 +166,12 @@ fs.writeFileSync(
     .replace(
       "panoramas/rental.jpg",
       `data:image/jpeg;base64,${fs.readFileSync(`${base}panoramas/rental.jpg`).toString("base64")}`,
-    )}<script>const scans=${JSON.stringify(scans)};const speechBank=${JSON.stringify(
+    )}<script data-echo="4">const scans=${JSON.stringify(scans)};const speechBank=${JSON.stringify(
     speechBank,
-  )};const scoreBank=${JSON.stringify(scoreBank)};${code}</script></body></html>`,
-);
+  )};const scoreBank=${JSON.stringify(scoreBank)};${code}</script></body></html>`;
+if (!siteOnly) writeAtomic(path.join(out, "play.html"), portable);
+if (web) {
+  // Use the site exporter rather than a second development-only format.
+  // eslint-disable-next-line import/extensions
+  import("../../../scripts/lib/esa-assets.mjs").then(({ echoPreview }) => echoPreview(web, portable));
+}

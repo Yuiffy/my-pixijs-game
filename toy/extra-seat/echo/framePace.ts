@@ -18,9 +18,13 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
   let pulse = 0;
   let longestGap = 0;
   let reduced = false;
+  let severe = false;
+  let stalls = 0;
+  let stepUpAfter = 10000;
   let fullSizeAfter = 15000;
   function clearPressure() {
     late = 0;
+    stalls = 0;
     debt = 0;
     stress = 0;
     stable = 0;
@@ -47,10 +51,20 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
       // Only probe 60 again if callbacks themselves have headroom.
       // This avoids repeated attempts on 24/30 Hz or a busy compositor.
       if (limited) sample(longestGap, ms);
-      if (!reduced && late >= 14) {
+      // A sustained series below 10 fps needs help earlier than a
+      // borderline 25-30 fps view. Keep isolated shader hitches harmless.
+      stalls = ms > 100 && longestGap > 80 ? stalls + 1 : Math.max(0, stalls - 1.5);
+      if (!reduced && (late >= 14 || stalls >= 5)) {
         reduced = true;
         clearPressure();
-      } else if (reduced && stable >= fullSizeAfter) {
+      } else if (reduced && !severe && stalls >= 8) {
+        severe = true;
+        clearPressure();
+      } else if (severe && stable >= stepUpAfter) {
+        severe = false;
+        stepUpAfter = Math.min(60000, stepUpAfter * 2);
+        clearPressure();
+      } else if (reduced && !severe && stable >= fullSizeAfter) {
         reduced = false;
         clearPressure();
         fullSizeAfter = Math.min(60000, fullSizeAfter * 2);
@@ -69,6 +83,12 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
         limited = true;
         clearPressure();
       }
+    }
+    // Once full resolution has proved sustainable, an unrelated slow
+    // scene should not inherit the backoff of the last one.
+    if (!reduced && stable >= 30000) {
+      stepUpAfter = 10000;
+      fullSizeAfter = 15000;
     }
   }
   function run(now: number) {
@@ -111,11 +131,14 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
     reset,
     get cap() { return cap; },
     get reduced() { return reduced; },
-    snapshot: () => ({ cap, target: target(), limited, reduced, count, scheduled: pending !== null }),
+    get renderScale() { return severe ? 0.55 : reduced ? 0.75 : 1; },
+    snapshot: () => ({ cap, target: target(), limited, reduced, severe, count, scheduled: pending !== null }),
     change() {
       cap = cap === 60 ? 30 : 60;
       limited = false;
       reduced = false;
+      severe = false;
+      stepUpAfter = 10000;
       fullSizeAfter = 15000;
       recovery = 8000;
       reset();

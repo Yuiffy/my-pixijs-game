@@ -5,13 +5,13 @@ import { fern } from "./studioProps";
 import { plate, stock } from "./studioSigns";
 import { apartment, compressor, conduit, drain, lantern, remnants, shutter, wire } from "./studioStreet";
 
-declare const scans: Record<string, string>;
+import { skylineTexture } from "./streamedPicture";
+
 const { old, brass, steel, white, dark } = stock;
 
 function river(b: StudioBuild) {
   const id = "studio-river.webp";
-  const skyline = new T.TextureLoader().load(typeof scans === "undefined" ? `panoramas/${id}` : scans[id]);
-  skyline.colorSpace = T.SRGBColorSpace;
+  const skyline = skylineTexture(id);
   // A cylindrical projection keeps the far bank at eye level while the real
   // alley rail, steam and awnings slide past in perspective.
   const dawn = new T.Mesh(

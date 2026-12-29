@@ -168,13 +168,30 @@ void main(){
 `;
 
 export type Quality = "fine" | "balanced" | "light";
-export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene:T.Scene) {
-  const supported = renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float");
-  let quality:Quality = supported ? "balanced" : "light";
+const labelFor = (q:Quality) => (q === "fine" ? "精细" : q === "balanced" ? "均衡" : "轻量");
+
+// Shared by the cold title and the live lens. Choosing a lighter first
+// frame never needs a throwaway WebGL context or writable file storage.
+export function qualityChoice() {
+  let choice:Quality = "balanced";
   try {
     const saved = localStorage.getItem("echo.lens");
-    if (supported && (saved === "light" || saved === "balanced" || saved === "fine"))quality = saved;
+    if (saved === "light" || saved === "balanced" || saved === "fine") choice = saved;
   } catch { /* File URLs may disable storage. */ }
+  return {
+    get quality() { return choice; },
+    get label() { return labelFor(choice); },
+    change() {
+      choice = choice === "fine" ? "balanced" : choice === "balanced" ? "light" : "fine";
+      try { localStorage.setItem("echo.lens", choice); } catch { /* keep this session */ }
+      return choice;
+    },
+  };
+}
+
+export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene:T.Scene, preference:ReturnType<typeof qualityChoice>) {
+  const supported = renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float");
+  let quality:Quality = supported ? preference.quality : "light";
   const main = new T.WebGLRenderTarget(1, 1, {
     type: T.HalfFloatType,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
@@ -244,6 +261,7 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     uniforms.fine.value = Number(quality === "fine");
   }
   let filtersReady = false;
+  let shadeReady = false;
   let live: "scene" | "passes" | undefined;
   let retirement: number | undefined;
   function cancelRetirement() {
@@ -281,8 +299,12 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
           jobs.push(renderer.compileAsync(new T.Mesh(tri, blend), view, screen));
           renderer.setRenderTarget(blooms[0]);
           jobs.push(renderer.compileAsync(new T.Mesh(tri, blur[0]), view, screen));
-          if (quality === "fine") jobs.push(renderer.compileAsync(new T.Mesh(tri, shade), view, screen));
           filtersReady = true;
+        }
+        if (quality === "fine" && !shadeReady) {
+          renderer.setRenderTarget(ao);
+          jobs.push(renderer.compileAsync(new T.Mesh(tri, shade), view, screen));
+          shadeReady = true;
         }
         renderer.setRenderTarget(main);
       }
@@ -319,19 +341,22 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     if (quality === "fine")render(shade, ao);
     blur.forEach((mat, i) => render(mat, blooms[i]));
     render(blend, null);
-    // The canvas already holds the final composite. Leave a grace period
-    // for quick replays, then shed only the private intermediate buffers.
-    if (stillEnding(p)) {
-      const timer = window.setTimeout(() => {
-        if (retirement !== timer) return;
-        retirement = undefined;
-        // Bonus scenes render directly, leaving these buffers idle too.
-        if (p.extra || stillEnding(p)) releasePasses();
-      }, 10_000);
-      retirement = timer;
-    }
+    if (p.mode === "pause" || stillEnding(p)) idle(p);
+  }
+  // Keep the last composite and all room geometry. Only intermediate
+  // framebuffers go away on long pauses, including a tab losing focus.
+  // A resize, quality change or resumed frame will call wake() first.
+  function idle(p: Play) {
+    if (live !== "passes" || retirement !== undefined) return;
+    const timer = window.setTimeout(() => {
+      if (retirement !== timer) return;
+      retirement = undefined;
+      if (p.mode === "pause" || p.extra || stillEnding(p)) releasePasses();
+    }, 10000);
+    retirement = timer;
   }
   return {
+    idle,
     // Returning to the title stops all passes. Three recreates the
     // framebuffer on setRenderTarget even if its dimensions are unchanged.
     rest() {
@@ -346,14 +371,12 @@ export function lens(renderer:T.WebGLRenderer, camera:T.PerspectiveCamera, scene
     },
     get quality() { return quality },
     get supported() { return supported },
-    get label() { return quality === "fine" ? "精细" : quality === "balanced" ? "均衡" : "轻量" },
+    get label() { return labelFor(quality); },
     resize,
     paint,
     prepare,
     change() {
-      if (!supported) return;
-      quality = quality === "fine" ? "balanced" : quality === "balanced" ? "light" : "fine";
-      try { localStorage.setItem("echo.lens", quality) } catch { /* continue */ }
+      if (supported) quality = preference.change();
     }
   };
 }

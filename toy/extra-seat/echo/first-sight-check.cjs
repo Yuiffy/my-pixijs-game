@@ -5,7 +5,7 @@ const { createRequire } = require("node:module");
 const path = require("node:path");
 const { runInNewContext } = require("node:vm");
 
-function checkSight({ Play, clear, dist, datePlan, meetingPaths }) {
+function checkSight({ Play, clear, dist, datePlan, meetingPaths, atTable }) {
   function alarm(choice, hz = 60, aspect = 16 / 9) {
     const g = new Play();
     const s = g.story;
@@ -30,6 +30,7 @@ function checkSight({ Play, clear, dist, datePlan, meetingPaths }) {
     }
     if (!fromSave) {
       Object.assign(g, meetingPaths[0].at(-1));
+      if (choice === "close") Object.assign(g, { x: 221.25, z: 11 });
       face(s.seat);
       g.pitch = -0.208;
       until(() => s.before.near(g));
@@ -38,7 +39,7 @@ function checkSight({ Play, clear, dist, datePlan, meetingPaths }) {
       if (choice === "declined") g.use();
       else {
         face(datePlan.table);
-        g.pitch = -0.421;
+        g.pitch = choice === "close" ? -0.75 : -0.421;
         g.toss();
       }
       assert.equal(s.before.result, choice === "declined" ? "declined" : "proof");
@@ -56,6 +57,12 @@ function checkSight({ Play, clear, dist, datePlan, meetingPaths }) {
       assert(lead.x > 238 && Math.abs(lead.z - 10.52) < 0.6);
     }
     until(() => s.chaseTime >= 0.98);
+    const pose = atTable(g);
+    const direction = choice === "bridge" ? 1 : -1;
+    assert(
+pose.meeting.turn * direction > 0.9 && pose.targetYaw * direction > 1.2,
+      "He Qing turns toward the sound, even when it comes from the menu"
+);
     assert.equal(g.yaw, yaw);
     assert.equal(g.pitch, pitch);
     if (choice !== "bridge") assert(lead.z > 12.35);
@@ -65,12 +72,29 @@ function checkSight({ Play, clear, dist, datePlan, meetingPaths }) {
     const side = dx * Math.cos(yaw) - dz * Math.sin(yaw);
     const view = Math.tan(35 * (Math.PI / 180));
     assert(Math.abs(side) < depth * Math.cos(pitch) * aspect * view, "runner outside horizontal FOV");
-    assert(Math.abs(Math.tan(pitch)) < view, "runner outside vertical FOV");
+    assert.equal(s.highFootsteps(g), choice === "close");
+    if (choice === "close") {
+      g.listening = true;
+      assert(!s.highFootsteps(g));
+      g.listening = false;
+      s.phone = true;
+      assert(!s.highFootsteps(g));
+      s.phone = false;
+      g.mode = "pause";
+      assert(!s.highFootsteps(g));
+      g.mode = "play";
+      g.yaw += Math.PI;
+      assert(!s.highFootsteps(g));
+      g.yaw = yaw;
+      g.pitch = 0;
+      assert(!s.highFootsteps(g));
+      g.pitch = pitch;
+    } else assert(Math.abs(Math.tan(pitch)) < view, "runner outside vertical FOV");
     return { g, s, lead, until, face };
   }
 
   for (const hz of [30, 60, 120]) {
-    for (const choice of ["proof", "declined", "reload", "bridge"]) {
+    for (const choice of ["proof", "close", "declined", "reload", "bridge"]) {
       const { g, s, lead, until } = alarm(choice, hz, choice === "declined" ? 4 / 3 : 16 / 9);
       const far = dist(g, lead);
       assert(far > 17);
@@ -89,6 +113,26 @@ function checkSight({ Play, clear, dist, datePlan, meetingPaths }) {
       until(() => s.chase, 5);
       assert.equal(dist(s.shades[0], datePlan.ghosts[0]), 0);
     }
+  }
+
+  // The poster charge already has a destination, but her hands must stay
+  // up until a real coin lands. The sound is a lure, not a stun.
+  for (const hz of [30, 60, 120]) {
+    const run = alarm("bridge", hz);
+    const { lead, g } = run;
+    assert.equal(lead.listen, 0);
+    g.yaw = 0;
+    g.pitch = -0.078;
+    const target = g.aim().b;
+    g.toss();
+    run.until(() => lead.listen > 0.8, 1.5);
+    assert(dist(lead.attention, target) < 0.01);
+    run.until(() => lead.stoop > 0.8, 3);
+    assert(dist(lead, target) < 0.65);
+    const where = { x: lead.x, z: lead.z };
+    run.until(() => lead.listen < 0.05 && lead.stoop < 0.05, 4);
+    run.until(() => dist(lead, where) > 1.6, 2);
+    assert(dist(g, lead) < dist(g, where));
   }
 
   const { g, s, lead, until } = alarm("proof");
@@ -130,6 +174,7 @@ if (require.main === module) {
         import { dateCollisions } from "./datePlan";
         dateCollisions();
         export { Play } from "./play";
+        export { atTable } from "./castDateAct";
         export { clear, dist } from "./plan";
         export { datePlan, meetingPaths } from "./datePlan";`,
     },
@@ -139,7 +184,7 @@ if (require.main === module) {
     write: false,
   }).outputFiles[0].text;
   const box = { exports: {} };
-  runInNewContext(script, { module: box, exports: box.exports, console, performance });
+  runInNewContext(script, { module: box, exports: box.exports, console, performance, AbortController });
   checkSight(box.exports);
   console.log("First sight passed: table, bridge, reload, distractions, retries and six exits.");
 }

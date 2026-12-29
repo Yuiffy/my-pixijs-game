@@ -58,6 +58,40 @@ function ferry(c: CanvasRenderingContext2D) {
   c.restore();
 }
 
+// A small counterfoil on the washing line, and again under the frame.
+// Reuse the ferry block from the two tickets without printing a seat.
+export function counterfoil(c: CanvasRenderingContext2D, width: number, height: number) {
+  c.save();
+  c.scale(width / 300, height / 130);
+  c.fillStyle = "#135653";
+  c.fillRect(0, 0, 300, 130);
+  c.strokeStyle = "#e9cf90";
+  c.lineWidth = 3;
+  c.strokeRect(7, 7, 286, 116);
+  c.fillStyle = "#fff1bf";
+  c.fillRect(13, 13, 163, 104);
+  c.save();
+  c.translate(-30, -10);
+  c.scale(0.32, 0.43);
+  ferry(c);
+  c.restore();
+  c.font = "bold 50px SimSun";
+  c.fillText("过江", 184, 78);
+  c.fillRect(185, 93, 95, 3);
+  c.globalCompositeOperation = "destination-out";
+  for (const x of [0, 300]) {
+    c.beginPath();
+    c.arc(x, 65, 13, 0, pi * 2);
+    c.fill();
+  }
+  c.beginPath();
+  c.moveTo(0, 90);
+  c.lineTo(31, 130);
+  c.lineTo(0, 130);
+  c.fill();
+  c.restore();
+}
+
 function print(seat: 8 | 9, weekend: boolean) {
   const canvas = document.createElement("canvas");
   canvas.width = w;

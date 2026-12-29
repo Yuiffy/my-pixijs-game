@@ -1,6 +1,7 @@
 import * as T from "three";
 import { maintenanceNotice, thresholdLight } from "./reunionPassage";
 import { frostedPane, rainTracks } from "./reunionLanding";
+import { room206 } from "./reunionPlan";
 import { foldedRedUmbrella } from "./reunionUmbrella";
 import {
   box,
@@ -829,6 +830,50 @@ function corridorWing(
     }
   };
 }
+// Two feet interrupt the strip under 206. They shift, then step away
+// separately as the voice falls silent. One small floor quad, no lights.
+function occupiedDoor() {
+  const time = { value: 0 };
+  const spill = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    uniforms: { elapsed: time },
+    vertexShader: `
+      varying vec2 st;
+      void main() {
+        st = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      uniform float elapsed;
+      varying vec2 st;
+      void main() {
+        float x = 1. - st.x;
+        float z = (st.y - .5) / (1. + .52 * x);
+        float edge = 1. - smoothstep(.286, .33 + .052 * x, abs(z));
+        float light = (1. - smoothstep(0., 1., x)) * (.63 + .37 * exp(-16. * x));
+        float stepA = smoothstep(3.42, 3.91, elapsed);
+        float stepB = smoothstep(3.84, 4.38, elapsed);
+        float shift = .037 * smoothstep(.64, 1.19, elapsed);
+        float l = abs(z + .105 + shift - .058 * stepA);
+        float r = abs(z - .113 - .073 * stepB);
+        float left = smoothstep(.023, .067 + .065 * x, l);
+        float right = smoothstep(.028, .073 + .071 * x, r);
+        float shadow = mix(left, 1., stepA) * mix(right, 1., stepB);
+        float on = smoothstep(0., .19, elapsed) * (1. - smoothstep(4.56, 4.78, elapsed));
+        float ribs = 1. - .115 * smoothstep(.47, .85, cos((x * 1.156 - .023) * 110.23)) * (1. - smoothstep(.36, .43, x));
+        gl_FragColor = vec4(vec3(1., .35, .082), .61 * ribs * on * light * edge * (.024 + .976 * shadow));
+        #include <colorspace_fragment>
+      }`,
+  });
+  const strip = plane(spill, room206.x - 0.731, 0.031, room206.z, 1.156, 1.39, 0, 0, -half);
+  strip.visible = false;
+  return (age: number) => {
+    strip.visible = age > 0 && age < 4.78;
+    if (strip.visible) time.value = age;
+  };
+}
 export function corridor(): ReunionFrame {
   landing();
   utility();
@@ -844,7 +889,7 @@ export function corridor(): ReunionFrame {
   });
   const departure = corridorWing("reunion-hall-210", () => {
     pipeBay(26.034, 45.949);
-    neighbour(1, 28.052, 206, 1, 0x813924);
+    neighbour(1, room206.z, 206, 1, 0x813924);
     const pane207 = neighbour(-1, 32.947, 207, 0, 0x456363);
     neighbour(1, 35.731, 208, 2, 0x5a3025);
     const pane209 = neighbour(-1, 38.739, 209, 0, 0x564437);
@@ -863,6 +908,7 @@ export function corridor(): ReunionFrame {
   });
   const canopy = umbrella();
   const tracks = rainTracks();
+  const door = occupiedDoor();
   lamp(15.847);
   lamp(20.267, 97.422);
   lamp(19.775, 93.956);
@@ -874,6 +920,7 @@ export function corridor(): ReunionFrame {
     const past = z === undefined || z > 14.39;
     entry(z === undefined || z < 26.54, clock, !!second);
     departure(past, clock, !!second);
+    door(past && second ? state?.doorVoice || 0 : 0);
     tracks.visible = !!second;
     canopy.visible = past && !!second && !state?.umbrella;
   };

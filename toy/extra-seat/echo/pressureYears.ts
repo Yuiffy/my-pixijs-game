@@ -249,7 +249,7 @@ export class FamilyYears {
     // Fast hands shouldn't cut off a voice, or skip the discovery that
     // makes the next call necessary. Drop directions that no longer apply.
     const discoveries = this.queue.filter(cue => cue === this.firstAtTable ||
-      ["yrMe07", "yrMe08", "yrMe11", "yrMe15", "yrMe09", "yrCaller03", "yrPinned", "yrSavedBoots"].includes(cue.id));
+      ["yrMe07", "yrMe08", "yrMe11", "yrMe13", "yrMe14", "yrMe15", "yrMe09", "yrCaller03", "yrPinned", "yrSavedBoots"].includes(cue.id));
     const reply = this.queue.find(cue => cue.id === "yrDad07" || cue.id === "yrDad08");
     this.queue = [...discoveries, first, ...later];
     if (reply && !this.resolved) {
@@ -388,7 +388,9 @@ export class FamilyYears {
       } else {
         this.bank = true;
         this.respond(
-          say("me", p.items.has(5) ? "yrMe13" : "yrMe14"),
+          // The deposit was already discussed after the second date.
+          // Item 5 is available here only to older checkpoint formats.
+          say("me", p.story.hours.kept[1] === false || p.items.has(5) ? "yrMe13" : "yrMe14"),
           say("dad", "yrDad13"),
         );
       }

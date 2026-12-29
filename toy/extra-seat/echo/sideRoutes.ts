@@ -141,7 +141,7 @@ export class SideRoutes {
         g.save();
       }
       if (this.hook === 1 && g.hunter.state === "idle") {
-        g.hunter.wake(4, 3.2);
+        g.hunter.wake(4, 3.2, g);
         g.sound("alarm", g.hunter);
       }
       if (g.hunter.zone === 4) g.hunter.hear(q, false, 24);

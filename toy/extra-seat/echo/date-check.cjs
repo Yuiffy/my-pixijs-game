@@ -13,9 +13,10 @@ const source = esbuild.buildSync({
     contents: `
  import { Play } from "./play";
  import { clear, dist } from "./plan";
- import { meetingPaths, dateCollisions, datePlan } from "./datePlan";
+ import { meetingPaths, dateCollisions, datePlan, openPassages, southPassage, setDateGates } from "./datePlan";
  dateCollisions();
- export { Play,clear,dist,datePlan,meetingPaths };`,
+ export { atTable } from "./castDateAct";
+ export { Play,clear,dist,datePlan,meetingPaths,openPassages,southPassage,setDateGates };`,
   },
   platform: "node",
   format: "cjs",
@@ -23,7 +24,7 @@ const source = esbuild.buildSync({
   write: false,
 }).outputFiles[0].text;
 const box = { exports: {} };
-runInNewContext(source, { module: box, exports: box.exports, console, performance });
+runInNewContext(source, { module: box, exports: box.exports, console, performance, AbortController });
 const { Play, clear, dist, datePlan, meetingPaths } = box.exports;
 const dt = 1 / 60;
 function trial(round, replays = 0, lead = 0.915, dodge = 0, debug = false) {
@@ -186,6 +187,62 @@ function resumeDates() {
   }
   console.log("Meeting save checks passed:", checks);
 }
+function guidedEscape() {
+  const { openPassages, southPassage, setDateGates } = box.exports;
+  let checks = 0;
+  for (const round of [0, 1, 2]) {
+    const scene = { open: true, round, chase: true };
+    setDateGates(scene);
+    const startAt = [
+      ...meetingPaths[round].slice(-1),
+      { x: 222.15, z: 9.5 },
+      ...[0, -11.5, 11.5, -19.5, 19.5].flatMap(x => [14.4, 18, 23.5, 27, 34, 36.5].map(z => ({ x: 220 + x, z }))),
+    ];
+    for (const start of startAt) {
+      for (const second of [false, true]) {
+        const p = { ...start };
+        const choice = openPassages(p, scene)[+second];
+        if (second && !choice) continue;
+        assert(choice, JSON.stringify({ round, start }));
+        for (let frame = 0; p.z < 48.96; frame++) {
+          const target = p.z < 38 ?
+            (frame < 7 ? choice.turn : openPassages(p, scene)[0]?.turn) : southPassage(p);
+          assert(target && frame < 380, JSON.stringify({ round, start, second, p, target }));
+          const factor = Math.min(1, 4.65 / 24 / dist(p, target));
+          p.x += (target.x - p.x) * factor;
+          p.z += (target.z - p.z) * factor;
+          assert(clear(p.x, p.z), JSON.stringify({ round, start, p, target }));
+        }
+        checks++;
+      }
+    }
+  }
+  console.log("Guided approaches and cut-throughs passed:", checks);
+}
+guidedEscape();
+function walkSouth() {
+  const { southPassage, setDateGates } = box.exports;
+  let checks = 0;
+  for (const hz of [20, 30, 60, 120]) {
+    for (const lane of [-19.5, -11.5, 0, 11.5, 19.5]) {
+      setDateGates({ open: true, round: lane ? 0 : 2 });
+      for (const edge of [-1.49, -0.48, 0, 0.7, 1.49]) {
+        const at = { x: 220 + lane + edge, z: 38.389 };
+        const start = { ...at };
+        for (let frame = 0; at.z < 48.96; frame++) {
+          const target = southPassage(at);
+          const step = Math.min(1, 4.65 / hz / dist(at, target));
+          at.x += (target.x - at.x) * step;
+          at.z += (target.z - at.z) * step;
+          assert(frame < 9 * hz && clear(at.x, at.z), JSON.stringify({ start, at, target, hz }));
+        }
+        checks++;
+      }
+    }
+  }
+  console.log("Guided turns across the five exits passed:", checks);
+}
+walkSouth();
 require("./first-sight-check.cjs")(box.exports);
 
 if (process.env.DATE_SAVES) resumeDates();

@@ -60,6 +60,13 @@ export class FamilyVisit {
   overtime = false;
   excused = false;
   turning = 0;
+  // Only a physical trip downstairs carries the clip sound into the hall.
+  // Loading a checkpoint keeps the interaction, never the entrance effect.
+  paperEcho = 0;
+  get glint() {
+    const t = (1.58 - this.paperEcho) / 1.32;
+    return t > 0 && t < 1 ? Math.sin(Math.PI * t) ** 2 : 0;
+  }
   helper = -1;
   toast = 0;
   reply = false;
@@ -97,6 +104,7 @@ export class FamilyVisit {
     this.overtime = !!data?.overtime;
     this.excused = !!data?.excused;
     this.turning = 0;
+    this.paperEcho = 0;
     const index = data?.helper ?? -1;
     this.helper = Number.isInteger(index) && seats[index]?.pad > 0 ? index : -1;
     // Older saves tell us it was soup if the player had no drawing yet.
@@ -128,9 +136,11 @@ export class FamilyVisit {
       Math.cos(Math.atan2(easel.x - g.x, easel.z - g.z) - g.yaw) > 0.8 &&
       (g.x - easel.x) * Math.sin(easel.yaw) + (g.z - easel.z) * Math.cos(easel.yaw) > 0.22;
   }
+  private canHelp(g: Play, pad: number) {
+    return this.helper < 0 && pad > 0 && !this.covers(1, pad) && !(pad === 2 && g.side.rested);
+  }
   offered(g: Play, i: number) {
-    const { pad } = seats[i];
-    return this.helper < 0 && pad > 0 && !this.covers(1, pad) && g.echoes.guests[i].here && !(pad === 2 && g.side.rested);
+    return this.canHelp(g, seats[i].pad) && g.echoes.guests[i].here;
   }
   nearby(g: Play): VisitAction | null {
     if (g.region === 4 && !this.drawing) {
@@ -175,6 +185,7 @@ export class FamilyVisit {
       g.sound("envelope", drawings[index]);
       g.flash("背面有一行铅笔字。小宁，一年级。", 2.9);
     } else if (activity === "portrait") {
+      this.paperEcho = 0;
       this.excused = true;
       this.turning = 1;
       g.sound("envelope", easel);
@@ -212,12 +223,21 @@ export class FamilyVisit {
       const near = Math.abs(q.z - banquetTables.front);
       const far = Math.abs(q.z - banquetTables.rear);
       if (side && dx < 2.08 && Math.min(near, far) < 2.08) {
-        const place = far < near && Math.abs(q.x) < banquetTables.x && !g.side.rested ? 2 : 1;
-        g.echoes.invited[place] = true;
-        this.answer = { seat: (side > 0 ? 3 : 0) + place, time: g.clock };
+        // A turned portrait covers the banquet, the rabbit covers care.
+        // Never send someone across the room for help already given.
+        const first = far < near && Math.abs(q.x) < banquetTables.x ? 2 : 1;
+        const place = this.canHelp(g, first) ? first : 3 - first;
+        if (this.canHelp(g, place)) {
+          g.echoes.invited[place] = true;
+          this.answer = { seat: (side > 0 ? 3 : 0) + place, time: g.clock };
+        }
       }
     }
     if (!this.answer) return;
+    if (!this.canHelp(g, seats[this.answer.seat].pad)) {
+      this.answer = null;
+      return;
+    }
     const guest = g.echoes.guests[this.answer.seat];
     if (!guest.here) {
       // The coin calls someone at the opposite table. They can sit while
@@ -241,6 +261,11 @@ export class FamilyVisit {
 
   tick(g: Play, dt: number) {
     this.tableCall(g, dt);
+    if (this.paperEcho > 0) {
+      const before = this.paperEcho;
+      this.paperEcho = g.region === 6 && this.mayTurn(g) ? Math.max(0, before - dt) : 0;
+      if (before > 1.39 && this.paperEcho > 0 && this.paperEcho <= 1.39) g.sound("reelTooth", easel);
+    }
     // The person who agreed to stay is still at their seat on reload.
     // The other guests only return when the player looks away.
     if (this.helper >= 0 && g.region === 6) g.echoes.guests[this.helper].here = true;

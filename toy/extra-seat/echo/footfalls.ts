@@ -1,4 +1,4 @@
-import { dist, shifts, visible } from "./plan";
+import { dist, shifts, visible, type Point } from "./plan";
 import type { Play } from "./play";
 
 export type Print = {
@@ -30,6 +30,13 @@ export class Footfalls {
     this.last = -1;
   }
 
+  // Only the substitute at the reader should stand or make a sound
+  // here, even if the recorded walk crosses exactly the same spot.
+  covered(p: Play, q: Point) {
+    const room = p.region - 5;
+    return (room === 0 || room === 1) && p.side.visit.covers(room, 0) && dist(q, shifts[room][0]) < 0.66;
+  }
+
   land(p: Play, room: number, delay: number) {
     if (room !== this.room) this.clear();
     this.room = room;
@@ -55,14 +62,14 @@ export class Footfalls {
     ) return;
     for (let i = 1; i <= room + 1; i++) {
       const pose = p.echoes.copies[i - 1];
-      if (!pose) continue;
+      if (!pose || this.covered(p, pose)) continue;
       const d = dist(pose, p);
       if (d < 1.48 || d > 9.3) continue;
       const when = now - delay * i;
       for (const step of this.prints) {
         if (step.time > when) break;
         if (step.low || step.side > 0 || step.time <= previous - delay * i) continue;
-        if (visible(p, step)) {
+        if (!this.covered(p, step) && visible(p, step)) {
           this.until = now + 0.32;
           p.sound(i === 1 ? "softStep" : "dragStep", step);
           return;
@@ -74,18 +81,20 @@ export class Footfalls {
   // Keep the dotted coin arc off a nearby double. Looking at the floor
   // next to the person should immediately restore the landing point.
   watching(p: Play) {
-    if (this.room < 0 || p.side.target || Math.abs(p.x) > 15 || !p.echoes.copies.length) return false;
+    const room = p.region - 5;
+    if ((room !== 0 && room !== 1) || p.side.target || Math.abs(p.x) > 15) return false;
     const dx = Math.sin(p.yaw);
     const dz = Math.cos(p.yaw);
-    return p.echoes.copies.some((q) => {
+    const lookingAt = (q: Point, height: number) => {
       const d = dist(q, p);
       if (d < 0.74 || d > 9.3 || Math.abs(q.x) > 15) return false;
-      if (p.side.visit.covers(this.room, 0) && dist(q, shifts[this.room][0]) < 0.66) return false;
       const along = (q.x - p.x) * dx + (q.z - p.z) * dz;
       if (along < 0.96 * d) return false;
-      const head = Math.atan2((q.low ? 1.27 : 1.77) - p.eye, along);
+      const head = Math.atan2(height - p.eye, along);
       const feet = -Math.atan2(p.eye, along);
       return p.pitch >= feet - 0.26 && p.pitch <= head + 0.1 && visible(p, q);
-    });
+    };
+    if (p.side.visit.shadow > 0 && lookingAt(shifts[room][0], 1.77)) return true;
+    return p.echoes.copies.some(q => !this.covered(p, q) && lookingAt(q, 1.77 - 0.34 * q.sneak));
   }
 }

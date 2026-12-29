@@ -1,5 +1,5 @@
 import * as T from "three";
-import { finishScan } from "./materials";
+import { finishScan as paintScan, type ScanSource } from "./materials";
 
 type Ink = (c: CanvasRenderingContext2D) => void;
 function texture(ink: Ink) {
@@ -12,7 +12,8 @@ function texture(ink: Ink) {
   map.anisotropy = 4;
   return map;
 }
-export function buildRental(through = false) {
+export function buildRental(through = false, scan?: ScanSource) {
+  const finishScan = (material: T.MeshStandardMaterial, id: number, u = 1, v = 1) => paintScan(material, id, u, v, scan);
   const scene = new T.Scene();
   scene.background = new T.Color(0x092532);
   scene.fog = new T.FogExp2(0x132d39, 0.065);

@@ -10,6 +10,7 @@ import {
   exits,
   inside,
   panels,
+  visible,
   shifts,
   type Point,
 } from "./plan";
@@ -20,6 +21,7 @@ export type Pose = Point & {
   step: number;
   time: number;
   low: boolean;
+  sneak: number;
   walk: number;
   pitch: number;
   rush: number;
@@ -76,7 +78,7 @@ export class Echoes {
   }
   ring(game: Play, p: Point) {
     if (game.region === 6) this.distraction = { x: p.x, z: p.z, until: game.clock + 2.65 };
-    const i = bells.findIndex((b) => dist(b, p) < 1.45);
+    const i = bells.findIndex((b) => dist(b, p) < 1.45 && visible(p, b, 0.008, 1.35));
     if (i >= 0 && game.region === 4) {
       if (i === 3) {
         if (this.phase === 2) this.phase = this.previous;
@@ -90,7 +92,7 @@ export class Echoes {
       game.sound("walls", p);
       if (this.phase === 1) game.sound("answerSteps", { x: i === 2 ? 17.1 : -17.1, z: 102 });
       if (this.phase === 2) game.sound("keysJingle", { x: 0, z: 105.43 });
-      if (game.hunter.state === "idle" && game.stage === 4) game.hunter.wake(4, 2.75);
+      if (game.hunter.state === "idle" && game.stage === 4) game.hunter.wake(4, 2.75, game);
     }
     if (game.region === 7) {
       exits.forEach((door, j) => {
@@ -113,6 +115,7 @@ export class Echoes {
         time: now,
         step: game.stride,
         low: game.low,
+        sneak: clamp((1.58 - game.eye) / 0.58),
         walk: game.walking,
         rush: game.rush,
         pitch: game.pitch,
@@ -133,9 +136,10 @@ export class Echoes {
       copies.push({
         x: a.x + (b.x - a.x) * f,
         z: a.z + (b.z - a.z) * f,
-        yaw: a.yaw + (b.yaw - a.yaw) * f,
+        yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * f,
         step: a.step + (b.step - a.step) * f,
         low: a.low,
+        sneak: a.sneak + (b.sneak - a.sneak) * f,
         walk: a.walk + (b.walk - a.walk) * f,
         rush: a.rush + (b.rush - a.rush) * f,
         pitch: a.pitch + (b.pitch - a.pitch) * f,

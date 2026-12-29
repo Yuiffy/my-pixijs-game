@@ -8,6 +8,10 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
       localStorage.getItem("chopsticks.echo.reunion"),
     ]);
   const open = () => start("chapter-btn");
+  async function decoded() {
+    await page.waitForFunction(() => !!document.querySelector("#chapter-photo").src, undefined, { polling: 50, timeout: 17000 });
+    await page.evaluate(() => document.querySelector("#chapter-photo").decode());
+  }
   const reload = async () => {
     await page.reload();
     await page.waitForFunction(() => typeof window.render_game_to_text === "function", undefined, {
@@ -79,7 +83,7 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
   });
   await open();
   assert.equal((await state()).desk, 4);
-  await page.evaluate(() => document.querySelector("#chapter-photo").decode());
+  await decoded();
   await shot("desk");
   await press("ArrowDown");
   assert.equal((await state()).desk, 5);
@@ -98,11 +102,17 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
         .locator("#chapters button")
         .nth(i)
         .evaluate((n) => n.click());
-    await page.evaluate(() => document.querySelector("#chapter-photo").decode());
+    await decoded();
     assert(await page.locator("#chapter-photo").evaluate((el) => el.naturalWidth >= 540));
     assert.equal((await state()).desk, i);
     if (i % 2) await start("chapter-go");
     else await press("Enter");
+    if (process.env.ECHO_HTTP) {
+      await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).ready, undefined, {
+        polling: 50,
+        timeout: 16000,
+      });
+    }
     await step(330);
     const s = await state();
     assert.equal(s.mode, "play");
@@ -115,6 +125,9 @@ module.exports = async ({ page, step, state, shot, start, press }) => {
     assert.equal(!!s.walk?.signal, i >= 5);
     assert.equal(!!s.side.visit.drawing, i >= 8);
     assert(s.draws > 0);
+    assert(s.mix.voiceCount <= 36 && s.mix.scoreCount <= 4);
+    assert(s.mix.network.cached <= 3 && s.mix.network.tracks <= 7);
+    assert.equal(s.mix.failures, 0);
     await shot(`stop${i}`);
     await press("Escape");
     assert.equal((await state()).mode, "pause");

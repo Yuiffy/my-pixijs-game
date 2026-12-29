@@ -64,3 +64,7 @@ __pycache__/
 
 # Local Oshi offline builds and test captures
 /output/oshi/
+
+# Keep the double-click Echo copy local. The site ships the split files.
+/output/extra-seat/echo/
+/output/extra-seat/echo-folder/

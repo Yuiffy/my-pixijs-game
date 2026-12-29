@@ -1,7 +1,6 @@
 import * as T from "three";
+import { buildingSurface } from "./streamedPicture";
 import { studioBlocks } from "./studioPlan";
-
-declare const scans: Record<string, string>;
 
 // A soft contact pass for the matte floor. Projection is in world metres,
 // so a collision shape and its shadow cannot disagree after moving a desk.
@@ -244,15 +243,7 @@ const fragment = `
 `;
 
 function stock() {
-  const loader = new T.TextureLoader();
-  function surface(id: string) {
-    const name = `${id}_diff_1k.jpg`;
-    const tex = loader.load(typeof scans === "undefined" ? `../maps/${name}` : scans[name]);
-    tex.wrapS = T.RepeatWrapping;
-    tex.wrapT = T.RepeatWrapping;
-    tex.anisotropy = 4;
-    return tex;
-  }
+  const surface = (id: string) => buildingSurface(`${id}_diff_1k.jpg`, false);
   return {
     plaster: { value: surface("rough_plaster_03") },
     concrete: { value: surface("concrete_floor_02") },

@@ -1,7 +1,7 @@
 import * as T from "three";
 import type { StudioBuild } from "./studioBuild";
 
-declare const scans: Record<string, string>;
+import { skylineTexture } from "./streamedPicture";
 
 // The wall, its reflection in the road and its reflection in the windows
 // are sampled at the same world coordinates, including at a grazing angle.
@@ -273,10 +273,7 @@ void main(){
 
 export function streetLight(b: StudioBuild) {
   const file = "coffee-arcade.webp";
-  const texture = new T.TextureLoader().load(
-    typeof scans === "undefined" ? `panoramas/${file}` : scans[file],
-  );
-  texture.colorSpace = T.SRGBColorSpace;
+  const texture = skylineTexture(file);
   texture.wrapS = T.RepeatWrapping;
   texture.anisotropy = 4;
   const wheels = new T.Vector2(47, -8.52);

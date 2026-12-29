@@ -1,5 +1,28 @@
 import * as T from "three";
+import { smallPicture } from "./streamedPicture";
 import { readPrint } from "./photograph";
+
+let albumPrepared = false;
+// City sets read both images while they build. A night in the rental,
+// a failed date and the studio can all finish without either photograph.
+export function prepareAlbum() {
+  if (albumPrepared) return;
+  albumPrepared = true;
+  for (const id of ["wedding", "shoe"]) {
+    const photo = document.getElementById(id) as HTMLImageElement;
+    if (photo.dataset.photo) {
+      const previewPhoto = smallPicture(photo.dataset.photo);
+      if (id === "wedding" && previewPhoto) {
+        photo.addEventListener("error", () => {
+          photo.src = previewPhoto;
+          const album = document.getElementById("picture-print") as HTMLImageElement;
+          if (album.dataset.source === id) album.src = previewPhoto;
+        }, { once: true });
+      }
+      photo.src = photo.dataset.photo;
+    }
+  }
+}
 
 // Keep the station framing in CSS pixels. The world is re-exposed just once,
 // without phone glass, button prompts, or a dependency on the GPU buffer
@@ -7,17 +30,23 @@ import { readPrint } from "./photograph";
 export function stationPrint(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
   const frame = document.getElementById("finder")!;
   const image = document.getElementById("shoe") as HTMLImageElement;
-  const original = image.src;
+  const original = image.dataset.photo ? new URL(image.dataset.photo, document.baseURI).href : image.src;
+  if (!image.dataset.photo) image.dataset.original = original;
   let shown: string | undefined;
   const album = document.getElementById("picture-print") as HTMLImageElement;
   function display(src: string) {
     image.src = src;
+    // Two saves can have identical voice histories but different pictures.
+    delete document.getElementById("messages")!.dataset.key;
     if (album.dataset.source !== "shoe") return;
     delete album.dataset.source;
     album.removeAttribute("src");
   }
   image.addEventListener("error", () => {
-    if (image.src !== original) display(original);
+    const fallback = smallPicture(original) ?? original;
+    if (image.src === original || image.src === fallback) {
+      if (image.src !== fallback) display(fallback);
+    } else display(original);
   });
   function capture() {
     const rect = frame.getBoundingClientRect();

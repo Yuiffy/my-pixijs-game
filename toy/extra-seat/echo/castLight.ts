@@ -99,7 +99,9 @@ void main() {
   vec3 p=(skin*vec4(rest,1.)).xyz;
   float wind=surface.y;
   if(wind>0.0001){
-    float phase=act.x*(2.92+act.y*2.31)+position.y*4.46+position.x*6.96;
+    // A changing attack weight must not multiply elapsed time. Otherwise
+    // a single dip of the head can skip whole cycles late in the story.
+    float phase=act.x*3.48+act.y*.63+position.y*4.46+position.x*6.96;
     p.x += wind*(.56*sin(phase)+.217*sin(phase*1.516));
     p.z += wind*(.29*cos(phase)-1.14*act.y*(1.-.95*smoothstep(.015,.14,position.z)));
     p.y += wind*.25*cos(phase*.83);

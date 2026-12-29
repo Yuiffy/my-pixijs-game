@@ -87,7 +87,7 @@ function receipt(p: Play, a: FamilyYears) {
     text = "座机响两声，是我。\n三声是你二姨。";
   } else if (a.year === 1 && a.bank) {
     from = a.visit ? "口腔门诊　/　明早" : "提前支取　/　整存整取";
-    if (a.visit) text = a.reserved ? "老号 017　已约复诊。\n存折里还夹着旧号单。" : a.finished("yrCaller03") ? "上午九点，带原来的病历。\n号单这么小，别又弄丢了。" : "口腔科回电中……\n爸的存折还在桌上。";
+    if (a.visit) text = a.reserved ? "老号 017　已约复诊。\n旧号单压在存折旁边。" : a.finished("yrCaller03") ? "上午九点，带原来的病历。\n号单这么小，别又弄丢了。" : "口腔科回电中……\n爸的存折还在桌上。";
     else if (a.accounted) text = "座机留言\n「口腔科，请您回电。」";
     else if (!a.savedPay) text = "「你一个月拿八千多，\n怎么就不够？」";
     else text = p.items.has(3) ? "工牌套里的小纸条　7,600\n工资条在电脑旁边。" : "上次实发　7,600\n工资条在电脑旁边。";
@@ -155,7 +155,7 @@ export function pressureHUD(p: Play, a: FamilyYears, stationReady: boolean) {
   const riding = a.travel && p.story.line ? lines[p.story.line.id] : null;
   setHidden($("year-line"), (!a.cue && !riding) || a.callLog >= 0);
   const source = riding && a.year === 1 && riding.message ? `除夕夜\u3000·\u3000${riding.speaker}` : riding?.speaker;
-  set("year-who", source ?? a.speaker);
+  set("year-who", riding && p.story.line?.id === "laterText" ? "林雨　·　回复黑白照片" : source ?? a.speaker);
   set("year-spoken", riding?.text ?? a.cue?.text ?? "");
   // Two rings can still become three. Offer the receiver only when a
   // fresh press can pick it up, including after an early press was held.

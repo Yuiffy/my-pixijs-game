@@ -4,7 +4,8 @@ import { cast } from "./cast";
 import { attire, chooseLook, currentLook } from "./linWardrobe";
 import { clamp } from "./castBody";
 
-declare const scans: Record<string, string>;
+import { skylineTexture } from "./streamedPicture";
+
 const el = (id: string) => document.getElementById(id)!;
 const shots = ["全身", "半身", "近景"];
 // Reuse the live rig, materials and controller, but never move the character
@@ -14,8 +15,7 @@ function mirrorRoom() {
   const camera = new T.PerspectiveCamera(31, 1, 0.03, 18);
   const lin = cast("date");
   scene.add(lin.root);
-  const glass = new T.TextureLoader().load(scans["rain-glass.webp"]);
-  glass.colorSpace = T.SRGBColorSpace;
+  const glass = skylineTexture("rain-glass.webp");
   const scale = new T.Vector2();
   const bg = new T.ShaderMaterial({
     uniforms: { glass: { value: glass }, crop: { value: scale } },
@@ -148,7 +148,8 @@ export function mirror(display: () => T.WebGLRenderer, leave: (chosen?:number) =
     open = false;
     el("veil").hidden = false;
     leave(apply ? look : undefined);
-    el("open-mirror").focus({ preventScroll: true });
+    const back = document.getElementById("open-mirror") ?? document.querySelector<HTMLButtonElement>("#overlay nav button");
+    back?.focus({ preventScroll: true });
   }
   el("keep-look").onclick = () => close(true);
   el("drop-look").onclick = () => close();

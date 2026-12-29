@@ -57,6 +57,41 @@ export const supperReach = 2.85;
 export const inShop = (g: Play) => Math.abs(g.x) > 4.16 && Math.abs(g.x) < 11.84 && g.z > 33.4 && g.z < 40.61;
 // There is a second shop across the lane, and a window directly behind the table.
 export const seesTable = (g: Play) => g.x > 0 && inShop(g) && visible(g, supperPoint, 0.03, 1.35);
+// There are entrances on four sides of each shop. The billboard in
+// the middle blocks both the view and passage to the station. The next
+// arrow must stay on this side of whichever corner still hides the goal.
+export const noodleDoor = { x: 8, z: 33.2 };
+const streetCorners = [-13.74, -8, -2.54, 2.54, 8, 13.74].flatMap(x => [31.41, 37, 42.58].map(z => ({ x, z })));
+const stationFront = { x: 0, z: 44.18 };
+const shopCentre = { x: 8, z: 37 };
+const threshold = { x: 0, z: 30.67 };
+export function streetTurn(p: Play, supper = false): Point {
+  if (supper && seesTable(p)) {
+    // Seeing across a low table is not the same as walking through it.
+    const d = dist(p, supperPoint);
+    const f = 1 - (supperReach - 0.08) / Math.max(0.01, d);
+    const chair = { x: p.x + (supperPoint.x - p.x) * f, z: p.z + (supperPoint.z - p.z) * f };
+    if (f <= 0 || visible(p, chair, 0.249, 0.01)) return supperPoint;
+  }
+  const goal = supper ? shopCentre : stationFront;
+  if (visible(p, goal, 0.249, 0.01)) return supper ? goal : gates[1];
+  if (p.z < 29.27) return visible(p, threshold, 0.249, 0.01) ? threshold : { x: 0, z: 27.22 };
+  let best = Infinity;
+  let next = goal;
+  for (const point of streetCorners) {
+    const d = dist(p, point);
+    if (d < 0.41) continue;
+    const across = Math.abs(goal.x - point.x);
+    // To reach the noodles from the opposite arcade, cross in front of
+    // or behind the poster. Its middle is not a third crossing.
+    const detour = supper && point.x < 0 && point.z === 37 ? 11.16 : 0;
+    const length = d + across + Math.abs(goal.z - point.z) + detour;
+    if (length >= best || !visible(p, point, 0.249, 0.01)) continue;
+    next = point;
+    best = length;
+  }
+  return next;
+}
 function exposed(a: Point, b: Point, low: boolean) {
   if (!visible(a, b, 0, low ? 0.9 : 1.43)) return false;
   if (a.z > 22) return true;
@@ -167,8 +202,8 @@ export class WalkHome {
   }
   snapshot(g: Play): WalkSave {
     const data = { ...this.story };
-    if (g.stage !== 1) delete data.reply;
     if (g.stage === 3 && this.atTurnstiles(g)) data.atGate = true;
+    if (g.stage !== 1 && g.stage !== 2 && !data.atGate) delete data.reply;
     return data;
   }
   photo: Picture = "";
@@ -190,13 +225,14 @@ export class WalkHome {
     const { reply, signal, looked } = this.story;
     const teaReply = signal && reply === "signalTwo";
     const lockerReply = looked && (reply === "passSorry" || reply === "passBack");
-    if (p.stage !== 1 || !(teaReply || lockerReply)) delete this.story.reply;
+    const atGate = p.stage === 3 && p.pair && prior.atGate === true && this.atTurnstiles(p);
+    if ((p.stage !== 1 && p.stage !== 2 && !atGate) || !(teaReply || lockerReply)) delete this.story.reply;
     if (p.stage > 0 && p.pair) this.story.seen = true;
     if (p.stage === 1) this.lin.place({ x: 0.86, z: 24.92, yaw: -2.86 });
     if (p.stage === 2) this.lin.place({ x: 0.91, z: 53.72, yaw: -2.61 });
-    if (p.stage === 3 && p.pair && prior.atGate === true && this.atTurnstiles(p)) {
+    if (atGate) {
       this.lin.place({ ...pastGate, yaw: facing(pastGate, p) });
-      p.story.once("invite");
+      if (!this.story.reply) p.story.once("invite");
     } else if (p.stage >= 3) this.departed = true;
     if (this.story.seen) this.sheltered = 2.1;
   }
@@ -231,7 +267,7 @@ export class WalkHome {
   // short; after that only answer someone who turned back and waved too.
   stationReply(g: Play) {
     if (this.departed || this.boarded || g.z >= 72.9) return false;
-    if (this.photoReply) return true;
+    if (this.photoReply || this.story.reply) return true;
     if (!this.goodbye || g.story.eventFlags.has("otherWay")) return false;
     const waving = this.goodbye < 3.7;
     return (waving && dist(g, this.lin) < 5.6) || ((waving || this.responded) && this.facingLin(g));
@@ -337,8 +373,10 @@ export class WalkHome {
       c.bait = Math.max(c.bait, 2.95);
     }
   }
+  get canLower() { return this.cooldown <= 0; }
+  get covered() { return this.shield > 0.09; }
   hide(g: Play, lin = false) {
-    if (!lin && this.cooldown > 0) return;
+    if (!lin && !this.canLower) return;
     if (!g.story.umbrella) {
       g.story.umbrella = true;
       g.story.exchange = 0;
@@ -356,9 +394,9 @@ export class WalkHome {
   private shutter(g: Play) {
     // One introduction to the timing. A quiet meal earns a second assist
     // outdoors. Neither distraction nor taking the side path is obligatory.
-    if (this.shield <= 0.09 && !this.savedByLin && (g.stage === 0 || this.story.supper)) this.hide(g, true);
+    if (!this.covered && !this.savedByLin && (g.stage === 0 || this.story.supper)) this.hide(g, true);
     for (const c of this.cameras) if (c.watching) c.light = 0.67;
-    if (this.shield > 0.09) {
+    if (this.covered) {
       this.sheltered = g.stage ? 2.79 : 3.42;
       this.flash = 0.31;
       this.deflected++;
@@ -452,10 +490,17 @@ export class WalkHome {
     g.sound("gate", gate);
     g.save();
   }
+  private byGate(g: Play) {
+    // One step back to face the cameras should not pull Lin off the
+    // latch. Break off only when actually retreating down the street.
+    const i = g.stage;
+    const reach = i === 1 && this.finale ? 4.85 : 3.6;
+    return i < 2 && !gates[i].open && g.z < gates[i].z && dist(g, gates[i]) < reach &&
+      !inShop(g) && visible(g, shutter(i), 0, 1.28);
+  }
   private together(g: Play, dt: number) {
     const i = g.stage;
-    const near = dist(g, gates[i]) < 3.6 && g.z < gates[i].z && visible(g, shutter(i), 0, 1.28);
-    if (!near || gates[i].open) {
+    if (!this.byGate(g)) {
       this.opening = 0;
       this.finale = false;
       return;
@@ -487,12 +532,7 @@ export class WalkHome {
     if (this.crossing || (this.opening > 3.42 && this.focus === 0)) this.open(g, i);
   }
   private destination(g: Play): Point | undefined {
-    if (
-      g.stage < 2 &&
-      dist(g, gates[g.stage]) < 3.6 &&
-      !gates[g.stage].open &&
-      visible(g, shutter(g.stage), 0, 1.28)
-    ) return shutter(g.stage);
+    if (this.byGate(g)) return shutter(g.stage);
     if (
       g.stage === 0 &&
       g.z < 4.14 &&
@@ -640,8 +680,8 @@ export class WalkHome {
         visible(g, { x: 0, z: 44.8 }, 0, 1.5) &&
         s.once("street")
       ) this.line(g, "lanterns");
-      if (!this.story.supper && !s.line && !this.filming && !inShop(g) &&
-        g.z > 28.28 && g.z < 32.24 && g.x > -1.72 && g.x < 4.2 && Math.cos(g.yaw) > 0.59 && s.once("teaAway")) this.line(g, "teaAway");
+      if (!this.story.supper && !s.line && !s.phone && !this.story.reply && !this.lockers.engaged && !this.filming && !inShop(g) &&
+        g.z > 26.44 && g.z < 32.24 && g.x > -1.72 && g.x < 4.2 && Math.cos(g.yaw) > 0.59 && s.once("teaAway")) this.line(g, "teaAway");
       if (this.sitDown && dist(g, this.mealStart) > 0.085) this.stand(g);
       this.seated = clamp(this.seated + dt * (this.sitDown ? 1.28 : -2.91));
       if (this.dinner) {
@@ -653,8 +693,18 @@ export class WalkHome {
         }
       }
       this.together(g, dt);
-    } else if (g.stage === 2) {
-      if (!gates[2].open && g.z >= 55 && !s.line && s.once("other")) this.line(g, "yourSide");
+    } else if (g.stage === 2 || g.stage === 3) {
+      // A sprint through the awning can beat Lin's answer. Carry only the
+      // exchange the player started, never the street encounter itself.
+      if (g.stage === 3 && (this.boarded || g.z >= 72.9)) delete this.story.reply;
+      const { reply } = this.story;
+      if (reply && !s.line && !s.phone && s.time > 0.36) {
+        if (reply === "passSorry") s.say(g, reply);
+        else this.line(g, reply);
+      }
+    }
+    if (g.stage === 2) {
+      if (!this.story.reply && !gates[2].open && g.z >= 55 && !s.line && s.once("other")) this.line(g, "yourSide");
       if (this.pad < 0 && Math.abs(g.x) > 1.64 && g.z >= 55) this.pad = g.x > 0 ? 0 : 1;
       // If the player changes their mind, Lin takes the remaining pad.
       if (this.pad >= 0 && dist(plates[this.pad], g) < 1.6) this.pad = 1 - this.pad;
@@ -662,7 +712,7 @@ export class WalkHome {
     // Ask when both plates light. She can walk over while the phone comes
     // up. Leave an extra stride before putting it away if W is still down.
     if (this.framing && (s.phone || !this.atTurnstiles(g, 1.8))) this.framing = false;
-    if (!s.line && !s.phone && this.atTurnstiles(g) && s.once("invite")) this.line(g, "ourPicture");
+    if (!this.story.reply && !s.line && !s.phone && this.atTurnstiles(g) && s.once("invite")) this.line(g, "ourPicture");
     // The picture can fade while Lin is speaking. Neither loading a print
     // from an album nor crossing into the carriage starts a new exchange.
     if (g.stage === 3 && g.z >= 72.9) {
@@ -681,7 +731,7 @@ export class WalkHome {
       this.goodbye += dt;
       if (leaving) g.save();
       this.farewell = Math.max(0, this.farewell - dt);
-      if (!s.line && !s.phone && !this.photoReply && this.stationReply(g) && s.once("otherWay")) {
+      if (!s.line && !s.phone && !this.story.reply && !this.photoReply && this.stationReply(g) && s.once("otherWay")) {
         this.line(g, s.before.played ? "platformGoodbye" : "otherWay");
       }
       // Stay on the platform if the player lingers or walks alongside her.

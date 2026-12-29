@@ -116,7 +116,7 @@ function visitHUD(p: Play, hints: StreetHints, mark: Parameters<typeof extraHUD>
   // Let a held listen recognise the photograph before it is within reach.
   // The photo on the line stays private. The one on the easel came back.
   if (room === 1 && p.guided && !p.story.line && visit.facingPortrait(p, 4.6)) {
-    hints.help = "这张婚照……我明明看着它在药水里褪掉了。";
+    hints.help = "这张婚照……边上还没干。";
     return true;
   }
   if (p.echoes.open[room] || p.nearby) return false;

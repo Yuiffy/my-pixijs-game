@@ -3,20 +3,16 @@ import type { LineState } from "./dream";
 import { lines, type Phrase } from "./lines";
 import { dist, clamp, type Point } from "./plan";
 
-declare const speechBank:Record<Phrase, string>;
-declare const scoreBank:Record<string, string>;
+import { audioParts, RetiredPartError, type Clip } from "./audioParts";
+
+declare const speechBank:Record<Phrase, Clip>;
+declare const scoreBank:Record<string, Clip>;
 
 // Her first calls have no name in the subtitles. A voice left over from
 // the pier can still be playing when Lin comes into view.
 const beforeHerName = new Set<Phrase>(["chase", "running", "stop", "meet"]);
 export const linSpeaking = (id: Phrase) => !lines[id].message && (lines[id].speaker === "林雨" || beforeHerName.has(id));
 
-function decode(ctx:AudioContext, data:string) {
-  const string = atob(data);
-  const bytes = new Uint8Array(string.length);
-  for (let i = 0; i < bytes.length; i++)bytes[i] = string.charCodeAt(i);
-  return ctx.decodeAudioData(bytes.buffer);
-}
 function position(p:Play, q:Point) {
   return clamp(((q.z - p.z) * Math.sin(p.yaw) - (q.x - p.x) * Math.cos(p.yaw)) / (dist(p, q) + 0.3), -0.86, 0.86);
 }
@@ -29,36 +25,58 @@ function fade(ctx:AudioContext, node:AudioBufferSourceNode, volume:GainNode, sec
 /** An off-line voice library. The clock determines what portion of a line
  * to resume if the user has paused, switched windows or changed outputs. */
 export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, away = () => document.hidden) {
+  const parts = audioParts();
+  let silent = false;
+  let opening = false;
+  let awaiting = "";
+  let until = 0;
   const decoded = new Map<string, AudioBuffer>();
   const requested = new Set<string>();
   const recent = new Set<string>();
+  const scores = new Set<string>();
+  const looping = new Set<string>();
+  function remember(keys: Set<string>, key: string, limit: number) {
+    keys.add(key);
+    if (keys.size <= limit) return;
+    // Protect the score and the room ambience even if the player spends
+    // several chapters in a single weather loop.
+    for (const previous of keys) {
+      if (looping.has(previous)) continue;
+      keys.delete(previous);
+      decoded.delete(previous);
+      requested.delete(previous);
+      break;
+    }
+  }
   let failures = 0;
-  let pending = 0;
+  const pending = new Set<string>();
   let generation = 0;
   const load = (key:string) => {
     if (recent.delete(key)) recent.add(key);
+    if (scores.delete(key)) scores.add(key);
     if (!requested.has(key)) {
-      requested.add(key);
       const data = speechBank[key as Phrase] || scoreBank[key];
+      if (Array.isArray(data) && (silent || parts.blocked(data))) return undefined;
+      requested.add(key);
       if (!data) { failures++; return undefined }
-      pending++;
+      pending.add(key);
       const batch = generation;
-      decode(ctx, data).then(buffer => {
+      parts.decode(ctx, data).then(buffer => {
         if (batch !== generation) return;
         decoded.set(key, buffer);
-        // Sources keep their own AudioBuffer while playing. The cache
-        // only holds recent speech, even after a long series of retries.
-        if (speechBank[key as Phrase]) {
-          recent.add(key);
-          if (recent.size > 36) {
-            const oldest = recent.values().next().value!;
-            recent.delete(oldest);
-            decoded.delete(oldest);
-            requested.delete(oldest);
-          }
-        }
-      }).catch(() => { failures++; }).finally(() => {
-        if (batch === generation) pending--;
+        // Two live loops plus the next transition. Old music stays
+        // compressed until that chapter is visited again.
+        if (speechBank[key as Phrase]) remember(recent, key, 36);
+        else remember(scores, key, 4);
+      }).catch(error => {
+        if (batch !== generation) return;
+        failures++;
+        // Retry a transient transport failure after the shared cooldown.
+        // A genuinely corrupt MP3 is never decoded again every frame.
+        if (parts.blocked(data) || error instanceof RetiredPartError) requested.delete(key);
+        if (awaiting === key) awaiting = "";
+      }).finally(() => {
+        if (batch === generation) pending.delete(key);
       });
     }
     return decoded.get(key);
@@ -67,18 +85,23 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
   // priority over prefetching. In particular, don't queue 171 simultaneous
   // MP3 decodes when someone opens the game alongside a live broadcast.
   const near: Record<string, Phrase[]> = {
-    feast: ["dinner", "uncle", "toast", "dad", "aunt", "cousin", "seat", "hurry", "washFace", "firstOmen"],
-    second: ["second", "one", "home", "wholeYear", "benchPhone"],
-    date0: ["one", "wholeYear", "benchPhone", "benchDeal", "benchFace", "benchDone", "benchDown", "benchFine", "benchShiver", "firstRumor", "firstOther", "hiss"],
+    room: ["landlord", "washFace", "dinner"],
+    feast: ["dinner", "uncle", "toast", "dad", "aunt", "cousin", "seat", "seatHome", "hurry", "second"],
+    second: ["home", "one", "firstOmen", "wholeYear"],
+    date0: ["wholeYear", "one", "benchPhone", "benchDeal", "benchFace", "benchDone", "benchDown", "benchFine", "benchShiver", "firstRumor", "firstOther", "hiss"],
     date1: ["two", "reelHello", "reelHere", "reelLaugh", "reelAsk", "reelNo", "reelQuiet", "secondRumor"],
     date2: ["three", "flowerHi", "flowerAsk", "flowerPrivate", "flowerNo", "flowerFine", "flowerLeft", "thirdRumor"],
-    shift0: ["deskBoss", "deskAfter", "deskPaper", "deskTake", "deskKeep"],
+    shift0: ["deskBoss", "deskAfter", "deskPaper", "freeFilm", "deskTake", "deskKeep", "keepFilm"],
     shift1: ["saleMom", "saleDad", "loanWarning", "saleTake", "saleKeep"],
-    shift2: ["hallAunt", "hallPaper", "hallPlea", "hallTake", "hallKeep", "forkMom", "lastFerry"],
+    shift2: ["hallAunt", "hallPaper", "hallPlea", "hallTake", "hallKeep", "forkMom", "lastFerry", "missFilm"],
     pier: ["shoreLine", "shoreOpen", "shoreWatch", "shoreAnswer", "shoreBench", "shoreLight"],
     last: ["lastFree", "chase", "stop", "running", "meet", "take", "both", "share", "shoreSoup", "seeYou", "gateBoundary", "gateReply", "myReply"],
-    city: ["lobby", "bulb", "yourSide", "holdDoor", "twin", "floor", "safeNow", "noOnion", "teaTwice", "teaTwo", "teaLaugh", "teaAway", "teaSend", "ourPicture", "station", "signalRide", "platformQuiet", "msg", "laterText", "quiet", "nextMorning"],
-    wedding: ["yrDoorFrame", "yrBoots", "yrHotSoup", "yrRaiseCup", "yrPickFish", "yrOfferHelp", "yrPinned", "yrSavedBoots"],
+    city: ["lobby", "bulb", "yourSide", "holdDoor", "twin", "floor", "safeNow", "waitLift"],
+    street: ["already", "passBack", "passLook", "noOnion", "teaTwice", "teaTwo", "teaLaugh", "teaAway", "teaSend", "ourPicture"],
+    platform: ["station", "signalRide", "platformQuiet", "platformGoodbye", "msg", "laterText", "quiet", "nextMorning"],
+    late: ["stationDad", "overtime", "savings", "lanterns", "nursery", "height"],
+    wedding: ["seatAgain", "yrDoorFrame", "yrBoots", "yrHotSoup", "yrRaiseCup", "yrPickFish", "yrOfferHelp", "yrPinned", "yrSavedBoots"],
+    house: ["dinner", "height", "stitch", "tickets"],
     studio: ["studioStart", "studioMum", "studioSit", "studioCrowd", "studioFear", "studioUndo", "studioReady", "studioBye", "studioLast"],
     coffee: ["coffeeGlass", "coffeeSign", "coffeeThird", "coffeeFound", "coffeeCareful", "coffeeBun", "coffeeHalf", "coffeeOutside", "coffeeHush", "coffeeNext", "coffeeDate"],
   };
@@ -99,28 +122,82 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
       titleTimer = undefined;
       if (p.mode !== "menu") return;
       generation++;
-      pending = 0;
+      parts.release();
+      pending.clear();
+      awaiting = "";
       decoded.clear();
       requested.clear();
       recent.clear();
+      scores.clear();
+      looping.clear();
       location = "";
       cursor = 0;
     }, 25000);
   }
+  function scene() {
+    const s = p.story;
+    if (p.coffee !== null) return "coffee";
+    if (p.studio !== null) return "studio";
+    if (p.lab && !p.lab.leaving && p.lab.near(p) !== "door") return "";
+    if (s.city) return ["city", "street", "platform", "late", "late", "late", "wedding", "house"][p.stage];
+    if (s.last) return "last";
+    if (s.wharf.active) return "pier";
+    if (s.hours.inside) return `shift${s.round}`;
+    if (s.indoors) return s.second ? "second" : p.z < 17 ? "room" : "feast";
+    return `date${s.round}`;
+  }
   function prepare() {
-    if (pending >= 2) return;
-    if (p.years) {
-      const next = p.years.nextVoice;
+    const place = scene();
+    if (place !== location) {
+      location = place;
+      cursor = place === "date0" && p.story.before.pending ? 2 : 0;
+    }
+    const keys = near[place];
+    // At dawn all three dinners are behind us. A restored save can be
+    // halfway through a particular conversation, far from the house intro.
+    const dialogue = p.years ?? (!p.extra && p.echoes.meal.reconciled ? p.echoes.meal : null);
+    // Only a cold web start has to wait for the first line. Work on
+    // graphics in parallel. Mid-scene delays can never freeze movement.
+    if (opening) {
+      opening = false;
+      const reply = p.together && !p.extra ? p.walk.story.reply : undefined;
+      const first = dialogue ? p.story.line?.id ?? dialogue.nextVoice : p.story.openingVoice ?? reply ?? keys?.[0];
+      if (first && Array.isArray(speechBank[first]) && !decoded.has(first)) {
+        load(first);
+        if (pending.has(first)) {
+          awaiting = first;
+          until = performance.now() + 1600;
+        }
+      }
+    }
+    if (pending.size >= 2) return;
+    if (dialogue) {
+      const next = dialogue.nextVoice;
       if (next && !requested.has(next)) load(next);
       return;
     }
-    const s = p.story;
-    const place = p.coffee !== null ? "coffee" : p.studio !== null ? "studio" :
-      s.city ? p.stage >= 6 ? "wedding" : "city" : s.last ? "last" : s.wharf.active ? "pier" :
-        s.hours.inside ? `shift${s.round}` : s.indoors ? s.chapter : `date${s.round}`;
-    if (place !== location) { location = place; cursor = 0; }
-    const keys = near[place];
-    if (cursor < keys.length) load(keys[cursor++]);
+    if ((place === "platform" || (place === "late" && p.together)) && p.walk.story.reply === "passSorry" && !requested.has("passBack")) {
+      load("passBack");
+    }
+    if (!keys) return;
+    if (cursor < keys.length) {
+      load(keys[cursor++]);
+      return;
+    }
+    // Only the next musical transition. Later chapters remain untouched.
+    if (place === "feast") {
+      if (!requested.has("feastScore")) load("feastScore");
+      else if (!requested.has("voicesBed")) load("voicesBed");
+    } else if (place === "last" || place.startsWith("date")) {
+      if (!requested.has("pursuitScore")) load("pursuitScore");
+    }
+  }
+  function waiting() {
+    if (!awaiting || silent || decoded.has(awaiting) || performance.now() >= until) {
+      awaiting = "";
+      return false;
+    }
+    return true;
   }
   // Muting or pausing creates a new source at the current word. Keep the
   // whisper's delay line on the scene, not on each short-lived source.
@@ -209,6 +286,7 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
           const chase = key === "pursuitScore" || current === "pursuitScore";
           fade(ctx, player, volume, reset ? 0.08 : chase ? 0.29 : 1.7);
         }
+        looping.delete(current);
         player = null;
         current = "";
         if (!key) return;
@@ -218,6 +296,7 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
         player.buffer = data;
         player.loop = true;
         current = key;
+        looping.add(key);
         volume = ctx.createGain();
         volume.gain.value = 0;
         filter = ctx.createBiquadFilter();
@@ -259,6 +338,8 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
     }
   }
   const update = (muted:boolean) => {
+    silent = muted;
+    if (silent) { opening = false; awaiting = ""; }
     const s = p.story;
     if (p.mode === "menu") atTitle();
     else leaveTitle();
@@ -341,7 +422,7 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
     }
     const dinner = s.indoors && !s.second && p.z > 28;
     const through = clamp((p.z - 46) / 5);
-    const threatening = s.city && p.hunter.state === "pursue" && p.region === p.hunter.zone;
+    const threatening = s.city && p.hunter.state === "pursue" && p.hunter.present(p.region);
     const train = p.region === 3;
     const ending = p.echoes.meal.reconciled;
     const walking = p.together && p.stage < 2 && p.walk.story.seen && !p.walk.tint;
@@ -397,17 +478,20 @@ s.indoors ? 1600 : 9700,
 );
     // Queue future music only once the tracks already audible have had
     // priority. Returning to Lin after the chase never needs the chase mix.
-    if (muted || pending >= 2) return;
+    if (muted || pending.size >= 2) return;
     if (!s.city && !s.indoors && !s.chase && !s.kind) load("pursuitScore");
     if (s.indoors && p.z > 20 && !s.second) load("feastScore");
-    if (s.last && pending < 2) load("umbrellaScore");
+    if (s.last && pending.size < 2) load("umbrellaScore");
   };
   return {
     update,
+    waiting,
     // Keep the decoded recordings, but stop the old players and release
     // the old room. Even a repeat of the same chapter starts a fresh score.
-    resetScene(output: GainNode, echo: GainNode) {
+    resetScene(output: GainNode, echo: GainNode, coldStart = false) {
       leaveTitle();
+      opening = coldStart || p.mode === "menu";
+      awaiting = "";
       line(null);
       releaseWhisper();
       song("", 0, 0, 1, true);
@@ -418,14 +502,19 @@ s.indoors ? 1600 : 9700,
       heat = 0;
       if (!away()) setPaused(false);
     },
-    snapshot: () => ({ key: track,
-level: heat,
-decoded: decoded.size,
-requested: requested.size,
-failures,
+    snapshot: () => ({
+      network: parts.stats(),
+      key: track,
+      level: heat,
+      decoded: decoded.size,
+      requested: requested.size,
+      failures,
       voiceCount: recent.size,
-      pending,
-paused: pause,
-state: ctx.state }),
+      scoreCount: scores.size,
+      bufferBytes: Array.from(decoded.values()).reduce((n, b) => n + (b.length * b.numberOfChannels * 4 || 0), 0),
+      pending: pending.size,
+      paused: pause,
+      state: ctx.state,
+    }),
   };
 }

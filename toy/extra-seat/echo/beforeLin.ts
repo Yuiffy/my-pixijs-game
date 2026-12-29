@@ -255,7 +255,7 @@ export class BeforeLin {
       (pt) => pt.depth > 0.1 && Math.abs(pt.x) < width - 0.016 && Math.abs(pt.y) < height - 0.016,
     );
     const tooFar = dist(g, t) > 2.5;
-    const ok = !seen && inside && !tooFar && g.eye > 1.35;
+    const ok = this.lens > 0.55 && !seen && inside && !tooFar && g.eye > 1.35;
     const dot = point(t.x, 0.924, t.z);
     const leftRight = Math.sin(facing(g, t) - f);
     const guide =
@@ -264,7 +264,7 @@ export class BeforeLin {
         : tooFar
           ? "再靠近圆桌一点"
           : seen
-            ? "镜头低些，别拍到她"
+            ? "镜头低些，别拍到脸"
             : dot.depth <= 0.15 || Math.abs(dot.x) > 0.27
               ? leftRight > 0
                 ? "镜头往左"
@@ -274,7 +274,7 @@ export class BeforeLin {
                 : dot.y < -0.04
                   ? "镜头抬高一点"
                   : "退半步，让两杯都入镜";
-    return { ok, seen, guide: ok ? "两杯都在，没拍到人" : guide, cups };
+    return { ok, seen, guide: this.lens <= 0.55 ? "" : ok ? "两杯都在，没露脸" : guide, cups };
   }
   // Tab puts the device away. Only an explicit answer or walking away
   // should decide how the encounter ended.
@@ -313,7 +313,7 @@ export class BeforeLin {
   primary(g: Play) {
     if (this.phase === "lens") {
       const frame = this.frame(g);
-      if (frame.ok && this.lens > 0.55) {
+      if (frame.ok) {
         this.flash = 0.31;
         this.justShot = true;
         g.sound("shutter");

@@ -3,6 +3,7 @@ import { clamp, dist, visible } from "./plan";
 import {
   reunionActions as at,
   reunionDoors,
+  room206,
   type ReunionState,
 } from "./reunionPlan";
 import { facing, ramp } from "./walker";
@@ -17,6 +18,7 @@ const labels: Record<RoomAction, string> = {
 const targets = Object.keys(at) as RoomAction[];
 
 export class HomeLife implements ReunionState {
+  doorVoice = 0;
   sink = 0;
   washer = 0;
   umbrella = false;
@@ -98,6 +100,12 @@ export class HomeLife implements ReunionState {
   }
   tick(g: Play, dt: number) {
     const s = g.story;
+    if (this.doorVoice > 0) {
+      this.doorVoice += dt;
+      if (this.doorVoice >= 3.83 && this.doorVoice - dt < 3.83 && dist(g, room206) < 5.3) {
+        g.sound("softStep", room206);
+      }
+    }
     this.pickup = Math.max(0, this.pickup - dt);
     if (this.washer > 0) {
       const previous = this.washer;

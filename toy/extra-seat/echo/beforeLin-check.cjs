@@ -69,6 +69,7 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     if (round === 2) await checkKeys(page, "#date-motion", ["左键", "E"], false, true);
     await shot(`returnToSeat${round}`);
   };
+  if (round === 0 && process.env.CLOSE_CUPS) await go(221.25, 11);
   await toward(pos.x, pos.z, round === 0 ? -0.13 : -0.208);
   assert.equal(s.appointment.phase, "hello");
   await step(500);
@@ -118,6 +119,8 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     } else await press("e");
   }
   if (!leaveEarly && round === 0) {
+    assert(!(await appointment()).lens.ok);
+    assert(!(await page.locator("#two-cups").getAttribute("class") || "").includes("clear"));
     await step(495);
     const frame = await appointment();
     assert.equal(frame.phase, "lens");
@@ -144,7 +147,7 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       assert.equal((await appointment()).result, "declined");
       assert(!(await appointment()).thirdCup);
     } else {
-      await toward(222.15, 11, -0.421);
+      await toward(222.15, 11, process.env.CLOSE_CUPS ? -0.75 : -0.421);
       await step(393);
       await shot("twoCups");
       const both = await appointment();
@@ -199,9 +202,10 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       assert.equal((await state()).player.x, from.x);
       assert.equal((await state()).player.z, from.z);
       await press("e");
-      await page.evaluate(() => {
-        for (let n = 0; n < 12; n++) window.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
-      });
+      await page.evaluate((mode) => {
+        const deltaY = [100, 3, 1][mode];
+        for (let n = 0; n < 12; n++) window.dispatchEvent(new WheelEvent("wheel", { deltaMode: mode, deltaY }));
+      }, Number(process.env.TICKET_UNIT || 0));
       await step(540);
     } else {
       await page.keyboard.down("d");

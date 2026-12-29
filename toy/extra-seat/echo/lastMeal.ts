@@ -96,6 +96,11 @@ export class LastMeal {
   private delivered = 0;
   private speaking = false;
   private spokeToMom = false;
+  // Share the same cursor with the cold-start audio loader. If a phrase
+  // is already playing, the next request is for the following line.
+  get nextVoice() {
+    return this.script[this.delivered + Number(this.speaking)];
+  }
   get talking() {
     return this.delivered < this.script.length;
   }

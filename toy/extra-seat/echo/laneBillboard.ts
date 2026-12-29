@@ -5,7 +5,7 @@ import { curb } from "./lanePlan";
 import type { LaneBatch } from "./laneBatch";
 
 function directions(front: boolean, pair = false) {
-  return paint(512, 672, (c, w, h) => {
+  const map = paint(512, 672, (c, w, h) => {
     const fill = (name: string, y: number, size: number, ink: string) => {
       c.fillStyle = ink;
       c.font = `bold ${size}px Microsoft YaHei`;
@@ -36,6 +36,10 @@ function directions(front: boolean, pair = false) {
       c.fillText("周宁  ·  林雨", 256, 148);
       const photo = document.getElementById("wedding") as HTMLImageElement;
       if (photo.naturalWidth) c.drawImage(photo, 35, 183, 442, 295);
+      else photo.addEventListener("load", () => {
+        c.drawImage(photo, 35, 183, 442, 295);
+        map.needsUpdate = true;
+      }, { once: true });
       c.strokeRect(33, 181, 446, 299);
       fill("明 年 今 日　 敬 备 喜 宴", 555, 30, "#ffe5b0");
       fill("春茗阁　 /　 恭候您和家人光临", 614, 22, "#deae79");
@@ -67,6 +71,7 @@ function directions(front: boolean, pair = false) {
       c.fillText(["肠粉店", "洗衣房", "云吞面"][i], x, 593);
     });
   });
+  return map;
 }
 
 function propertyAd() {

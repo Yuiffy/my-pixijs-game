@@ -1,10 +1,12 @@
 import * as T from "three";
+import { streamedPicture } from "./streamedPicture";
 import { paint, pi, plane, scene } from "./art";
 import { clamp, block } from "./plan";
 import { easel } from "./insideVisit";
 import { base } from "./insideCraft";
 import { contact } from "./insideShade";
 import { furnishing } from "./reunionFurniture";
+import { counterfoil } from "./dateTicketsPaper";
 import { prop } from "./dawnHands";
 import type { Play } from "./play";
 
@@ -85,11 +87,26 @@ export function guestPortrait() {
   rim.cuboid(0, 0, 0, 0.999, 0.844, 0.064, 0x74201a);
   stand.add(prop(body));
   frame.add(prop(rim));
-  const wedding = new T.Texture(document.getElementById("wedding") as HTMLImageElement);
+  const picture = document.getElementById("wedding") as HTMLImageElement;
+  const wedding = picture.complete && picture.naturalWidth ? new T.Texture(picture) : streamedPicture(picture.src);
   wedding.colorSpace = T.SRGBColorSpace;
-  wedding.needsUpdate = true;
+  if (wedding.image) wedding.needsUpdate = true;
   const photo = new T.MeshBasicMaterial({ map: wedding, color: 0xffd6a4 });
   plane(photo, 0, 0.078, 0.036, 0.952, 0.634, 0, 0, 0, frame);
+  // A thin reflection crosses the emulsion, without lighting the room or
+  // exposing the photograph the player left upstairs.
+  const streak = paint(128, 64, (c, w, h) => {
+    const band = c.createLinearGradient(0, 0, w, h * 0.57);
+    band.addColorStop(0.29, "#ffd7a000");
+    band.addColorStop(0.46, "#ffddac61");
+    band.addColorStop(0.49, "#fffae0dc");
+    band.addColorStop(0.53, "#ffeac279");
+    band.addColorStop(0.64, "#ffdfbc00");
+    c.fillStyle = band;
+    c.fillRect(0, 0, w, h);
+  });
+  const sheen = new T.MeshBasicMaterial({ map: streak, transparent: true, depthWrite: false });
+  const reflection = plane(sheen, 0, 0.078, 0.038, 0.952, 0.634, 0, 0, 0, frame);
   const title = paint(710, 104, (c, w, h) => {
     c.fillStyle = "#862019";
     c.fillRect(0, 0, w, h);
@@ -99,12 +116,22 @@ export function guestPortrait() {
     c.fillText("周府喜宴　·　恭候光临", w / 2, 72);
   });
   plane(new T.MeshBasicMaterial({ map: title }), 0, -0.327, 0.035, 0.951, 0.141, 0, 0, 0, frame);
+  const stub = new T.MeshBasicMaterial({ map: paint(300, 130, counterfoil), alphaTest: 0.46 });
+  const ticket = plane(stub, -0.364, -0.183, 0.04, 0.215, 0.093, 0, -0.105, 0, frame);
   const roster = plane(new T.MeshBasicMaterial({ map: reply() }), 0, 0, -0.036, 0.957, 0.779, pi, pi, 0, frame);
   return (p: Play) => {
     const { visit } = p.side;
     const turned = visit.excused;
     const t = clamp(1 - visit.turning);
     frame.rotation.x = turned ? pi * t * t * (3 - 2 * t) : 0;
+    const { glint } = visit;
+    reflection.visible = glint > 0;
+    sheen.opacity = glint;
+    streak.offset.x = visit.paperEcho - 0.92;
+    frame.rotation.x -= glint * 0.043;
+    // It is a real piece of paper. Picking up a cup or stepping out of
+    // range should not make it blink on and off.
+    ticket.visible = p.keptPrint && (turned || (!visit.covers(1, 1) && !p.echoes.open[1]));
     roster.visible = turned;
   };
 }

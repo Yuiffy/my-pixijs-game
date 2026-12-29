@@ -9,6 +9,7 @@ import { station } from "./station";
 import { street } from "./street";
 import { actors } from "./actors";
 import { dawn } from "./dawn";
+import { prepareAlbum } from "./stationPrint";
 import { interiors, salesFloor } from "./interior";
 import { mechanisms } from "./mechanisms";
 import { weddingGuests } from "./guests";
@@ -31,6 +32,7 @@ type Part = "start" | "late" | "earlier" | "extension";
 // Rendered geometry and dynamic collision shapes are installed together once,
 // even if the player switches to a checkpoint partway through a transition.
 function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer, late: boolean, group: T.Group): Work {
+  if (which === 0) prepareAlbum();
   if (which !== 2) { surfaces(); yield 0.02; }
   if (which === 1) {
     const rental = yield* stagedReunion();
@@ -52,7 +54,7 @@ function* assemble(which: District, camera: T.Camera, renderer:T.WebGLRenderer, 
   if (which === 2) {
     const terrace = yield* stagedDates(camera, renderer);
     yield 0.55;
-    const cast = yield* meetings();
+    const cast = yield* meetings(camera);
     const coffee = thirdCup();
     const lastView = hoursFilm();
     yield 0.9;

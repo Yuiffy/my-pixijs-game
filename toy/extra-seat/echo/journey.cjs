@@ -135,8 +135,30 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       [side, 16.1],
       [side, 24.9],
       [100, 24.9],
-      [100, 42.3],
     ]);
+    if (process.env.DOOR_206) {
+      if (second && !(await story()).homeLife.doorVoice) {
+        await followUntil(async () => !(await story()).homeLife.doorVoice, 202, 60);
+      }
+      await go(99.84, 26.71);
+      await toward(101.29, 28.052, -0.526);
+      await shot(second ? "twoShadows" : "empty206");
+      const age = (await story()).homeLife.doorVoice;
+      assert.equal(age > 0, second);
+      if (second) {
+        assert.equal((await story()).phrase, "firstOmen");
+        await press("r");
+        assert.equal((await story()).phrase, "firstOmen");
+        await step(4030 - (await story()).homeLife.doorVoice * 1000);
+        await shot("oneShadow");
+        await step(991);
+        await shot("gone206");
+        assert.equal((await story()).phrase, null);
+        await go(100, 24.9);
+        assert((await story()).homeLife.doorVoice > 4.8);
+      }
+    }
+    await go(100, 42.3, "Shift");
     if (!second) await shot("hallway");
     await go(100, 44.7);
     await door();
@@ -162,6 +184,8 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await step(4380);
       assert((await story()).homeLife.seated === 1);
       assert.equal((await story()).phrase, "seatHome");
+      await press("r");
+      assert.equal((await story()).phrase, "seatHome");
       await shot("seated");
       await go(100, 53.67);
       assert((await story()).homeLife.seated < 0.1);
@@ -178,6 +202,10 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     await shot("uncle");
     await go(95, 54.43);
     assert.equal((await story()).phrase, "seat", "The toast gets a reply after the previous speaker finishes");
+    await press("Tab");
+    await press("r");
+    assert.equal((await story()).phrase, "seat");
+    await press("Tab");
     await shot("titleToast");
     await go(95, 58);
     await toward(100, 58, -0.24);
@@ -258,6 +286,13 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       assert.equal(facing.yaw, view.yaw);
       assert.equal(facing.pitch, view.pitch);
     }
+    if (process.env.CLOSE_CUPS && atTable) {
+      assert.equal(await page.locator(".mark:visible", { hasText: "脚步" }).count(), 1);
+      await shot("liftEyes");
+      await look(facing.yaw, -0.09);
+      await step(42);
+      assert.equal(await page.locator(".mark:visible", { hasText: "脚步" }).count(), 0);
+    }
     await shot(`alarm${round}`);
   }
   await shot("title");
@@ -283,6 +318,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     await start();
     await home(false);
     await home(true);
+    if (process.env.HOME_ONLY) return;
   }
   async function dateAndChase(i) {
     assert.equal((await story()).round, i);
@@ -305,6 +341,20 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await step(2700);
       assert.equal((await story()).retry, 1);
       await approach(0);
+      if (process.env.WATCH_COIN) {
+        await look(0, -0.143);
+        await press("Space");
+        const lead = async () => (await story()).pursuers[0];
+        await followUntil(async () => (await lead()).listening < 0.75, 113, 18);
+        await shot("heardCoin");
+        await followUntil(async () => (await lead()).stoop < 0.88, 79, 44);
+        const q = await lead();
+        await toward(q.x, q.z, -0.114);
+        await shot("overCoin");
+        await followUntil(async () => (await lead()).listening > 0.05, 110, 32);
+        await shot("raisedHead");
+        if (process.env.COIN_ONLY) return;
+      }
     }
     if (i === 2) {
       if (process.env.REPEAT) {
@@ -386,6 +436,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     await step(1060);
     await chapter(i === 2 ? "last" : "date");
   }
+  if (process.env.WATCH_COIN && process.env.COIN_ONLY) { await dateAndChase(0); return; }
   await serial([0, 1, 2], dateAndChase);
   if (process.env.CHECK_RETURN && process.env.RECOVER) {
     const from = (await story()).round;

@@ -4,7 +4,7 @@ import { furnishing } from "./reunionFurniture";
 import { ownResources } from "./firstFrame";
 import { prop } from "./dawnHands";
 import { penumbra } from "./dawnLight";
-import { cropRiver, labTexture, negative } from "./filmPaper";
+import { cropRiver, negative } from "./filmPaper";
 import { familyPage } from "./insideCrayon";
 import { pictureAtHome } from "./weddingKin";
 import type { Play } from "./play";
@@ -148,7 +148,7 @@ export function printOnSill(root: T.Group, index: number, photo: T.MeshBasicMate
     imprint.visible = p.keptPrint;
     const water = !album.photo && p.keptPrint;
     if (water && !river) {
-      river = plane(new T.MeshBasicMaterial({ map: labTexture(negative(p)) }), 0, 0.016, -0.007, 0.386, 0.257, pi, 0, 0, frame);
+      river = plane(new T.MeshBasicMaterial({ map: negative(p) }), 0, 0.016, -0.007, 0.386, 0.257, pi, 0, 0, frame);
       cropRiver(river.geometry);
     }
     if (river) river.visible = water;

@@ -216,14 +216,17 @@ export function flightView() {
         shade.position.z =
           q.z + Math.sin(gate.bang * 37) * 0.075 * Math.exp(-gate.bang * 5);
       }
-      const hue = gate.armed || f > 0.06 ? 0xff694b : 0x70ffb5;
+      // An armed gate is still a way out. The relay changes first. Only
+      // interrupt the green path once the player has crossed the sensor.
+      const blocked = q.box.h > 0;
+      const hue = blocked ? 0xff694b : gate.armed ? 0xffb351 : 0x70ffb5;
       beam.material.color.setHex(hue);
       beam.material.opacity = live
         ? 0.46 + 0.15 * Math.sin(p.clock * 8)
         : 0.217;
       halo.color.setHex(live ? hue : 0xadd0b1);
       if (live) track.forEach((m, j) => {
-          (m.material as T.MeshBasicMaterial).color.setHex(hue);
+          (m.material as T.MeshBasicMaterial).color.setHex(blocked ? 0xff694b : 0x70ffb5);
           m.material.opacity =
             0.43 + 0.53 * (0.5 + 0.5 * Math.cos(7.996 * p.clock - 1.27 * j));
         });
@@ -251,7 +254,7 @@ export function flightView() {
     }
     const { from, dropped, along, grip } = f;
     const t = s.chaseTime;
-    const flight = Math.sqrt((2 * (from.y - 0.091)) / 9.8);
+    const flight = f.landingTime;
     const air = clamp(t / flight);
     const since = Math.max(0, t - flight);
     const bounce =

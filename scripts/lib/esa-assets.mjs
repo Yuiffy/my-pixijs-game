@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
+
+// Node ESM requires explicit extensions for relative imports.
+// eslint-disable-next-line import/extensions
+import { splitEcho } from './echo-assets.mjs';
+// eslint-disable-next-line import/extensions
+import { checkEntry, writeAtomic } from './echo-output.cjs';
 
 const MiB = 1024 * 1024;
 // https://help.aliyun.com/zh/edge-security-acceleration/esa/user-guide/what-is-functions-and-pages/
@@ -86,8 +92,7 @@ function splitUrls(html, emit) {
   });
 }
 
-function splitGame(dir, file, transform) {
-  const html = readFileSync(file, 'utf8');
+function splitGame(dir, file, transform, html = readFileSync(file, 'utf8')) {
   const assets = new Set();
   const result = transform(html, (bytes, extension) => {
     const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 24);
@@ -103,6 +108,59 @@ function splitGame(dir, file, transform) {
   if (!assets.size) return;
   writeFileSync(file, result);
   console.log(`[ESA] ${file}: ${size(Buffer.byteLength(html))} → ${size(Buffer.byteLength(result))} + ${assets.size} assets`);
+}
+
+const echoPart = /\.\/esa-assets\/([a-f0-9]{24}\.(?:bin|mp3|webp|png|jpg|css|js))(?=")/g;
+const echoNames = html => new Set(Array.from(html.matchAll(echoPart), match => match[1]));
+const digest = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 24);
+
+function checkEchoWeb(dir, html) {
+  const folder = join(dir, 'esa-assets');
+  const modern = html.includes('id="echo-code"') || html.includes('data-echo-web=')
+    || (existsSync(folder) && readdirSync(folder).some(name => /^[a-f0-9]{24}\.js$/.test(name)));
+  if (!modern) return;
+  const required = ['id="echo-skin"', 'id="echo-code"', 'const quickView=', 'const scans=', 'const speechBank=', 'const scoreBank='];
+  if (!required.every(token => html.includes(token)) || !/<\/script>\s*<\/body>(?:\s*<\/html>)?\s*$/.test(html)) {
+    throw new Error('Missing or incomplete Echo web entry');
+  }
+  const refs = echoNames(html);
+  if (!refs.size) throw new Error('Missing Echo asset references');
+  for (const name of refs) {
+    const path = join(dir, 'esa-assets', name);
+    if (!existsSync(path) || !name.startsWith(`${digest(readFileSync(path))}.`)) {
+      throw new Error(`Missing or invalid Echo asset: ${name}`);
+    }
+  }
+}
+
+// Only replace the active entry after all referenced files are in place.
+// On an in-place rebuild, retire only our previous content-addressed files.
+export function echoPreview(dir, html) {
+  const pending = new Map();
+  const result = splitEcho(html, (bytes, extension) => {
+    const name = `${digest(bytes)}.${extension}`;
+    pending.set(name, bytes);
+    return `./esa-assets/${name}`;
+  });
+  if (!result) throw new Error('Expected Echo v4 media');
+  const file = join(dir, 'play.html');
+  const old = checkEntry(file, 'web', html.includes('data-preview="rain"'), html);
+  const previous = old.includes('id="echo-code"') ? echoNames(old) : new Set();
+  const target = join(dir, 'esa-assets');
+  mkdirSync(target, { recursive: true });
+  if (lstatSync(target).isSymbolicLink()) throw new Error('Unexpected Echo asset directory link');
+  for (const [name, bytes] of pending) {
+    const path = join(target, name);
+    if (!existsSync(path) || !readFileSync(path).equals(bytes)) writeAtomic(path, bytes);
+  }
+  checkEchoWeb(dir, result);
+  if (old !== result) writeAtomic(file, result);
+  for (const name of previous) {
+    if (pending.has(name)) continue;
+    const path = join(target, name);
+    if (lstatSync(path, { throwIfNoEntry: false })?.isFile() && name.startsWith(`${digest(readFileSync(path))}.`)) unlinkSync(path);
+  }
+  console.log(`[Echo] ${file}: ${size(Buffer.byteLength(html))} → ${size(Buffer.byteLength(result))} + ${pending.size} assets`);
 }
 
 function* files(dir) {
@@ -137,7 +195,16 @@ export function prepareEsaExport(out) {
   for (const game of ['suirun', 'fanmine', 'extra-seat-echo', 'extra-seat']) {
     const dir = join(out, 'games', game);
     const file = join(dir, 'play.html');
-    if (statSync(file, { throwIfNoEntry: false })?.size >= 20 * MiB) {
+    const bytes = statSync(file, { throwIfNoEntry: false })?.size;
+    if (game === 'extra-seat-echo') {
+      if (!bytes && existsSync(join(dir, 'esa-assets'))) throw new Error('Missing or incomplete Echo web entry');
+      if (!bytes) continue;
+      const html = readFileSync(file, 'utf8');
+      if (html.includes('data-preview="rain"')) throw new Error('Cannot deploy the Echo chapter preview');
+      if (html.includes('<script data-echo="4">')) echoPreview(dir, html);
+      else if (bytes >= 20 * MiB) splitGame(dir, file, splitUrls, html);
+      else checkEchoWeb(dir, html);
+    } else if (bytes >= 20 * MiB) {
       splitGame(dir, file, game === 'suirun' ? packSheets : splitUrls);
     }
   }

@@ -7,7 +7,8 @@ import { ramp } from "./walker";
 import { coatSleeve, tappingFingers } from "./teaHands";
 import type { Play } from "./play";
 
-declare const scans: Record<string, string>;
+import { skylineTexture } from "./streamedPicture";
+
 const glaze = 0xfff6dc;
 const teal = 0x20565e;
 const ochre = 0xdba64d;
@@ -17,8 +18,7 @@ const done = (k: Furnishing) => new T.Mesh(k.finish(), surface);
 // Give a physical scale to the order slip and the two bowls. The room
 // outside the window is deliberately soft through the condensation.
 function windowPane(shop: T.Group) {
-  const glass = new T.TextureLoader().load(scans["rain-glass.webp"]);
-  glass.colorSpace = T.SRGBColorSpace;
+  const glass = skylineTexture("rain-glass.webp", "tea");
   glass.repeat.x = 0.61;
   glass.offset.x = 0.37;
   plane(

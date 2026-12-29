@@ -22,7 +22,8 @@ export function filmHUD(p: Play, lab: FilmLab) {
   let second: Hint = "";
   let line = "";
   if (lab.seated && lab.zoom > 0.87) {
-    if (lab.developed) cue = keyAction("捞起相纸", "左键", "E");
+    if (!lab.visiblePrint) line = "等底片浮出来。";
+    else if (lab.canLift) cue = keyAction("捞起相纸", "左键", "E");
     else if (!lab.ready) {
       const nudge = lab.edge > 0 ? "向左晃" : "向右晃";
       cue = lab.edge && (lab.spent > 1.21 || p.listening)
@@ -31,10 +32,14 @@ export function filmHUD(p: Play, lab: FilmLab) {
     }
     second = keyAction("放下", "Tab");
   }
-  if (place) cue = keyAction({ tray: "俯身看显影盘", clip: "夹上照片", door: "下楼" }[place], "左键", "E");
+  if (place === "clip" && !lab.visiblePrint) line = "等底片浮出来。";
+  else if (place) {
+    const door = lab.sheet === "held" ? "放下湿相纸，下楼" : "下楼";
+    cue = keyAction({ tray: "俯身看显影盘", clip: "夹上照片", door }[place], "左键", "E");
+  }
   if (lab.alarm > 0.18 && !lab.ready) line = "家人群　·　二姨　　洗十张啊，老家一桌发一张。";
   if (quiet) {
-    if (lab.sheet === "held" && lab.pickedUp > 0.46 && !place) line = "窗边还空了一个夹子。";
+    if (lab.needsClipHint && !place) line = "窗边还空了一个夹子。";
     if (lab.sheet === "hung" && lab.onLine > 1.63 && lab.onLine < 6.35) {
       line = p.walk.story.photo ? "底片留在这儿。只洗这一张。" : "我在这儿等过一趟船。";
     }

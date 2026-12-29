@@ -6,8 +6,9 @@ const { pathToFileURL } = require("node:url");
 const { silentBrowser, serial } = require("./browser-check.cjs");
 
 const movie = pathToFileURL(process.env.ECHO_CLIP || "tmp/echo-stream.mp4");
-const game = pathToFileURL(process.env.ECHO_FILE || "public/games/extra-seat-echo/play.html");
+const game = pathToFileURL(process.env.ECHO_FILE || "output/extra-seat/echo/play.html");
 const cap = process.env.ECHO_FPS === "30" ? 30 : 60;
+const trace = !!process.env.STREAM_TRACE;
 const entry = process.env.ECHO_ENTRY || "start-btn";
 const round = n => Math.round(n * 10) / 10;
 
@@ -23,23 +24,54 @@ async function monitor(context, index) {
     v.controls = false;
     v.currentTime = offset;
     await v.play();
-    let last = 0;
-    let gap = 0;
-    function frame(now) {
-      if (last) gap = Math.max(gap, now - last);
-      last = now;
+    // Browser callbacks can be delayed even when frames are submitted.
+    // Record presentation and playback counters independently, especially
+    // across scene loads, drawing buffer resizes and clip loops.
+    let previous;
+    let start = performance.now();
+    let peak = null;
+    let seeks = 0;
+    let buffering = 0;
+    v.addEventListener("seeking", () => { seeks++; });
+    v.addEventListener("waiting", () => { buffering++; });
+    function frame(now, info) {
+      const last = Math.max(start, previous?.now ?? start);
+      const { presentedFrames, presentationTime, expectedDisplayTime, mediaTime } = info;
+      if (now - last > (peak?.gap ?? 0)) {
+        peak = {
+          gap: Math.round(now - last),
+          at: Math.round(performance.timeOrigin + last),
+          submitted: previous ? presentedFrames - previous.presentedFrames : null,
+          presentationMs: previous ? Math.round(presentationTime - previous.presentationTime) : null,
+          playbackMs: previous ? Math.round((mediaTime - previous.mediaTime) * 1000) : null,
+          lateMs: Math.round(now - expectedDisplayTime),
+          ready: v.readyState,
+        };
+      }
+      previous = { now, presentedFrames, presentationTime, mediaTime };
       v.requestVideoFrameCallback(frame);
     }
     v.requestVideoFrameCallback(frame);
     return () => {
       const { droppedVideoFrames, totalVideoFrames } = v.getVideoPlaybackQuality();
+      const now = performance.now();
+      const last = Math.max(start, previous?.now ?? start);
+      if (now - last > (peak?.gap ?? 0)) {
+        peak = { gap: Math.round(now - last), at: Math.round(performance.timeOrigin + last), pending: true };
+      }
       const sample = {
         lost: droppedVideoFrames,
         total: totalVideoFrames,
-        wait: Math.max(gap, last ? performance.now() - last : 0),
+        wait: peak?.gap ?? 0,
         seen: !document.hidden && !v.paused,
+        peak,
+        seeks,
+        buffering,
       };
-      gap = 0;
+      peak = null;
+      seeks = 0;
+      buffering = 0;
+      start = now;
       return sample;
     };
   }, index);
@@ -48,20 +80,32 @@ async function monitor(context, index) {
 (async () => {
   const browser = await silentBrowser();
   try {
-    const context = await browser.newContext({ viewport: { width: 2560, height: 1440 } });
-    await context.addInitScript(rate => {
+    const viewport = process.env.SMALL_LAB ? { width: 960, height: 540 } : { width: 2560, height: 1440 };
+    const context = await browser.newContext({ viewport });
+    await context.addInitScript(({ rate, quality, record }) => {
       Element.prototype.requestPointerLock = () => Promise.reject(new Error("stub"));
       document.exitPointerLock = () => {};
       if (!window.location.pathname.endsWith(".html")) return;
       localStorage.setItem("echo.fps", String(rate));
       localStorage.setItem("chopsticks.echo.reunion.river", "1");
+      if (quality) localStorage.setItem("echo.lens", quality);
       window.graphics = 0;
+      window.sizes = [];
+      const track = canvas => {
+        const change = () => window.sizes.push([Math.round(performance.timeOrigin + performance.now()), canvas.width, canvas.height]);
+        const observer = new MutationObserver(change);
+        observer.observe(canvas, { attributes: true, attributeFilter: ["width", "height"] });
+        change();
+      };
       const { getContext } = HTMLCanvasElement.prototype;
       HTMLCanvasElement.prototype.getContext = function count(kind, ...args) {
-        if (kind.startsWith("webgl")) window.graphics++;
+        if (kind.startsWith("webgl")) {
+          window.graphics++;
+          if (record) track(this);
+        }
         return getContext.call(this, kind, ...args);
       };
-    }, cap);
+    }, { rate: cap, quality: process.env.ECHO_LENS, record: trace });
     const channels = [];
     await serial([0, 1], async i => { channels.push(await monitor(context, i)); });
     const page = await context.newPage();
@@ -70,6 +114,7 @@ async function monitor(context, index) {
     page.on("console", e => { if (e.type() === "error") errors.push(e.text()); });
     const read = () => Promise.all(channels.map(m => m.evaluate(sample => sample())));
     const state = () => page.evaluate(() => JSON.parse(window.render_game_to_text()));
+    const origin = Date.now();
     const measure = async (label, action) => {
       const before = await read();
       const start = performance.now();
@@ -78,11 +123,15 @@ async function monitor(context, index) {
       const time = (performance.now() - start) / 1000;
       const video = after.map(({ total, lost, wait, seen }, i) => ({
         fps: round((total - before[i].total) / time),
+        netFps: round((total - before[i].total - lost + before[i].lost) / time),
         lost: lost - before[i].lost,
         maxGapMs: Math.round(wait),
         seen,
       }));
       console.log(label, round(time), video);
+      if (trace) console.log("timing", label, Date.now() - origin, JSON.stringify(after.map(({ peak, seeks, buffering }) => ({
+        ...peak, at: peak && peak.at - origin, seeks, buffering,
+      }))));
       video.forEach(v => assert(v.seen && v.fps > 0, "video stopped or backgrounded"));
       return time;
     };
@@ -103,17 +152,29 @@ async function monitor(context, index) {
     });
     const start = await state();
     assert.equal(start.mode, "play");
-    const time = await measure("playing", () => page.evaluate(() => new Promise(resolve => {
-      let j = 0;
+    const duration = Math.min(60000, Math.max(6500, Number(process.env.STREAM_MS) || 6500));
+    const time = await measure("playing", () => page.evaluate(limit => new Promise(resolve => {
+      // Sample wall time instead of waiting for 200 timer callbacks.
+      // Under software rendering one delayed timer can span several frames.
+      const began = performance.now();
       const hand = setInterval(() => {
-        document.dispatchEvent(new MouseEvent("mousemove", { movementX: 2 * Math.cos(j / 25) }));
-        j++;
-        if (j >= 200) { clearInterval(hand); resolve(); }
+        const elapsed = performance.now() - began;
+        document.dispatchEvent(new MouseEvent("mousemove", { movementX: 2 * Math.cos(elapsed / 625) }));
+        if (elapsed >= limit) { clearInterval(hand); resolve(); }
       }, 25);
-    })));
+    }), duration));
     const end = await state();
     const fps = (end.performance.count - start.performance.count) / time;
-    console.log("game", { fps: round(fps), cap, draws: end.draws, textures: end.performance.textures });
+    console.log("game", {
+      fps: round(fps),
+      cap,
+      viewport,
+      draws: end.draws,
+      textures: end.performance.textures,
+      reduced: end.performance.reduced,
+      severe: end.performance.severe,
+      pixels: await page.locator("canvas").first().evaluate(c => c.width * c.height),
+    });
     assert(fps > 0 && fps <= cap + 1 && end.draws > 0);
     if (entry === "lab-btn") {
       // Distinguish the cost of actively developing a print from that
@@ -159,6 +220,13 @@ async function monitor(context, index) {
     assert.equal(held.mode, "pause");
     assert(!held.performance.scheduled);
     assert.equal((await state()).performance.count, held.performance.count);
+    if (trace) {
+      const frames = await page.evaluate(base => ({
+        buffers: window.sizes.map(([at, w, h]) => [at - base, w, h]),
+        marks: performance.getEntriesByType("mark").map(m => [Math.round(performance.timeOrigin + m.startTime) - base, m.name]),
+      }), origin);
+      console.log("game trace", JSON.stringify(frames));
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

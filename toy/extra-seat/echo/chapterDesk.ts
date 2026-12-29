@@ -1,8 +1,10 @@
+import { readPart } from "./partReader";
 import { freshRoll } from "./filmLab";
 import type { Checkpoint } from "./play";
 import type { Chapter } from "./dream";
 
-declare const scans: Record<string, string>;
+type ChapterImage = string | [url: string, start: number, length: number, size: number];
+declare const scans: Record<string, ChapterImage>;
 
 type Stop = {
   name: string;
@@ -165,6 +167,74 @@ export function chapterDesk(revisit: (index: number) => void) {
   const box = $("chapter-desk") as HTMLDialogElement;
   const list = $("chapters");
   const still = $("chapter-photo") as HTMLImageElement;
+  // Fetch the contact sheet only on opening the chapter list. Fast
+  // keyboard changes share one read and can never select an older still.
+  let loading: Promise<Blob> | undefined;
+  let request = 0;
+  let active = "";
+  let failed = false;
+  function release() {
+    still.onerror = null;
+    if (active) URL.revokeObjectURL(active);
+    active = "";
+  }
+  box.addEventListener("close", () => {
+    if (box.open) return;
+    request++;
+    release();
+    still.removeAttribute("src");
+  });
+  async function contactSheet(file: string, size: number) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 9000);
+    try {
+      const response = await readPart(file, { signal: controller.signal, cache: failed ? "reload" : "default" });
+      if (!response.ok) throw new Error("Missing chapter stills");
+      const blob = await response.blob();
+      if (blob.size !== size) throw new Error("Incomplete chapter stills");
+      failed = false;
+      return blob;
+    } catch (error) {
+      failed = true;
+      loading = undefined;
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+  async function display(key: string) {
+    const asset = scans[key];
+    const current = ++request;
+    release();
+    still.alt = route[index].name;
+    const fallback = () => {
+      if (request !== current || !box.open) return;
+      release();
+      still.src = (document.getElementById("first-view") as HTMLImageElement).src;
+    };
+    if (typeof asset === "string") {
+      still.onerror = fallback;
+      still.src = asset;
+      return;
+    }
+    still.removeAttribute("src");
+    const [file, start, length, total] = asset;
+    try {
+      loading ??= contactSheet(file, total);
+      const pack = await loading;
+      if (current !== request || !box.open) return;
+      if (start < 0 || length <= 0 || start + length > pack.size) throw new Error("Invalid chapter still");
+      active = URL.createObjectURL(pack.slice(start, start + length, "image/jpeg"));
+      still.onerror = () => {
+        loading = undefined;
+        failed = true;
+        fallback();
+      };
+      still.src = active;
+    } catch {
+      fallback();
+    }
+  }
   let index = 4;
   const buttons = route.map((stop, i) => {
     const button = document.createElement("button");
@@ -183,8 +253,7 @@ export function chapterDesk(revisit: (index: number) => void) {
       button.setAttribute("aria-pressed", String(i === j));
       button.tabIndex = i === j ? 0 : -1;
     });
-    still.src = scans[`chapters/${stop.still}.jpg`];
-    still.alt = stop.name;
+    display(`chapters/${stop.still}.jpg`);
     $("chapter-title").textContent = stop.name;
     $("chapter-line").textContent = stop.line;
     $("chapter-note").textContent = stop.note;

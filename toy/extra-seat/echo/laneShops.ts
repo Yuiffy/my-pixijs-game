@@ -2,7 +2,6 @@ import * as T from "three";
 import { fuseCards } from "./laneCards";
 import { box, half, label, light, paint, pi, plane, pool, shadow } from "./art";
 import { teaView } from "./teaView";
-import { block } from "./plan";
 import { LaneBatch } from "./laneBatch";
 import { curb } from "./lanePlan";
 import { kitchenSteam } from "./laneSteam";
@@ -583,7 +582,6 @@ function models(b: LaneBatch) {
 function counter(b: LaneBatch, s: number, t: number) {
   const tx = s * 5.31;
   const z = 37 + t * 2.87;
-  block(tx - 1.17, tx + 1.17, z - 0.63, z + 0.63, 1.1);
   const cafe = s > 0;
   box(tx, curb + 0.54, z, 2.311, 1.01, 1.21, cafe ? 0x75462c : 0x416663, 2);
   box(tx, curb + 1.07, z, 2.451, 0.069, 1.22, cafe ? 0xe6bd94 : 0xb4b5ae, 1);
@@ -598,7 +596,6 @@ function counter(b: LaneBatch, s: number, t: number) {
   for (let i = 0; i < 5; i++) b.box(tx + s * 1.166, 0.569, z + 0.201 * (i - 2), 0.022, 0.737, 0.086, cafe ? dark : iron);
   const dx = s * 10.36;
   const dz = 37 + t * 2.34;
-  block(dx - 1.16, dx + 1.16, dz - 0.62, dz + 0.62, 0.96);
   shadow(dx, dz, 3.117, 2.018);
   b.cyl(dx, 0.054, dz, 0.269, 0.106, iron, 1);
   b.cyl(dx, 0.38, dz, 0.072, 0.71, steel, 1);

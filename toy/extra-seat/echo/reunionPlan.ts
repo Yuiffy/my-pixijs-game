@@ -40,7 +40,9 @@ export const reunionActions = {
   umbrella: { x: 98.862, z: 4.565 },
   chair: { x: reunionEmpty.x, z: reunionEmpty.z },
 };
+export const room206 = { x: 101.292, z: 28.052 };
 export type ReunionState = {
+  doorVoice?: number;
   sink: number;
   washer: number;
   umbrella: boolean;

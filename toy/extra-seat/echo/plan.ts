@@ -1,4 +1,7 @@
 export type Point = { x: number; z: number };
+export const angleDelta = (v:number) => Math.atan2(Math.sin(v), Math.cos(v));
+export const facing = (a:Point, b:Point) => Math.atan2(b.x - a.x, b.z - a.z);
+export const turn = (yaw:number, goal:number, dt:number, rate = 8) => yaw + angleDelta(goal - yaw) * (1 - Math.exp(-dt * rate));
 export type Rect = {
   l: number;
   r: number;
@@ -170,6 +173,16 @@ for (const x of [-8, 8]) {
     wall(u - 0.1, u + 0.1, 33.2, 35.7, "shop", 11);
     wall(u - 0.1, u + 0.1, 38.3, 40.8, "shop", 11);
   }
+}
+// Register the counters and low tables with the floor, even before
+// the shop meshes have been streamed in (and only once on re-entry).
+for (const side of [-1, 1]) for (const end of [-1, 1]) {
+  const tx = side * 5.31;
+  const z = 37 + end * 2.87;
+  block(tx - 1.17, tx + 1.17, z - 0.63, z + 0.63, 1.1);
+  const dx = side * 10.36;
+  const dz = 37 + end * 2.34;
+  block(dx - 1.16, dx + 1.16, dz - 0.62, dz + 0.62, 0.96);
 }
 wall(-1.3, 1.3, 34.5, 39.5, "poster", 3.6);
 wall(-2.2, -2, 45, 51, "subSteps");

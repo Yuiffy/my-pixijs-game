@@ -13,7 +13,16 @@ module.exports = async function screening({ page, state, go, look, toward, press
   await step(187);
   await shot("projector");
   await press("e");
-  await step(688);
+  await toward(380 + 0.094 * 9.6, 17.3, Math.atan2(4.12 - 0.133 * 5.4 - 1.58, Math.hypot(0.094 * 9.6, 17.3 - 5.92)));
+  await step(62);
+  assert(!(await pier()).aligned);
+  assert(!(await page.locator("#hour-main").innerText()).includes("压下接片杆"));
+  await press("e");
+  assert.equal((await pier()).joined, 0);
+  await step(190);
+  assert((await pier()).aligned);
+  await toward(380, 8.2, -0.19);
+  await step(365);
   assert.equal((await pier()).mode, "repair");
   await press("e");
   assert.equal((await pier()).joined, 0);

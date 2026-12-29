@@ -1,15 +1,19 @@
 // TABS=1 runs the standalone game in two documents with a shared origin.
 // Resolve both requests from the local package, never from the public site.
 const assert = require("node:assert/strict");
+const { serial } = require("./browser-check.cjs");
 const { fileURLToPath } = require("node:url");
 
 module.exports = async ({ page, start, state, step, press, shot, go, look }) => {
-  const game = fileURLToPath(page.url());
+  const local = page.url().startsWith("file:");
   const ctx = page.context();
-  const url = "http://127.0.0.1:47919/night/";
-  await ctx.route("http://127.0.0.1:47919/**", route => route.fulfill(
-    route.request().url() === url ? { path: game, contentType: "text/html; charset=utf-8" } : { status: 204 },
-  ));
+  const url = local ? "http://127.0.0.1:47919/night/" : page.url();
+  if (local) {
+    const game = fileURLToPath(page.url());
+    await ctx.route("http://127.0.0.1:47919/**", route => route.fulfill(
+      route.request().url() === url ? { path: game, contentType: "text/html; charset=utf-8" } : { status: 204 },
+    ));
+  }
   const peer = await ctx.newPage();
   const errors = [];
   peer.on("pageerror", e => errors.push(String(e)));
@@ -23,20 +27,24 @@ module.exports = async ({ page, start, state, step, press, shot, go, look }) => 
   await page.goto(url);
   await peer.goto(url);
   const slot = await page.evaluate(() => (document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion"));
-  const save = async stage => peer.evaluate(([key, level]) => {
-      const photo = document.createElement("canvas").toDataURL("image/jpeg");
+  const save = async (stage, tone) => peer.evaluate(([key, level, fill]) => {
+      const canvas = document.createElement("canvas");
+      const paint = canvas.getContext("2d");
+      paint.fillStyle = fill || "#000";
+      paint.fillRect(0, 0, canvas.width, canvas.height);
+      const photo = fill === "missing" ? undefined : canvas.toDataURL("image/jpeg");
       const data = {
         stage: level,
 time: 203,
 lost: 1,
 items: [2],
-        dream: { met: true, chapter: "city", umbrella: true, messages: [], toasts: [], round: 2 },
+        dream: { met: true, chapter: "city", umbrella: true, messages: fill ? ["one", "two", "three", "msg", "laterText"] : [], toasts: [], round: 2 },
         homecoming: { past: level >= 6 ? ["sat", "sat"] : ["sat"] },
         walk: { photo: true, print: photo, seen: true, supper: true },
       };
       localStorage.setItem(key, JSON.stringify(data));
       return photo;
-    }, [slot, stage]);
+    }, [slot, stage, tone]);
   const read = () => peer.evaluate(key => JSON.parse(localStorage.getItem(key)), slot);
   const until = async (selector, word) => page.waitForFunction(([id, text]) => document.getElementById(id)?.textContent.includes(text), [selector, word], { polling: 50, timeout: 12000 });
   assert(!(await page.locator("#load").count()));
@@ -44,6 +52,7 @@ items: [2],
     localStorage.setItem(`${key}.river`, "1");
     localStorage.setItem("chopsticks.echo.lin.photo", "open");
   }, slot);
+  const original = await page.locator("#shoe").evaluate(img => new URL(img.dataset.photo || img.src, window.location.href).href);
   await save(2);
   await until("kicker", "棠下站");
   await start("start-btn");
@@ -87,6 +96,28 @@ items: [2],
   }
   await replaceDuringExtra("coffee-btn", "leave-coffee", 7, "三扇门");
   await replaceDuringExtra("studio-btn", "leave-studio", 2, "棠下站");
+  const seen = new Set();
+  await serial(["#346", "#abc", "missing"], async tone => {
+    const negative = await save(6, tone);
+    await until("kicker", "婚");
+    await start("load");
+    await step(270);
+    await press("Tab");
+    const reply = page.locator("#messages .station-reply");
+    assert.equal(await reply.count(), 1);
+    const src = await reply.evaluate(img => img.src);
+    assert.equal(src === await page.locator("#shoe").evaluate(img => img.src), true);
+    if (negative) assert.equal(src === negative, true);
+    else assert.equal(src === original, true);
+    assert(!seen.has(src));
+    seen.add(src);
+    await shot(`reply${seen.size}`);
+    await press("Tab");
+    await press("Escape");
+    await start("to-title");
+    await save(2);
+    await until("kicker", "棠下站");
+  });
   const prior = await read();
   await peer.close();
   assert.deepEqual(errors, []);

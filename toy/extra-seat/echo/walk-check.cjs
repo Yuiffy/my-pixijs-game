@@ -133,6 +133,21 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     else assert(!(await state()).walk.looked);
     await go(0, 28.17);
     await peek("rain");
+    if (process.env.COVER_CALL) {
+      assert.equal((await state()).story.phrase, "teaAway");
+      await press("Tab");
+      await press("Space");
+      assert((await state()).story.phone && !(await state()).walk.shield);
+      await press("Tab");
+      await toward(0.96, 28.1, -0.076);
+      await step(660);
+      await peek("nodToShop");
+      await look(0);
+      await page.keyboard.down("q");
+      await step(332);
+      await peek("toSupper");
+      await page.keyboard.up("q");
+    }
     assert((await state()).story.umbrella);
     await go(0, 31.2);
     if (process.env.MISS) {
@@ -259,11 +274,26 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     await step(200);
     await look(0);
     await peek("station");
+    let coveredCall = false;
     const watchDoor = async (i) => {
       const snapshot = await state();
       if (snapshot.gates[1].open || i === 33) return;
       const w = snapshot.walk;
-      if (w.focus > 0.55 && w.cooldown <= 0.01) await press("Space");
+      if (w.focus > 0.55 && w.cooldown <= 0) {
+        if (!coveredCall && process.env.COVER_CALL) {
+          await press("Tab");
+          assert((await state()).story.phone);
+          assert.match(await page.locator("#duck").innerText(), /压伞/);
+          await peek("callAtGate");
+          const stash = (await state()).ammo;
+          await press("Space");
+          const deflect = await state();
+          assert(!deflect.story.phone && deflect.walk.shield > 0);
+          assert.deepEqual(deflect.ammo, stash);
+          assert.equal(await page.locator("#duck").innerText(), "伞已压低");
+          coveredCall = true;
+        } else await press("Space");
+      }
       await step(270);
       if (i === 7) {
         await look(Math.PI);
@@ -275,6 +305,7 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     };
     await watchDoor(0);
     assert((await state()).gates[1].open);
+    if (process.env.COVER_CALL) assert(coveredCall);
     await step(1756);
     await peek("down");
     await go(0, 53.76);

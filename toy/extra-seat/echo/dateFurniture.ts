@@ -59,57 +59,78 @@ function chair(k: Kit, x: number, z: number, angle: number, seal: boolean) {
   }
 }
 
-function phone(k: Kit, x: number, z: number, last: boolean) {
-  k.box(x, 0.818, z, 0.175, 0.019, 0.089, 0x182025, metal, 0.13);
-  const count = last ? 1 : 3;
-  const screens = Array.from({ length: count }, (_, n) => {
-    const text = paint(184, 368, (c, w, h) => {
-      c.fillStyle = "#deded9";
+function tablePaper(k: Kit, x: number, z: number) {
+  if (z < 49) {
+    // He Qing is already holding her own phone. The folded receipt puts
+    // the two-place order in the viewfinder, beside the empty saucer.
+    const slip = paint(160, 274, (c, w, h) => {
+      const paper = c.createLinearGradient(0, 0, 0, h);
+      paper.addColorStop(0, "#c7b490");
+      paper.addColorStop(0.49, "#fae7c3");
+      paper.addColorStop(0.52, "#cec2a6");
+      paper.addColorStop(0.58, "#f3e6ca");
+      paper.addColorStop(1, "#e3d6b9");
+      c.fillStyle = paper;
       c.fillRect(0, 0, w, h);
-      c.fillStyle = "#262d2c";
-      c.fillRect(0, 0, w, 54);
-      c.fillStyle = "#ffffff";
       c.textAlign = "center";
-      c.font = "bold 21px Microsoft YaHei";
-      c.fillText("妈", 92, 38);
-      c.fillStyle = "#faf9ed";
-      c.fillRect(0, 318, w, 50);
-      for (let i = 0; i <= n; i++) {
-        const y = 72 + i * 62;
-        c.fillStyle = "#527a67";
-        c.fillRect(12, y, 28, 28);
-        c.fillStyle = "#fffdf9";
-        c.fillRect(46, y, 98, 36);
-        c.lineWidth = 3;
-        c.strokeStyle = "#262d2c";
-        for (let j = 0; j < 3; j++) {
-          c.beginPath();
-          c.arc(59, y + 18, 3 + 5 * j, -0.65, 0.65);
-          c.stroke();
-        }
-        c.fillStyle = "#323b3a";
-        c.font = "bold 17px Georgia";
-        c.fillText(`${4 + i}″`, 118, y + 24);
+      c.fillStyle = "#4b463b";
+      c.font = "bold 22px SimSun";
+      c.fillText("未 晚 咖 啡", 80, 36);
+      c.font = "bold 42px SimSun";
+      c.fillText("两 位", 80, 91);
+      c.fillRect(9, 106, 142, 2);
+      c.font = "18px SimSun";
+      c.fillText("露台 01 桌", 80, 130);
+      c.fillText("热拿铁  × 2", 80, 174);
+      for (const i of [-1, 1]) {
+        c.fillStyle = "#94462e";
+        c.beginPath();
+        c.arc(80 + i * 25, 205, 15, 0, pi * 2);
+        c.fill();
       }
-      if (last) {
-        c.fillStyle = "#99d264";
-        c.fillRect(44, 144, 126, 43);
-        c.fillStyle = "#15311b";
-        c.font = "bold 18px Microsoft YaHei";
-        c.fillText("我到了。", 107, 173);
-      }
-      c.fillStyle = "#8e9b94";
-      c.fillRect(61, 357, 62, 4);
+      for (let i = 0; i < 32; i++) c.fillRect(16 + 4 * i, 235, i % 5 ? 1 : 3, 21);
     });
-    const screen = k.board(x, 0.8286, z, 0.08, 0.165, 0, text);
-    screen.rotation.set(-pi * 0.5, 0.13, pi * 0.5, "YXZ");
-    return screen;
+    k.box(x, 0.812, z, 0.231, 0.006, 0.131, p.linen, plaster, 0.13);
+    const bill = k.board(x, 0.816, z, 0.132, 0.232, 0, slip);
+    bill.rotation.set(-pi / 2, -pi / 2 + 0.13, 0, "YXZ");
+    return;
+  }
+  k.box(x, 0.818, z, 0.175, 0.019, 0.089, 0x182025, metal, 0.13);
+  const text = paint(184, 368, (c, w, h) => {
+    c.fillStyle = "#deded9";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#262d2c";
+    c.fillRect(0, 0, w, 54);
+    c.fillStyle = "#ffffff";
+    c.textAlign = "center";
+    c.font = "bold 21px Microsoft YaHei";
+    c.fillText("妈", 92, 38);
+    c.fillStyle = "#faf9ed";
+    c.fillRect(0, 318, w, 50);
+    c.fillStyle = "#527a67";
+    c.fillRect(12, 72, 28, 28);
+    c.fillStyle = "#fffdf9";
+    c.fillRect(46, 72, 98, 36);
+    c.lineWidth = 3;
+    c.strokeStyle = "#262d2c";
+    for (let j = 0; j < 3; j++) {
+      c.beginPath();
+      c.arc(59, 90, 3 + 5 * j, -0.65, 0.65);
+      c.stroke();
+    }
+    c.fillStyle = "#323b3a";
+    c.font = "bold 17px Georgia";
+    c.fillText("4″", 118, 96);
+    c.fillStyle = "#99d264";
+    c.fillRect(44, 144, 126, 43);
+    c.fillStyle = "#15311b";
+    c.font = "bold 18px Microsoft YaHei";
+    c.fillText("我到了。", 107, 173);
+    c.fillStyle = "#8e9b94";
+    c.fillRect(61, 357, 62, 4);
   });
-  k.actions.push((_t, _dt, turn) => {
-    screens.forEach((screen, j) => {
-      screen.visible = j === Math.min(count - 1, turn);
-    });
-  });
+  const screen = k.board(x, 0.8286, z, 0.08, 0.165, 0, text);
+  screen.rotation.set(-pi * 0.5, 0.13, pi * 0.5, "YXZ");
 }
 
 function reserved(k: Kit, x: number, z: number) {
@@ -135,7 +156,7 @@ function reserved(k: Kit, x: number, z: number) {
   k.actions.push((_t, _dt, round) => labels.forEach((sign, i) => {
       sign.visible = i === Math.min(round, 2);
     }),);
-  phone(k, x + 0.262, z - 0.217, z > 49);
+  tablePaper(k, x + 0.262, z - 0.217);
   const vase = x + (z > 49 ? -0.293 : 0.369);
   k.pot(vase, 0.87, z, 0.069, 0.153, 0x296463, ceramic);
   posy(k, vase, 0.939, z, 0.088, 0.177, 7, z > 49 ? p.ivory : 0xeb6048);

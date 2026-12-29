@@ -2,6 +2,37 @@ const assert = require("node:assert/strict");
 
 module.exports = ({ read, city, waitHere }) => {
   for (const stage of [5, 6]) {
+    // A checked-in stand-in remains visible past the recording loop,
+    // even after the door has opened and the list of prints is clear.
+    const actor = read(city(stage));
+    const post = stage === 5 ? 9 : 10;
+    actor.z = stage === 5 ? 121 : 135;
+    actor.x = post;
+    actor.side.visit[stage === 5 ? "office" : "overtime"] = true;
+    waitHere(actor, 73);
+    actor.x -= 3.42;
+    actor.yaw = Math.PI / 2;
+    actor.pitch = -0.2;
+    actor.listening = true;
+    for (const frames of [100, 209, 368]) {
+      waitHere(actor, frames);
+      assert(actor.side.visit.shadow > 0.9);
+      assert(!actor.showCoinArc, "Keep the double's face clear");
+      actor.pitch = -1.26;
+      assert(actor.showCoinArc);
+      actor.pitch = -0.2;
+      actor.yaw = -Math.PI / 2;
+      assert(actor.showCoinArc);
+      actor.yaw = Math.PI / 2;
+    }
+    actor.echoes.open[stage - 5] = true;
+    waitHere(actor, 4);
+    assert(!actor.showCoinArc);
+    actor.save();
+    const again = read();
+    Object.assign(again, { x: actor.x, z: actor.z, pitch: -0.2, yaw: actor.yaw, listening: true });
+    waitHere(again, 25);
+    assert(!again.showCoinArc);
     for (const action of ["walk", "run", "crouch", "phone"]) {
       const g = read(city(stage));
       g.x = -2;
@@ -44,6 +75,8 @@ module.exports = ({ read, city, waitHere }) => {
       g.pitch = -0.45;
       waitHere(g, Math.ceil((steps[0].time + 6.1 - g.clock) * 60));
       if (!g.story.phone) {
+        const sneak = g.echoes.copies[0]?.sneak;
+        assert(action === "crouch" ? sneak > 0.93 : sneak < 0.07, "A low step is a crouch, never a seated figure");
         assert(!g.showCoinArc, "listen to a walker without throwing dots across their back");
         g.pitch = -1.34;
         assert(g.showCoinArc, "still able to aim at the ground");

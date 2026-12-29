@@ -3,6 +3,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildRental } from "../rental";
 import { fuse, scene } from "./art";
+import { rentalSurface } from "./streamedPicture";
 import { ownResources } from "./firstFrame";
 import { dressBed } from "./alleyBed";
 import { dryShirt, oppositeWindow } from "./alleyWindow";
@@ -13,8 +14,13 @@ import { oldApartment } from "./alleyApartment";
 // the live lights, swaying shirts, window figure and luggage as independent
 // objects so the original room's changing states still work.
 export function olderRoom(requestShadow: () => void) {
-  const room = buildRental(true);
   const root = new T.Group();
+  const room = buildRental(true, (file, u, v) => {
+    const texture = rentalSurface(file, u, v);
+    // The wear and colour maps live in custom shader uniforms.
+    ownResources(root, texture);
+    return texture;
+  });
   root.name = "203 · 棠下";
   const items = new T.Group();
   const sets = new Map<string, T.Mesh<T.BufferGeometry, T.Material>[]>();

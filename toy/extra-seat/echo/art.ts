@@ -2,9 +2,9 @@ import * as T from "three";
 // eslint-disable-next-line import/extensions
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clamp, ground } from "./plan";
+import { buildingSurface } from "./streamedPicture";
 import { contacts } from "./contacts";
 
-declare const scans: Record<string, string>;
 export const pi = Math.PI;
 export const half = pi / 2;
 export const scene = new T.Scene();
@@ -38,24 +38,12 @@ export function deferredPaint(w: number, h: number, draw: Paint) {
     return map;
   };
 }
-const loader = new T.TextureLoader();
 const scanNames = [
   "rough_plaster_03",
   "concrete_floor_02",
   "wood_table_001",
 ];
-const scanSet = (suffix:string) => scanNames.map((k) => {
-  const t = loader.load(scans[`${k}_${suffix}_1k.jpg`], (texture) => {
-    // TextureLoader fires on image load. The JPEG pixels can still be
-    // compressed until the first upload. Decode while the set is built.
-    const image = texture.image as HTMLImageElement;
-    image.decode?.().catch(() => { /* WebGL can still use the normal image path. */ });
-  });
-  t.wrapS = T.RepeatWrapping;
-  t.wrapT = T.RepeatWrapping;
-  t.anisotropy = 4;
-  return t;
-});
+const scanSet = (suffix: string) => scanNames.map(k => buildingSurface(`${k}_${suffix}_1k.jpg`));
 let scansList: T.Texture[];
 let reliefList: T.Texture[];
 let glossList: T.Texture[];

@@ -93,6 +93,9 @@ export class LastFlight {
     this.gates[i].armed = true;
     g.sound("relay", shutters[i]);
   }
+  get landingTime() {
+    return Math.sqrt((2 * (this.from.y - 0.091)) / 9.8);
+  }
   get reach() {
     return ramp(this.crouch / 0.465) * ramp((1.057 - this.crouch) / 0.51);
   }
@@ -146,7 +149,7 @@ export class LastFlight {
     const t = s.chaseTime;
     const w = s.woman;
     const target = this.obstacles(g, w, dt);
-    if (!this.rattle && t > 0.565) {
+    if (!this.rattle && t >= this.landingTime) {
       this.rattle = true;
       g.sound("dropped", this.dropped);
     }

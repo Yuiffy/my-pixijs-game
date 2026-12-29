@@ -1,7 +1,7 @@
 import { controls, setHidden, keyAction, type StreetHints } from "./controls";
 import type { Play } from "./play";
 import { clamp, dist, gates, ground, plates, type Point } from "./plan";
-import { seesTable, snapPoint, supperPoint, supperReach } from "./underOneUmbrella";
+import { seesTable, snapPoint, streetTurn, supperPoint, supperReach } from "./underOneUmbrella";
 
 type Mark = (i: number, q: Point, y: number, title: string, detail: string, color: string) => void;
 const el = (id: string) => document.getElementById(id)!;
@@ -58,14 +58,15 @@ export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget
   exposure.classList.toggle("failed", failed);
   const frame = el("viewfinder");
   setHidden(frame, !danger);
-  const ready = w.shield > 0.12;
+  const ready = w.covered;
+  const recovering = !ready && !w.canLower;
   const urgent = t >= 0.49 && !ready;
   if (danger) {
     frame.style.setProperty("--focus", String(1 - 0.53 * t));
     frame.style.setProperty("--tint", ready ? "#8bffcf" : urgent ? "#ff795f" : "#ffecbc");
     set(
       "duck",
-      ready ? "伞已压低" : w.cooldown > 0.15 ? "移到遮挡后" : urgent ? "空格　压伞！" : "镜头正在对焦",
+      ready ? "伞已压低" : recovering ? "重新撑伞中" : urgent ? s.phone ? "空格　收手机压伞！" : "空格　压伞！" : "镜头正在对焦",
     );
   }
   album.style.opacity = String(failed ? clamp(ink * 1.52) : clamp(w.photoTime * 2.8));
@@ -109,8 +110,11 @@ export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget
       mark(0, camera, ground(camera.z) + 1.98, "◎", "", urgent ? "#ffa384" : "#fff0c5");
     }
     if (listening) {
-      mark(1, gate, ground(gate.z) + 2.25, "↓", gate.name, "#95f6de");
-      if (p.stage === 1 && !w.story.supper) mark(2, supperPoint, -2.05, "♨", "云吞面", "#ffe8a9");
+      const next = p.stage === 1 ? streetTurn(p) : gate;
+      const meal = p.stage === 1 && !w.story.supper && !w.finale ? streetTurn(p, true) : null;
+      const shared = meal && dist(next, meal) < 0.5;
+      mark(1, next, ground(next.z) + (next === gate ? 2.25 : 1.62), "↓", shared ? "雨巷" : gate.name, "#95f6de");
+      if (meal && !shared) mark(2, meal, ground(meal.z) + 1.36, "♨", "云吞面", "#ffe8a9");
     }
   } else if (p.stage === 0 && p.z <= 4 && !s.landing.taken && p.z > -0.4 && p.x < -3.2) {
     if (listening) tip = "信箱里有张纸在响";
@@ -127,10 +131,11 @@ export function walkHUD(p: Play, mark: Mark, near: Play["nearby"], hasCoinTarget
   if (danger && !near && !hasCoinTarget) hints.hideCommand = true;
   const busy = s.phone || near || w.photo || s.line;
   hints.help = busy ? (danger && !s.phone ? "对焦框变红时按空格" : "") : tip;
+  if (danger && !s.phone && (ready || recovering)) hints.help = recovering ? "退到墙后，避开镜头" : "";
   if (p.stage === 1 && !s.phone && !danger && !near && listening && w.lockers.waiting && !s.line) {
     hints.help = "看向林雨，回应她";
   }
-  if (w.finale && !s.phone && !ready && !urgent && Math.cos(p.yaw) > -0.32) hints.help = "回头看，替林雨挡住这一张";
+  if (w.finale && !s.phone && w.canLower && !urgent && Math.cos(p.yaw) > -0.32) hints.help = "回头看，替林雨挡住这一张";
   if (p.stage < 2) hints.info = listening ? (gate.open ? "门开了" : p.stage ? "一起去棠下站" : "一起下楼") : "";
   if (danger && p.traceTime <= 0) hints.hideAimer = true;
   if (w.sitDown) {

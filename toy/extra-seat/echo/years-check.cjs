@@ -2,6 +2,28 @@ const assert = require("node:assert/strict");
 const { serial } = require("./browser-check.cjs");
 const checkKeys = require("./controls-check.cjs");
 
+async function turnOnTrain(page, state) {
+  const { years, player } = await state();
+  assert(years.travel);
+  const turn = sign => page.evaluate(n => {
+    for (let i = 0; i < 6; i++) document.dispatchEvent(new MouseEvent("mousemove", { movementX: n * 62, movementY: n * -31 }));
+  }, sign);
+  await turn(1);
+  const after = (await state()).player;
+  assert.equal(after.yaw, player.yaw);
+  assert.equal(after.pitch, player.pitch);
+  return async () => {
+    const arrived = await state();
+    assert(!arrived.years.travel);
+    assert.equal(arrived.player.yaw, player.yaw);
+    assert.equal(arrived.player.pitch, player.pitch);
+    await turn(1);
+    assert.notEqual((await state()).player.yaw, player.yaw);
+    await turn(-1);
+    assert(Math.abs((await state()).player.yaw - player.yaw) < 0.002);
+  };
+}
+
 const titles = { fight: "又说到那一句", school: "家长签收", low: "请假条" };
 const routes = {
   home: ["sat", "sat", "sat"],
@@ -372,6 +394,7 @@ module.exports = async function throughYears(tools, door, path = "home") {
     if (entry.years.travel) {
       assert(entry.years.busy);
       await step(1510);
+      const checkArrival = await turnOnTrain(page, state);
       await shot(`rail${year}`);
       if (process.env.YEARS_EDGE) {
         await press("p");
@@ -382,6 +405,8 @@ module.exports = async function throughYears(tools, door, path = "home") {
         assert.equal((await visit()).travel, t);
         await start("resume");
       }
+      await wait("arrive home", s => !s.years.travel, 60000, 470);
+      await checkArrival();
     }
     await playYear(path, year);
     const after = await wait("return to the city", s => !s.years && s.mode === "play");
@@ -431,6 +456,11 @@ module.exports = async function throughYears(tools, door, path = "home") {
     assert(!end.story.messages.includes("understand"));
     await step(1350);
     await shot(`${route}First`);
+    await press("m");
+    assert.equal((await state()).muted, !end.muted);
+    await press("m");
+    assert.equal((await state()).muted, end.muted);
+    assert((await state()).years.rolling);
     assert(await page.locator("#film-sub").isVisible());
     assert(!(await page.locator("#overlay").isVisible()));
     await step(4260);
@@ -527,8 +557,10 @@ module.exports.preview = async ({ page, step, state, start, go, toward, look, pr
   await start("years-btn");
   await step(2020);
   assert.equal((await state()).replay, 1);
+  const checkArrival = await turnOnTrain(page, state);
   await shot("headingHome");
   await step(3910);
+  await checkArrival();
   assert.equal((await state()).items.length, 0);
   await serial([0], async (year) => {
     const s = await state();

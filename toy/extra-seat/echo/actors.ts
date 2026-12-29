@@ -1,6 +1,6 @@
 import { cast } from "./cast";
 import { dist, clamp, decoys, dryer, doors, gates, ground, lamps, memories } from "./plan";
-import { facing } from "./walker";
+import { angleDelta, facing } from "./walker";
 import * as T from "three";
 import {
   box,
@@ -27,7 +27,7 @@ function guardian() {
   return (p:Play) => {
     const h = p.hunter;
     const distance = dist(p, h);
-    figure.root.visible = h.state !== "idle" && h.zone === p.region && distance < 32;
+    figure.root.visible = h.present(p.region) && distance < 32;
     if (!figure.root.visible) {
       realtime[5].w = 0;
       return;
@@ -36,17 +36,23 @@ function guardian() {
     const y = ground(h.z);
     figure.root.position.set(h.x, y, h.z);
     figure.root.rotation.y = h.yaw;
-    figure.update({ time: p.clock,
+    const attention = h.listening;
+    const scan = chase ? angleDelta(facing(h, p) - h.yaw) : h.state === "search" ? Math.sin(p.clock * 2.9) : 0.12;
+    const turn = dist(h, h.target) > 0.24 ? angleDelta(facing(h, h.target) - h.yaw) : 0;
+    figure.update({
+      time: p.clock,
 distance,
 stride: h.stride,
 walk: h.motion,
-attack: chase ? 1 : 0.18,
-      targetYaw: chase ? facing(h, p) - h.yaw : h.state === "search" ? Math.sin(p.clock * 2.9) : 0.12,
-      targetPitch: Math.atan2(y + 1.72 - p.y, distance),
-reach: clamp(1 - distance / 3),
+      attack: chase ? 1 : 0.18,
+      listen: attention,
+      targetYaw: scan + (turn - scan) * attention,
+      targetPitch: Math.atan2(y + 1.72 - p.y, distance) * (1 - attention) + 0.41 * attention,
+      reach: clamp(1 - distance / 3) * (1 - attention),
       alarm: chase ? 1 : 0.24,
-warm: -0.25,
-light: 0.77 });
+      warm: -0.25,
+      light: 0.77,
+    });
     realtime[5].set(h.x, y + 1.65, h.z, chase ? 6 : 2.36);
   }
 }

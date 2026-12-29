@@ -63,6 +63,40 @@ module.exports = ({ read, city }) => {
     assert.equal(p.story.line.id, expected);
     return p;
   }
+  // The standalone screening dissolves straight into May. Let her finish
+  // naming herself (and let him finish his reply) even at the back wall.
+  for (const take of [false, true]) {
+    const p = chase("three");
+    p.screeningCut = true;
+    p.replayIndex = 2;
+    const s = p.story;
+    until(p, () => s.kind && s.canLeave);
+    if (take) p.use();
+    Object.assign(p, { x: 220, z: 79.12 });
+    let fullName = 0;
+    let answer = 0;
+    for (let frame = 0; frame < 1500 && !s.city; frame++) {
+      if (s.line?.id === "both") fullName++;
+      if (s.line?.id === "take") answer++;
+      p.tick(1 / 60);
+    }
+    assert(s.city && fullName >= 5.6 * 60);
+    assert(take ? answer >= 4.96 * 60 : !answer);
+    assert(!s.line);
+  }
+  for (const replay of [true, false]) {
+    const p = read(city(0, {
+      dream: { chapter: "together", round: 2, met: true, toasts: [], messages: [], umbrella: true, nextGreeting: "seeYou" },
+    }));
+    if (replay) p.replayIndex = 2;
+    const heard = new Set();
+    for (let i = 0; i < 60 * 26; i++) {
+      p.tick(1 / 60);
+      if (p.story.line) heard.add(p.story.line.id);
+    }
+    assert.deepEqual([...heard], replay ? ["gateBoundary", "gateReply"] : ["seeYou", "myReply"]);
+    assert(!p.story.before.played);
+  }
   const late = chase("three");
   until(late, () => late.story.kind);
   assert.equal(late.story.line.id, "three");

@@ -6,7 +6,7 @@ import { ownResources, releaseRoom } from "./firstFrame";
 import { clamp } from "./plan";
 import type { FamilyYears } from "./pressureYears";
 
-declare const scans: Record<string, string>;
+import { skylineTexture } from "./streamedPicture";
 
 // All fixed trim in a carriage or platform section uses one vertex-colour
 // buffer. The outside passes at several real depths behind the glass.
@@ -176,20 +176,69 @@ function carriage(scene: T.Scene) {
     solid(new T.CylinderGeometry(r, r, h, 32), c, -0.353, y, 0.244);
   }
   for (let i = 0; i < 4; i++)solid(new T.CylinderGeometry(0.071, 0.071, 0.002, 32), 0x703324, -0.353, 1.078 + 0.007 * i, 0.244);
+  // The same flask makes both trips. The collar and handle stay in the
+  // carriage batch, while the old piece of paper darkens between years.
+  solid(new T.TorusGeometry(0.049, 0.006, 6, 20, Math.PI).scale(1.15, 0.79, 1).rotateZ(Math.PI / 2), 0x512a25, -0.417, 0.968, 0.258);
+  for (const y of [0.912, 1.024]) box(-0.417, y, 0.258, 0.021, 0.017, 0.022, 0xba8b59);
+  for (const [y, r, c] of [[1.132, 0.065, 0x763f30], [1.133, 0.058, 0x4b2825], [1.1337, 0.049, 0x5f2d27]]) {
+    solid(new T.CylinderGeometry(r, r, 0.001, 32), c, -0.353, y, 0.244);
+  }
+  const tape = paint(320, 145, (c, w, h) => {
+    c.fillStyle = "#e0c895";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#946438";
+    c.fillRect(0, h - 9, w, 9);
+    c.fillStyle = "#ecdcae";
+    c.fillRect(9, 6, w - 18, h - 22);
+    c.fillStyle = "#747a71";
+    c.fillRect(15, 111, w - 30, 3);
+    c.textAlign = "center";
+    c.fillStyle = "#3c4740";
+    c.font = "bold 74px KaiTi, STKaiti, SimSun, serif";
+    for (const [n, character] of Array.from("趁热喝").entries()) {
+      c.save();
+      c.translate(80 * (1 + n), 93 + [0, 6, 2][n]);
+      c.rotate([-0.048, 0.065, -0.038][n]);
+      c.fillText(character, 0, 0);
+      c.restore();
+    }
+    c.fillStyle = "#c099633f";
+    for (let i = 0; i < 42; i++) c.fillRect((i * 47) % w, (i * 67) % h, 2 + (i % 16), 1 + (i % 4));
+    c.fillRect(0, 23, 23, 101);
+    c.fillRect(287, 15, 31, 105);
+  });
+  const label = new T.Mesh(
+    new T.CylinderGeometry(0.0694, 0.0694, 0.051, 18, 1, true, -0.394, 1.69),
+    new T.MeshBasicMaterial({ map: tape }),
+  );
+  label.position.set(-0.353, 0.989, 0.244);
+  scene.add(label);
   box(0.063, 0.85, 0.318, 0.425, 0.062, 0.28, 0x28312e);
   box(0.063, 0.879, 0.318, 0.429, 0.008, 0.28, 0x826a47);
   // Strap and collar of a carry-on bag in the neighbouring seat.
   for (let j = 0; j < 3; j++) box(0.527, 0.905, 0.364, 0.37, 0.16 - j * 0.008, 0.25 + j * 0.01, [0x253d3d, 0x51645c, 0x304543][j]);
-  for (const x of [0.417, 0.63]) box(x, 0.912, 0.369, 0.04, 0.165, 0.302, 0x87775a);
+  box(0.526, 0.982, 0.379, 0.364, 0.013, 0.015, 0x1b2926);
+  for (let i = 0; i < 52; i++) box(0.35 + 0.0069 * i, 0.989, 0.379, 0.004, 0.002, 0.009, 0x948363);
+  box(0.36, 0.991, 0.382, 0.02, 0.006, 0.017, 0xd2a85d);
+  box(0.36, 0.986, 0.406, 0.013, 0.004, 0.038, 0x92672f);
+  for (const x of [0.417, 0.63]) {
+    box(x, 0.912, 0.369, 0.04, 0.165, 0.302, 0x87775a);
+    for (const edge of [-1, 1]) {
+      box(x + edge * 0.015, 0.995, 0.369, 0.0025, 0.002, 0.302, 0xae9a73);
+      box(x + edge * 0.022, 0.947, 0.523, 0.005, 0.032, 0.005, 0xa07949);
+      box(x, 0.947 + edge * 0.014, 0.523, 0.044, 0.005, 0.005, 0xdcbb76);
+    }
+    box(x, 0.948, 0.524, 0.005, 0.021, 0.005, 0xba8541);
+  }
   solid(new T.TorusGeometry(0.075, 0.012, 6, 32, Math.PI), 0x78654d, 0.51, 0.991, 0.367);
   finish();
+  return label;
 }
 
 export function rideHome() {
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(51, 1, 0.024, 40);
-  const view = new T.TextureLoader().load(scans["first-light.webp"]);
-  view.colorSpace = T.SRGBColorSpace;
+  const view = skylineTexture("first-light.webp", "carriage");
   // This is a 3-strip atlas. Keep a little bleed margin at both seams.
   view.repeat.set(1, 0.315);
   const horizon = panel(scene, view, 0, 1.9, -19.4, 58.5, 19.5);
@@ -202,7 +251,7 @@ export function rideHome() {
   detail.rotation.set(-0.64, -0.22, 0.135, "YXZ");
   const ticket = panel(scene, slip28, 0.043, 0.968, 0.374, 0.392, 0.195);
   ticket.rotation.set(-0.95, 0.097, -0.071, "YXZ");
-  carriage(scene);
+  const label = carriage(scene);
   const poles = new T.Group();
   scene.add(poles);
   const gantry = fittings(poles);
@@ -244,6 +293,7 @@ export function rideHome() {
     camera.fov = 52 + Math.max(0, 1.4 - camera.aspect) * 12;
     camera.position.set(0.026 + 0.009 * Math.sin(2.1 * t), 1.272 + Math.sin(12.1 * t) * 0.003 * (1 - u), 1.039);
     camera.lookAt(0, 1.045 + 0.115 * clamp(u * 1.5), 0);
+    label.material.color.setHex(a.year ? 0xd2b68c : 0xf1e4ca);
     detail.visible = back;
     ticket.position.x = back ? -0.051 : 0.043;
     if (back) {

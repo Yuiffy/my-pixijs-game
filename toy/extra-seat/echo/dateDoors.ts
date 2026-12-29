@@ -88,6 +88,29 @@ function colonnade(k: Kit) {
     }
     k.shadow(x, z, w * 1.51, d * 2.74, 0.94);
   }
+  // Stainless grating directly beneath the jets. Keep every fitting
+  // behind the walking clearance, including the handrail brackets.
+  k.box(mid, 0.016, 37.62, 3.47, 0.012, 0.36, 0x14252e, metal);
+  for (let i = -27; i <= 27; i++) {
+    k.box(mid + i * 0.061, 0.024, 37.62, 0.021, 0.009, 0.318, p.zinc, metal);
+  }
+  for (const side of [-1, 1]) {
+    k.box(mid, 0.024, 37.62 + side * 0.166, 3.47, 0.016, 0.047, p.zinc, metal);
+    k.box(mid, 2.79, 37.62 + side * 0.121, 3.45, 0.062, 0.083, p.iron, metal);
+    const wall = mid + side * 1.735;
+    for (const at of [37.12, 37.91, 38.72]) {
+      k.box(wall, 1.536, at, 0.042, 2.383, 0.766, p.teal, tiles);
+      k.box(wall - side * 0.03, 0.423, at, 0.028, 0.051, 0.708, p.glacial, lamp);
+      k.box(wall - side * 0.065, 0.872, at, 0.116, 0.092, 0.067, p.zinc, metal);
+    }
+    k.pipe(wall - side * 0.11, 0.943, 36.969, wall - side * 0.11, 0.943, 39.029, 0.029, p.brass, metal);
+    k.sign(wall - side * 0.03, 1.575, 38.49, 0.659, 0.358, -half * side, "小心地滑", "WET   FLOOR", "#e5aa42", "#261f16");
+    k.box(mid + side * 1.294, 2.788, 38.479, 0.138, 0.053, 1.047, p.glacial, lamp);
+    k.box(mid + side * 1.366, 0.019, 38.51, 0.062, 0.014, 0.772, p.brass, metal);
+    // Even after the central curtain stops, water runs down the jambs.
+    sheet(mid + side * 1.618, 37.62, 0.126);
+  }
+  k.light(mid, 38.25, 0x88cddd, 3.36, 0.71);
   const fall = sheet(mid, 37.62, 3.6);
   k.actions.push((_t, _dt, round) => {
     fall.visible = round < 2;
@@ -200,7 +223,9 @@ function portals(k: Kit) {
       `↑  ${main}`,
       "南 出 口　｜　SOUTH",
       "#0b4737",
-      "#a8ffdc",false,true,
+      "#a8ffdc",
+false,
+true,
     );
     const red = k.sign(
       x,
@@ -212,7 +237,9 @@ function portals(k: Kit) {
       `×  ${off}`,
       `${main}    CLOSED`,
       "#5a1c16",
-      "#ffaaa2",false,true,
+      "#ffaaa2",
+false,
+true,
     );
     const shutter = roller(k, x, z - 0.091, width, last, center);
     const ledMat = new T.MeshBasicMaterial({ color: 0x61ffc2 });

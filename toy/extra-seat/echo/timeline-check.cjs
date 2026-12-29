@@ -15,7 +15,8 @@ const script = esbuild.buildSync({
       export { encodeSlot, commitSlot } from "./saveSlot";
       export { bookmark } from "./restart";
       export { nightAt } from "./chapterDesk";
-      export { shifts, shiftDisplay, banquetTables } from "./plan";
+      export { shifts, shiftDisplay, banquetTables, clear, dist, gates } from "./plan";
+      export { streetTurn, supperPoint, seesTable } from "./underOneUmbrella";
       export { audio } from "./audio";
       export { extraHUD } from "./sideHud";
       export { dreamHUD } from "./storyHud";
@@ -88,6 +89,7 @@ require("./bookmark-check.cjs")({ read, city, ...box.exports });
 require("./before-upgrade-check.cjs")({ read, firstHoliday });
 require("./hours-reply-check.cjs")({ read, city, firstHoliday });
 require("./ring-return-check.cjs")({ read, firstHoliday });
+require("./bank-check.cjs")({ read, city });
 require("./lin-replay-check.cjs")({ read, city });
 require("./date-return-check.cjs")({ read, city, visibility, ...box.exports });
 require("./corridor-hints-check.cjs")({ read, city, visibility, ...box.exports });
@@ -197,6 +199,49 @@ for (const stage of [0, 3, 4, 6, 7]) {
 function waitHere(p, frames) {
   for (let f = 0; f < frames; f++) p.tick(1 / 60);
 }
+// The first bell can be hit while standing exactly on a patrol anchor.
+for (const [x, z, yaw, phase] of [[0, 91.5, 0, 1], [-1.3, 92, 0.46, 1], [0, 100, Math.PI, 0]]) {
+  const p = read(city(4));
+  Object.assign(p, { x, z, yaw, pitch: 0 });
+  p.toss();
+  waitHere(p, 44);
+  const h = p.hunter;
+  assert.equal(p.echoes.phase, phase, `Coin launched from ${[x, z, yaw]}`);
+  if (!phase) {
+    assert.equal(h.state, "idle", "A wall shields the brass bell on its far side");
+    continue;
+  }
+  assert.equal(h.state, "listen");
+  assert(h.listening > 0.68 && h.locked > h.grace);
+  assert(box.exports.clear(h.x, h.z, 0.21));
+  assert(box.exports.dist(h, p) > 8);
+  waitHere(p, 193);
+  assert.equal(p.mode, "play");
+  assert(h.stride > 0.6, "After turning to listen, he must really walk");
+}
+for (const [stage, z, x, sign, speed] of [[7, 146, 0, 1, 60], [4, 89, -14, 1, 30], [4, 112, 0, -1, 120]]) {
+  const p = read(city(stage));
+  const h = p.hunter;
+  p.echoes.phase = 2;
+  p.echoes.open = [true, true];
+  h.wake(stage, 0);
+  Object.assign(h, { state: "pursue", x, z: z + 0.59 * sign, yaw: sign > 0 ? Math.PI : 0 });
+  Object.assign(p, { x, z: z - 0.14 * sign });
+  p.tick(1 / speed);
+  assert(h.present(p.region) && h.outside && p.warning > 0.75);
+  assert.equal(h.state, "search");
+  assert.equal(p.mode, "play");
+  p.z = z + 0.04 * sign;
+  p.tick(1 / speed);
+  assert.equal(p.mode, "play", "No untelegraphed death in the first frame back inside");
+  p.z = z - sign;
+  for (let i = 0; i < speed * 2; i++) p.tick(1 / speed);
+  assert.equal(p.mode, "play");
+  assert(h.present(p.region) && p.hunter === h);
+  assert((h.z - z) * sign > 1.8, `There must be room to come back in at ${z}`);
+  assert(!h.present(0));
+}
+console.log("Patrol, listening, wall occlusion and three live doorways passed");
 // Resolve the same hints as the live HUD, without WebGL or audio.
 function portraitHint(p) {
   const hints = { help: "", info: "", watching: false };
@@ -288,12 +333,32 @@ for (const route of ["river", "station", "own", "held", "leave", "solo"]) {
     assert.equal(p.lab.sheet, "held");
     p = read();
     assert.equal(p.lab.sheet, "held");
+    for (const [yaw, key] of [[0, "KeyW"], [Math.PI, "KeyS"], [Math.PI * 0.5, "KeyD"]]) {
+      Object.assign(p, { x: -1.9, z: 2.74, yaw });
+      p.keys.add("ShiftLeft");
+      p.keys.add(key);
+      waitHere(p, 101);
+      assert.equal(p.lab?.sheet, "held");
+      assert.equal(p.lab.near(p), "door");
+      assert.equal(p.lab.leaving, 0);
+      p.keys.clear();
+    }
+    p.yaw = 0;
     if (hang) {
       p.x = 2.31;
       p.z = 2.4;
       p.lab.use(p);
       p = read();
       assert.equal(p.lab.sheet, "hung");
+      const sounds = [];
+      const audio = p.sound;
+      p.sound = id => sounds.push(id);
+      for (let frame = 0; frame < 390; frame++) {
+        waitHere(p, 1);
+        assert.equal(p.lab.light, 1, "A dry print should not develop again on reload");
+      }
+      p.sound = audio;
+      assert(!sounds.some(id => ["dockHorn", "answerTea", "cafeKnock"].includes(id)));
     }
   }
   p.x = -2.38;
@@ -301,8 +366,20 @@ for (const route of ["river", "station", "own", "held", "leave", "solo"]) {
   p.lab.use(p);
   waitHere(p, 62);
   assert.equal(p.lab, null);
+  const entranceSounds = [];
+  p.sound = (id, pos) => { if (id === "reelTooth") entranceSounds.push(pos); };
   atEntrance(p, hang);
+  assert.equal(p.side.visit.glint, 0);
+  waitHere(p, 66);
+  assert.equal(p.side.visit.glint > 0.8, hang);
+  waitHere(p, 95);
+  assert.equal(p.side.visit.glint, 0);
+  assert.equal(entranceSounds.length, Number(hang));
+  if (hang) assert.equal(entranceSounds[0].z, 132.51);
   p = read();
+  p.sound = id => assert.notEqual(id, "reelTooth", "A reload is not a second entrance");
+  waitHere(p, 91);
+  assert.equal(p.side.visit.glint, 0);
   assert.equal(p.lab, null);
   assert.equal(p.keptPrint, hang);
   atEntrance(p, hang);
@@ -415,6 +492,44 @@ assert(!pace.reduced);
 assert.equal(pace.snapshot().target, 30);
 pump(510, 1000 / 60);
 assert.equal(pace.snapshot().target, 60);
+// Streaming a chapter can take much longer on a software renderer. Only
+// repeated stalls in actual play may downsize, and recovery is gradual.
+pace.change();
+ready = false;
+pump(30, 211);
+ready = true;
+pump(2, 220);
+pump(35, 1000 / 60);
+assert.equal(pace.renderScale, 1);
+pump(5, 140);
+assert.equal(pace.renderScale, 0.75);
+pump(8, 140);
+assert.equal(pace.renderScale, 0.55);
+pump(570, 1000 / 60);
+assert.equal(pace.renderScale, 0.55);
+pump(45, 1000 / 60);
+assert.equal(pace.renderScale, 0.75);
+pump(920, 1000 / 60);
+assert.equal(pace.renderScale, 1);
+assert.equal(pace.cap, 30);
+pace.change();
+assert.equal(pace.cap, 60);
+// Widely separated stalls must not accumulate a minute of backoff.
+// A brief rebound still gets the longer cooldown on the next attempt.
+for (const cap of [60, 30]) {
+  if (pace.cap !== cap) pace.change();
+  for (let i = 0; i < 3; i++) {
+    pump(44, 145);
+    assert.equal(pace.renderScale, 0.55);
+    pump(1600, 1000 / 60);
+    assert.equal(pace.renderScale, 1);
+    if (i < 2) pump(5100, 1000 / 60);
+  }
+  pump(44, 145);
+  pump(1600, 1000 / 60);
+  assert.equal(pace.renderScale, 0.75);
+}
+pace.change();
 visibility.hidden = true;
 pace.sync();
 assert.equal(tick, null);
@@ -479,7 +594,7 @@ assert.equal(silent.story.lastTextSeen, "");
 require("./keepsakes-check.cjs")({ read, city });
 require("./turnstiles-check.cjs")({ read, city });
 require("./tea-return-check.cjs")({ read, city });
-require("./walk-reply-check.cjs")({ read, city });
+require("./walk-reply-check.cjs")({ read, city, ...box.exports });
 require("./wharf-aisle-check.cjs")({ read, nightAt: box.exports.nightAt });
 require("./crossing-input-check.cjs")({ read, city });
 require("./old-door-check.cjs")({ read, city });

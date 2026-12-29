@@ -88,22 +88,20 @@ function playback(i: number) {
   return (p: Play) => {
     const pose = p.echoes.copies[i];
     const radius = pose ? dist(pose, p) : 0;
-    const k = p.region - 5;
-    const duplicate =
-      pose && k >= 0 && k <= 1 && p.side.visit.covers(k, 0) && dist(pose, shifts[k][0]) < 0.66;
+    const duplicate = pose && p.echoes.tracks.covered(p, pose);
     root.visible = !!pose && !duplicate && radius > 0.55;
     if (root.visible) {
       root.position.set(pose.x, base + 0.03, pose.z);
       root.rotation.y = pose.yaw;
       name.visible = p.listening;
       name.rotation.y = p.yaw + pi - pose.yaw;
-      name.position.y = pose.low ? 1.71 : 2.021;
+      name.position.y = 2.021 - 0.324 * pose.sneak;
       actor.update({
         time: pose.time,
         walk: pose.walk,
         stride: pose.step,
         attack: pose.rush,
-        seated: pose.low ? 0.77 : 0,
+        sneak: pose.sneak,
         targetPitch: -pose.pitch + 0.245,
         alarm: 0.76,
         distance: radius,

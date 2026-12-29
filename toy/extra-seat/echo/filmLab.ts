@@ -13,6 +13,7 @@ export const tray = { x: 0.16, z: 3.62 };
 export const clip = { x: 2.31, z: 3.67 };
 export const labDoor = { x: -2.38, z: 4.26 };
 export const freshRoll = (): FilmSave => ({ sheet: "bath", passes: 0, edge: 0 });
+const insideDoor = (x: number) => Math.abs(x - labDoor.x) < 0.66;
 const directions = { tray, clip, door: labDoor };
 type Place = keyof typeof directions;
 const faces = (g: Play, at: Point, reach: number) => {
@@ -24,6 +25,7 @@ const faces = (g: Play, at: Point, reach: number) => {
 export class FilmLab {
   age = 0;
   sheet: Sheet = "bath";
+  visiblePrint = true;
   passes = 0;
   edge = 0;
   lean = 0;
@@ -42,6 +44,7 @@ export class FilmLab {
   private knock = 0;
   private chime = false;
   private away = 0;
+  get needsClipHint() { return this.sheet === "held" && this.away > 2.6 && this.away < 7; }
   private heard = false;
   constructor(g: Play, save: FilmSave) {
     g.x = tray.x;
@@ -57,7 +60,9 @@ export class FilmLab {
     if (this.sheet === "held") this.pickedUp = 1;
     if (this.sheet === "hung") {
       this.light = 1;
-      this.onLine = 1;
+      // Resume with the print at rest, past the window light and the
+      // one-off reflection. Only clipping a fresh print starts that beat.
+      this.onLine = 10;
       this.chime = true;
     }
   }
@@ -65,13 +70,15 @@ export class FilmLab {
   get wet() { return this.sheet === "bath"; }
   get active() { return this.seated || this.zoom > 0 || this.leaving > 0; }
   get developed() { return this.ready && this.spent >= 0.76; }
+  get canLift() { return this.visiblePrint && this.seated && this.developed && this.zoom >= 0.95; }
   get stamp(): FilmSave {
     return { sheet: this.sheet, passes: this.passes, edge: this.edge };
   }
-  // The light over the door is always on. A player who has had enough
-  // of other people's photographs can walk straight out at any time.
+  // Keep the shortcut open. Once the player is carrying a wet print,
+  // discarding it takes a deliberate action, even when backing through.
   near(g: Play): Place | null {
     if (this.active) return null;
+    if (this.sheet === "held" && g.z >= 3.38 && insideDoor(g.x)) return "door";
     if (faces(g, labDoor, 1.98)) return "door";
     if (this.wet && faces(g, tray, 1.95) && g.pitch < 0.38) return "tray";
     if (this.sheet === "held" && faces(g, clip, 2.04) && g.pitch > -1.14) return "clip";
@@ -87,7 +94,7 @@ export class FilmLab {
     return `${place}\u3000·\u3000${source}`;
   }
   wind(x: number) {
-    if (!this.seated || this.zoom <= 0.86 || this.ready) return;
+    if (!this.visiblePrint || !this.seated || this.zoom <= 0.86 || this.ready) return;
     // A deliberate return sweep starts from neutral. The tray itself
     // keeps moving, but the mouse needn't retrace every previous pixel.
     if (Math.abs(x) >= 3 && this.mouse * x < 0) this.mouse = 0;
@@ -109,7 +116,7 @@ export class FilmLab {
   }
   use(g: Play) {
     if (this.seated) {
-      if (!this.developed || this.zoom < 0.95) return;
+      if (!this.canLift) return;
       this.stand(g);
       this.sheet = "held";
       this.pickedUp = 0;
@@ -124,7 +131,7 @@ export class FilmLab {
       this.mouse = 0;
       this.away = 0;
       g.sound("tap", tray);
-    } else if (nearby === "clip") {
+    } else if (nearby === "clip" && this.visiblePrint) {
       this.sheet = "hung";
       this.onLine = 0;
       this.away = 0;
@@ -140,6 +147,7 @@ export class FilmLab {
     g.listening = false;
   }
   private rock(g: Play, dt: number) {
+    if (!this.visiblePrint) return;
     const key = Number(g.keys.has("KeyD") || g.keys.has("ArrowRight")) -
       Number(g.keys.has("KeyA") || g.keys.has("ArrowLeft"));
     const target = this.seated && this.zoom >= 0.86 && !this.ready ? key || this.mouse : 0;
@@ -180,9 +188,9 @@ export class FilmLab {
     const { x, z } = g;
     const nx = clamp(x + d * (f * Math.sin(g.yaw) + r * Math.cos(g.yaw)), -3.09, 2.98);
     const nz = z + d * (f * Math.cos(g.yaw) - r * Math.sin(g.yaw));
-    const atDoor = (u: number) => Math.abs(u - labDoor.x) < 0.66;
-    if (z <= 2.94 || atDoor(nx)) g.x = nx;
-    g.z = clamp(nz, -0.82, atDoor(g.x) ? 4.15 : 2.94);
+    if (z <= 2.94 || insideDoor(nx)) g.x = nx;
+    const sill = this.sheet === "held" ? 3.49 : 4.15;
+    g.z = clamp(nz, -0.82, insideDoor(g.x) ? sill : 2.94);
     const walked = Math.hypot(g.x - x, g.z - z);
     g.walking += (Number(walked > 0.001) - g.walking) * clamp(dt * 12);
     g.stride += walked;
@@ -200,10 +208,12 @@ export class FilmLab {
     if (g.listening) this.heard = true;
     g.focus += (Number(g.listening) - g.focus) * clamp(10 * dt);
     if (this.leaving) {
+      if (this.sheet === "held" && this.leaving < 0.336 && this.leaving + dt >= 0.336) g.sound("linen", labDoor);
       this.leaving += dt;
       if (this.leaving > 0.9) {
         g.keptPrint = this.sheet === "hung";
         g.reset();
+        if (g.keptPrint) g.side.visit.paperEcho = 2.35;
         g.sound("glass");
         g.save();
         return;
@@ -243,6 +253,8 @@ export class FilmLab {
       lean: this.lean,
       warm: this.light,
       developed: this.developed,
+      canLift: this.canLift,
+      visiblePrint: this.visiblePrint,
       leaving: this.leaving,
       paper: !g.walk.story.photo ? "river" : g.walk.story.print ? "own" : "station",
     };

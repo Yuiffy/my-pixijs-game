@@ -8,7 +8,7 @@ import { cast } from "./cast";
 import { foldedRedUmbrella } from "./reunionUmbrella";
 import { clamp, dist, gates, ground } from "./plan";
 import type { Play } from "./play";
-import { cameraSpots, sheets } from "./underOneUmbrella";
+import { cameraSpots, noodleDoor, sheets } from "./underOneUmbrella";
 import { angleDelta, facing, ramp } from "./walker";
 
 /** There is no invisible collision here. Walk right through a sheet, or
@@ -267,7 +267,11 @@ export function walkView() {
       const sulk = passing?.frown ?? 0;
       const pardon = passing?.soften ?? 0;
       const glance = passing?.watchHer ?? 0;
+      const inviting = speaking === "teaAway" && p.story.line && !passing?.engaged && p.z < 29.2;
+      const beat = inviting && p.story.line ? p.clock - p.story.line.start : 0;
+      const nod = ramp(beat / 0.46) * (1 - ramp((beat - 1.43) / 0.63));
       const toUs = angleDelta(facing(l, p) - l.yaw);
+      const looking = toUs * (1 - nod) + angleDelta(facing(l, noodleDoor) - l.yaw) * nod;
       const toHer = angleDelta(facing(l, w.lockers.resident.person) - l.yaw);
       const greeting = ramp((w.goodbye - 0.26) * 3) * ramp((3.7 - w.goodbye) * 1.6);
       const answer = ramp((2.21 - w.farewell) * 3) * ramp(w.farewell * 2.2);
@@ -300,7 +304,7 @@ export function walkView() {
         offer: w.finale ? 1 : folded.visible ? 0.63 : 0,
         carrying: folded.visible ? 1 : 0,
         speak: speaking && lines[speaking].speaker === "林雨" ? 1 : 0,
-        targetYaw: chair > 0.5 ? 0.43 * w.tea.threat - 0.19 * w.tea.reply : l.walk > 0.55 || w.finale || w.framing ? 0 : (toUs * (1 - glance) + toHer * glance) * (1 - chair),
+        targetYaw: chair > 0.5 ? 0.43 * w.tea.threat - 0.19 * w.tea.reply : l.walk > 0.55 || w.finale || w.framing ? 0 : (looking * (1 - glance) + toHer * glance) * (1 - chair),
         targetPitch: chair > 0.5 ? 0.10 + 0.126 * smile + 0.33 * w.tea.reply + 0.28 * w.tea.threat : w.framing ? 0.8 : Math.atan2(1.54 - p.eye, d) + 0.09 + 0.06 * bashful - sulk * 0.117 + pardon * 0.046,
         light: 1.14 + w.flash - 0.56 * w.tea.threat * chair,
         warm: w.filming ? -0.2 : 0.43,

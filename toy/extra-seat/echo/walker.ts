@@ -1,9 +1,7 @@
 import { route } from "./hunt";
-import { clamp, clear, dist, visible, type Point } from "./plan";
+import { clamp, clear, dist, facing, turn, visible, type Point } from "./plan";
 
-export const angleDelta = (v:number) => Math.atan2(Math.sin(v), Math.cos(v));
-export const facing = (a:Point, b:Point) => Math.atan2(b.x - a.x, b.z - a.z);
-export const turn = (yaw:number, goal:number, dt:number, rate = 8) => yaw + angleDelta(goal - yaw) * (1 - Math.exp(-dt * rate));
+export { angleDelta, facing, turn } from "./plan";
 export const ramp = (f:number) => clamp(f) ** 2 * (3 - 2 * clamp(f));
 
 // The route endpoints are world positions. Chase and avoidance use the same

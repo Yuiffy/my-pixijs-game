@@ -33,7 +33,7 @@ export function audio(p: Play, away = () => document.hidden) {
   }
   // A suspended context preserves even the delayed hits in a sound. Fade
   // their entire route (including echoes) before the next chapter can play.
-  function resetScene() {
+  function resetScene(coldStart = false) {
     if (!ctx) return;
     const previous = mix;
     const feedback = echoBus;
@@ -45,7 +45,7 @@ export function audio(p: Play, away = () => document.hidden) {
       feedback.disconnect();
     }, 90);
     openScene();
-    score.resetScene(mix, echoBus);
+    score.resetScene(mix, echoBus, coldStart);
     next = 0;
     details = 0;
     pulse = 0;
@@ -267,7 +267,7 @@ export function audio(p: Play, away = () => document.hidden) {
         sweep(172, 3612, 0.58, 0.31, 0.83);
         break;
       case "dropped":
-        for (const time of [0, 0.154, 0.241]) {
+        for (const time of [0, 0.217, 0.332]) {
           hit(820, 0.104, 0.18 - 0.47 * time, time);
           hit(330, 0.082, 0.41 - time, time + 0.028);
           tone(2230, 2213, 0.1, 0.074 - 0.2 * time, time + 0.053);
@@ -753,6 +753,7 @@ export function audio(p: Play, away = () => document.hidden) {
     resetScene,
     update,
     fx,
+    waiting: () => !muted && !!score?.waiting(),
     snapshot: () => score?.snapshot() ?? null,
     toggle() {
       muted = !muted;

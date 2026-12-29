@@ -39,6 +39,10 @@ export interface CastPose {
   targetYaw?: number;
   targetPitch?: number;
   attack?: number;
+  /** Fold at the knees and listen over a sound on the floor. */
+  stoop?: number;
+  listen?: number;
+  sneak?: number;
   reach?: number;
   /** Extend the right hand, curling the fingers around a vertical handle. */
   offer?: number;

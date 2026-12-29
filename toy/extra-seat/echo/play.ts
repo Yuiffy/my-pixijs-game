@@ -167,6 +167,7 @@ export class Play {
   legacy = read(stored("chopsticks.echo.full"));
   private replaySave:Checkpoint | null = null;
   replayIndex = -1;
+  screeningCut = false;
   visitsOnly = false;
   shortcut: "legacy" | "city" | "walk" | null = null;
   private problem: "" | "moved" | "memory" | "photo" = "";
@@ -228,7 +229,7 @@ export class Play {
     if (checkpoint && !this.write({ ...checkpoint, lost: this.lost })) this.problem = "memory";
   }
   save(resuming = false) {
-    if (!this.visitsOnly && !this.river && this.story.hours.allowed && this.story.kind && this.story.met) {
+    if (!this.visitsOnly && !this.screeningCut && !this.river && this.story.hours.allowed && this.story.kind && this.story.met) {
       this.river = true;
       try { localStorage.setItem(lastBoat, "1"); } catch { /* The current session stays open. */ }
     }
@@ -285,6 +286,7 @@ export class Play {
   }
   private endReplay() {
     this.replayIndex = -1;
+    this.screeningCut = false;
     this.visitsOnly = false;
     this.shortcut = null;
     this.replaySave = null;
@@ -791,7 +793,7 @@ export class Play {
         l.time = l.max;
       }
       if (this.hunter.state === "idle" && this.stage === 0) {
-        this.hunter.wake(0, 1.45);
+        this.hunter.wake(0, 1.45, this);
         this.sound("alarm", this.hunter);
       }
       gates.forEach((g, i) => {
@@ -964,7 +966,7 @@ export class Play {
     ) {
       this.stage = this.region;
       this.enteredStreet = this.clock;
-      this.hunter = new Watcher();
+      if (this.stage !== 5 || this.hunter.zone !== 4) this.hunter = new Watcher();
       if (this.stage === 4 && this.homecoming.past.length === 1) {
         this.homeward(1, this.story.platformMessages(this));
         return;
@@ -987,8 +989,7 @@ export class Play {
     if (this.together) this.walk.tick(this, dt);
     const h = this.hunter;
     if (
-      this.region === h.zone &&
-      h.tick(dt, this, this.low, this.sprint, this.sound)
+      h.tick(dt, this, this.low, this.sprint, this.sound, this.region)
     ) {
       this.countWake();
       this.mode = "fail";
@@ -1016,7 +1017,7 @@ export class Play {
       }
     }
     this.warning =
-      h.state === "idle" || h.zone !== this.region
+      !h.present(this.region)
         ? 0
         : clamp(1 - dist(h, this) / 8);
     if (this.together && this.stage < 2) this.warning = this.walk.focus * 0.84;

@@ -536,9 +536,131 @@ function chandelier(x: number) {
   glow(x, base + 2.239, 100, 0xffb975, 1.662, 0.883, 0.311);
 }
 
+// Two unused cells on the showroom's existing sheet. The same square
+// metres have been promised to two different people.
+function salesPrint(sheet: Prints, revised: boolean) {
+  return sheet.paint(512, 224, c => {
+    const paper = c.createLinearGradient(0, 0, 410, 224);
+    paper.addColorStop(0, "#f7eacc");
+    paper.addColorStop(0.5, "#dfcea8");
+    paper.addColorStop(1, "#f2e3c3");
+    c.fillStyle = paper;
+    c.fillRect(0, 0, 512, 224);
+    c.fillStyle = "#173d40";
+    c.fillRect(0, 0, 179, 224);
+    c.lineWidth = 1.2;
+    c.strokeStyle = "#b99356";
+    c.strokeRect(10, 10, 492, 204);
+    c.fillStyle = "#f2deae";
+    c.font = "bold 23px SimSun";
+    c.fillText("云 岸 里", 29, 51);
+    c.font = "44px Georgia";
+    c.fillText("1804", 28, 107);
+    c.fillRect(30, 124, 54, 1);
+    c.font = "bold 17px SimSun";
+    c.fillText(revised ? "三 房 一 厅" : "两 房 一 厅", 29, 157);
+    c.font = "13px sans-serif";
+    c.fillText("建筑面积  86.2 ㎡", 29, 185);
+    // Shared walls, thresholds, beds, stove and bay window.
+    c.strokeStyle = "#343832";
+    c.lineWidth = 5;
+    c.strokeRect(204, 31, 274, 156);
+    const wall = (x: number, y: number, w: number, h: number) => {
+      c.fillStyle = "#373934";
+      c.fillRect(x, y, w, h);
+    };
+    wall(204, 109, 70, 4);
+    wall(286, 30, 4, 55);
+    wall(286, 103, 4, 38);
+    wall(286, 159, 4, 30);
+    wall(419, 30, 4, 42);
+    wall(419, 98, 4, 16);
+    wall(445, 110, 33, 4);
+    wall(420, 110, 9, 4);
+    c.lineWidth = 1.3;
+    c.strokeStyle = "#866c48";
+    c.fillStyle = "#a4906247";
+    for (const [x, y, w, h] of [
+      [211, 49, 48, 41], [212, 52, 9, 15], [212, 71, 9, 15],
+      [211, 123, 45, 30], [212, 127, 9, 20], [232, 172, 49, 11],
+      [426, 35, 47, 11], [460, 46, 13, 51], [460, 119, 13, 64],
+      [310, 43, 76, 17], [326, 74, 42, 18], [297, 188, 111, 12],
+    ]) {
+      c.fillRect(x, y, w, h);
+      c.strokeRect(x, y, w, h);
+    }
+    c.font = "14px SimSun";
+    c.fillStyle = "#373934";
+    c.fillText("客 厅", 329, 111);
+    c.fillText("主卧", 246, 100);
+    if (revised) {
+      // The work desk fits exactly inside the new bed.
+      wall(343, 121, 4, 64);
+      wall(343, 121, 23, 4);
+      wall(386, 121, 33, 4);
+      c.strokeRect(357, 148, 49, 30);
+      for (let x = 360; x < 406; x += 6) c.fillRect(x, 149, 1, 28);
+      c.fillStyle = "#94251d";
+      c.font = "bold 16px SimSun";
+      c.fillText("儿童房", 356, 141);
+      c.strokeStyle = "#a53828";
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.ellipse(380, 151, 55, 39, -0.18, -0.26, 6.5);
+      c.stroke();
+    } else {
+      c.strokeRect(357, 149, 49, 13);
+      c.strokeRect(375, 165, 13, 12);
+      c.fillText("书桌", 366, 141);
+    }
+  });
+}
+
+function gallery(sheet: Prints, picture: number) {
+  const cards = [salesPrint(sheet, false), salesPrint(sheet, true)];
+  const displays: number[] = [];
+  for (const s of [-1, 1]) {
+    const yaw = -s * (pi / 2);
+    // The two ends of the gallery frame the view down the patrol lane.
+    box(s * 17.862, base + 1.56, 92.06, 0.068, 1.57, 4.56, walnut, 2);
+    box(s * 17.818, base + 1.56, 92.06, 0.032, 1.48, 4.47, bronze);
+    sheet.add(picture, s * 17.795, base + 1.56, 92.06, 4.39, 1.4, yaw, 0xc3a076);
+    const x = s * 6.38;
+    box(x, base + 1.6, 89.137, 4.28, 1.98, 0.107, walnut, 2);
+    box(x, base + 1.6, 89.199, 4.19, 1.89, 0.023, bronze);
+    const face = sheet.add(cards[0], x, base + 1.6, 89.215, 4.12, 1.81, 0, 0xd8c3a7);
+    displays.push(face);
+    box(x, base + 2.688, 89.226, 3.87, 0.052, 0.277, bronze);
+    box(x, base + 2.659, 89.313, 3.77, 0.018, 0.092, 0xffdda3);
+    for (const d of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        box(x + d * (2.23 + i * 0.079), base + 1.52, 89.129, 0.043, 2.91, 0.096, walnut, 2);
+      }
+      box(x + d * 2.64, base + 1.52, 89.13, 0.017, 2.91, 0.1, bronze);
+    }
+    // A pair of slim inlaid runners carries the eye towards the turn.
+    box(0, base + 0.003, 92.01 + s * 1.82, 35.56, 0.005, 0.21, 0x534137, 2);
+    box(0, base + 0.004, 92.01 + s * 1.685, 35.56, 0.006, 0.031, bronze);
+    for (const z of [90.08, 93.92]) {
+      box(s * 8.89, base + 2.925, z, 17.8, 0.13, 0.29, walnut, 2);
+      box(s * 8.89, base + 2.852, z, 17.8, 0.021, 0.061, bronze);
+    }
+  }
+  // Both brochures insist on the same address. One changes an instant
+  // after the walls start to move, just before the new route opens.
+  let revised = false;
+  return (p: Play) => {
+    const next = p.echoes.phase !== 0;
+    if (next === revised || p.echoes.flash > 1.12) return;
+    revised = next;
+    for (const face of displays) sheet.replace(face, cards[Number(next)]);
+  };
+}
+
 export function stagedRooms() {
   const prints = new Prints(3, 3, 512, 224);
   const picture = riverPrint(prints);
+  const revise = gallery(prints, picture);
   const labels = ["易碎", "周宁", "第二次", "第六次"].map((v, i) => packageLabel(prints, v, i),);
   const models = new Windows();
   for (const x of [-13.6, 3, 13.6]) chandelier(x);
@@ -553,5 +675,9 @@ export function stagedRooms() {
     scaleModel(3.62 * s, prints, name, models);
   }
   prints.mount();
-  return models.mount();
+  const light = models.mount();
+  return (p: Play) => {
+    revise(p);
+    light(p);
+  };
 }

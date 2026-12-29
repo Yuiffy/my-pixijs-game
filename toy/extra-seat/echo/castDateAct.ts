@@ -1,6 +1,7 @@
 import * as T from "three";
 import { clamp, gauss, mix, pi, smooth, type CastPose, type Person, type Rig } from "./castBody";
 import { lines } from "./lines";
+import { chargeOrigin } from "./datePlan";
 import type { Play } from "./play";
 
 // Contact in world space for the paper tickets, published by meetings().
@@ -73,7 +74,11 @@ export function atTable(g: Play): Partial<CastPose> {
       : id === "flowerHi"
         ? gauss(lineAge, 3.24, 0.7)
         : 0;
-  const sign = terrace ? 1 : -1;
+  // Flinch toward the first sound, not toward the player or the pursuer's
+  // changing position. The lightbox and central bridge are opposite turns.
+  const origin = chargeOrigin(s);
+  const side = (origin.x - s.seat.x) * Math.cos(s.seat.yaw) - (origin.z - s.seat.z) * Math.sin(s.seat.yaw);
+  const sign = side < 0 ? -1 : 1;
   const startled = s.chase ? smooth((s.chaseTime - 0.065) / 0.33) : 0;
   const turn = sign * startled * (1 - 0.42 * smooth((s.chaseTime - 2.17) / 2.8));
   const flinch = s.chase ? gauss(s.chaseTime, 0.413, 0.203) : 0;

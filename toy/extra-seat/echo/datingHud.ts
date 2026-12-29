@@ -50,7 +50,7 @@ export function datingHud(p: Play) {
     const a = b.frame(p);
     frame.classList.toggle("clear", a.ok);
     word("lens-note", a.guide);
-    main = keyAction("拍下两杯", "左键", "空格");
+    if (b.lens > 0.55) main = keyAction("拍下两杯", "左键", "空格");
     secondary = keyAction("不拍了", "E");
   } else if (b.phase === "reel") {
     main = keyAction("摇动胶片", "A", "D", "滚轮");

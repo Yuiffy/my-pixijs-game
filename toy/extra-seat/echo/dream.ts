@@ -10,7 +10,7 @@ import type { Play } from "./play";
 import { familyText, settled } from "./homecoming";
 import { lines, type Phrase } from "./lines";
 import { banquetTables, gates, block, clamp, clear, dist, inside, visible, type Point } from "./plan";
-import { reunionDoors, reunionPhone, reunionSeats, reunionSpawn } from "./reunionPlan";
+import { reunionDoors, reunionPhone, reunionSeats, reunionSpawn, room206 } from "./reunionPlan";
 import { datePlan, rendezvous, setDateGates, type DateSceneState } from "./datePlan";
 import { Walker, angleDelta, facing, ramp } from "./walker";
 
@@ -76,7 +76,7 @@ const relativeAt = (seat:number) => Object.assign(new Walker(reunionSeats[seat])
   seat, rise: 0, toast: 0, attended: 0, staticTime: 0, following: false, greeted: false,
 });
 const shadeAt = (variant:number) => Object.assign(new Walker(datePlan.ghosts[variant]), {
-  variant, age: 0, awake: false, pause: 0, bait: 0, lastSeen: 0, attention: pointOf(datePlan.ghosts[variant]), grace: 0,
+  variant, age: 0, awake: false, pause: 0, bait: 0, lured: false, listen: 0, stoop: 0, lastSeen: 0, attention: pointOf(datePlan.ghosts[variant]), grace: 0,
 });
 type Shade = ReturnType<typeof shadeAt>;
 const firstCharge = 4.68;
@@ -147,6 +147,9 @@ export class Dream implements DateSceneState {
   get frozen() { return this.falling > 0 || this.transition > 0 || !!this.hours.end }
   get carrying() { return !this.wharf.active && !this.hours.inside && !this.indoors && !this.kind && !this.city && !this.last }
   get district():0 | 1 | 2 { return this.city ? 0 : this.indoors ? 1 : 2 }
+  get openingVoice() {
+    return this.line?.id ?? this.passage[0] ?? this.before.pending ?? this.nextGreeting;
+  }
   get visibleThreats() { return this.shades.filter(s => s.awake) }
   private get awaitingHello() { return this.nextGreeting === "stop" || this.nextGreeting === "meet" }
   // A shutter can interrupt their first conversation. A retry (or a
@@ -258,7 +261,7 @@ export class Dream implements DateSceneState {
     const weddingReply = visit.reply && (this.line?.id === visit.response || (game.region === 6 && !this.phone));
     const walkingReply = game.together && this.line && (this.line.id === game.walk.story.reply ||
       this.line.id === "twoShoes" || this.line.id === "platformGoodbye" || this.line.id === "otherWay");
-    if (game.echoes.meal.talking || this.interrupted || leavingWork || weddingReply || walkingReply || (atTable && this.line && !this.lineIsMessage)) {
+    if (game.echoes.meal.talking || this.interrupted || leavingWork || weddingReply || walkingReply || ((atTable || this.indoors) && this.line && !this.lineIsMessage)) {
       if (this.phone) game.flash("等这句说完就能重听。", 1.6);
       return;
     }
@@ -293,6 +296,7 @@ export class Dream implements DateSceneState {
       // An input used to hold an object must not spill through the phone
       // and complete a choice when the player puts it away.
       for (const key of ["KeyE", "Space", "MouseLeft"]) g.keys.delete(key);
+      if (this.hours.inside) this.hours.release();
       const newVoice = this.messages.length > this.messagesRead && this.messages.includes("msg");
       this.lastPicture = g.pair ? g.walk.pictures : 0;
       this.phonePage(g, newVoice || this.lineIsMessage ? 0 : -this.lastPicture);
@@ -400,7 +404,7 @@ export class Dream implements DateSceneState {
     }
     if (this.last && this.chase) {
       const i = this.flight.near(g);
-      if (i >= 0) return { kind: "slat", label: "落闸挡住她", index: i };
+      if (i >= 0) return { kind: "slat", label: "通过后落闸", index: i };
     }
     if (this.kind && !this.umbrella && canReach(this.woman, 2.68) && this.introduction >= 6.19) return { kind: "talk", label: "接过伞", index: 0 };
     return null;
@@ -449,6 +453,7 @@ export class Dream implements DateSceneState {
       if (!s.awake || dist(s, p) > 26 || dist(s, p) < 1.15) continue;
       s.attention = pointOf(p);
       s.bait = 3.45;
+      s.lured = true;
       s.pause = 0.17;
       s.decision = 0;
     }
@@ -587,14 +592,33 @@ export class Dream implements DateSceneState {
     } else {
       if (this.time > 1.04 && this.once("mom")) this.say(g, "home");
       if ((this.time > 6.11 || g.z > 14) && !this.line && this.once("first")) this.say(g, "one");
-      if (g.z > 17.6 && g.z < 37 && !this.line && this.once("knock")) this.say(g, "firstOmen", { x: 104.13, z: 23.7 });
-      if (g.z > 23 && !this.line && this.once("rememberBench")) this.say(g, "wholeYear");
+      if (g.z > 21.14 && g.z < 37 && !this.line && this.once("knock")) {
+        this.homeLife.doorVoice = 0.001;
+        this.say(g, "firstOmen", room206);
+      }
+      const behind = this.homeLife.doorVoice;
+      if (g.z > 23 && !this.line && (!behind || behind > 5.33) && this.once("rememberBench")) this.say(g, "wholeYear");
       if (g.z > 46.1) this.pass(g, "date");
     }
     if (g.z > 8 && this.once("chain"))g.sound("chain", { x: 101.5, z: 15 });
     if (g.z > 24 && this.once("behind"))g.sound("latch", { x: 99, z: 17 });
   }
 
+  // A close-up of the cups may leave the entire far aisle above the
+  // player's view. Give the first audible steps an origin, never a pan.
+  highFootsteps(g: Play) {
+    if (!this.chase || this.round || this.retry || this.chaseTime < 0.75 || this.chaseTime > 2.8 ||
+        g.listening || this.phone || g.mode !== "play") return false;
+    const q = this.shades[0];
+    if (!q.awake) return false;
+    const dx = q.x - g.x;
+    const dz = q.z - g.z;
+    const depth = dx * Math.sin(g.yaw) + dz * Math.cos(g.yaw);
+    const side = dx * Math.cos(g.yaw) - dz * Math.sin(g.yaw);
+    const half = (70 - g.focus * 9 + g.rush * 3) * (Math.PI / 360);
+    return depth > 5 && Math.abs(side) < depth * Math.tan(half) * g.viewAspect &&
+      Math.atan2(1.4 - g.eye, depth) > g.pitch + half - 0.03;
+  }
   private facingPoster(g: Play) {
     if (this.round || this.retry || this.before.result === "left" || dist(g, datePlan.table) > 3.5) return false;
     // Aiming at the two cups leaves the bridge almost 90 degrees off screen.
@@ -660,6 +684,13 @@ export class Dream implements DateSceneState {
     s.bait -= dt;
     s.pause -= dt;
     s.lastSeen -= dt;
+    // The opening run toward the table also uses bait, but it isn't a
+    // distraction. Only a new sound pulls her hands away from the player.
+    if (s.bait <= 0) s.lured = false;
+    const hear = s.lured ? ramp(s.bait / 0.39) : 0;
+    const bend = hear * ramp((1.52 - dist(s, s.attention)) / 0.93);
+    s.listen += clamp(13 * dt) * (hear - s.listen);
+    s.stoop += clamp(9 * dt) * (bend - s.stoop);
     if (s.grace > 0) {
       if (this.posterEntrance && s.variant === 0 && s.z < posterEntrance.clear.z - 0.02) {
         if (s.age > 0.23) s.approach(posterEntrance.clear, dt, 2.42, 0.02);
@@ -792,6 +823,9 @@ export class Dream implements DateSceneState {
   private introduce(g: Play) {
     if (this.line) return;
     const lin = this.kind ? this.woman : g.walk.lin;
+    // A chapter replay begins on this roof without inventing choices for
+    // the earlier dates. Keep the old exchange only for legacy saves.
+    const currentStory = this.before.played || g.replayIndex === 2;
     if (this.nextGreeting === "stop") {
       this.say(g, "stop", lin);
       this.nextGreeting = "meet";
@@ -812,10 +846,10 @@ export class Dream implements DateSceneState {
       this.nextGreeting = "seeYou";
     } else if (this.nextGreeting === "seeYou") {
       if (this.kind && (!this.umbrella || this.introduction <= 18.3)) return;
-      this.say(g, this.before.played ? "gateBoundary" : "seeYou", lin);
+      this.say(g, currentStory ? "gateBoundary" : "seeYou", lin);
       this.nextGreeting = "myReply";
     } else if (this.nextGreeting === "myReply") {
-      this.say(g, this.before.played ? "gateReply" : "myReply");
+      this.say(g, currentStory ? "gateReply" : "myReply");
       this.nextGreeting = null;
     } else return;
     g.save();
@@ -834,7 +868,12 @@ export class Dream implements DateSceneState {
     }
     this.introduction += dt;
     this.cover = ramp((this.introduction - 0.55) / 2);
-    this.introduce(g);
+    // In a normal run the voices continue below. The preview instead
+    // makes a time cut. Give her time to say her name inside the car,
+    // finishing a question and its reply before dissolving into May.
+    const inPreviewLift = g.screeningCut && g.z > 78.54 && this.canLeave;
+    const greeting = this.awaitingHello || this.nextGreeting === "both" || this.pendingAnswer;
+    if (!inPreviewLift || greeting || this.nextGreeting === "myReply") this.introduce(g);
     if (distance > 1.64) {
       if (this.woman.approach(g, dt, Math.min(4.15, 1.35 + 0.49 * distance), 1.53, 0.22))g.sound("softStep", this.woman);
     } else {
@@ -862,6 +901,7 @@ export class Dream implements DateSceneState {
       setDateGates(this);
       g.sound("lift", datePlan.leave);
     }
+    if (inPreviewLift && (greeting || this.line || this.phone)) return;
     if (g.z > 78.54 && this.canLeave) this.pass(g, "city");
   }
   // These messages are about the night at the station. A sprint to the
@@ -917,7 +957,7 @@ export class Dream implements DateSceneState {
     }
     if (g.stage === 1) {
       if (g.dryer && g.x > 13 && g.z < 42 && this.once("cat")) this.say(g, "cat", { x: 23.35, z: 34.12 });
-      if (!this.line && g.pair && g.z > 46 && this.once("dry")) this.say(g, "safeNow", g.walk.lin);
+      if (!this.line && g.pair && !g.walk.story.reply && g.z > 46 && this.once("dry")) this.say(g, "safeNow", g.walk.lin);
       return;
     }
     if (g.stage === 2 && g.z > 61 && !g.pair && this.once("announcement")) this.say(g, "station", { x: 3, z: 68 });
@@ -956,13 +996,13 @@ export class Dream implements DateSceneState {
       const greeting = this.interrupted;
       const question = greeting === "seeYou";
       const leavingWork = this.chapter === "date" && (!this.hours.inside || this.hours.done) && this.hours.replying(this.line.id);
-      const walkingReply = this.city && this.line.id === g.walk.story.reply;
+      const walkingReply = g.together && this.line.id === g.walk.story.reply;
       if (walkingReply) {
-        if (this.line.id === "passSorry" && g.stage === 1) g.walk.story.reply = "passBack";
+        if (this.line.id === "passSorry") g.walk.story.reply = "passBack";
         else delete g.walk.story.reply;
       }
       this.line = null;
-      if (greeting || leavingWork || (walkingReply && g.stage === 1)) g.save();
+      if (greeting || leavingWork || walkingReply) g.save();
       // Give her the reply before beginning an unrelated phone message.
       if (question && this.nextGreeting === "myReply" && (this.kind || (g.together && g.stage === 0))) this.introduce(g);
     }

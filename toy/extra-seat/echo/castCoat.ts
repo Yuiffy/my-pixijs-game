@@ -26,6 +26,7 @@ import {
   porcelain,
   skin,
   stripe,
+  talisman,
   type Ring,
 } from "./castSurface";
 
@@ -204,6 +205,27 @@ function jacket(m: Loom, r: Rig, p: Person) {
     },
   });
 
+  if (watcher) {
+    // A corner of an invitation has been tacked to the shoulder seam.
+    // Follow the jacket profile and the same two joints as the wool.
+    const scrap = (u: number, t: number) => {
+      const x = -0.05 + (0.5 - u) * 0.106 + 0.024 * (1 - t);
+      const y = sy - 0.267 + t * 0.223 + u * 0.008 +
+        (1 - t) ** 11 * (0.007 * Math.sin(u * 19) + 0.029 * smooth((u - 0.61) / 0.39));
+      const a = pi - Math.asin(Math.sign(x) * clamp(Math.abs(x) / profile(y, rings)) ** (1 / power));
+      const c = Math.abs(Math.cos(a));
+      const z = profile(y, rings, 3) - profile(y, rings, 2) * c ** power - roll(a, y) * c;
+      return { x, y, z: z - 0.007 - 0.022 * (1 - t) ** 4, weight: weight(y) };
+    };
+    m.patch(b, 0xffdfa2, talisman, 6, 10, (u, t) => ({
+      ...scrap(u, t), flutter: 0.008 * (1 - t), shade: 0.86 + 0.1 * Math.sin(u * 9 + t),
+    }), false, r.hem);
+    m.patch(b, 0x9e1a18, cloth, 6, 1, (u, v) => {
+      const q = scrap(u, 0.912 + v * 0.023 - Math.sin(pi * u) * 0.025);
+      q.z -= 0.002;
+      return q;
+    }, false, r.hem);
+  }
   // Panels are drawn between pairs of measured points, then wrapped over the
   // profile row by row. The lower ends share the hip sway of the main coat.
   type Row = [number, number, number, number];

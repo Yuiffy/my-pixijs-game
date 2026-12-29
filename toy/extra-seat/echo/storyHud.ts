@@ -3,7 +3,7 @@ import { hoursHud } from "./hoursHud";
 import { familyText } from "./homecoming";
 import { datingHud } from "./datingHud";
 import { shutters } from "./lastFlight";
-import { dateGates, datePlan, gateIsOpen } from "./datePlan";
+import { dateGates, datePlan, gateIsOpen, openPassages, southPassage } from "./datePlan";
 import { reunionDoors } from "./reunionPlan";
 import { lines } from "./lines";
 import { clamp, dist, type Point } from "./plan";
@@ -53,7 +53,7 @@ export function storyState(p:Play) {
 time: s.time,
 arrival: s.arrival,
     wake: s.wake,
-    homeLife: s.indoors ? { sink: s.homeLife.sink, washer: s.homeLife.washer, sat: s.homeLife.chair, seated: s.homeLife.seated, pickup: s.homeLife.pickup } : null,
+    homeLife: s.indoors ? { doorVoice: s.homeLife.doorVoice, sink: s.homeLife.sink, washer: s.homeLife.washer, sat: s.homeLife.chair, seated: s.homeLife.seated, pickup: s.homeLife.pickup } : null,
 falling: s.falling,
 transition: s.transition,
     doors: reunionDoors.map((d, i) => ({ ...d, open: s.openDoors[i], progress: s.progress[i] })),
@@ -84,14 +84,16 @@ alert: p.warning,
     gates: dateGates.map((gate, i) => ({ x: gate.x, z: gate.z, open: gateIsOpen(i, s) })),
     pursuers: s.visibleThreats.map(q => ({
       x: q.x,
-z: q.z,
-variant: q.variant,
-walk: q.walk,
-attention: q.attention,
+      z: q.z,
+      variant: q.variant,
+      walk: q.walk,
+      attention: q.attention,
       grace: q.grace,
-bait: q.bait,
-distance: dist(p, q),
-stalled: q.stalled
+      bait: q.bait,
+      listening: q.listen,
+      stoop: q.stoop,
+      distance: dist(p, q),
+      stalled: q.stalled,
     })),
     flight: s.last && s.chase ? { dropped: s.flight.dropped, pickup: s.flight.reach, hasIt: s.flight.hasIt, chasing: s.flight.release, gates: s.flight.gates } : null,
     woman: s.last ? { x: s.woman.x,
@@ -142,7 +144,9 @@ export function subtitles(p:Play) {
     set("current", `照片\u3000${p.walk.album} / ${p.walk.pictures}`);
     const when = ours ? "除夕　23:51" : "除夕　南边二巷";
     set("picture-date", p.stage >= 4 ? `30 岁 · ${when}` : when);
-    set("picture-text", ours ? p.stage < 3 ? "这张就咱们俩看。" : "发给你啦。就咱们俩有。" : "二姨　刚碰到的！你们看，多般配。");
+    const caption = s.messages.includes("laterText") ? "她发来彩色的。我回了一张黑白的。" :
+      p.stage < 3 ? "这张就咱们俩看。" : "发给你啦。就咱们俩有。";
+    set("picture-text", ours ? caption : "二姨　刚碰到的！你们看，多般配。");
     set("phone-use", ours ? "G 保存这张　·　滚轮切换　·　Tab 收起" : s.messages.length || inbox ? "滚轮 翻看消息和照片　·　Tab 收起" : p.walk.pictures > 1 ? "滚轮 切换照片　·　Tab 收起" : "Tab 收起");
   } else if (s.phone) {
     const index = s.messages.length - 1 - s.phoneScroll;
@@ -155,13 +159,25 @@ export function subtitles(p:Play) {
     // Mom's voice row, so replay, scrolling and old saves share one index.
     const proof = s.before.record[0] === "proof" &&
       (s.chapter !== "date" || s.round > 0 || s.hours.inside || s.before.showThird);
-    const list = s.messages.join(".") + (proof ? ".cup" : "");
-    const changed = log.dataset.key !== list;
+    const list = s.messages.join(".") + (proof ? ".cup" : "") + (p.walk.story.photo ? ".print" : "");
+    const changed = log.dataset.key !== list || (reopening && !!log.querySelector("img[data-retry]"));
     if (changed) {
       log.dataset.key = list;
       log.replaceChildren();
       s.messages.forEach(id => {
         const row = document.createElement("div");
+        if (id === "laterText" && p.walk.story.photo) {
+          // Keep the reply with its voice row. Both versions reference
+          // the same local file, and the saved original stays in colour.
+          const ours = document.createElement("b");
+          ours.textContent = "我　试了下黑白的。";
+          const reply = document.createElement("img");
+          reply.src = (el("shoe") as HTMLImageElement).src;
+          reply.alt = "我回给林雨的那张黑白照片。";
+          reply.className = "station-reply";
+          ours.appendChild(reply);
+          row.appendChild(ours);
+        }
         const name = document.createElement("b");
         name.textContent = `${lines[id].speaker}  ${Math.ceil(lines[id].seconds)}″`;
         row.append(name, document.createTextNode(lines[id].text));
@@ -170,6 +186,7 @@ export function subtitles(p:Play) {
           print.width = 432;
           print.height = 324;
           print.alt = proof ? "她回过头来。两杯咖啡之间，多了一只红色的喜杯。" : "露台上，一个短发女孩正在接电话。桌上有两杯咖啡。";
+          print.onerror = () => { print.dataset.retry = "1"; };
           print.src = scans[proof ? "terrace-late.webp" : "terrace.webp"];
           row.appendChild(print);
         }
@@ -195,7 +212,7 @@ export function subtitles(p:Play) {
   if (!phrase || !s.line) return;
   if (chat) {
     const pos = clamp((p.clock - s.line.start) / phrase.seconds);
-    set("channel", s.line.id === "loanReady" ? "电话" : "微信");
+    set("channel", s.line.id === "loanReady" ? "电话" : s.line.id === "laterText" ? "回复黑白照片" : "微信");
     set("from", phrase.speaker);
     set("seconds", `${Math.ceil(phrase.seconds)}″`);
     set("words", phrase.text);
@@ -220,7 +237,9 @@ export function dreamHUD(p:Play, mark:Pin) {
     setHidden(el("money"), appointment || !s.carrying);
   }
   set("info", p.listening ? location : "");
-  controls(el("cmd"), nearby && !s.phone && s.clink <= 0 ? keyAction(nearby.label, "E") : "");
+  const handAction = nearby?.kind === "slat" || nearby?.kind === "talk";
+  controls(el("cmd"), nearby && !s.phone && s.clink <= 0
+    ? handAction ? keyAction(nearby.label, "左键", "E") : keyAction(nearby.label, "E") : "");
   set("trace", p.traceTime > 0 ? p.trace : "");
   el("veil").style.setProperty("--danger", String(s.shade * 0.21 + p.warning * 0.61));
   el("veil").classList.remove("dim");
@@ -256,13 +275,16 @@ export function dreamHUD(p:Play, mark:Pin) {
     if (s.chase) {
       if (s.chaseTime > 0.92 && s.chaseTime < 7.24)hint = s.round === 2 ? "水声停了  ·  绿灯处能过" : "Shift  跑  ·  左键掷币引开她  ·  Q 侧耳";
       if (p.listening) {
-        if (p.z < 38.36)dateGates.slice(0, 5).forEach((q, i) => {
-          if (gateIsOpen(i, s))point(i, q, "↓", i === 2 ? "水幕" : i < 2 ? "花店" : "咖啡馆");
+        if (p.z < 38) openPassages(p, s).forEach(({ turn, name }, i) => {
+          mark(i, turn, 1.51, "↓", name, "#b2ffe6");
         });
-        else point(0, datePlan.exit, "门", "楼梯间");
+        else {
+          const next = southPassage(p);
+          mark(0, next, 1.51, next === datePlan.exit ? "门" : "↓", "南区连廊", "#b2ffe6");
+        }
         s.visibleThreats.sort((a, b) => dist(p, a) - dist(p, b))
-          .forEach((q, i) => mark(i + 6, q, 1.84, "!", `${Math.round(dist(p, q))} m`, "#ff8062"));
-      }
+          .forEach((q, i) => mark(i + 6, q, 2, "!", `${Math.round(dist(p, q))} m`, "#ff8062"));
+      } else if (s.highFootsteps(p)) mark(6, s.shades[0], 1.4, "↑", "脚步", "#ffb079");
     } else {
       const spot = ["露台 · 圆桌", "未晚咖啡 · 吧台", "木棉花房 · 花墙"][s.round];
       // A retry starts at the lift. The far exit is still shut until
@@ -277,17 +299,25 @@ export function dreamHUD(p:Play, mark:Pin) {
       }
     }
   } else if (p.guided) {
-    if (s.kind) {
+    if (s.kind && p.screeningCut && p.z > 78.54) {
+      if (dist(p, s.woman) > 1.14) mark(0, s.woman, 1.63, "…", "林雨", "#ffd8a8");
+    } else if (s.kind) {
       // Lin can catch up before any of the three alternating walls.
       // Aim inside the opening until both feet clear it, including the lift.
       const door = shutters.find(q => q.z > p.z - 0.5) ?? datePlan.leave;
       point(0, { x: door.x, z: door.z + 0.91 }, "门", "一起走");
     } else if (s.chase) {
-      mark(0, s.woman, 1.7, "!", `${Math.round(dist(p, s.woman))} m`, "#ff8665");
-      point(1, shutters.find(q => q.z > p.z - 0.15) || datePlan.leave, "↓", "电梯");
+      mark(0, s.woman, 1.94, "!", `${Math.round(dist(p, s.woman))} m`, "#ff8665");
+      const opening = shutters.find(q => q.z > p.z - 0.5);
+      if (!opening) point(1, datePlan.leave, "↓", "电梯");
+      else if (dist(p, opening) > 1.88) {
+        mark(1, { x: opening.x, z: opening.z + 0.91 }, 1.51, "↓", "通道", "#b2ffe6");
+      }
     } else point(0, datePlan.finalSeat, "灯", "咖啡桌");
   }
-  if (s.last && s.chase && !nearby && s.chaseTime < 4.26)hint = "顺着绿灯跑  ·  过门时按 E 落闸";
+  if (s.last && s.chase && !nearby && s.chaseTime < 4.26 && !s.flight.gates.some(g => g.used || g.armed)) {
+    hint = "往绿灯跑  ·  到门边按 E 落闸";
+  }
   if (s.kind && s.introduction < 6.75 && Math.cos(Math.atan2(s.woman.x - p.x, s.woman.z - p.z) - p.yaw) < 0.1) {
     mark(5, s.woman, 1.55, "…", "身后", "#ffd8a8");
   }

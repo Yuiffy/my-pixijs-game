@@ -4,7 +4,8 @@ import { ownResources } from "./firstFrame";
 import { furnishing, type Furnishing } from "./reunionFurniture";
 import type { PressureFrame } from "./pressureFrame";
 
-declare const scans: Record<string, string>;
+import { skylineTexture } from "./streamedPicture";
+
 export type SetTick = (s: PressureFrame) => void;
 export const ease = (n: number) => {
   const v = Math.min(1, Math.max(0, n));
@@ -131,8 +132,7 @@ export function flare(parent: T.Object3D, x: number, y: number, z: number, w: nu
 }
 
 export function rainWindow(p: Palette, x: number, y: number, z: number, w: number, h: number, day = false) {
-  rainMap ??= new T.TextureLoader().load(scans["rain-glass.webp"]);
-  rainMap.colorSpace = T.SRGBColorSpace;
+  rainMap ??= skylineTexture("rain-glass.webp");
   const glass = new T.MeshBasicMaterial({ map: rainMap, color: day ? 0xc5e7ff : 0xffe5c5 });
   plane(glass, x, y, z, w, h, pi, 0, 0, p.root);
   const frame = furnishing(1.2);

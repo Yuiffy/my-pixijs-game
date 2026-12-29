@@ -1,6 +1,8 @@
 import * as T from "three";
 import { box, bright, fixed, half, pi, pool, scene, tube } from "./art";
 import { base, Prints, tau } from "./insideCraft";
+import { familyPage } from "./insideCrayon";
+import { pictureAtHome } from "./weddingKin";
 import { album } from "./insideAlbum";
 import { cupboards } from "./insideCabinet";
 import type { Steam } from "./insideSteam";
@@ -178,7 +180,7 @@ function snapshots(sheet: Prints, photos: number[]) {
     );
     picture(
       sheet,
-      photos[1],
+      photos[i + 1],
       x - s * 2.333,
       1.69,
       150.851,
@@ -329,11 +331,26 @@ export function oldApartment(steam: Steam) {
   const tape = cupboards(sheet, photos, steam);
   const sky = courtyard();
   snapshots(sheet, photos);
+  // The smaller frame only changes when a parent received the drawing.
+  // The page itself shares its texture with the foyer and the dinner.
+  const page = new T.Mesh(
+    new T.PlaneGeometry(0.763, 0.557),
+    new T.MeshBasicMaterial({ map: familyPage(), color: 0xf5d6a0 }),
+  );
+  page.visible = false;
+  scene.add(page);
   const second = familyClock(sheet);
   const fan = wallFan();
   sheet.mount();
   return (p: Play) => {
     if (p.z < 117 || p.x > 44) return;
+    const parent = pictureAtHome(p.side.visit);
+    page.visible = !!parent;
+    if (parent) {
+      const s = parent === "爸" ? 1 : -1;
+      page.position.set(s * 4.667, base + 1.69, 150.805);
+      page.rotation.set(0, pi, -s * 0.051, "YXZ");
+    }
     tape(p);
     sky(p);
     second(p.clock);

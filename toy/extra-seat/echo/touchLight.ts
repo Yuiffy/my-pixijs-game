@@ -74,7 +74,7 @@ export function touchLight(light: LightEdge, p: Play, camera: PerspectiveCamera)
   else if (s.wharf.active) pier(light, p);
   else if (s.city) streetLight(light, p);
   else if (s.indoors) home(light, p);
-  else if (s.chapter === "date") dates(light, p);
+  else if (s.chapter === "date" || s.last) dates(light, p);
   light.finish();
 }
 
@@ -110,7 +110,7 @@ function dates(light: LightEdge, p: Play) {
     const current = s.flight.near(p);
     shutters.forEach((q, i) => {
       const gate = s.flight.gates[i];
-      if (gate.armed || gate.used) return;
+      if (gate.armed || gate.used || s.woman.z >= q.z - 0.52 || p.z >= q.z - 0.25) return;
       light.face("shutter", current === i, q.x, 3.274, q.z - 0.255, 1.61, 0.324, back, 0, 0.011, 8.3);
     });
     return;
@@ -120,7 +120,7 @@ function dates(light: LightEdge, p: Play) {
   if (!s.round) {
     const { x, z } = datePlan.table;
     for (const sign of [-1, 1]) light.top("cups", ready, x + sign * 0.028, 0.935, z + sign * 0.358, 0.129, 0.129, 0, 1, 4.1);
-    light.top("phone", ready, x + 0.262, 0.833, z - 0.217, 0.177, 0.092, 0.13, 0.011, 4.1);
+    light.top("receipt", ready, x + 0.262, 0.819, z - 0.217, 0.232, 0.132, 0.13, 0.011, 4.1);
   } else {
     const cafe = s.round === 1;
     const angle = cafe ? 1.932 : 2.628;

@@ -1,4 +1,4 @@
-import { block } from "./plan";
+import { block, dist, visible, type Point } from "./plan";
 
 // The central bridge runs toward +z. Positive offsets are on the left.
 // Paired thresholds on the two covered bridges.
@@ -90,6 +90,64 @@ export const datePlan = {
     ],
   },
 };
+
+// The five long aisles meet at three open crosswalks. When listening,
+// give a turn the player can see, not a bearing through a shop window.
+const crosswalks = [13.6, 23.5, 33.55].flatMap(z => [-19.5, -11.5, 0, 11.5, 19.5].map(x => at(x, z)));
+const terraceTurns = [at(0, 8.85), at(3.12, 8.85), at(-3.12, 8.85), at(3.11, 12.83)];
+const laneNames = ["外廊", "花房", "水幕", "咖啡馆", "外廊"];
+export function openPassages(p: Point, s: DateSceneState) {
+  const turns = crosswalks.filter(q => visible(p, q, 0.249, 0.01));
+  const routes: { turn: Point; name: string; length: number }[] = [];
+  for (let i = 0; i < laneNames.length; i++) {
+    if (!gateIsOpen(i, s)) continue;
+    const portal = dateGates[i];
+    const goal = { x: portal.x, z: portal.z + 1.47 };
+    let turn: Point | undefined;
+    let length = Infinity;
+    if (visible(p, goal, 0.249, 0.01)) {
+      turn = goal;
+      length = dist(p, goal);
+    } else {
+      for (const q of turns) {
+        const approach = dist(p, q);
+        if (approach < 0.36) continue;
+        const cost = approach + Math.abs(q.x - portal.x) + goal.z - q.z;
+        if (cost > length + 0.001) continue;
+        turn = q;
+        length = cost;
+      }
+    }
+    if (turn) routes.push({ turn, name: laneNames[i], length });
+  }
+  routes.sort((a, b) => a.length - b.length);
+  const primary = routes[0];
+  if (!primary) {
+    // Close to the back of a chair none of the aisles are visible yet.
+    const turn = terraceTurns.find(q => dist(p, q) > 0.36 && visible(p, q, 0.249, 0.01));
+    return turn ? [{ turn, name: "过道", length: dist(p, turn) }] : [];
+  }
+  // Paths sharing the first corridor should make a single sound. Once
+  // the ways split, keep an escape choice on the other side of a pursuer.
+  const a = primary.turn;
+  const alternate = routes.find(({ turn: b, length }) => length < primary.length + 10 &&
+    (a.x - p.x) * (b.x - p.x) + (a.z - p.z) * (b.z - p.z) < 0.87 * dist(a, p) * dist(b, p));
+  return alternate ? [primary, alternate] : [primary];
+}
+
+// Beyond the gates the low benches hide below eye level. Follow the same
+// transverse aisle as the painted arrows, leaving clearance to turn at speed.
+export function southPassage(p: { x: number; z: number }) {
+  const dx = p.x - riverX;
+  const across = Math.abs(dx);
+  if (across < 2.76 || (p.z >= 45.74 && across < 3)) return datePlan.exit;
+  if (p.z >= 42.18) return at(0, 43.48);
+  const lane = across < 3.22 ? 0 : (across < 15.5 ? 11.5 : 19.5) * Math.sign(dx);
+  // A player doubling back may be in the gap *between* the gate and a bench.
+  const behind = p.z < 40.39 && ((across > 3.19 && across < 8.02) ||
+      (across > 13.26 && across < 17.74));
+  return at(lane, behind ? 39.85 : 43.48);
+}
 
 // Three laps of the same terrace, each meeting farther from the
 // entrance. Keep the two cross-aisles clear for fast escapes.

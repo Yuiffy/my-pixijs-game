@@ -1,9 +1,9 @@
 import * as T from "three";
 import { deferredPaint, paint, pi } from "./art";
+import { buildingSurface, skylineTexture } from "./streamedPicture";
 import { sliceInstances } from "./laneCells";
 import { hallX, sweep, type AfterHours } from "./afterHours";
 
-declare const scans: Record<string, string>;
 export const flat = 0;
 export const oak = 1;
 export const steel = 2;
@@ -17,7 +17,6 @@ export const ceiling = 9;
 export const shadow = 10;
 export const half = pi / 2;
 export type Brush = (c: CanvasRenderingContext2D, w: number, h: number) => void;
-const maps = new Map<string, T.Texture>();
 const box = new T.BoxGeometry();
 const drum = new T.CylinderGeometry(0.5, 0.5, 1, 22);
 const round = new T.SphereGeometry(0.5, 16, 9);
@@ -27,34 +26,7 @@ const wire = new T.CylinderGeometry(0.5, 0.5, 1, 7);
 const axis = new T.Vector3(0, 1, 0);
 const sheet = new T.PlaneGeometry(1, 1);
 const turns = (yaw = 0, tilt = 0, lean = 0) => new T.Quaternion().setFromEuler(new T.Euler(tilt, yaw, lean, "YXZ"));
-// The terrace and its connecting floors share linear, repeating scans.
-// Their materials all leave together, so releaseRoom can retire each map once.
-export function terraceScan(key: string) {
-  const cached = maps.get(key);
-  if (cached) return cached;
-  const map = new T.Texture();
-  map.wrapS = T.RepeatWrapping;
-  map.wrapT = T.RepeatWrapping;
-  map.anisotropy = 4;
-  map.colorSpace = T.NoColorSpace;
-  maps.set(key, map);
-  function ready(image: HTMLImageElement | HTMLCanvasElement) {
-    map.image = image;
-    map.needsUpdate = true;
-  }
-  function fallback() {
-    const pixel = document.createElement("canvas");
-    pixel.width = 1;
-    pixel.height = 1;
-    const ctx = pixel.getContext("2d")!;
-    ctx.fillStyle = key.includes("_nor_") ? "#8080ff" : "#808080";
-    ctx.fillRect(0, 0, 1, 1);
-    ready(pixel);
-  }
-  if (scans[key]) new T.ImageLoader().load(scans[key], ready, undefined, fallback);
-  else fallback();
-  return map;
-}
+export const terraceScan = buildingSurface;
 type Press = { mesh: T.BufferGeometry; attr: number[]; tint: T.Color[]; matrices: T.Matrix4[] };
 type Spot = { x: number; z: number; r: number; color: number; strength: number };
 type Contact = { x: number; z: number; w: number; d: number; alpha: number };
@@ -353,14 +325,7 @@ export class Room {
     return this.sheet(x, y, z, w, h, map, angle);
   }
   picture(file: string) {
-    const key = `img:${file}`;
-    if (!maps.has(key)) {
-      const im = new T.TextureLoader().load(scans[file]);
-      im.colorSpace = T.SRGBColorSpace;
-      im.anisotropy = 4;
-      maps.set(key, im);
-    }
-    return maps.get(key)!;
+    return skylineTexture(file);
   }
   bake() {
     const layer = (spec: boolean, contact = false) => paint(448, 840, (c, w, h) => {

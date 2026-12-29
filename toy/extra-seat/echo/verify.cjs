@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { pathToFileURL } = require("node:url");
 
+const { serveEcho } = require("./web-fixture.cjs");
 const { silentBrowser } = require("./browser-check.cjs");
 const throughLab = require("./film-check.cjs");
 const deskTest = require("./desk-check.cjs");
@@ -22,14 +23,19 @@ const morningTest = require("./morning-check.cjs");
 const sideWalk = require("./sideWalk.cjs");
 
 (async () => {
-  const browser = await silentBrowser();
+  const web = process.env.ECHO_HTTP ? await serveEcho(process.env.ECHO_FILE) : null;
+  let browser;
   try {
+    browser = await silentBrowser();
     const context = await browser.newContext({
       deviceScaleFactor: process.env.POSTCARDS ? 0.675 : 1,
-      viewport: process.env.HD ? { width: 1600, height: 900 } : { width: 940, height: 542 },
+      viewport: process.env.SMALL_LAB ? { width: 720, height: 405 } : process.env.HD ? { width: 1600, height: 900 } : { width: 940, height: 542 },
     });
     const page = await context.newPage();
     const errors = [];
+    if (web) page.on("response", response => {
+      if (!response.ok()) console.error("Failed asset", response.status(), response.url().slice(0, 180));
+    });
     page.on("console", (m) => {
       if (m.type() === "error") errors.push(m.text());
     });
@@ -152,7 +158,7 @@ const sideWalk = require("./sideWalk.cjs");
     }, !!(process.env.YEARS_LIVE || process.env.LAB_LIVE));
     // Standalone regression tests exercise chapters the player already
     // visited. Full runs and all route tests always start without the badge.
-    if (!process.env.FULL && !process.env.DREAM) await page.addInitScript(() => {
+    if (!process.env.FULL && !process.env.DREAM && !process.env.LAB_CUT) await page.addInitScript(() => {
       for (const slot of ["chopsticks.echo.saturday", "chopsticks.echo.reunion"])localStorage.setItem(`${slot}.river`, "1");
     });
     const base = process.env.SHOT_DIR || (process.env.DREAM ? "tmp/echo-v3/tour/" : "tmp/echo/");
@@ -160,7 +166,7 @@ const sideWalk = require("./sideWalk.cjs");
     if (process.env.DAWN) await page.addInitScript(({ story, clinic, history }) => {
         // A reload must read the game's most recent checkpoint. Init scripts
         // also run on reload, so seed this disposable session only once.
-        if (window.location.protocol !== "file:" || sessionStorage.getItem("dawn-seeded")) return;
+        if (sessionStorage.getItem("dawn-seeded")) return;
         sessionStorage.setItem("dawn-seeded", "1");
         for (const slot of ["chopsticks.echo.reunion", "chopsticks.echo.saturday"]) localStorage.setItem(
             slot,
@@ -195,7 +201,7 @@ const sideWalk = require("./sideWalk.cjs");
         clinic: !!process.env.CLINIC,
         history: throughYears.history(process.env.YEARS, process.env.DAWN),
       });
-    await page.goto(pathToFileURL(process.env.ECHO_FILE || "output/extra-seat/echo/play.html").href);
+    await page.goto(web?.url ?? pathToFileURL(process.env.ECHO_FILE || "output/extra-seat/echo/play.html").href);
     await page.waitForFunction(() => window.render_game_to_text !== undefined, undefined, {
       polling: 100,
       timeout: 45000,
@@ -212,6 +218,10 @@ const sideWalk = require("./sideWalk.cjs");
         timeout: 45000,
       });
       await page.evaluate((target) => document.getElementById(target).click(), id);
+      if (web) {
+        await step(0);
+        await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).ready, undefined, { polling: 40, timeout: 45000 });
+      }
       await step(100);
     };
     const shot = async (id) => {
@@ -264,7 +274,7 @@ const sideWalk = require("./sideWalk.cjs");
         const poster = document.querySelector("#first-view");
         const surface = poster && !poster.hidden
           ? poster.complete && poster.naturalWidth >= 940 && !JSON.parse(window.render_game_to_text()).performance.scheduled
-          : document.querySelector("canvas").width >= 940;
+          : document.querySelector("canvas").width >= Math.min(window.innerWidth, 940);
         return max - min > 42 && count > 175 && (!paper || sheet > 12) && surface;
       }, { data: png.toString("base64"), paper: id === "keepTerm" || id === "keepProof" });
       assert(ok, id);
@@ -697,7 +707,8 @@ const sideWalk = require("./sideWalk.cjs");
     assert.deepEqual(errors, []);
     console.log("passed");
   } finally {
-    await browser.close();
+    web?.close();
+    await browser?.close();
   }
 })().catch((e) => {
   console.error(e);

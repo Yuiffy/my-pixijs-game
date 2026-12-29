@@ -2,11 +2,11 @@
 // used in a browser run, starting at the public checkpoint before the last table.
 const path = require("node:path");
 const assert = require("node:assert/strict");
-const esbuild = require(
-  require.resolve("esbuild", {
-    paths: [path.resolve("tmp/seat"), process.cwd()],
-  }),
-);
+const { createRequire } = require("node:module");
+const { runInNewContext } = require("node:vm");
+
+const load = createRequire(path.resolve("tmp/seat/package.json"));
+const esbuild = load("esbuild");
 const source = esbuild.buildSync({
   stdin: {
     resolveDir: __dirname,
@@ -24,7 +24,7 @@ const source = esbuild.buildSync({
   write: false,
 }).outputFiles[0].text;
 const box = { exports: {} };
-new Function("module", "exports", source)(box, box.exports);
+runInNewContext(source, { module: box, exports: box.exports, console, performance, AbortController });
 const { Play, clear, dist, shutters, datePlan } = box.exports;
 function game() {
   const p = new Play();
@@ -41,6 +41,22 @@ function game() {
   const audio = [];
   p.sound = (name) => audio.push(name);
   return { p, audio };
+}
+for (const hz of [30, 60, 120]) {
+  for (const low of [true, false]) {
+    for (const tilt of [-1.2, 0, 1.2]) {
+      const { p, audio } = game();
+      Object.assign(p, { x: 220, z: 55.85, pitch: tilt, eye: low ? 1 : 1.58 });
+      if (low) p.keys.add("KeyC");
+      p.tick(1 / hz);
+      const { flight } = p.story;
+      const hit = Math.sqrt((flight.from.y - 0.091) / 4.9);
+      for (let frame = 0; frame < hz; frame++) {
+        p.tick(1 / hz);
+        assert.equal(audio.filter(q => q === "dropped").length, Number(p.story.chaseTime >= hit));
+      }
+    }
+  }
 }
 const dt = 1 / 60;
 function advance(p, lower = false) {
@@ -61,8 +77,7 @@ function reach(p, x, z, run, lower) {
     if (d < 0.06) break;
     p.yaw = Math.atan2(x - p.x, z - p.z);
     advance(p, lower);
-    if (i === 559)
-      throw Error("Cannot reach " + x + "," + z + " from " + p.x + "," + p.z);
+    if (i === 559) throw Error(`Cannot reach ${x},${z} from ${p.x},${p.z}`);
   }
   p.keys.clear();
 }
@@ -105,14 +120,14 @@ function race(run, lower, turnAround = false) {
   assert(p.story.met && p.lost === 0);
   return result;
 }
-const fast = race(true, false),
-  slow = race(false, false),
-  skilled = race(true, true);
+const fast = race(true, false);
+  const slow = race(false, false);
+  const skilled = race(true, true);
 race(true, true, true);
 if (process.env.SAMPLE) {
-  let trials = 0,
-    worst = 0,
-    problems = [];
+  let trials = 0;
+    let worst = 0;
+    const problems = [];
   for (let i = 0; i < 90; i++) {
     const { p } = game();
     const a = i * 2.399963;
@@ -124,8 +139,7 @@ if (process.env.SAMPLE) {
     p.z = z;
     p.yaw = a + 0.91;
     for (let k = 0; k < 1120 && !p.story.kind; k++) advance(p);
-    if (!p.story.kind)
-      problems.push({
+    if (!p.story.kind) problems.push({
         x,
         z,
         t: p.story.chaseTime,

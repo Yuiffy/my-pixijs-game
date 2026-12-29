@@ -63,7 +63,7 @@ export class Wharf {
     return this.mode === "repair";
   }
   get ready() {
-    return this.error < 0.038 + Math.min(0.046, this.tries * 0.008);
+    return this.fixing && this.beat > 0.27 && this.error < 0.038 + Math.min(0.046, this.tries * 0.008);
   }
   get target() {
     return spliceTargets[Math.min(this.joined, 1)];

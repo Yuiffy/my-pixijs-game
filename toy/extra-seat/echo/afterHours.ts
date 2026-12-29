@@ -451,6 +451,12 @@ export class AfterHours {
     this.held = 0;
     this.marker = null;
   }
+  release() {
+    // An actual release can fall between two simulation steps. Only the
+    // loose power plug intentionally stays part-way out between pulls.
+    if (this.round !== 0 || this.marker !== "release") this.held = 0;
+    this.trigger = true;
+  }
   private hold(g: Play, dt: number) {
     const key = pressing(g);
     const q = this.aim(g);

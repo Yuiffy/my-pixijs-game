@@ -29,6 +29,37 @@ module.exports = ({ read, city, shifts, shiftDisplay, banquetTables }) => {
       assert(p.echoes.guests[index].here);
     }
   }
+  // Throwing at an already covered place must never produce a false
+  // invitation. On ultrawide screens look away to let the guest sit.
+  const calls = [
+    [{}, 1],
+    [{ rested: true }, 1],
+    [{ visit: { excused: true } }, 2],
+    [{ rested: true, visit: { excused: true } }, 0],
+    [{ visit: { helper: 2 } }, 0],
+  ];
+  for (const hz of [30, 60, 120]) for (const aspect of [4 / 3, 16 / 9, 21 / 9, 32 / 9]) {
+    for (const side of [1, -1]) for (const [prior, pad] of calls) {
+      const p = read(city(6, { keptPrint: true, side: prior }));
+      p.viewAspect = aspect;
+      p.x = 0;
+      p.z = 135;
+      p.pitch = -0.16;
+      p.yaw = Math.atan2(side * banquetTables.x, banquetTables.front - p.z);
+      const wait = seconds => { for (let j = 0; j < hz * seconds; j++) p.tick(1 / hz); };
+      let glasses = 0;
+      p.sound = id => { if (id === "clink") glasses++; };
+      wait(1.2);
+      p.toss();
+      wait(1.15);
+      assert.equal(glasses, Number(pad > 0));
+      const seat = (side > 0 ? 3 : 0) + pad;
+      assert.equal(p.side.visit.answer?.seat, pad ? seat : undefined);
+      p.yaw += side * 0.65;
+      wait(0.1);
+      if (pad) assert(p.side.visit.offered(p, seat));
+    }
+  }
   const aisle = shiftDisplay[1];
   const pads = shifts[1];
   assert.equal(aisle.map(i => pads[i].name).join("/"), "上班/带娃/赴宴");

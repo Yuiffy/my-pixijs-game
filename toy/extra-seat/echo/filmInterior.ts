@@ -4,9 +4,9 @@ import { furnishing, type Furnishing } from "./reunionFurniture";
 import { flare, pool, sheet, type Palette } from "./pressureSetKit";
 import { clip, labDoor, tray, type FilmLab } from "./filmLab";
 import { walls } from "./filmWalls";
-import { labTexture } from "./filmPaper";
+import { counterfoil } from "./dateTicketsPaper";
+import { skylineTexture } from "./streamedPicture";
 
-declare const scans: Record<string, string>;
 const zinc = 0xa9b3ab;
 const iron = 0x304142;
 const paper = 0xffe5ba;
@@ -235,7 +235,7 @@ function dryingWindow(p: Palette, k: Furnishing) {
   const x = 2.458;
   const y = 1.861;
   const z = 4.173;
-  const glass = new T.MeshBasicMaterial({ map: labTexture(scans["rain-glass.webp"]), color: 0x608d9f });
+  const glass = new T.MeshBasicMaterial({ map: skylineTexture("rain-glass.webp"), color: 0x608d9f });
   plane(glass, x, y, z, 2.084, 1.907, pi, 0, 0, p.root);
   for (const s of [-1, 1]) {
     k.cuboid(x + 1.041 * s, y, z - 0.027, 0.101, 2.075, 0.163, iron);
@@ -258,9 +258,13 @@ function dryingWindow(p: Palette, k: Furnishing) {
   glow.blending = T.AdditiveBlending;
   k.filament([[1.313, 1.753, 3.69], [clip.x, 1.692, clip.z], [3.525, 1.768, 3.677]], 0.007, paper);
   for (const s of [-1, 1]) clampPeg(k, clip.x + s * 0.156, 1.694, clip.z);
+  clampPeg(k, clip.x + 0.411, 1.716, clip.z);
+  const stub = new T.MeshBasicMaterial({ map: paint(300, 130, counterfoil), alphaTest: 0.46, color: 0xd69971 });
+  plane(stub, clip.x + 0.416, 1.641, clip.z, 0.228, 0.099, pi, -0.097, 0, p.root);
   return (a: FilmLab) => {
     const f = a.light;
     blinds.scale.y = 1 - f * 0.897;
+    stub.color.setRGB(0.66 + 0.34 * f, 0.32 + 0.62 * f, 0.22 + 0.54 * f);
     glass.color.copy(dusk).multiplyScalar(0.793 + f * 0.839);
     soft.material.color.copy(blue).lerp(warm, f);
     soft.material.opacity = 0.137 + f * 0.283;

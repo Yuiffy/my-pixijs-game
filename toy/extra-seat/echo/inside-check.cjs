@@ -8,6 +8,7 @@ module.exports = async (tools) => {
   const { page, go, step, state, start, press, shot, look, toward } = tools;
   const path = process.env.VISIT_HOME;
   const coin = path === "coin";
+  const patrol = path === "patrol";
   const cup = path === "cup" || path === "sister";
   const drawing = !coin && path !== "soup" && path !== "fish" && !cup;
   const side = ["sister", "dad", "fish"].includes(path) ? 1 : -1;
@@ -38,6 +39,80 @@ module.exports = async (tools) => {
     );
   });
   await load();
+  if (patrol) {
+    if (process.env.FLOOR_PLAN) {
+      const survey = async name => {
+        await go(-6.38, 92.13);
+        await toward(-6.38, 89.2);
+        await shot(name);
+      };
+      await survey("deskPlan");
+      await go(0, 91.5);
+      await look(0);
+      await press("Space");
+      await step(870);
+      await survey("nurseryPlan");
+      assert.equal((await state()).phase, 1);
+      await load();
+    }
+    await go(0, 91.5);
+    await look(0);
+    await press("Space");
+    await step(710);
+    const h = (await state()).hunter;
+    assert.equal(h.state, "listen");
+    assert(h.listening > 0.65 && Math.hypot(h.x, h.z - 91.5) > 8);
+    await toward(h.x, h.z, -0.02);
+    await shot("listenFar");
+    await step(4130);
+    await shot("listenNear");
+    await step(1280);
+    await shot("beforeDash");
+    assert.equal((await state()).mode, "play");
+    await page.evaluate(() => {
+      const slot = document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
+      localStorage.setItem(slot, JSON.stringify({
+        stage: 7,
+time: 185,
+lost: 2,
+items: [0, 3],
+homecoming: { past: ["sat", "sat"] },
+        dream: { chapter: "city", met: true, round: 2, toasts: [], messages: ["one"] },
+      }));
+    });
+    await load();
+    await look(0, -0.56);
+    await press("Space");
+    await step(620);
+    await look(0, 0);
+    await shot("oldBell");
+    await step(5030);
+    await shot("oldLunge");
+    const waitForPatrol = async ticks => {
+      if (!ticks || (await state()).hunter.z <= 151) return;
+      await step(215);
+      await waitForPatrol(ticks - 1);
+    };
+    await waitForPatrol(20);
+    const near = (await state()).hunter;
+    assert(near.z < 151.4, JSON.stringify(near));
+    await press("Space");
+    await step(630);
+    await shot("oldListen");
+    await go(0, 145.85, "Shift");
+    await look(0, -0.05);
+    const retreat = await state();
+    assert(retreat.hunter.outside && retreat.hunter.present);
+    await shot("throughDoor");
+    await step(1240);
+    await shot("keysFade");
+    assert.equal((await state()).mode, "play");
+    await go(0, 146.9);
+    assert.equal((await state()).mode, "play");
+    await shot("backInside");
+    console.log("Two active patrols, coins and safe return passed");
+    return;
+  }
   const use = async (name) => {
     const { nearby, player } = await state();
     assert.equal(nearby?.activity, name, JSON.stringify([nearby, player]));
@@ -93,7 +168,16 @@ module.exports = async (tools) => {
   await step(1160);
   await go(0, 109);
   await go(0, 114);
-  await go(0, 121);
+  if (process.env.CROUCH_COPY) {
+    await go(0, 121, "c");
+    await look(Math.PI, -0.18);
+    await step(2960);
+    await page.keyboard.down("q");
+    await step(221);
+    await shot("lowEcho");
+    assert((await state()).echo[0].sneak > 0.88);
+    await page.keyboard.up("q");
+  } else await go(0, 121);
   await checkIn(9, 121, "office");
   await step(151);
   await shot("stamp");
@@ -101,6 +185,13 @@ module.exports = async (tools) => {
   await go(5.58, 121);
   await toward(9, 121, -0.203);
   await shot("substitute");
+  await page.keyboard.down("q");
+  await step(245);
+  assert.equal((await state()).coinArc, false);
+  await shot("substituteClear");
+  await look(Math.PI * 0.5, -1.18);
+  assert.equal((await state()).coinArc, true);
+  await page.keyboard.up("q");
   await go(-9, 121);
   await toward(-14.11, 121.8, -0.112);
   await shot("waiting");
@@ -176,6 +267,16 @@ module.exports = async (tools) => {
   if (!cup) await go(0, 135);
   await go(0, 147);
   assert.equal((await state()).stage, 7);
+  if (process.env.KIN_FRAME) {
+    await toward(4.667 * side, 150.8);
+    await go(4.667 * side, 149.62, "Shift");
+    await toward(4.667 * side, 150.8, 0.051);
+    await shot("familyFrame");
+    await load();
+    await go(4.667 * side, 149.62, "Shift");
+    await toward(4.667 * side, 150.8, 0.051);
+    await shot("familyFrameAgain");
+  }
   if (process.env.KIN_YEARS) {
     await go(0, 148);
     await go(-12, 148);

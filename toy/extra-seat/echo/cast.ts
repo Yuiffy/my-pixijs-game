@@ -87,10 +87,13 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
     const t = pose.time;
     const off = t + 0.813 * p.i;
     const seat = clamp(pose.seated ?? 0);
+    const sneak = commuter ? clamp(pose.sneak ?? 0) : 0;
     const toast = clamp(pose.toast ?? 0);
     const talking = clamp(pose.speak ?? 0);
     const annoyed = clamp(pose.annoyed ?? 0);
     mesh.material.uniforms.annoyed.value = annoyed;
+    const listen = watcher ? clamp(pose.listen ?? 0) : 0;
+    const stoop = wraith ? clamp(pose.stoop ?? 0) : 0;
     const rush = clamp(pose.attack ?? 0);
     const stretch = clamp(pose.reach ?? 0);
     const offer = clamp(pose.offer ?? 0);
@@ -137,7 +140,7 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
     const run = movement * rush;
     const crouch = dead ? (wraith ? 0.094 : 0.037) * rush : 0;
     const distanceToFloor =
-      p.hip - 0.009 - 0.066 * contact * contact - crouch - 0.038 * run;
+      p.hip - 0.009 - 0.276 * sneak - stoop * 0.168 - 0.066 * contact * contact - crouch - 0.038 * run;
     const seatHeight = 0.547 + (elder ? 0.009 : 0);
     hips.position.y = mix(
       mix(distanceToFloor, seatHeight, seat),
@@ -148,7 +151,7 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
     r.hem.position.y = date ? 0 : 0.139 * seat;
     r.hem.position.z = date ? 0 : 0.033 * seat;
     hips.position.z =
-      0.123 * Math.sin(pi * seat) - 0.012 * seat - 0.16 * pickup;
+      0.123 * Math.sin(pi * seat) - 0.012 * seat - 0.16 * pickup - 0.102 * sneak;
     hips.rotation.set(0, 0.074 * cycle, -0.034 * wave * movement, "YXZ");
     const bow = dead
       ? wraith
@@ -174,6 +177,15 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
       chest.rotation.y = mix(chest.rotation.y, -0.056, pickup);
       chest.rotation.z = mix(chest.rotation.z, 0.073, pickup);
     }
+    chest.rotation.x += sneak * 0.416;
+    if (listen) {
+      chest.rotation.x += listen * 0.134;
+      chest.rotation.z -= listen * 0.087;
+    }
+    if (stoop) {
+      chest.rotation.x += stoop * 0.75;
+      chest.rotation.z += stoop * (p.i === 1 ? -0.132 : 0.132);
+    }
     chest.position.y = chest.rest.y + 0.0038 * breath;
     const twist = wedding
       ? 0.093 * Math.sin(0.925 * t + p.i) + (p.i % 2 ? 0.125 : -0.12)
@@ -183,7 +195,7 @@ export function cast(kind: CastKind, variant = 0, firstLook?: number) {
           ? 0.351 + 0.155 * Math.sin(off * 1.68) + 0.06 * pain
           : 0;
     const pitchBias = commuter
-      ? -0.183
+      ? -0.183 - 0.34 * sneak
       : wedding
         ? -0.093
         : dead
@@ -267,11 +279,11 @@ clamp(warmth, -1, 1)
       const swing = clamp((u - 0.516) / 0.484);
       const pass = Math.sin(pi * swing);
       const footTravel = u <= 0.516 ? 1 - u / 0.258 : -1 + 2 * smooth(swing);
-      const far = movement * (dead ? 0.396 : 0.315) * (1 + 0.124 * rush);
-      const lift = (0.098 + 0.137 * rush) * pass * movement;
+      const far = movement * (dead ? 0.396 : 0.315) * (1 + 0.124 * rush - 0.22 * sneak);
+      const lift = (0.098 + 0.137 * rush) * pass * movement * (1 - 0.48 * sneak);
       const fy = hips.position.y - p.ankle - lift;
       const fz = mix(
-        footTravel * far + 0.029 * s * (1 - movement) + pickup * 0.16 + shoes * (0.046 - s * 0.009),
+        footTravel * far + 0.102 * sneak + 0.029 * s * (1 - movement) + pickup * 0.16 + shoes * (0.046 - s * 0.009),
         0.411,
         seat,
       );
@@ -372,6 +384,23 @@ clamp(warmth, -1, 1)
         roll = s * 0.26 * grasp;
         liftHand = 0.426 * grasp + 0.134 * Math.sin(t * 7 + s);
       }
+      if (stoop) {
+        // One wrist hangs just off the tiles. The opposite forearm folds
+        // against the chest instead of reaching forward in the run pose.
+        const loose = s === (p.i === 1 ? 1 : -1);
+        upper = mix(upper, loose ? -0.79 : -1.08, stoop);
+        fore = mix(fore, loose ? -0.18 : -1.95, stoop);
+        spread = mix(spread, s * (loose ? 0.14 : 0.43), stoop);
+        turn = mix(turn, loose ? 0 : -s * 0.93, stoop);
+        liftHand = mix(liftHand, loose ? 0.28 : -0.21, stoop);
+      }
+      if (listen && s > 0) {
+        // Gather the keys close while the coin is still ringing.
+        upper = mix(upper, -0.66, listen);
+        fore = mix(fore, -1.85, listen);
+        spread = mix(spread, 0.28, listen);
+        turn = mix(turn, -0.79, listen);
+      }
       if (commuter || wedding) {
         upper = commuter ? -0.27 : -0.454;
         spread = s * (commuter ? 0.018 : 0.184);
@@ -439,8 +468,8 @@ clamp(warmth, -1, 1)
         .multiply(hand.quaternion);
       prop.quaternion.copy(wrist).invert();
       if (watcher) {
-        prop.rotateX(-0.334 * stepArm - 0.179 * anxious);
-        prop.rotateZ(0.152 * Math.sin(off * 8.45));
+        prop.rotateX((-0.334 * stepArm - 0.179 * anxious) * (1 - 0.85 * listen));
+        prop.rotateZ(0.152 * Math.sin(off * 8.45) * (1 - 0.85 * listen));
       } else if (commuter) {
         prop.rotateX(0.882);
       } else if (date) {

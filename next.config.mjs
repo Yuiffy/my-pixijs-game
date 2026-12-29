@@ -1,3 +1,5 @@
+// Node requires explicit file extensions in ESM configuration.
+// eslint-disable-next-line import/extensions
 import { loadShardConfig, rawGitHubBase } from './scripts/stream-shards.mjs';
 
 const shardConfig = loadShardConfig();
@@ -60,6 +62,8 @@ const nextConfig = isEsaStaticExport
         return [
           { source: '/games/oshi/assets/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
           { source: '/games/oshi/play.html', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
+          { source: '/games/extra-seat-echo/esa-assets/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+          { source: '/games/extra-seat-echo/play.html', headers: [{ key: 'Cache-Control', value: 'no-cache' }] },
         ];
       },
       async redirects() {

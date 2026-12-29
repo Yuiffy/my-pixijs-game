@@ -9,8 +9,10 @@ const source = [
   "concrete_floor_02",
 ] as const;
 const cache = new Map<string, T.Texture>();
-function texture(id: number, role: string, u: number, v: number) {
+export type ScanSource = (file: string, u: number, v: number) => T.Texture;
+function texture(id: number, role: string, u: number, v: number, scan?: ScanSource) {
   const file = `${source[id]}_${role}_1k.jpg`;
+  if (scan) return scan(file, u, v);
   const key = [file, u, v].join("/");
   if (!cache.has(key)) {
     const map = loader.load(scans[file]);
@@ -27,10 +29,11 @@ export function finishScan(
   id: number,
   u = 1,
   v = 1,
+  scan?: ScanSource,
 ) {
-  const normal = texture(id, "nor_gl", u, v);
-  const detail = texture(id, "diff", u, v);
-  const rough = texture(id, "rough", u, v);
+  const normal = texture(id, "nor_gl", u, v, scan);
+  const detail = texture(id, "diff", u, v, scan);
+  const rough = texture(id, "rough", u, v, scan);
   m.normalMap = normal;
   m.normalScale.setScalar([0.53, 0.38, 0.45][id]);
   m.roughnessMap = null;

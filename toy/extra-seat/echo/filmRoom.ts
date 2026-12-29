@@ -46,7 +46,7 @@ export function filmRoom(p: Play, lab: FilmLab) {
   scene.background = new T.Color(0x26110c);
   const tone = palette(root);
   const family = labTexture((document.getElementById("wedding") as HTMLImageElement).src);
-  const photo = labTexture(negative(p));
+  const photo = negative(p);
   const river = !p.walk.story.photo;
   const dress = interior(tone, family);
   const rock = wash(tone, photo, family, river);
@@ -55,6 +55,7 @@ export function filmRoom(p: Play, lab: FilmLab) {
   const bend = new T.Vector3(tray.x, 1.821, tray.z - 0.393);
   const step = new T.Vector3(labDoor.x, 1.563, labDoor.z + 0.226);
   function paint(g: Play, edges: LightEdge) {
+    lab.visiblePrint = !!photo.image && !!family.image;
     const f = ease(lab.zoom);
     const leave = ease(lab.leaving / 0.938);
     const bob = Math.sin(g.stride * 5.54) * g.walking;

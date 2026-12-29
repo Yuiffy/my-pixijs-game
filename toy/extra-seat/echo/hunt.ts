@@ -1,4 +1,4 @@
-import { clamp, clear, dist, patrol, visible, type Point } from "./plan";
+import { clamp, clear, dist, facing, patrol, turn, visible, type Point } from "./plan";
 
 // Search on the same half-metre grid used for clearance checks. No navigation
 // links through closed doors, shop counters, or between different floors.
@@ -74,7 +74,17 @@ export class Watcher {
   wait = 0;
   index = 0;
   repath = 0;
-  wake(area: number, delay: number) {
+  listening = 0;
+  outside = false;
+  private reprieve = 0;
+  // These doorways are open on both sides. Seeing or hearing the
+  // watcher doesn't give him permission to cross into the safe room.
+  present(area: number) {
+    return this.state !== "idle" && (this.zone === area ||
+      (this.zone === 7 && area === 6) ||
+      (this.zone === 4 && (area === 3 || area === 5)));
+  }
+  wake(area: number, delay: number, avoid?: Point) {
     this.zone = area;
     this.grace = delay;
     this.index = 0;
@@ -83,9 +93,19 @@ export class Watcher {
     this.state = "patrol";
     this.path = [];
     this.wait = 0;
-    Object.assign(this, patrol[area][0]);
-    this.yaw = Math.PI;
-    this.go(patrol[area][1]);
+    this.outside = false;
+    this.listening = 0;
+    this.reprieve = 0;
+    this.motion = 0;
+    this.foot = 0;
+    this.step = 0;
+    const loop = patrol[area];
+    const near = avoid && dist(loop[0], avoid) < 5;
+    const offset = near && area === 4 && avoid.x < 0 ? 2 : 1;
+    Object.assign(this, loop[near ? offset : 0]);
+    const start = loop[near ? 0 : 1];
+    this.yaw = near ? facing(this, start) : Math.PI;
+    this.go(start);
   }
   go(p: Point) {
     this.target = { x: p.x, z: p.z };
@@ -105,15 +125,36 @@ export class Watcher {
         (this.repath > 0 && this.state === "listen"))
     ) return;
     if (coin) {
-      this.locked = this.zone === 2 ? 4.8 : 2.65;
+      // A coin that raises the walls should still buy the first steps.
+      this.locked = this.zone === 2 ? 4.8 : this.zone === 4 ? Math.max(2.65, this.grace + 0.94) : 2.65;
       this.seen = 0;
       this.wait = 0.22;
     }
     this.state = "listen";
     this.go(p);
   }
-  tick(dt: number, p: Point, crouch: boolean, alert: boolean, sound: Sound) {
-    if (this.state === "idle") return false;
+  tick(dt: number, p: Point, crouch: boolean, alert: boolean, sound: Sound, area = this.zone) {
+    if (!this.present(area)) return false;
+    const d = dist(this, p);
+    if (this.outside !== (area !== this.zone)) {
+      this.outside = !this.outside;
+      if (this.outside) {
+        const nearDoor = this.zone === 7 ? this.z < 149 : area === 3 ? this.z < 92 : this.z > 109;
+        if (this.state === "pursue" || nearDoor) {
+          this.seen = 0;
+          this.state = "search";
+          this.wait = 0.29;
+          this.go(this.zone === 7 ? { x: 0, z: 149.4 } : area === 3
+            ? { x: -14, z: 92.5 } : { x: 0, z: 108.7 });
+        }
+      } else if (d < 2.7) this.reprieve = 0.64;
+    }
+    this.reprieve -= dt;
+    const hearCoin = this.state === "listen" && this.locked > 0;
+    this.listening += (Number(hearCoin) - this.listening) * (1 - Math.exp(-dt * (hearCoin ? 6.6 : 9)));
+    if (hearCoin && (this.wait > 0 || this.grace > 0) && dist(this, this.target) > 0.24) {
+      this.yaw = turn(this.yaw, facing(this, this.target), dt, 5.7);
+    }
     this.motion *= Math.exp(-dt * 14);
     this.foot -= dt;
     this.grace -= dt;
@@ -121,12 +162,11 @@ export class Watcher {
     this.wait -= dt;
     this.repath -= dt;
     if (this.grace > 0) return false;
-    const d = dist(this, p);
     const dot =
       ((p.x - this.x) * Math.sin(this.yaw) +
         (p.z - this.z) * Math.cos(this.yaw)) /
       (d || 0.001);
-    const sees =
+    const sees = !this.outside &&
       d < (crouch ? 3.6 : alert ? 11 : 7.4) &&
       (dot > 0.32 || d < 1.85) &&
       visible(this, p, 0.08, crouch ? 0.72 : 1.25);
@@ -141,7 +181,7 @@ export class Watcher {
       if (this.repath <= 0) this.go(p);
     } else this.seen -= dt;
     if (this.state === "pursue" && this.seen <= 0) this.state = "listen";
-    if (d < 0.76 && visible(this, p, 0.02, 0.05)) return true;
+    if (!this.outside && this.reprieve <= 0 && d < 0.76 && visible(this, p, 0.02, 0.05)) return true;
     if (this.wait > 0) return false;
     const q = this.path[0];
     if (!q) {
@@ -162,7 +202,7 @@ export class Watcher {
     const k = clamp((dt * speed) / (range || 1));
     const x = this.x + (q.x - this.x) * k;
     const z = this.z + (q.z - this.z) * k;
-    this.yaw = Math.atan2(q.x - this.x, q.z - this.z);
+    if (range > 0.001) this.yaw = turn(this.yaw, facing(this, q), dt, 12);
     if (!clear(x, z, radius)) {
       this.go(this.target);
       return false;

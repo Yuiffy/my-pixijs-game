@@ -1,5 +1,6 @@
 import * as T from "three";
 import { half, pi, plane } from "./art";
+import { streamedPicture } from "./streamedPicture";
 import { ticketHands } from "./dateTicketsHand";
 import { ease, type Palette } from "./pressureSetKit";
 import { furnishing } from "./reunionFurniture";
@@ -7,15 +8,20 @@ import { clip, tray, type FilmLab } from "./filmLab";
 import type { Play } from "./play";
 
 declare const scans: Record<string, string>;
-export const labTexture = (src: string) => {
-  const map = new T.TextureLoader().load(src);
+export const labTexture = (src: string, alternate?: string) => {
+  const map = streamedPicture(src, false, alternate);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;
   return map;
 };
+// Validate by decoding, not just by checking the JPEG prefix in a save.
+// A damaged print should not prevent development or change a player's slot.
 export function negative(g: Play) {
   const walk = g.walk.story;
-  return walk.photo ? walk.print || (document.getElementById("shoe") as HTMLImageElement).src : scans["studio-river.webp"];
+  if (!walk.photo) return labTexture(scans["studio-river.webp"]);
+  const shoe = document.getElementById("shoe") as HTMLImageElement;
+  const original = shoe.dataset.photo ?? shoe.getAttribute("data-original") ?? shoe.src;
+  return labTexture(walk.print || original, original);
 }
 
 const vertexShader = `
@@ -170,7 +176,8 @@ export function drying(p: Palette, camera: T.PerspectiveCamera, map: T.Texture, 
       peg.image.color.copy(wet).lerp(lit, a.light);
       peg.paper.color.copy(peg.image.color);
     }
-    held.root.visible = a.sheet === "held" || placing;
+    const returning = a.sheet === "held" ? ease(a.leaving / 0.4) : 0;
+    held.root.visible = (a.sheet === "held" && returning < 1) || placing;
     if (!held.root.visible) return;
     const out = placing ? ease(a.onLine / 0.41) : 0;
     const down = ease(a.pickedUp);
@@ -180,8 +187,8 @@ export function drying(p: Palette, camera: T.PerspectiveCamera, map: T.Texture, 
     const fraction = 0.55 * Math.min(camera.aspect, 1.71);
     const x = (fraction * down - 0.41 * out) * frame;
     const bounce = Math.sin(g.stride * 4.7) * g.walking * 0.004;
-    held.root.position.set(x, (-0.68 * down + 0.44 * out - 0.33 * (1 - down)) * frame + bounce, -depth);
-    held.root.rotation.set(-0.03 - down * 0.21, -0.19 * down, 0.125 - out * 0.21, "YXZ");
+    held.root.position.set(x, (-0.68 * down + 0.44 * out - 0.33 * (1 - down) - 1.04 * returning) * frame + bounce, -depth);
+    held.root.rotation.set(-0.03 - down * 0.21 - returning * 0.49, -0.19 * down, 0.125 - out * 0.21, "YXZ");
     const fit = Math.min(1, (frame * camera.aspect) / 0.143);
     held.root.scale.setScalar(fit);
     if (placing) {

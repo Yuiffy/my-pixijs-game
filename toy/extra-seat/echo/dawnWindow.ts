@@ -14,7 +14,8 @@ import {
   pi,
 } from "./art";
 
-declare const scans: Record<string, string>;
+import { skylineTexture } from "./streamedPicture";
+
 let panorama: T.Texture;
 const y = -7.2;
 const frame = 0x454440;
@@ -25,11 +26,7 @@ const cord = 0x30343b;
 // Three views share one texture. Projecting per eye ray keeps the skyline at
 // eye level as the player crosses the room, even on a very wide monitor.
 export function dawnWindow(x: number, index: number) {
-  if (!panorama) {
-    panorama = new T.TextureLoader().load(scans["first-light.webp"]);
-    panorama.colorSpace = T.SRGBColorSpace;
-    panorama.anisotropy = 4;
-  }
+  panorama ??= skylineTexture("first-light.webp");
   const clearView = new T.ShaderMaterial({
     uniforms: {
       tex: { value: panorama },
