@@ -108,6 +108,123 @@ module.exports = ({ read, city }) => {
 
   // Returning mid-invitation offers a fresh press, never a repeated spoken
   // question or an unsolicited exposure. Rehearsals use a separate slot.
+  // A late question can still be in progress at the instant the station
+  // save changes from the two plates to the far side of the turnstile.
+  for (const hz of [30, 60]) for (const current of [true, false]) {
+    const ask = current ? "gateBoundary" : "seeYou";
+    const answer = current ? "gateReply" : "myReply";
+    for (const stop of ["continuous", "question", "answer", "phone", "leave"]) {
+      const seed = city(2);
+      if (current) seed.dream.meetings = ["proof", "offered", "returned"];
+      seed.dream.nextGreeting = "seeYou";
+      let game = read(seed);
+      const heard = [];
+      const flow = (seconds, done = () => false) => {
+        for (let k = 0; k < hz * seconds && !done(); k++) {
+          const before = game.story.line;
+          game.tick(1 / hz);
+          if (game.story.line && before !== game.story.line) heard.push(game.story.line.id);
+        }
+      };
+      const dash = (x, z) => {
+        game.keys.add("KeyW");
+        game.keys.add("ShiftLeft");
+        const near = () => Math.hypot(x - game.x, z - game.z) < 0.09;
+        flow(5, () => {
+          game.yaw = Math.atan2(x - game.x, z - game.z);
+          return near();
+        });
+        game.keys.clear();
+        assert(near());
+      };
+      dash(0, 55.2);
+      flow(2);
+      dash(-5, 60);
+      flow(4, () => game.pressure.every(Boolean));
+      assert(game.pressure.every(Boolean));
+      dash(0, 65.52);
+      dash(0, 68.84);
+      assert(game.together && game.stage === 3);
+      assert.equal(game.story.line?.id, ask);
+      assert.equal(game.saved.dream.nextGreeting, "seeYou");
+      if (stop === "leave") {
+        dash(0, 70.38);
+        flow(12);
+        assert(!heard.includes("ourPicture"));
+        assert(!heard.includes(answer));
+        const stale = city(3);
+        stale.dream.nextGreeting = "myReply";
+        const gone = read(stale);
+        assert(!gone.together);
+        assert.equal(gone.story.snapshot().nextGreeting, null);
+        assert(!gone.story.openingVoice);
+        continue;
+      }
+      if (stop === "phone") {
+        game.story.togglePhone(game);
+        flow(5);
+        assert.equal(game.story.line, null);
+        game.story.togglePhone(game);
+      }
+      if (stop === "answer") {
+        flow(7, () => game.story.line?.id === answer);
+        assert.equal(game.story.line?.id, answer);
+        assert.equal(game.saved.dream.nextGreeting, "myReply");
+      }
+      if (stop === "question" || stop === "answer") {
+        game = read();
+        assert(game.together);
+        assert.equal(game.story.openingVoice, stop === "answer" ? answer : ask);
+        heard.length = 0;
+      }
+      flow(18);
+      const expected = [answer, "ourPicture"];
+      if (stop !== "answer") expected.unshift(ask);
+      assert.deepEqual(heard.filter(id => id !== "yourSide"), expected, [hz, current, stop].join("/"));
+      assert.equal(game.story.snapshot().nextGreeting, null);
+      assert.equal(game.nearby?.kind, "keep");
+      game.save();
+      game = read();
+      heard.length = 0;
+      flow(12);
+      assert.deepEqual(heard, []);
+    }
+  }
+
+  // A fast shutter while Lin is still speaking must not make Zhou skip
+  // his answer and tell her to send the photo instead.
+  for (const hz of [30, 60, 120]) for (const current of [true, false]) {
+    const ask = current ? "gateBoundary" : "seeYou";
+    const answer = current ? "gateReply" : "myReply";
+    const seed = city(3, { walk: { seen: true, photo: false, supper: false, misses: 0, atGate: true, invited: false } });
+    if (current) seed.dream.meetings = ["proof", "offered", "returned"];
+    seed.dream.nextGreeting = "seeYou";
+    const p = read(seed);
+    const heard = [];
+    const tick = seconds => {
+      for (let j = 0; j < hz * seconds; j++) {
+        const before = p.story.line;
+        p.tick(1 / hz);
+        if (p.story.line && p.story.line !== before) heard.push(p.story.line.id);
+      }
+    };
+    tick(0.21);
+    assert.equal(p.story.line?.id, ask);
+    assert.equal(p.nearby?.kind, "keep");
+    p.use();
+    p.pitch = -1.37;
+    tick(1.5);
+    assert(p.walk.ready(p));
+    p.capture = () => print;
+    p.toss();
+    assert.equal(p.walk.story.print, print);
+    assert(!p.saved.walk.atGate);
+    tick(17);
+    assert.deepEqual(heard.slice(0, 3), [ask, answer, "twoShoes"]);
+    assert(!heard.includes("ourPicture"));
+    assert(!read().together);
+  }
+
   const crossing = enter(-1);
   crossing.p.use();
   crossing.run(0, 68.84);

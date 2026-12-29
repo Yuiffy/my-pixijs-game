@@ -4,6 +4,7 @@ import { block } from "./plan";
 import { LaneBatch } from "./laneBatch";
 import { sample } from "./trainStory";
 import type { Play } from "./play";
+import { ownResources } from "./firstFrame";
 
 const base = -7.2;
 const ink = "#771d1a";
@@ -206,6 +207,7 @@ export function trainKeepsake(pages: Pages) {
   piece(leaf, board, -w * 0.5, h * 0.5, -0.006, w + 0.008, h + 0.008, 0.011);
   piece(volume, bright(0xbe914e), 0, h * 0.5, 0, 0.017, h + 0.006, 0.015);
   const names = plane(pages.names[1], w * 0.5, h * 0.5, 0, w, h, 0, 0, 0, volume);
+  ownResources(names, ...pages.names.map(m => m.map!));
   plane(pages.photo, -w * 0.5, h * 0.5, 0.001, w, h, 0, 0, 0, leaf);
   plane(pages.house, -w * 0.5, h * 0.5, -0.012, w, h, pi, 0, 0, leaf);
   const light = glow(sample.x, base + 0.71, 76.239, 0xffb159, 1.84, 1.04);

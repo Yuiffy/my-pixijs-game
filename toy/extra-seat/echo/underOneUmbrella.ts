@@ -8,6 +8,7 @@ import { Tea } from "./tea";
 
 export interface WalkSave {
   atGate?: true;
+  invited?: boolean;
   looked?: boolean;
   tea?: boolean;
   signal?: boolean;
@@ -193,8 +194,14 @@ export class WalkHome {
   }
   // The checkpoint is just past the turnstiles. Let a runner turn back
   // there without rolling the chapter back or recalling Lin from her train.
-  private atTurnstiles(g: Play, margin = 0) {
-    if ((g.stage !== 2 && g.stage !== 3) || !gates[2].open || this.story.photo ||
+  atTurnstiles(g: Play, margin = 0) {
+    return !this.story.photo && this.inPhotoArea(g, margin);
+  }
+  waitForAnswer(g: Play) {
+    return this.photoReply && g.story.awaitingGateAnswer && this.inPhotoArea(g, 0);
+  }
+  private inPhotoArea(g: Play, margin: number) {
+    if ((g.stage !== 2 && g.stage !== 3) || !gates[2].open ||
         this.departed || this.responded || this.goodbye > 0) return false;
     const past = g.z - gates[2].z;
     return g.z > plates[0].z - 1.3 - margin && past < 2.6 + margin &&
@@ -202,7 +209,10 @@ export class WalkHome {
   }
   snapshot(g: Play): WalkSave {
     const data = { ...this.story };
-    if (g.stage === 3 && this.atTurnstiles(g)) data.atGate = true;
+    if (g.stage === 3 && this.atTurnstiles(g)) {
+      data.atGate = true;
+      data.invited = g.story.eventFlags.has("invite");
+    }
     if (g.stage !== 1 && g.stage !== 2 && !data.atGate) delete data.reply;
     return data;
   }
@@ -222,6 +232,7 @@ export class WalkHome {
     // Only a fresh checkpoint taken with Lin still by the gate can bring
     // her back. The old train checkpoint and chapter shortcuts stay solo.
     delete this.story.atGate;
+    delete this.story.invited;
     const { reply, signal, looked } = this.story;
     const teaReply = signal && reply === "signalTwo";
     const lockerReply = looked && (reply === "passSorry" || reply === "passBack");
@@ -232,8 +243,13 @@ export class WalkHome {
     if (p.stage === 2) this.lin.place({ x: 0.91, z: 53.72, yaw: -2.61 });
     if (atGate) {
       this.lin.place({ ...pastGate, yaw: facing(pastGate, p) });
-      if (!this.story.reply) p.story.once("invite");
-    } else if (p.stage >= 3) this.departed = true;
+      // Old saves only marked the location, even if Lin was still
+      // waiting for an answer and had never proposed taking the photo.
+      if (prior.invited ?? (!this.story.reply && !p.story.awaitingWalkLine)) p.story.once("invite");
+    } else if (p.stage >= 3) {
+      this.departed = true;
+      p.story.finishWalkIntro();
+    }
     if (this.story.seen) this.sheltered = 2.1;
   }
   get raised() {
@@ -359,6 +375,9 @@ export class WalkHome {
       this.shutterMiss = g.clock + 3;
       return;
     }
+    // A second tap on the shutter shouldn't throw a coin at our feet.
+    // Failed captures stay immediately retryable.
+    g.last = g.clock + 0.1;
     this.story.print = print;
     this.framing = false;
     this.story.photo = true;
@@ -712,13 +731,17 @@ export class WalkHome {
     // Ask when both plates light. She can walk over while the phone comes
     // up. Leave an extra stride before putting it away if W is still down.
     if (this.framing && (s.phone || !this.atTurnstiles(g, 1.8))) this.framing = false;
-    if (!this.story.reply && !s.line && !s.phone && this.atTurnstiles(g) && s.once("invite")) this.line(g, "ourPicture");
+    if (!this.story.reply && !s.line && !s.phone && this.atTurnstiles(g) && s.once("invite")) {
+      this.line(g, "ourPicture");
+      if (g.stage === 3) g.save();
+    }
     // The picture can fade while Lin is speaking. Neither loading a print
     // from an album nor crossing into the carriage starts a new exchange.
     if (g.stage === 3 && g.z >= 72.9) {
       this.boarded = true;
       this.photoReply = false;
     }
+    if (this.waitForAnswer(g)) return;
     if (this.photoReply && this.photoTime < 5.2 && !s.line && !s.phone) {
       this.photoReply = false;
       this.line(g, "twoShoes");
@@ -727,6 +750,7 @@ export class WalkHome {
       // If they stepped back for the picture, let them cross again before
       // waving goodbye. The checkpoint stays on the far side throughout.
       if (this.framing || this.atTurnstiles(g) || (!this.goodbye && g.z < gates[2].z)) return;
+      if (!this.goodbye) s.finishWalkIntro();
       const leaving = !this.goodbye && !this.story.photo;
       this.goodbye += dt;
       if (leaving) g.save();

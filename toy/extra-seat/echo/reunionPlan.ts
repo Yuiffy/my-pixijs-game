@@ -8,6 +8,23 @@ export const reunionDoors = [
   { x: 100, z: 46, width: 1.64, name: "廊尽头" },
   { x: 100, z: 66.8, width: 2, name: "包厢门" },
 ];
+
+// The two hinged leaves rotate into the next room. The lift has one
+// stationary button at the left jamb. Both focus and glints use these points.
+const openGrip = (i: number, side: number) => {
+  const door = reunionDoors[i];
+  const half = door.width * 0.5;
+  return {
+    x: door.x + side * half,
+    y: i ? 1.126 : 1.043,
+    z: door.z + (i ? half - 0.128 : door.width - 0.064),
+  };
+};
+export const doorGrips = [
+  [openGrip(0, 1)],
+  [{ x: 101.033, y: 1.221, z: 45.839 }],
+  [openGrip(2, -1), openGrip(2, 1)],
+];
 export const walks = [
   { x: 100, z: 0 },
   { x: 100, z: 4.23 },

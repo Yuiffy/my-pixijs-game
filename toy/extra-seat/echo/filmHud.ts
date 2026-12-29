@@ -25,10 +25,10 @@ export function filmHUD(p: Play, lab: FilmLab) {
     if (!lab.visiblePrint) line = "等底片浮出来。";
     else if (lab.canLift) cue = keyAction("捞起相纸", "左键", "E");
     else if (!lab.ready) {
-      const nudge = lab.edge > 0 ? "向左晃" : "向右晃";
+      const nudge = lab.edge > 0 ? "按住，向左晃" : "按住，向右晃";
       cue = lab.edge && (lab.spent > 1.21 || p.listening)
         ? keyAction(nudge, lab.edge > 0 ? "A" : "D")
-        : keyAction("交替轻晃，也可左右移动鼠标", "A", "D");
+        : keyAction("轮流按住，或左右移动鼠标", "A", "D");
     }
     second = keyAction("放下", "Tab");
   }

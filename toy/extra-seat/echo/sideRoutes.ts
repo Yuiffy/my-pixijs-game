@@ -3,6 +3,7 @@ import { clamp, dist, shifts, visible, type Point } from "./plan";
 import {
   cradle,
   blanket,
+  quiltApproach,
   cotPath,
   inspection,
   threadLimit,
@@ -89,6 +90,9 @@ export class SideRoutes {
     this.tune = 0;
     this.quiet = 0;
   }
+  private canHook(g: Play) {
+    return this.measuring && this.strain <= threadLimit && visible(inspection[this.hook], g, 0.025, 1.2);
+  }
   nearby(g: Play): Interaction | null {
     const interact = (
       activity: Activity,
@@ -100,7 +104,7 @@ export class SideRoutes {
       visible(g, q, 0.02, 1.31);
     if (g.region === 4 && !this.measured) {
       if (this.hook === -1 && reach(inspection[0])) return interact("measure", "拉开卷尺");
-      if (this.measuring && reach(inspection[this.hook + 1], 1.22)) return interact(
+      if (this.measuring && reach(inspection[this.hook + 1], 1.22) && this.canHook(g)) return interact(
           "measure",
           `扣到${inspection[this.hook + 1].label}`,
           this.hook + 1,
@@ -113,7 +117,9 @@ export class SideRoutes {
     }
     if (g.region === 6 && !this.rested) {
       if (!this.carried && reach(cradle)) return interact("rabbit", "抱起布兔");
-      if (this.carried && this.progress === 1 && reach(blanket, 2.28)) return interact("rabbit", "盖好小被子");
+      if (this.carried && this.progress === 1 && (reach(blanket, 2.28) || reach(quiltApproach, 2.28))) {
+        return interact("rabbit", "盖好小被子");
+      }
     }
     return this.visit.nearby(g);
   }
@@ -124,11 +130,7 @@ export class SideRoutes {
     }
     if (action.activity === "measure") {
       const q = inspection[action.index];
-      if (
-        action.index &&
-        (!visible(inspection[this.hook], g, 0.025, 1.2) ||
-          this.strain > threadLimit)
-      ) return;
+      if (action.index && (action.index !== this.hook + 1 || !this.canHook(g))) return;
       this.hook = action.index;
       this.strain = dist(g, q);
       this.miss = 0;
@@ -219,7 +221,7 @@ export class SideRoutes {
     if (!this.measuring) return;
     const start = inspection[this.hook];
     this.strain = dist(start, g);
-    const snag = this.strain > threadLimit || !visible(start, g, 0.02, 1.18);
+    const snag = !this.canHook(g);
     this.miss = clamp(this.miss + dt * (snag ? 1 : -2));
     if (this.miss >= 0.63 || g.region !== 4 || g.x < 17.67) {
       this.hook = -1;

@@ -2,6 +2,7 @@ import * as T from "three";
 import { box, glow, half, label, paint, pi, plane, piece } from "./art";
 import { block, gates, plates } from "./plan";
 import type { Play } from "./play";
+import { ownResources } from "./firstFrame";
 import type { LaneBatch } from "./laneBatch";
 import { base, ink, sea, nickel, iron, black, green, hang, panel } from "./laneMetro";
 import type { MetroPrint } from "./laneStationPrint";
@@ -150,6 +151,7 @@ export function gateControls(b: LaneBatch, cards: MetroPrint) {
   hang(b, cards.hall, 0, 2.568, 56.24, 4.547, 0.621, cards.street);
   const animated = new T.Group();
   b.root.add(animated);
+  ownResources(animated, ...cards.pressure.map(m => m.map!));
   const sole = padMap();
   const pads = plates.map(({ x, z }, i) => {
     box(x, base + 0.028, z, 2.508, 0.061, 2.508, 0x1a3038);

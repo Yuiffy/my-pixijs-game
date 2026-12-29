@@ -77,7 +77,9 @@ function receipt(p: Play, a: FamilyYears) {
       const update = a.finished("yrBrother") ? "表弟到楼下了。" :
         a.finished("yrFriend01") ? "表妹正上楼。" : a.finished("yrFriend02") ? "同事在路上。" : "";
       text = a.cleared >= 1 ? "楼下的车开走了。\n电话还通着。" :
-        update ? `${update}\n电话还通着。` : "电话接通了。\n门口的人还没走。";
+        update ? `${update}\n电话还通着。` :
+          !a.dialling ? "电话接通了。\n门口的人还没走。" :
+            "回铃声一阵一阵的。\n门口的人还没走。";
     }
   } else if (a.year === 0 && a.awaitingCall) {
     from = "座机　/　已接听";
@@ -94,7 +96,7 @@ function receipt(p: Play, a: FamilyYears) {
   } else if (a.year === 2) {
     if (a.sent) {
       from = `已送达\u3000/\u3000${a.contact}`;
-      text = "照片发出去了。\n座机还有拨号音。";
+      text = a.backed ? "上回酒席上留的号码。\n座机还有拨号音。" : "照片发出去了。\n座机还有拨号音。";
     } else if (a.read) {
       from = "家长代签　/　背页";
       text = "封闭训练　九十天\n手机由校方统一保管";

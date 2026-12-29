@@ -245,36 +245,43 @@ export class BeforeLin {
     };
     const cups = [-1, 1].map((i) => point(t.x + 0.028 * i, 0.924, t.z + 0.358 * i));
     const face = point(g.story.seat.x, 1.215, g.story.seat.z);
-    const width =
-      typeof window === "undefined"
-        ? 0.417
-        : Math.min(0.417, (0.435 * window.innerWidth) / window.innerHeight);
-    const height = 0.187;
-    const seen = face.depth > 0.1 && Math.abs(face.x) < width + 0.024 && Math.abs(face.y) < height + 0.02;
-    const inside = cups.every(
-      (pt) => pt.depth > 0.1 && Math.abs(pt.x) < width - 0.016 && Math.abs(pt.y) < height - 0.016,
-    );
+    const width = Math.min(0.417, 0.435 * g.viewAspect) - 0.016;
+    const height = 0.171;
+    const seen = face.depth > 0.1 && Math.abs(face.x) < width + 0.04 && Math.abs(face.y) < height + 0.036;
+    const rims = cups.map(({ depth, x, y }) => depth > 0.1 && Math.abs(x) < width && Math.abs(y) < height);
+    // Leave a sliver of tabletop in front of the cups. With the phone held
+    // close the detail in the exposure would otherwise fall below the finder.
+    const edge = point(t.x - 0.319, 0.91, t.z - 0.012);
     const tooFar = dist(g, t) > 2.5;
-    const ok = this.lens > 0.55 && !seen && inside && !tooFar && g.eye > 1.35;
-    const dot = point(t.x, 0.924, t.z);
-    const leftRight = Math.sin(facing(g, t) - f);
-    const guide =
-      g.eye < 1.35
-        ? "站起来拍"
-        : tooFar
-          ? "再靠近圆桌一点"
-          : seen
-            ? "镜头低些，别拍到脸"
-            : dot.depth <= 0.15 || Math.abs(dot.x) > 0.27
-              ? leftRight > 0
-                ? "镜头往左"
-                : "镜头往右"
-              : dot.y > 0.04
-                ? "镜头往下"
-                : dot.y < -0.04
-                  ? "镜头抬高一点"
-                  : "退半步，让两杯都入镜";
-    return { ok, seen, guide: this.lens <= 0.55 ? "" : ok ? "两杯都在，没露脸" : guide, cups };
+    const ok = this.lens > 0.55 && !seen && rims.every(Boolean) && edge.y < height && !tooFar && g.eye > 1.35;
+    const guide = () => {
+      if (this.lens <= 0.55) return "";
+      if (ok) return "两杯都在，没露脸";
+      if (g.eye <= 1.35) return "站起来拍";
+      if (tooFar) return "再靠近圆桌一点";
+      // Use the rim that actually crosses the border, not the table centre.
+      // At an oblique angle the centre can still be in frame with one cup out.
+      const left = Math.min(cups[0].x, cups[1].x);
+      const right = Math.max(cups[0].x, cups[1].x);
+      if (Math.cos(facing(g, t) - f) < 0.55) return Math.sin(facing(g, t) - f) > 0 ? "镜头往左" : "镜头往右";
+      if (pitch > 0.15) return "镜头往下";
+      if (right - left >= 2 * width - 0.06 && (left <= -width || right >= width)) {
+        if (left + right < -0.08) return "镜头往左";
+        if (left + right > 0.08) return "镜头往右";
+        if (Math.min(cups[0].y, cups[1].y) > 0.04) return "镜头往下";
+        return "退半步，让两杯都入镜";
+      }
+      if (left <= -width) return "镜头往左";
+      if (right >= width) return "镜头往右";
+      const top = Math.min(cups[0].y, cups[1].y);
+      const bottom = Math.max(cups[0].y, cups[1].y, edge.y);
+      // If the privacy margin and a rim are already competing for the
+      // same border, tilting back and forth can't give a usable picture.
+      if (top < -height + 0.06 && (seen || bottom >= height - 0.06)) return "绕到圆桌侧面拍";
+      if (top <= -height) return "镜头抬高一点";
+      return seen ? "镜头低些，别拍到脸" : "镜头往下";
+    };
+    return { ok, seen, guide: guide(), cups, rims };
   }
   // Tab puts the device away. Only an explicit answer or walking away
   // should decide how the encounter ended.

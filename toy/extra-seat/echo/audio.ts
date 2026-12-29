@@ -397,6 +397,21 @@ export function audio(p: Play, away = () => document.hidden) {
         hit(595, 0.092, 0.14, 0.067);
         hit(1024, 0.092, 0.11, 0.112);
         break;
+      case "ringback": {
+        // Single narrow-band pulse heard through the old receiver.
+        const ring = ctx.createOscillator();
+        const volume = ctx.createGain();
+        const at = ctx.currentTime;
+        ring.frequency.value = 450;
+        volume.gain.setValueAtTime(0, at);
+        volume.gain.linearRampToValueAtTime(0.046 * vol, at + 0.038);
+        volume.gain.setValueAtTime(0.046 * vol, at + 0.76);
+        volume.gain.linearRampToValueAtTime(0, at + 0.84);
+        ring.connect(volume).connect(pan);
+        ring.start(at);
+        ring.stop(at + 0.85);
+        break;
+      }
       case "phoneTap":
         tone(573, 675, 0.11, 0.056);
         tone(769, 911, 0.151, 0.045, 0.09);

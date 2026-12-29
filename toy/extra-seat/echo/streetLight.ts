@@ -7,7 +7,7 @@ import { mailbox, machine, bells, doors, ground, plates, gates, shifts, exits } 
 import { supperPoint, seesTable } from "./underOneUmbrella";
 import { badgeReaders, drawings, easel } from "./insideVisit";
 import { phonePlace, tablePlace } from "./lastMeal";
-import { inspection, icebox, oven } from "./sidePlan";
+import { blanket, inspection, icebox, oven } from "./sidePlan";
 
 const half = Math.PI / 2;
 const y = -7.2;
@@ -104,7 +104,7 @@ function oldStreet(light: LightEdge, p: Play, n: Play["nearby"]) {
   }
   if (room === 1 && !q.rested && p.x > 15) {
     if (!q.carried) light.face("cot", target === "rabbit", 19, y + 0.618, 133.718, 0.629, 0.202, Math.PI, 0, 0.008, 4.9, 0.04);
-    else if (q.progress === 1) light.top("bedding", target === "rabbit", 24.696, y + 0.806, 141.85, 0.092, 1.228, 0, 0.039);
+    else if (q.progress === 1) light.top("bedding", target === "rabbit", blanket.x + 0.616, y + 0.806, blanket.z, 0.092, 1.228, 0, 0.039);
   }
 }
 

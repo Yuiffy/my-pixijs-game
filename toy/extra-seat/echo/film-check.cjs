@@ -155,6 +155,15 @@ module.exports = async function throughLab(tools, shortcut = false) {
     await step(1001);
     assert((await frame()).close);
     await shot("emptyBath");
+    if (process.env.TURN_SIGN) {
+      const hint = () => page.locator("#lab-action").innerText();
+      assert.match(await hint(), /轮流按住/);
+      await hold("a", 85);
+      await hold("d", 85);
+      await step(510);
+      assert.equal((await frame()).passes, 0);
+      assert.match(await hint(), /轮流按住/);
+    }
     const { yaw, pitch } = (await state()).player;
     await hold("a", 1093);
     assert.equal((await frame()).passes, 1);
@@ -162,6 +171,11 @@ module.exports = async function throughLab(tools, shortcut = false) {
     if (shortcut) {
       await hold("a", 866);
       assert.equal((await frame()).passes, 1);
+      if (process.env.TURN_SIGN) {
+        await step(450);
+        assert.match(await page.locator("#lab-action").innerText(), /按住，向右晃/);
+        await shot("nextTilt");
+      }
       await press("Tab");
       await step(615);
       assert(!(await frame()).close);
@@ -322,9 +336,19 @@ module.exports = async function throughLab(tools, shortcut = false) {
     await page.keyboard.down("q");
     await step(400);
     await shot("hallListen");
+    assert(!(await page.locator("#street-season").isVisible()));
     assert.equal((await page.locator("#help").innerText()).includes("这张婚照"), !skip);
     await page.keyboard.up("q");
     await step(180);
+    // When approaching the red lintel the chores run right across the top
+    // of the screen. Check at the same distance as the normal story route.
+    await go(0, 131);
+    const season = page.locator("#street-season");
+    assert.match(await season.innerText(), /32 岁/);
+    const rect = await season.boundingBox();
+    const { height } = page.viewportSize();
+    assert(rect && rect.y > height * 0.5 && rect.y + rect.height < height * 0.82);
+    await shot("atBanquetSign");
   }
   if (shortcut && process.env.LAB_BACK) {
     assert.equal((await state()).phase, 2);

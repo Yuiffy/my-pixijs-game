@@ -55,9 +55,15 @@ function localReader(url, signal) {
 function openFolder() {
   function missing() {
     if (typeof window.render_game_to_text === "function") return;
+    // The stylesheet itself can be missing when only play.html was copied.
+    document.body.style.cssText = "margin:0;padding:6vw;box-sizing:border-box;min-height:100vh;background:#08161b;display:grid;place-items:center;overflow:auto";
     const note = document.createElement("p");
-    note.style.cssText = "padding:2em;background:#08161b;color:#ffe1b6;font:16px/2 sans-serif";
-    note.textContent = "游戏文件不完整。请把压缩包全部解压，保留 play.html 旁的 esa-assets 文件夹，再重新打开。";
+    note.setAttribute("role", "alert");
+    note.style.cssText = "margin:0;max-width:30em;color:#d1dfda;font:16px/1.9 'Microsoft YaHei',sans-serif;letter-spacing:.04em;overflow-wrap:anywhere;user-select:text";
+    const title = document.createElement("strong");
+    title.style.cssText = "display:block;margin-bottom:.6em;color:#ffe1b6;font:22px/1.4 'Songti SC',SimSun,serif;letter-spacing:.08em";
+    title.textContent = "游戏文件不完整";
+    note.append(title, "请把压缩包全部解压，保留 play.html 旁的 esa-assets 文件夹，再重新打开。");
     document.body.replaceChildren(note);
   }
   if (!window.echoDirectoryReady || !document.getElementById("first-view").src ||

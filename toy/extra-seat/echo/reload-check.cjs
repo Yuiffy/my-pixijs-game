@@ -16,18 +16,20 @@ module.exports = (source) => {
   }) => {
     let hide = null;
     const location = { protocol, pathname: path };
-    const window = { location,
-addEventListener(name, callback) {
-      assert.equal(name, "pagehide");
-      hide = callback;
-    } };
+    const window = {
+      location,
+      addEventListener(name, callback) {
+        assert.equal(name, "pagehide");
+        hide = callback;
+      },
+    };
     const box = { exports: {} };
     runInNewContext(source, {
       window,
-location,
-module: box,
-exports: box.exports,
-console,
+      location,
+      module: box,
+      exports: box.exports,
+      console,
       document: { body: { dataset: slot === preview ? { preview: "rain" } : {} } },
       performance: { getEntriesByType: name => (name === "navigation" ? [{ type }] : []) },
       Date: { now: () => now },
@@ -38,12 +40,54 @@ console,
       local,
       session,
       hide,
+      Play: box.exports.Play,
       encode: box.exports.encodeSlot,
       commit: box.exports.commitSlot,
     };
   };
   for (const slot of [main, preview]) {
     const other = slot === main ? preview : main;
+    // Cross an actual street threshold, then give a new document an empty,
+    // stale, up-to-date, newer or unrelated localStorage area on Ctrl+R.
+    const entrance = JSON.stringify({ stage: 4, items: [], lost: 0, time: 129, open: [true, true, true] });
+    const tour = page({ slot, now: 200, local: new Map([[slot, entrance]]) });
+    const p = new tour.Play();
+    p.begin(true);
+    assert.equal(p.stage, 4);
+    p.countWake();
+    const earlier = tour.local.get(slot);
+    p.z = 112.51;
+    p.tick(1 / 60);
+    assert.equal(p.stage, 5);
+    const latest = tour.local.get(slot);
+    assert(JSON.parse(latest).fileWrite > JSON.parse(earlier).fileWrite);
+    tour.hide({ persisted: false });
+    const fresh = { stage: 0, time: 0, items: [], lost: 0 };
+    const newerNight = tour.encode(fresh, latest);
+    const imported = JSON.stringify({ ...fresh, stage: 2 });
+    const cases = [
+      [null, latest], [entrance, latest], [earlier, latest], [latest, latest],
+      [newerNight, newerNight], [imported, imported],
+    ];
+    for (const [seen, expected] of cases) {
+      const local = new Map([[other, "Other night"]]);
+      if (seen) local.set(slot, seen);
+      const next = page({ slot, now: 240, local, session: new Map(tour.session) });
+      assert.equal(local.get(slot), expected);
+      const resumed = new next.Play();
+      resumed.begin(true);
+      assert.equal(resumed.stage, JSON.parse(expected).stage);
+      assert.equal(resumed.lost, JSON.parse(expected).lost);
+      assert.equal(local.get(other), "Other night");
+      assert.equal(next.session.size, 0);
+    }
+    p.begin(false);
+    tour.hide({ persisted: false });
+    const again = page({ slot, now: 250, local: new Map([[slot, latest]]), session: new Map(tour.session) });
+    const restarted = new again.Play();
+    restarted.begin(true);
+    assert.equal(restarted.stage, 0);
+    assert.equal(restarted.lost, 0);
     const save = JSON.stringify({ stage: 6, items: [2, 3], keptPrint: true, side: { visit: { excused: true } } });
     const keeper = new Map([[slot, save], [`${slot}.river`, "1"], ["echo.mouse", "0.01"], ["echo.fps", "30"]]);
     const original = new Map([...keeper, [other, "Other playthrough"], ["unknown", "Foreign"]]);

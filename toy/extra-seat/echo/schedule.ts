@@ -25,6 +25,12 @@ export class Schedule {
   distance = 0;
   loan = false;
   private echo = -1;
+  private pending: "saleTake" | "thirdRumor" | null = null;
+  takeEcho() {
+    const next = this.pending;
+    this.pending = null;
+    return next;
+  }
   private counter = 0;
   private missed = false;
   private latched;
@@ -61,6 +67,7 @@ export class Schedule {
     this.missed = false;
     this.counter = 0;
     this.echo = -1;
+    this.pending = null;
   }
   enter(g: Play, credit: boolean) {
     this.active = true;
@@ -90,6 +97,7 @@ export class Schedule {
       if (this.echo >= 0) {
         g.sound("latch");
         this.echo = -1;
+        this.pending = null;
         this.counter = 0;
       }
       return false;
@@ -97,17 +105,19 @@ export class Schedule {
     if (old !== this.index) {
       g.sound(this.index > old ? "stamp" : "linen");
     }
+    const marker = this.loan ? 3 : 2;
+    const free = !g.story.line && !g.story.phone;
     if (this.index > this.echo) {
       this.echo = this.index;
-      if (!g.story.line && !g.story.phone) {
-        if (this.index === 0) g.story.say(
-            g,
-            this.loan ? "saleDad" : g.story.messages.includes("firstRumor") ? "firstRumor" : "firstOther",
-          );
-        else if (this.index === 2 && !this.loan) g.story.say(g, "thirdRumor");
-        else if (this.index === 3 && this.loan) g.story.say(g, "saleTake");
+      if (!this.index && free) {
+        const first = g.story.messages.includes("firstRumor") ? "firstRumor" : "firstOther";
+        g.story.say(g, this.loan ? "saleDad" : first);
       }
+      // The stamp can fall a fraction before the recording ends. Keep
+      // that line while moving on, but let a retreat silence it.
+      if (this.index === marker) this.pending = this.loan ? "saleTake" : "thirdRumor";
     }
+    if (this.pending && this.index >= marker && free) g.story.say(g, this.takeEcho()!);
     const pulse = this.loan ? Math.floor(this.months / 6) : Math.floor(this.distance * 1.2);
     if (pulse !== this.counter) {
       g.sound(this.counter > pulse ? "reelTooth" : "throwFilm");

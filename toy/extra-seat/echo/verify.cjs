@@ -217,7 +217,21 @@ const sideWalk = require("./sideWalk.cjs");
         polling: 80,
         timeout: 45000,
       });
-      await page.evaluate((target) => document.getElementById(target).click(), id);
+      const failure = await page.evaluate((target) => {
+        document.getElementById(target).click();
+        if (target !== "load") return "";
+        const s = JSON.parse(window.render_game_to_text());
+        if (s.mode === "play") return "";
+        return JSON.stringify({
+          mode: s.mode,
+          stage: s.stage,
+          display: document.getElementById("save-note")?.textContent,
+          ready: s.ready,
+          hidden: document.hidden,
+          focused: document.hasFocus(),
+        });
+      }, id);
+      assert(!failure, `Continue did not enter play: ${failure}`);
       if (web) {
         await step(0);
         await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).ready, undefined, { polling: 40, timeout: 45000 });
@@ -315,7 +329,7 @@ const sideWalk = require("./sideWalk.cjs");
       if (how) await page.keyboard.down(how);
       await page.keyboard.down("w");
       const [walk, sprint, crouch] = s.years ? [2.54, 3.87, 1.18] : [2.67, 4.65, 1.27];
-      const speed = how === "Shift" ? sprint : how === "c" ? crouch : walk;
+      const speed = how === "Shift" ? sprint : how === "c" ? crouch : how === "q" ? 1.56 : walk;
       await step((Math.hypot(x - p.x, z - p.z) / speed) * 1000);
       await page.keyboard.up("w");
       if (how) await page.keyboard.up(how);
@@ -354,7 +368,8 @@ const sideWalk = require("./sideWalk.cjs");
     if (process.env.MORNING_MATRIX) {
       await morningTest(tools);
       assert.deepEqual(errors, []);
-      console.log(process.env.PHONE_FIRST ? "All 6 phone-first mornings passed" : "All 18 mornings passed");
+      console.log(process.env.MORNING_MATRIX === "window" ? "Both rental mornings passed" :
+        process.env.PHONE_FIRST ? "All 6 phone-first mornings passed" : "All 18 mornings passed");
       return;
     }
     if (process.env.VISITS) {

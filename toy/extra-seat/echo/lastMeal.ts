@@ -229,7 +229,7 @@ export class LastMeal {
       "快到巷口，妈又想问周六的事。爸把车窗摇下来。\n「等他想好了再说。先吃饭。」",
     ] : [
       "钥匙上有三个人的指纹。\n新家唯一亮着的灯，是手机里下个月的还款日。",
-      "楼下又来了一车搬家的。窗外有人收衣服。\n你把筷子一双双洗干净，挂在窗边。",
+      "楼下又来了一车搬家的。窗外有人收衣服。\n筷笼挂在窗边。你把洗好的筷子一双双放进去。",
       "车站外，爸把后座的纸箱搬到了脚边。\n你第一次看见他也得把字放大才看得清。",
     ])[address];
   }
@@ -270,7 +270,10 @@ export class LastMeal {
     if (s.line && g.clock - s.line.start > lines[s.line.id].seconds + 0.26) s.line = null;
     this.tick(g, step);
     for (const [at, cue] of filmCues[g.echoes.ending]) {
-      if (t < at && this.filmTime >= at) g.sound(cue);
+      if (t < at && this.filmTime >= at) {
+        const windowSound = this.heard ? "latch" : "table";
+        g.sound(cue === "windowProp" ? windowSound : cue);
+      }
     }
     if (!this.rolling) s.line = null;
   }

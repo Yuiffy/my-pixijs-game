@@ -1,7 +1,7 @@
 import type { Play } from "./play";
 import type { LineState } from "./dream";
 import { lines, type Phrase } from "./lines";
-import { dist, clamp, type Point } from "./plan";
+import { dist, clamp, gates, type Point } from "./plan";
 
 import { audioParts, RetiredPartError, type Clip } from "./audioParts";
 
@@ -153,6 +153,14 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
       cursor = place === "date0" && p.story.before.pending ? 2 : 0;
     }
     const keys = near[place];
+    const together = p.together && !p.extra;
+    const stationPair = together && (place === "platform" || place === "late");
+    const reply = together ? p.walk.story.reply : undefined;
+    const directions = stationPair && place === "platform" && !gates[2].open ? "yourSide" : undefined;
+    // The player can cross with the phone open and save before Lin asks
+    // for a photo. That invitation still precedes the platform broadcast.
+    const invitation = stationPair && !p.story.eventFlags.has("invite") && p.walk.atTurnstiles(p)
+      ? "ourPicture" : undefined;
     // At dawn all three dinners are behind us. A restored save can be
     // halfway through a particular conversation, far from the house intro.
     const dialogue = p.years ?? (!p.extra && p.echoes.meal.reconciled ? p.echoes.meal : null);
@@ -160,8 +168,11 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
     // graphics in parallel. Mid-scene delays can never freeze movement.
     if (opening) {
       opening = false;
-      const reply = p.together && !p.extra ? p.walk.story.reply : undefined;
-      const first = dialogue ? p.story.line?.id ?? dialogue.nextVoice : p.story.openingVoice ?? reply ?? keys?.[0];
+      // Lin takes a plate before the platform broadcast. Interrupted
+      // replies at the checkpoint take priority even over her directions.
+      const first = p.story.line?.id ?? (dialogue
+        ? dialogue.nextVoice
+        : (stationPair ? reply ?? directions : undefined) ?? p.story.openingVoice ?? reply ?? invitation ?? keys?.[0]);
       if (first && Array.isArray(speechBank[first]) && !decoded.has(first)) {
         load(first);
         if (pending.has(first)) {
@@ -176,8 +187,11 @@ export function radio(ctx:AudioContext, master:GainNode, room:GainNode, p:Play, 
       if (next && !requested.has(next)) load(next);
       return;
     }
-    if ((place === "platform" || (place === "late" && p.together)) && p.walk.story.reply === "passSorry" && !requested.has("passBack")) {
-      load("passBack");
+    if (stationPair) {
+      const next = reply === "passSorry" ? "passBack" : p.story.openingVoice ?? invitation;
+      if (directions && !requested.has(directions)) load(directions);
+      if (pending.size < 2 && next && !requested.has(next)) load(next);
+      if (pending.size >= 2) return;
     }
     if (!keys) return;
     if (cursor < keys.length) {

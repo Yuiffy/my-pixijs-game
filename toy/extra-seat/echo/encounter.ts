@@ -245,23 +245,29 @@ export function* meetings(camera: T.Camera) {
       const stoop = s.last ? 0 : shade.stoop;
       const falloff = s.last ? 1 : ramp((castRange - d) / 5);
       fx[i](ghost, t, falloff * Math.min(appeared, ramp(ghostAge * 1.81)), stoop);
-      const charge = ramp((ghostAge - 0.6) * 1.6) * (1 - 0.64 * listen - 0.36 * stoop);
-      const normal = facing(ghost, p);
+      // When she reaches the last footfall, let her search the aisle.
+      // A hidden player's eyes and crouch height can't steer her head.
+      const search = s.last ? 0 : shade.search;
+      const sweep = search * Math.sin(t * 1.85 + i * 2.11);
+      const charge = ramp((ghostAge - 0.6) * 1.6) * (1 - 0.64 * listen - 0.36 * stoop) * (1 - 0.84 * search);
+      const tracked = s.last || shade.tracking;
+      const normal = facing(ghost, tracked ? p : shade.attention);
       const look = normal + angleDelta(facing(ghost, shade.attention) - normal) * listen;
+      const pitch = tracked ? Math.atan2(rig.height - 0.125 - p.eye, d) : 0.08;
       show(rig, ghost, p, {
         walk: ghost.walk,
         stride: ghost.stride,
         attack: charge,
         alarm: (0.77 + 0.21 * Math.cos(t * 8 + i * 2.11)) * (1 - 0.76 * stoop),
         speak: charge,
-        targetYaw: look - ghost.yaw,
-        targetPitch: Math.atan2(rig.height - 0.125 - p.eye, d) * (1 - listen) + 0.39 * listen,
-        tilt: (i % 2 ? 1 : -1) * (0.26 * listen + 0.32 * stoop),
+        targetYaw: look - ghost.yaw + 1.18 * sweep,
+        targetPitch: pitch * (1 - listen) + 0.39 * listen + 0.12 * search,
+        tilt: (i % 2 ? 1 : -1) * (0.26 * listen + 0.32 * stoop) - 0.24 * sweep,
         stoop,
         pickup: s.last ? s.flight.reach : 0,
         carrying: s.last ? s.flight.grip : 0,
         light: 1.12,
-        reach: s.last ? 0.17 : clamp((4.8 - d) / 3.6) * (1 - listen),
+        reach: s.last ? 0.17 : clamp((4.8 - d) / 3.6) * (1 - listen) * Number(tracked),
         warm: -0.36,
         seated: s.last ? 1 - ramp((s.chaseTime - 0.41) / 1.14) : 0,
       });

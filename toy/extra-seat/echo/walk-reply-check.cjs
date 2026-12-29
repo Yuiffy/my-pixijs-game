@@ -225,8 +225,21 @@ module.exports = ({ read, city, streetTurn, supperPoint, seesTable, clear, dist,
     p.use();
     p.pitch = -1.37;
     until(() => w.ready(p));
+    p.capture = () => null;
+    p.toss();
+    assert(w.framing && !w.story.photo);
+    wait(0.05);
     p.capture = () => "data:image/jpeg;base64,/9j/dGVzdA==";
     p.toss();
+    assert(!w.framing && w.story.photo);
+    wait(0.15);
+    p.toss();
+    assert(!p.shots.length && p.ammo.every(t => t <= 0));
+    wait(0.3);
+    if (!stay) {
+      p.toss();
+      assert.equal(p.shots.length, 1);
+    }
     run(0, 70.36);
     until(() => p.nearby?.kind === "wave", () => face(w.lin));
     p.use();

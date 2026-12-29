@@ -89,7 +89,7 @@ function landline(root: T.Group) {
   return (a: FamilyYears) => {
     receiver.position.y = a.pulse * 0.013;
     receiver.rotation.z = a.pulse * 0.034;
-    led.material.opacity = a.pulse || (a.task === "dial" ? 0.31 + 0.29 * Math.sin(3.1 * a.time) : 0.04);
+    led.material.opacity = a.dialLight || a.pulse || (a.task === "dial" ? 0.31 + 0.29 * Math.sin(3.1 * a.time) : 0.04);
   };
 }
 

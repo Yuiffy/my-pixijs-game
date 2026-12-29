@@ -6,6 +6,7 @@ import type { Steam } from "./insideSteam";
 import { block, clamp } from "./plan";
 import { badgeReaders } from "./insideVisit";
 import type { Play } from "./play";
+import { ownResources } from "./firstFrame";
 
 // Freeze the initial hand position on the frame of the interaction. Turning to
 // go will leave the card on the post rather than drag it around with the view.
@@ -91,6 +92,7 @@ export function timeClock(room: number) {
   const off = screen(false);
   const on = screen(true);
   const display = plane(off, x - 0.184, y + 1.429, z, 0.484, 0.361, -half);
+  ownResources(display, off.map!, on.map!);
   const card = plane(badge(), x, y, z, 0.134, 0.194);
   const led = glow(x - 0.236, y + 1.286, z, 0xa4e7d2, 0.856, 0.32, 0.34);
   pool(x - 0.503, y + 1.347, z, room ? 0xff994c : 0x96dbed, 1.592, 1.783);

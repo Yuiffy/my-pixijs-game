@@ -12,11 +12,11 @@ const source = esbuild.buildSync({
     resolveDir: __dirname,
     contents: `
  import { Play } from "./play";
- import { clear, dist } from "./plan";
+ import { clear, dist, visible } from "./plan";
  import { meetingPaths, dateCollisions, datePlan, openPassages, southPassage, setDateGates } from "./datePlan";
  dateCollisions();
  export { atTable } from "./castDateAct";
- export { Play,clear,dist,datePlan,meetingPaths,openPassages,southPassage,setDateGates };`,
+ export { Play,clear,dist,visible,datePlan,meetingPaths,openPassages,southPassage,setDateGates };`,
   },
   platform: "node",
   format: "cjs",

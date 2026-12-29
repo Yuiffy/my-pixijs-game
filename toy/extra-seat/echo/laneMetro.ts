@@ -4,6 +4,7 @@ import { block } from "./plan";
 import type { LaneBatch } from "./laneBatch";
 import type { MetroPrint, StationPanel } from "./laneStationPrint";
 import type { Play } from "./play";
+import { ownResources } from "./firstFrame";
 
 export const base = -7.2;
 export const ink = 0x162932;
@@ -183,6 +184,7 @@ export function claim(b: LaneBatch, cards: MetroPrint, x: number, z: number, id:
   const group = new T.Group();
   b.root.add(group);
   const readout = plane(cards.claim[0], u, 1.083, v + front * 0.022, 0.371, 0.124, a, 0, 0, group);
+  ownResources(readout, ...cards.claim.map(m => m.map!));
   for (let i = 0; i < 4; i++) f.box(-0.612, 0.921 + i * 0.008, 0.143, 0.269, 0.007, 0.344, i === 3 ? white : 0x95725a);
   for (let i = 0; i < 7; i++) f.box(-0.61, 0.954, 0.084 + i * 0.019, 0.201, 0.008, 0.002, iron);
   f.rod(-0.363, 0.932, 0.081, -0.401, 0.93, 0.259, 0.012, black);

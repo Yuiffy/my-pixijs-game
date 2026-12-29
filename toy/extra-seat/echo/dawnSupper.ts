@@ -186,7 +186,7 @@ function runner(x: number, z: number, color: number) {
     for (let i = 0; i < 30; i++) box(x + 1.21 * s, top + 0.004, z - 0.293 + 0.02 * i, 0.097, 0.006, 0.004, 0xceb580);
   }
 }
-export function supper(i: number) {
+export function supper(i: number, closeup: T.Group) {
   const x = morningX[i] + 2.4;
   const z = 176.8;
   const root = new T.Group();
@@ -273,10 +273,10 @@ export function supper(i: number) {
     const time = g.echoes.meal.served;
     const film = g.echoes.meal.filmTime;
     if (g.echoes.arrived === i) {
-      bowls ??= settings.map(([u, v], seatIndex) => hotBowl(root, x + u, top + 0.113, z + v, seatIndex));
+      bowls ??= settings.map(([u, v], seatIndex) => hotBowl(closeup, x + u, top + 0.113, z + v, seatIndex));
       bowls.forEach((plateTick, seatIndex) => plateTick(seatIndex === 2 && g.walk.story.supper));
       if (i === 2) {
-        plate ??= serve(root, x, top, z);
+        plate ??= serve(closeup, x, top, z);
         plate(g);
       }
     }

@@ -84,7 +84,7 @@ function displayMessage(message:string) {
   setHidden($("save-note"), !note);
   return false;
 }
-function openDisplay() {
+function openDisplay(waking = false) {
   if (worlds) {
     // A tab can lose its context after a prior visit to the wardrobe.
     // A new save must wait even if the contextlost event is still queued.
@@ -106,7 +106,7 @@ function openDisplay() {
     next.shadowMap.autoUpdate = false;
     next.shadowMap.needsUpdate = true;
     const nextOptics = lens(next, camera, scene, quality);
-    resize(next, nextOptics);
+    resize(next, nextOptics, waking ? firstLightScale : pace.renderScale);
     if (context.isContextLost()) throw new Error("WebGL 2 interrupted");
     const streets = chapters(camera, next, () => {
       pose();
@@ -432,6 +432,8 @@ function menu() {
     if (p.lab) {
       $("kicker").textContent = "西堤暗房　/　留底";
       $("desc").textContent = labHelp(p.lab);
+    } else if (p.story.chapter === "date" && p.story.chase && p.story.carrying) {
+      $("desc").textContent = "按住 Shift 跑，左键掷币引开她。\n绕到墙后，按住 C 蹲走。按住 Q 听脚步。";
     } else if (p.story.chapter === "date" && p.story.before.phase === "lens") {
       $("kicker").textContent = "汀岸里　 /　 露台";
     } else if (p.story.wharf.active) {
@@ -680,7 +682,7 @@ function checkBookmark() {
 }
 function start(kind: string) {
   if (kind === "new" && (checkBookmark() || p.otherSave)) return;
-  if (!openDisplay()) return;
+  if (!openDisplay(kind === "new")) return;
   sound.start();
   if (kind === "resume") p.mode = "play";
   else {
@@ -695,7 +697,14 @@ function pause() {
   if (p.story.hours.inside) p.story.hours.release();
   p.years?.release();
   p.echoes.meal.saturday.release();
-  p.keys.clear();
+  // Standing up after a manual pause can expose someone hiding behind a
+  // low counter. Keep only the stance key. Keyup, blur and hidden tabs
+  // still clear it, and movement or a held choice must start afresh.
+  const hiding = !background && !document.hidden && p.story.open && p.low;
+  for (const key of p.keys) {
+    if (hiding && (key === "KeyC" || key === "ControlLeft")) continue;
+    p.keys.delete(key);
+  }
   rightHeld = false;
   altHeld = false;
   relock = false;
@@ -706,13 +715,21 @@ function pause() {
     menu();
   }
 }
+// At the first blink the eyelids cover nearly the entire screen. Keep
+// that first batch small while shaders and textures become resident.
+// The HUD, camera and the chosen colour treatment remain at full quality.
+const firstLightScale = 0.55;
+function sceneScale() {
+  return p.mode === "play" && !p.extra && p.story.chapter === "feast" && p.story.wake < 0.36
+    ? firstLightScale : pace.renderScale;
+}
 let bufferScale = 1;
 let pendingResize = false;
 let sizedWidth = 0;
 let sizedHeight = 0;
-function resize(target = renderer, view = optics) {
+function resize(target = renderer, view = optics, requested = sceneScale()) {
   if (!target) return false;
-  bufferScale = pace.renderScale;
+  bufferScale = requested;
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
   const pixels = view.quality === "light" ? 921600 : view.quality === "balanced" ? 1557504 : 2488320;
@@ -1158,7 +1175,7 @@ function pose() {
 }
 function advance(sec: number, fixed = false) {
   if (displayLost) return;
-  if (bufferScale !== pace.renderScale) resize();
+  if (bufferScale !== sceneScale()) resize();
   if (wardrobe.open) { wardrobe.paint(sec); return }
   if (p.mode === "menu") return;
   if (!sound.waiting()) startSurfaces();

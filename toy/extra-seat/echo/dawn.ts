@@ -137,7 +137,11 @@ export function dawn() {
         block(-3.94, -1.39, 173.4, 177.08, 1.04);
         for (const u of [-3.25, -2.1]) ball(u, y + 0.949, 176.49, 1.07, 0.234, 0.614, 0xffefcf);
       }
-      const supperTick = supper(i);
+      // A saved visit can reuse this scene. The view through the doors
+      // must not contain the previous ending's hands, tape or laundry.
+      const closeup = new T.Group();
+      scene.add(closeup);
+      const supperTick = supper(i, closeup);
       const tickets = projectionCase(i);
       const drape = drapes(x, i);
       const rotor = fan(x, 174.828, [0, 0.786, 1.04][i]);
@@ -146,6 +150,9 @@ export function dawn() {
       action.position.set(x, y, 0);
       scene.add(action);
       const dust = morningDust(action);
+      const gestures = new T.Group();
+      gestures.position.copy(action.position);
+      closeup.add(gestures);
       let tape: ReturnType<typeof measure> | undefined;
       let hang: ReturnType<typeof laundry> | undefined;
       const printTick = printOnSill(action, i, print);
@@ -160,12 +167,13 @@ export function dawn() {
       }
       return (p: Play) => {
         dust(p.clock);
-        if (i === 0 && p.echoes.arrived === i) {
-          tape ??= measure(action);
+        closeup.visible = p.echoes.arrived === i;
+        if (i === 0 && closeup.visible) {
+          tape ??= measure(gestures);
           tape(p.echoes.meal.filmTime, p.echoes.meal.heard);
         }
-        if (i === 1 && p.echoes.arrived === i) {
-          hang ??= laundry(action);
+        if (i === 1 && closeup.visible) {
+          hang ??= laundry(gestures);
           hang(p.echoes.meal.filmTime, p.clock, p.echoes.meal.heard);
         }
         printTick(p);

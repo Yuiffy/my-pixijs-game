@@ -3,9 +3,61 @@
 const assert = require("node:assert/strict");
 const { createRequire } = require("node:module");
 const path = require("node:path");
+const checkShelter = require("./shelter-check.cjs");
 const { runInNewContext } = require("node:vm");
 
-function checkSight({ Play, clear, dist, datePlan, meetingPaths, atTable }) {
+function checkSight({ Play, clear, dist, visible, datePlan, meetingPaths, atTable }) {
+  checkShelter({ Play, dist, clear, visible });
+  // Approach from the actual corridor and obey each hint without knowing
+  // where the table is. A hint pointing back to a prior angle is a dead end.
+  const camera = new Play();
+  camera.story.restore({ chapter: "date", round: 0, retry: 0, messages: ["one"] });
+  camera.reset();
+  const view = camera.story.before;
+  view.lens = 1;
+  function follow(x, z, aspect, step, offset = 0) {
+    Object.assign(camera, { x, z, pitch: -0.13, viewAspect: aspect });
+    camera.yaw = Math.atan2(camera.story.seat.x - x, camera.story.seat.z - z) + offset;
+    const visited = new Set();
+    for (let i = 0; i < 320; i++) {
+      const { guide, ok, seen, rims } = view.frame(camera);
+      if (ok) {
+        assert(!seen && rims.every(Boolean));
+        return "ready";
+      }
+      const pos = `${camera.pitch.toFixed(4)}/${camera.yaw.toFixed(4)}`;
+      assert(!visited.has(pos), [x, z, aspect, pos, guide].join(", "));
+      visited.add(pos);
+      if (guide === "镜头往左") camera.yaw += step;
+      else if (guide === "镜头往右") camera.yaw -= step;
+      else if (guide === "镜头抬高一点") camera.pitch += step;
+      else if (/^镜头(低|往下)/.test(guide)) camera.pitch -= step;
+      else {
+        assert.match(guide, /退半步|绕到圆桌/);
+        return guide;
+      }
+    }
+    assert.fail("viewfinder did not settle");
+  }
+  for (const step of [0.01, 0.025, 0.05]) {
+    for (const aspect of [16 / 9, 1, 375 / 680]) {
+      assert.equal(follow(220, 10.95, aspect, step), "ready");
+      assert.match(follow(222.15, 13.25, aspect, step), /绕到圆桌/);
+      for (let i = 0; i < 12; i++) {
+        const x = datePlan.table.x + 2.15 * Math.cos(i * (Math.PI / 6));
+        const z = datePlan.table.z + 2.15 * Math.sin(i * (Math.PI / 6));
+        if (clear(x, z)) for (const offset of [-0.6, 0, 0.6]) follow(x, z, aspect, step, offset);
+      }
+    }
+  }
+  assert.match(follow(221.25, 11, 375 / 680, 0.01), /退半步/);
+  assert.equal(follow(221.25, 11, 16 / 9, 0.01), "ready");
+  camera.yaw = Math.PI / 2;
+  camera.pitch = -0.5;
+  assert(!view.frame(camera).ok, "exposure cut off at the bottom");
+  camera.pitch = -0.72;
+  assert(view.frame(camera).ok);
+
   function alarm(choice, hz = 60, aspect = 16 / 9) {
     const g = new Play();
     const s = g.story;
@@ -70,26 +122,28 @@ pose.meeting.turn * direction > 0.9 && pose.targetYaw * direction > 1.2,
     const dz = lead.z - g.z;
     const depth = dx * Math.sin(yaw) + dz * Math.cos(yaw);
     const side = dx * Math.cos(yaw) - dz * Math.sin(yaw);
-    const view = Math.tan(35 * (Math.PI / 180));
-    assert(Math.abs(side) < depth * Math.cos(pitch) * aspect * view, "runner outside horizontal FOV");
-    assert.equal(s.highFootsteps(g), choice === "close");
+    const halfView = Math.tan(35 * (Math.PI / 180));
+    assert(Math.abs(side) < depth * Math.cos(pitch) * aspect * halfView, "runner outside horizontal FOV");
+    assert.equal(s.footstepCue(g), choice === "close" ? "↑" : "");
     if (choice === "close") {
       g.listening = true;
-      assert(!s.highFootsteps(g));
+      assert(!s.footstepCue(g));
       g.listening = false;
       s.phone = true;
-      assert(!s.highFootsteps(g));
+      assert(!s.footstepCue(g));
       s.phone = false;
       g.mode = "pause";
-      assert(!s.highFootsteps(g));
+      assert(!s.footstepCue(g));
       g.mode = "play";
       g.yaw += Math.PI;
-      assert(!s.highFootsteps(g));
+      assert.equal(s.footstepCue(g), "!");
       g.yaw = yaw;
+      g.pitch = 0.89;
+      assert.equal(s.footstepCue(g), "↓");
       g.pitch = 0;
-      assert(!s.highFootsteps(g));
+      assert(!s.footstepCue(g));
       g.pitch = pitch;
-    } else assert(Math.abs(Math.tan(pitch)) < view, "runner outside vertical FOV");
+    } else assert(Math.abs(Math.tan(pitch)) < halfView, "runner outside vertical FOV");
     return { g, s, lead, until, face };
   }
 
@@ -100,6 +154,7 @@ pose.meeting.turn * direction > 0.9 && pose.targetYaw * direction > 1.2,
       assert(far > 17);
       until(() => s.chaseTime > 3.55);
       assert(dist(g, lead) < far - 6);
+      assert(!s.footstepCue(g));
       until(() => {
         assert(clear(lead.x, lead.z, 0.205));
         assert(dist(lead, s.seat) > 0.51, "walked through He Qing");
@@ -175,7 +230,7 @@ if (require.main === module) {
         dateCollisions();
         export { Play } from "./play";
         export { atTable } from "./castDateAct";
-        export { clear, dist } from "./plan";
+        export { clear, dist, visible } from "./plan";
         export { datePlan, meetingPaths } from "./datePlan";`,
     },
     platform: "node",

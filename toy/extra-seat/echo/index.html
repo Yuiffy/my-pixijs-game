@@ -142,6 +142,7 @@
           linear-gradient(0deg, #091317b8, #0a151938 33%, transparent 57%);
       }
       #overlay nav button:not(:first-child) { text-shadow: 0 1px 3px #001111, 0 0 9px #010808 }
+      #overlay:has(#replay-film) nav {width:fit-content;max-width:90vw;background:linear-gradient(90deg,transparent,#03121438 58%,#03121473);box-shadow:14px 0 22px -12px #0312146e}
       button:first-child {
         background: #ce693f;
         color: #140d07;
@@ -595,6 +596,7 @@
                    linear-gradient(to bottom,#fff3 1px,transparent 1px) top / 100% 33.333%;
       }
       #finder.aligned {border-color:#afe4cc}
+      #game:has(#finder:not([hidden])) #subtitle {bottom:4vh}
       #finder small,#finder b {position:absolute;top:4%;font-weight:400;font-size:clamp(12px,1vw,19px)}
       #finder small {left:4%;letter-spacing:.27em}
       #finder b {right:4%}
@@ -913,6 +915,8 @@
       #game:has(#hours[data-view="film"]:not([hidden])) #message{top:14%}
       #dates {position:absolute;inset:0;pointer-events:none;color:#f8efdb;overflow:hidden;letter-spacing:.09em}
       #season, #street-season {position:absolute;top:7.6vh;left:4.8vw;text-shadow:0 1px 5px #100d0b}
+      #street-season.banquet {top:auto;bottom:max(23vh,72px)}
+      #game:has(#subtitle:not([hidden]),#trace:not(:empty),#cmd .key-strip) #street-season.banquet {visibility:hidden}
       #season-number, #street-age {font:clamp(20px,2.1vw,36px) SimSun,serif;letter-spacing:.18em}
       #season-set, #street-location {display:block;margin-top:.7em;font:clamp(11px,.92vw,16px) "Microsoft YaHei";color:#dedcc9;letter-spacing:.18em}
       #season-set:before, #street-location:before {content:"";display:inline-block;width:2.5em;height:1px;margin-right:.8em;background:#e4bb83;vertical-align:.36em}
@@ -924,6 +928,8 @@
       #two-cups:after {top:0;right:0;border-width:2px 2px 0 0}
       #two-cups i {bottom:0;left:0;border-width:0 0 2px 2px}
       #two-cups b {bottom:0;right:0;border-width:0 2px 2px 0}
+      #two-cups em {position:absolute;top:50%;left:50%;width:1.7vh;height:1.7vh;min-width:8px;min-height:8px;
+        border:1px solid currentColor;border-radius:50%;box-shadow:0 0 2px #100802,inset 0 0 2px #100802;opacity:.88}
       #lens-note {position:absolute;bottom:calc(100% + .91em);left:50%;transform:translateX(-50%);white-space:nowrap;font:clamp(14px,1.21vw,21px) "Microsoft YaHei"}
       #dates-flash {position:absolute;inset:0;background:#fff7d8}
       #date-action {position:absolute;bottom:5.4vh;left:50%;transform:translateX(-50%);width:max-content;text-align:center;
@@ -1323,7 +1329,7 @@
       <div id="street-season" hidden><div id="street-age"></div><small id="street-location"></small></div>
       <div id="dates" hidden>
         <div id="season"><div id="season-number"></div><small id="season-set"></small></div>
-        <div id="two-cups" hidden><i></i><b></b><span id="lens-note"></span></div>
+        <div id="two-cups" hidden><i></i><b></b><em id="rim-a" hidden></em><em id="rim-b" hidden></em><span id="lens-note"></span></div>
         <div id="dates-flash" hidden></div>
         <div id="date-action" hidden><span id="date-motion"></span><div id="date-response" hidden></div><small id="date-spare"></small></div>
       </div>

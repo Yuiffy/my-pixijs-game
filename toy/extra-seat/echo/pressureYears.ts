@@ -111,6 +111,15 @@ export class FamilyYears {
   private filmIndex = 0;
   private soundIndex = 0;
   private nextBell = 11.8;
+  private nextRingback = 0;
+  get dialling() {
+    return this.year === 2 && this.resolved && this.cue?.id !== "yrMe19" && !this.finished("yrMe19");
+  }
+  get dialLight() {
+    if (this.year !== 2 || !this.resolved) return 0;
+    if (!this.dialling) return 0.55;
+    return this.nextRingback - this.time > 3.34 ? 0.85 : 0.14;
+  }
   private times = 0;
   private missed = 0;
   private since = 0;
@@ -248,7 +257,11 @@ export class FamilyYears {
   private respond(first: Cue, ...later: Cue[]) {
     // Fast hands shouldn't cut off a voice, or skip the discovery that
     // makes the next call necessary. Drop directions that no longer apply.
+    // The wedding toast is the reason this number is still by
+    // the landline. Preserve that memory on a quick dial, but not the
+    // old instruction to call a colleague or the knock before dialling.
     const discoveries = this.queue.filter(cue => cue === this.firstAtTable ||
+      (first.id === "yrMe19" && cue.id === "yrMe16") ||
       ["yrMe07", "yrMe08", "yrMe11", "yrMe13", "yrMe14", "yrMe15", "yrMe09", "yrCaller03", "yrPinned", "yrSavedBoots"].includes(cue.id));
     const reply = this.queue.find(cue => cue.id === "yrDad07" || cue.id === "yrDad08");
     this.queue = [...discoveries, first, ...later];
@@ -435,6 +448,7 @@ export class FamilyYears {
       } else {
         this.resolvedNow();
         p.sound("phoneTap");
+        this.nextRingback = this.time + 0.43;
         this.sendAway = say("mom", this.past.every(dealtWith) ? "yrMom13" : "yrMom14");
         this.respond(
           say("me", "yrMe19"),
@@ -579,6 +593,13 @@ export class FamilyYears {
     this.time += dt;
     this.flash = Math.max(0, this.flash - dt);
     this.talk(dt);
+    // The call can outlast the walk back to the table. Ring from the
+    // desk, then leave a beat of silence before the other end picks up.
+    if (this.dialling && this.time >= this.nextRingback &&
+        (this.nextVoice !== "yrMe19" || (this.cue && this.cue.length - this.speaking > 0.82))) {
+      this.nextRingback = this.time + 4.2;
+      p.sound("ringback", { x: props.dial[0], z: props.dial[2] });
+    }
     if (this.closing) {
       if (!p.keys.has("Space")) this.skipping = 0;
       else if (this.skipping > 0) this.skipping += dt / 0.79;

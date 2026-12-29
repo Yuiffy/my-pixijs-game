@@ -13,7 +13,7 @@ export function inHandHelp(p: Play): string {
     if (!lab.seated) return "";
     return lab.ready
       ? "等影像浮上来，用左键或 E 捞起相纸。\n窗边的绳子上还空着一个夹子。"
-      : "轻轻左右晃动鼠标，或交替按 A、D，让药水漫过相纸。\nTab 放下显影盘。";
+      : "左右晃动鼠标，或轮流按住 A、D。等药水漫过相纸再换边。\nTab 放下显影盘。";
   }
   if (p.echoes.meal.saturday.open) {
     return "左右移动鼠标，或按 A、D 收放第二张票。\n按住左键或 E 回语音。Tab 放回票，稍后再说。";
@@ -61,7 +61,7 @@ export function labHelp(lab: NonNullable<Play["lab"]>) {
   if (lab.sheet === "held") return "窗边还有一个空夹子。走近，按左键或 E 夹上照片。\n也可以直接从亮灯的门下楼。";
   if (lab.sheet === "hung") return "照片已经夹好了。按住 Q，听听楼梯上的脚步声。\n找到亮灯的门，按左键或 E 下楼。";
   if (lab.ready) return "影像浮上来了。回到红灯下，按左键或 E 俯身看。\n再按一次，捞起相纸。";
-  return "走到红灯下，用左键或 E 看显影盘。鼠标或 A、D 左右晃盘，Tab 放下。\n随时可以从亮灯的门下楼。";
+  return "走到红灯下，用左键或 E 看显影盘。左右晃动鼠标或轮流按住 A、D，Tab 放下。\n随时可以从亮灯的门下楼。";
 }
 
 export function pierHelp(p: Play) {

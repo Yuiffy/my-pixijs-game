@@ -6,6 +6,7 @@ import { supperPoint } from "./underOneUmbrella";
 import { ramp } from "./walker";
 import { coatSleeve, tappingFingers } from "./teaHands";
 import type { Play } from "./play";
+import { ownResources } from "./firstFrame";
 
 import { skylineTexture } from "./streamedPicture";
 
@@ -617,6 +618,7 @@ export function teaView(shop: T.Group) {
   const normal = bill();
   const paid = bill(true);
   const slip = plane(normal, -0.152, 0.006, -0.233, 0.144, 0.184, half + 0.28, 0, -half, group);
+  ownResources(slip, normal.map!, paid.map!);
   const end = vec(0, 0, 0);
   const up = vec(0, 1, 0);
   const delta = vec(0, 0, 0);

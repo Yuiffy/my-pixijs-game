@@ -79,6 +79,68 @@ module.exports = ({ read, city, shifts }) => {
       }
     }
   }
+  // The witness is not a random rescue. Even if both photographs are
+  // taken while Dad is still answering, remember who offered the number.
+  const speedDial = (helper, hz, slow) => {
+    const p = read(city(7, {
+      years: { past: ["sat", "sat"], address: 1 },
+      side: { visit: { helper } },
+    }));
+    const v = p.years;
+    const log = [];
+    const rings = [];
+    p.sound = (id, at) => {
+      if (id !== "ringback") return;
+      assert(v.dialling && v.dialLight > 0.8 && at.x < -2);
+      rings.push(p.clock);
+    };
+    const advance = (until) => {
+      for (let i = 0; i < hz * 56 && p.clock < until; i++) {
+        p.tick(1 / hz);
+        const id = v.cue?.id;
+        if (id && log.at(-1) !== id) log.push(id);
+      }
+    };
+    const start = p.clock;
+    const use = (id, t, x = 0) => {
+      advance(start + t);
+      Object.assign(p, { x, z: -0.74 });
+      const obj = v.snapshot().targets.find(a => a.id === id);
+      assert(obj, [helper, hz, t, id, v.task, v.time].join("/"));
+      p.yaw = Math.atan2(obj.x - p.x, obj.z - p.z);
+      p.pitch = Math.atan2(obj.y - p.eye, Math.hypot(obj.x - p.x, obj.z - p.z));
+      assert.equal(v.near?.id, id);
+      p.keys.add("KeyE");
+      v.beginPress();
+      advance(p.clock + obj.hold + 0.05);
+      p.keys.delete("KeyE");
+      v.release();
+    };
+    use("phone", 1.65);
+    use("form", 2.5);
+    use("form", 3);
+    use("form", 3.88);
+    assert.equal(v.proof, 2);
+    const dial = slow ? 24 : 6.05;
+    use("dial", dial, -2.19);
+    assert(v.resolved);
+    use("bowl", dial + 2.25);
+    advance(p.clock + 37);
+    const witness = helper === 1 ? "yrFriend01" : helper === 4 ? "yrBrother" : "yrFriend02";
+    const clues = ["yrMe15", "yrMe16", "yrMe19", witness, "yrMom13", "yrMe21", "yrDad15"];
+    if (witness === "yrFriend02") clues.splice(1, 1);
+    assert.deepEqual(log.filter(id => clues.includes(id) || id === "yrMe16"), clues, log.join("/"));
+    if (!slow) assert(!log.includes("yrCoach06"));
+    if (!slow && helper !== 2) {
+      assert(rings.length >= 2 && rings[1] - rings[0] >= 4.19);
+    }
+    assert(!v.dialling);
+  };
+  for (const hz of [30, 60, 120]) {
+    for (const seat of [1, 4, 2]) speedDial(seat, hz, false);
+    speedDial(4, hz, true);
+  }
+
   // A pending reply from an older visit cannot lock the phone outside
   // the banquet. That relative is no longer in the room to speak.
   const later = read(city(7, { side: { visit: { helper: 4, pending: true } } }));

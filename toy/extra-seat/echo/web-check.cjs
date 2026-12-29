@@ -72,6 +72,40 @@ async function check(browser, server, name) {
     understand: [2, { actions: ["table", "call"], delivered: 3 }],
   };
   const morning = mornings[name];
+  const platform = ["yourSide", "gateBoundary", "gateReply", "signalTwo", "ourPicture"].includes(name);
+  if (platform) {
+    await page.addInitScript(({ trial, cue }) => {
+      const slot = trial ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
+      const inside = cue !== "yourSide";
+      localStorage.setItem(slot, JSON.stringify({
+        stage: inside ? 3 : 2,
+        time: 218,
+        lost: 0,
+        items: [],
+        dream: {
+          chapter: "city",
+          met: true,
+          umbrella: true,
+          round: 2,
+          toasts: [],
+          messages: ["one", "two", "three"],
+          meetings: ["proof", "offered", "returned"],
+          nextGreeting: cue === "ourPicture" ? null : cue === "gateReply" ? "myReply" : "seeYou",
+        },
+        walk: {
+          seen: true,
+          photo: false,
+          supper: false,
+          misses: 0,
+          atGate: inside,
+          invited: false,
+          signal: cue === "signalTwo",
+          reply: cue === "signalTwo" ? cue : undefined,
+        },
+      }));
+    }, { trial: preview, cue: name });
+    faults.set(route(name), { delay: 1220 });
+  }
   if (morning) {
     await page.addInitScript(({ trial, data: [address, history] }) => {
       const slot = trial ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
@@ -238,7 +272,7 @@ async function check(browser, server, name) {
         .nth(2)
         .evaluate(el => el.click());
       await start("chapter-go");
-    } else await start(initial || morning || lab ? "load" : "start-btn");
+    } else await start(initial || morning || platform || lab ? "load" : "start-btn");
     if (first) {
       await poll(() => window.snapshot().ready && window.snapshot().time > 0.15);
       await poll(() => window.snapshot().mix?.pending === 0 && window.events.some(e => e.loop));
@@ -320,12 +354,19 @@ async function check(browser, server, name) {
       const voices = (await page.evaluate(() => window.events)).filter(f => !f.loop);
       console.log("chapter first line", voices, (await state()).story.phrase);
       assert(voices.some(e => e.length === media.speech.wholeYear[2] && e.offset < 0.1));
-    } else if (initial || morning) {
+    } else if (initial || morning || platform) {
       const expected = initial ? "benchDone" : name;
       const entering = await state();
       assert(entering.warmingVoice);
       await step(0);
       await poll(() => !window.snapshot().warmingVoice);
+      if (platform) {
+        if (name === "yourSide") await page.keyboard.down("w");
+        await serial(Array.from({ length: 18 }), async () => {
+          if (!(await state()).story.phrase) await step(95);
+        });
+        await page.keyboard.up("w");
+      }
       await step(32);
       await step(38);
       await step(52);
@@ -427,7 +468,7 @@ async function check(browser, server, name) {
   let browser;
   try {
     browser = await silentBrowser();
-    const names = (process.env.WEB_CASES || "live,catalog,blocked,noDisplay,readonly,recover,window,ice,portrait,retry,css,empty,bare,resume,trainHome,yrDadGuest,mute,bad,damage,surface,lab,badprint,jump,idle").split(",");
+    const names = (process.env.WEB_CASES || "live,catalog,blocked,noDisplay,readonly,recover,window,ice,portrait,retry,css,empty,bare,resume,yourSide,gateBoundary,gateReply,signalTwo,ourPicture,trainHome,yrDadGuest,mute,bad,damage,surface,lab,badprint,jump,idle").split(",");
     await serial(names, name => check(browser, server, name));
   } finally {
     server.close();

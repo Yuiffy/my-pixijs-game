@@ -32,11 +32,17 @@ async function monitor(context, index) {
     let peak = null;
     let seeks = 0;
     let buffering = 0;
+    let pauses = 0;
+    let delayed = 0;
     v.addEventListener("seeking", () => { seeks++; });
     v.addEventListener("waiting", () => { buffering++; });
     function frame(now, info) {
       const last = Math.max(start, previous?.now ?? start);
       const { presentedFrames, presentationTime, expectedDisplayTime, mediaTime } = info;
+      if (now - last > 100) {
+        pauses++;
+        delayed += now - last;
+      }
       if (now - last > (peak?.gap ?? 0)) {
         peak = {
           gap: Math.round(now - last),
@@ -67,7 +73,11 @@ async function monitor(context, index) {
         peak,
         seeks,
         buffering,
+        pauses,
+        delayed: Math.round(delayed),
       };
+      pauses = 0;
+      delayed = 0;
       peak = null;
       seeks = 0;
       buffering = 0;
@@ -91,6 +101,20 @@ async function monitor(context, index) {
       if (quality) localStorage.setItem("echo.lens", quality);
       window.graphics = 0;
       window.sizes = [];
+      // Time the first paints on the game's own clock without scheduling
+      // any extra animation frames. No readPixels, forced flush or polling.
+      window.framesAt = [];
+      if (record) {
+        const schedule = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = callback => schedule(ms => {
+          const t = performance.now();
+          callback(ms);
+          if (!window.graphics || window.framesAt.length >= 14) return;
+          if (document.getElementById("threshold")?.hidden && window.framesAt.at(-1)?.[1] !== ms) {
+            window.framesAt.push([Math.round(performance.timeOrigin + t), ms, Math.round(performance.now() - t)]);
+          }
+        });
+      }
       const track = canvas => {
         const change = () => window.sizes.push([Math.round(performance.timeOrigin + performance.now()), canvas.width, canvas.height]);
         const observer = new MutationObserver(change);
@@ -129,8 +153,8 @@ async function monitor(context, index) {
         seen,
       }));
       console.log(label, round(time), video);
-      if (trace) console.log("timing", label, Date.now() - origin, JSON.stringify(after.map(({ peak, seeks, buffering }) => ({
-        ...peak, at: peak && peak.at - origin, seeks, buffering,
+      if (trace) console.log("timing", label, Date.now() - origin, JSON.stringify(after.map(({ peak, seeks, buffering, pauses, delayed }) => ({
+        ...peak, at: peak && peak.at - origin, seeks, buffering, pauses, delayed,
       }))));
       video.forEach(v => assert(v.seen && v.fps > 0, "video stopped or backgrounded"));
       return time;
@@ -222,6 +246,7 @@ async function monitor(context, index) {
     assert.equal((await state()).performance.count, held.performance.count);
     if (trace) {
       const frames = await page.evaluate(base => ({
+        callbacks: window.framesAt.map(([at, frame, dur]) => [at - base, Math.round(frame), dur]),
         buffers: window.sizes.map(([at, w, h]) => [at - base, w, h]),
         marks: performance.getEntriesByType("mark").map(m => [Math.round(performance.timeOrigin + m.startTime) - base, m.name]),
       }), origin);

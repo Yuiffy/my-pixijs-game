@@ -90,7 +90,11 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       const after = (await state()).story;
       assert.equal(after.phrase, greeting);
       assert.equal(after.extraCalls, before.extraCalls);
-      if (round === 1) await press("Tab");
+      if (round === 1) {
+        assert.match(await page.locator("#trace").innerText(), /说完/);
+        await press("Tab");
+        assert.equal(await page.locator("#trace").textContent(), "");
+      }
     }
   }
   if (leaveEarly) {
@@ -103,7 +107,7 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     assert.equal(left.phrase, greeting);
     assert(!left.appointment.thirdCup && !left.appointment.offered);
     await shot(`walkOut${round}`);
-    if (process.env.DATE_RELOAD !== "answer") {
+    if (process.env.DATE_RELOAD !== "answer" && !process.env.TURN_BACK) {
       if (round === 0) await go(220, 10.95, "Shift");
       else if (round === 1) await go(231.5, 18.8, "Shift");
       else await go(207.46, 23.5, "Shift");
@@ -150,6 +154,7 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
       await toward(222.15, 11, process.env.CLOSE_CUPS ? -0.75 : -0.421);
       await step(393);
       await shot("twoCups");
+      assert.equal(await page.locator("#two-cups em:visible").count(), 2);
       const both = await appointment();
       assert(both.lens.ok, JSON.stringify(both));
       await page.mouse.click(470, 271);
@@ -158,6 +163,7 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
         await step(740);
         assert((await appointment()).inPhoto);
         assert.equal(await page.locator("#lens-note").isVisible(), false);
+        assert.equal(await page.locator("#two-cups em:visible").count(), 0);
         await shot("another");
         await step(1368);
         assert(!(await appointment()).thirdCup, "the cup is still only in the photo");
@@ -182,6 +188,15 @@ module.exports = async function meetAtTable(round, { page, state, toward, step, 
     await step(720);
     assert.equal((await appointment()).phase, "reel");
     await shot("startFilm");
+    if (process.env.REEL_STOPS) {
+      await page.keyboard.down("a");
+      await step(350);
+      await page.keyboard.up("a");
+      assert.equal((await appointment()).spool, 0);
+      assert.match(await page.locator("#date-spare").innerText(), /片头.*D/);
+      await shot("firstFrame");
+      await step(290);
+    }
     await checkKeys(page, "#date-motion", ["A", "D", "滚轮", "E"], true);
     await press("Escape");
     const atPause = await state();

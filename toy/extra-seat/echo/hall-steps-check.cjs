@@ -3,6 +3,70 @@
 const assert = require("node:assert/strict");
 
 module.exports = ({ game: g, write, nightAt }) => {
+  // The second phrase falls just inside the previous recording at normal
+  // walking speed. Crossing the next marker must not consume it silently.
+  const passage = (loan, pace, hz) => {
+    const intro = pace === "listening" ? "firstOther" : "firstRumor";
+    const kept = [loan, !loan, false];
+    const seed = nightAt(1);
+    Object.assign(seed.dream, {
+      chapter: "date",
+      round: 2,
+      toasts: [],
+      messages: ["one", "two", "three", intro, "thirdRumor", "forkMom"],
+      meetings: [intro === "firstRumor" ? "proof" : "declined", "offered", "returned"],
+      hours: { inside: true, kept },
+    });
+    const p = g;
+    p.toTitle();
+    write(seed);
+    p.begin(true);
+    const s = p.story;
+    const h = s.hours;
+    const heard = [];
+    let current = null;
+    const tick = () => {
+      p.tick(1 / hz);
+      if (s.line && s.line !== current) heard.push(s.line.id);
+      current = s.line;
+    };
+    const wait = t => { for (let i = 0; i < t * hz; i++) tick(); };
+    Object.assign(p, { x: 304.25, z: 22.58, yaw: 0, pitch: -0.04 });
+    wait(1.5);
+    p.keys.add("KeyE");
+    wait(1.31);
+    p.keys.clear();
+    wait(1.5);
+    assert(h.schedule.active);
+    if (pace === "listening") p.listening = true;
+    else if (pace !== "normal") p.keys.add("ShiftLeft");
+    p.keys.add("KeyW");
+    for (let i = 0; i < 18 * hz && !h.end; i++) {
+      tick();
+      if (pace === "back" && h.schedule.index === (loan ? 3 : 2)) break;
+    }
+    const next = loan ? "saleTake" : "thirdRumor";
+    if (pace === "back") {
+      p.keys.delete("KeyW");
+      p.keys.add("KeyS");
+      wait(3.3);
+      p.keys.clear();
+      assert(!h.schedule.walking);
+      wait(6);
+      assert(!heard.includes(next), JSON.stringify(heard));
+      return;
+    }
+    assert.equal(h.end, loan ? "loan" : "loop");
+    wait(14);
+    const first = loan ? "saleDad" : intro;
+    const kitchen = loan ? "loanReady" : "loopAsk";
+    const order = [first, next, kitchen];
+    assert.deepEqual(heard.filter(id => order.includes(id)), order, [hz, pace, loan, heard].join("/"));
+  };
+  for (const hz of [30, 60, 120]) for (const loan of [true, false]) {
+    for (const pace of ["normal", "listening", "sprint", "back"]) passage(loan, pace, hz);
+  }
+
   for (const hz of [30, 60, 120]) {
     for (const loan of [true, false]) {
       const seed = nightAt(1);

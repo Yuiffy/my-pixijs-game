@@ -1,8 +1,8 @@
-import { dist, type Point } from "./plan";
+import { clear, dist, visible, type Point } from "./plan";
 import { seats } from "./echoes";
 import type { StreetHints } from "./controls";
 import { drawings } from "./insideVisit";
-import { brackets, cradle, icebox, inspection, threadLimit } from "./sidePlan";
+import { brackets, cradle, icebox, inspection, threadLimit, toHall, toOven } from "./sidePlan";
 import type { Play } from "./play";
 
 export function extraHUD(
@@ -25,7 +25,15 @@ export function extraHUD(
   const mint = "#a7ece3";
   const honey = "#ffdd99";
   const warn = "#ff8053";
-  if (!inside && !q.target && visitHUD(p, hints, mark)) return;
+  const visiting = !inside && !q.target && visitHUD(p, hints, mark);
+  // The playback clock keeps running at full speed while listening.
+  // Offer the hint at the source, while there's still time to act on it.
+  const room = area - 5;
+  if (room >= 0 && !inside && p.guided && p.listening && !q.target && !p.story.line && !p.story.phone &&
+      !p.echoes.open[room] && p.echoes.atPad.some((t, i) => t > 0.35 && !q.occupies(room, i))) {
+    hints.help = room ? "回放 −6 / −12 秒　·　松开侧耳，脚步会快些" : "回放 −6 秒　·　松开侧耳，脚步会快些";
+  }
+  if (visiting) return;
   if (done) {
     if (inside) {
       hints.help = area === 5
@@ -90,6 +98,17 @@ export function extraHUD(
       hints.help = "饭热好了";
       color = mint;
     } else hints.help = "把饭热一热";
+    if (p.guided) {
+      const radius = clear(p.x, p.z, 0.31) ? 0.31 : 0.25;
+      if (!visible(p, to, radius, 0.01)) {
+        const way = q.lunch === "serving" ? toHall : toOven;
+        const turn = way.find(v => visible(p, v, radius, 0.01));
+        if (turn) {
+          mark(turn, -6, "↓", turn.name, color);
+          return;
+        }
+      }
+    }
   }
   const ahead = Math.cos(Math.atan2(to.x - p.x, to.z - p.z) - p.yaw);
   const inSight = q.carried && q.progress < 1 && ahead > 0.75 && p.pitch < 0.16;

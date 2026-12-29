@@ -20,11 +20,13 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
   let reduced = false;
   let severe = false;
   let stalls = 0;
+  let blocked = 0;
   let stepUpAfter = 10000;
   let fullSizeAfter = 15000;
   function clearPressure() {
     late = 0;
     stalls = 0;
+    blocked = 0;
     debt = 0;
     stress = 0;
     stable = 0;
@@ -37,7 +39,23 @@ export function framePace(active: () => boolean, tick: (seconds: number) => void
     else stress = Math.max(0, stress - elapsed / 125);
   }
   function adapt(ms: number) {
-    if (!playing() || ms <= 0) return;
+    if (!playing() || ms <= 0) {
+      blocked = 0;
+      return;
+    }
+    // If the compositor is missing whole tenths of a second, the usual
+    // two-step reduction could take many seconds. Skip the intermediate
+    // resize only after three consecutive stalls in live gameplay.
+    if (!severe) {
+      blocked = ms >= 350 && longestGap >= 300 ? blocked + 1 : 0;
+      if (blocked >= 3) {
+        limited = cap > 30;
+        reduced = true;
+        severe = true;
+        clearPressure();
+        return;
+      }
+    }
     if (target() === 30) {
       // At 40 Hz a full 30 frames per second naturally includes 25, 25,
       // 50 ms. Distinguish a real stall from callbacks we chose to skip.

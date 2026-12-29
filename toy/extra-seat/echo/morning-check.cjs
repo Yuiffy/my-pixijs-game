@@ -1,16 +1,19 @@
 const assert = require("node:assert/strict");
-const { serial } = require("./browser-check.cjs");
+const { serial, prepareCheckpoint } = require("./browser-check.cjs");
 
 // Focused follow-up to throughYears. Each run starts at the saved morning,
 // reshuffles the phone and tickets, then walks all the way to the credits.
 module.exports = async ({ page, step, state, press, shot, go, toward, start }) => {
   const cases = [];
-  const reverse = !!process.env.PHONE_FIRST;
+  const windowShot = process.env.MORNING_MATRIX === "window";
+  const reverse = !windowShot && !!process.env.PHONE_FIRST;
   for (const address of [0, 1, 2]) {
     for (const count of [0, 1, 2]) {
+      if (windowShot && (address !== 1 || count)) continue;
       for (const phone of [false, true]) if (!reverse || (count && phone)) cases.push({ address, count, phone });
     }
   }
+  const seed = await prepareCheckpoint(page);
   const texts = new Set();
   const early = ["moveIn", "arrival", "threeBowls"];
   const replay = async () => {
@@ -21,17 +24,14 @@ module.exports = async ({ page, step, state, press, shot, go, toward, start }) =
   await serial(cases, async ({ address, count, phone }) => {
     const name = `home${address}-${count}-${Number(phone)}`;
     const x = (address - 1) * 12;
-    await page.evaluate((i) => {
-      const slot = document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
-      localStorage.setItem(slot, JSON.stringify({
-        stage: 7,
-        time: 1180,
-        lost: 0,
-        open: [true, true, true],
-        echoGates: [true, true],
-        years: { address: i, past: ["sat", "spoke", "sat"] },
-      }));
-    }, address);
+    await seed({
+      stage: 7,
+      time: 1180,
+      lost: 0,
+      open: [true, true, true],
+      echoGates: [true, true],
+      years: { address, past: ["sat", "spoke", "sat"] },
+    });
     await replay();
     const fresh = await state();
     assert.equal(fresh.arrived, address);
@@ -111,6 +111,28 @@ module.exports = async ({ page, step, state, press, shot, go, toward, start }) =
     if (!count) assert(!/放映员|留了张票/.test(words));
     assert(!texts.has(words), words);
     texts.add(words);
+    if (windowShot) {
+      // The parents' two spare hangers and the rinsed chopsticks are
+      // separate actions. Inspect both sides of the second hand-off.
+      await start("replay-film");
+      const frames = [4.8, 6.56, 6.98, 7.72, 8.22, 8.44, 8.74, 8.98, 9.8, 12.5];
+      await serial(frames, async (t, j) => {
+        const { supper } = await state();
+        const part = (t - supper.film.time) / (supper.film.duration - supper.film.time);
+        await step(Math.floor(supper.film.remaining * 1000 * part));
+        // The visit depends on answering the phone. "heard" counts the
+        // reply during this screening and resets when the film restarts.
+        const moment = (await state()).supper;
+        assert.equal(moment.reconciled && moment.answered, phone);
+        await shot(`${phone ? "visiting" : "drying"}${j}`);
+      });
+      await press("Space");
+      const end = await state();
+      assert.equal(end.supper.film.time, end.supper.film.duration);
+      assert.equal(end.supper.reconciled && end.supper.answered, phone);
+      assert.equal(end.ending, address);
+      await shot(`skip${Number(phone)}`);
+    }
     console.log(name, ids.join(","), words.replaceAll("\n", "/"));
   });
   assert.equal(texts.size, cases.length);

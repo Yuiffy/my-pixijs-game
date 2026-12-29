@@ -130,22 +130,20 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       }
     }
     const side = second ? 102.55 : 97.45;
-    await path([
-      [100, 16.1],
-      [side, 16.1],
-      [side, 24.9],
-      [100, 24.9],
-    ]);
+    const listen = second && process.env.QUIET_CROSSING;
+    await path([[100, 16.1], [side, 16.1]]);
+    await path([[side, 24.9], [100, 24.9]], listen ? "q" : "Shift");
     if (process.env.DOOR_206) {
       if (second && !(await story()).homeLife.doorVoice) {
         await followUntil(async () => !(await story()).homeLife.doorVoice, 202, 60);
       }
-      await go(99.84, 26.71);
+      await go(99.84, 26.71, listen ? "q" : "");
       await toward(101.29, 28.052, -0.526);
       await shot(second ? "twoShadows" : "empty206");
       const age = (await story()).homeLife.doorVoice;
       assert.equal(age > 0, second);
       if (second) {
+        assert(age < 3.42, "both shadows should still be visible from 206");
         assert.equal((await story()).phrase, "firstOmen");
         await press("r");
         assert.equal((await story()).phrase, "firstOmen");
@@ -164,7 +162,19 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     await door();
     assert((await story()).doors[1].open);
     await step(242);
+    assert.notEqual((await state()).nearby?.kind, "portal");
     await shot(second ? "rainDoor" : "powderDoor");
+    if (process.env.QUIET_CROSSING) {
+      await toward(101.033, 45.839, -0.31);
+      assert.equal((await state()).nearby?.label, "关门");
+      if (second) await shot("closeLift");
+      await look(0, -0.12);
+      await page.keyboard.down("q");
+      await step(480);
+      assert.notEqual((await state()).nearby?.kind, "portal");
+      if (second) await shot("rainListen");
+      await page.keyboard.up("q");
+    }
     if (second) {
       await through(100, 48, 970);
       await step(890);
@@ -286,6 +296,13 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       assert.equal(facing.yaw, view.yaw);
       assert.equal(facing.pitch, view.pitch);
     }
+    if (process.env.TURN_BACK && atTable) {
+      assert.equal(await page.locator(".mark:visible", { hasText: "脚步" }).count(), 1);
+      await shot("behind");
+      await look(0, -0.08);
+      await step(62);
+      assert.equal(await page.locator(".mark:visible", { hasText: "脚步" }).count(), 0);
+    }
     if (process.env.CLOSE_CUPS && atTable) {
       assert.equal(await page.locator(".mark:visible", { hasText: "脚步" }).count(), 1);
       await shot("liftEyes");
@@ -341,6 +358,58 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
       await step(2700);
       assert.equal((await story()).retry, 1);
       await approach(0);
+      if (process.env.HIDE_SHOP) {
+        await look(0, -0.078);
+        await press("Space");
+        await step(225);
+        await path([[220, 14], [239.5, 14], [239.5, 17.5]]);
+        await go(239.5, 23.45);
+        const last = (await story()).pursuers[0].attention;
+        await go(234.5, 23.45, "c");
+        await page.keyboard.down("c");
+        await toward(last.x, last.z, 0.045);
+        await step(4950);
+        const lost = (await story()).pursuers[0];
+        assert(lost.search > 0.96 && !lost.tracking, JSON.stringify(lost));
+        assert(Math.hypot(lost.x - last.x, lost.z - last.z) < 0.36);
+        await page.keyboard.down("q");
+        await step(330);
+        assert.equal(await page.locator(".mark:visible", { hasText: "脚步停了" }).count(), 1);
+        await shot("stayQuiet");
+        await page.keyboard.up("q");
+        await press("Escape");
+        assert.match(await page.locator("#desc").innerText(), /按住 C/);
+        const paused = (await story()).chaseTime;
+        await step(2400);
+        assert.equal((await story()).chaseTime, paused);
+        await start("resume");
+        await step(330);
+        assert((await state()).player.crouch);
+        await shot("stillLow");
+        await page.keyboard.up("c");
+        await press("p");
+        await start("resume");
+        await step(100);
+        assert(!(await state()).player.crouch);
+        await page.keyboard.down("c");
+        await step(120);
+        await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+        await step(320);
+        assert.equal((await state()).mode, "pause");
+        await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await start("resume");
+        await step(120);
+        assert(!(await state()).player.crouch);
+        await page.keyboard.up("c");
+        await go(236.31, 23.45, "c");
+        await page.keyboard.down("c");
+        await toward(lost.x, lost.z, 0.01);
+        await step(375);
+        assert((await story()).pursuers[0].tracking);
+        await shot("spotted");
+        await page.keyboard.up("c");
+        return;
+      }
       if (process.env.WATCH_COIN) {
         await look(0, -0.143);
         await press("Space");
@@ -436,7 +505,8 @@ module.exports = async ({ page, go, step, state, start, press, shot, look, towar
     await step(1060);
     await chapter(i === 2 ? "last" : "date");
   }
-  if (process.env.WATCH_COIN && process.env.COIN_ONLY) { await dateAndChase(0); return; }
+  if (process.env.ALARM_ONLY) { await approach(0); return; }
+  if (process.env.HIDE_SHOP || (process.env.WATCH_COIN && process.env.COIN_ONLY)) { await dateAndChase(0); return; }
   await serial([0, 1, 2], dateAndChase);
   if (process.env.CHECK_RETURN && process.env.RECOVER) {
     const from = (await story()).round;

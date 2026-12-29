@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { serial } = require("./browser-check.cjs");
+const { serial, prepareCheckpoint } = require("./browser-check.cjs");
 
 module.exports = async ({
   page,
@@ -14,20 +14,16 @@ module.exports = async ({
   door,
 }) => {
   const route = process.env.EXTRA;
+  const seed = await prepareCheckpoint(page);
   const check = async (stage) => {
     if (stage !== undefined) {
-      await page.evaluate((value) => {
-        localStorage.setItem(
-          document.body.dataset.preview === "rain" ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion",
-          JSON.stringify({
-            stage: value,
-            items: [],
-            time: 129,
-            lost: 0,
-            open: [value > 0, value > 1, value > 2],
-          }),
-        );
-      }, stage);
+      await seed({
+        stage,
+        items: [],
+        time: 129,
+        lost: 0,
+        open: [stage > 0, stage > 1, stage > 2],
+      });
     }
     await page.reload();
     await page.waitForFunction(
@@ -37,7 +33,10 @@ module.exports = async ({
     );
     await step(50);
     await start("load");
-    if (stage !== undefined) assert.equal((await state()).stage, stage);
+    if (stage !== undefined) {
+      const current = await state();
+      assert.equal(current.stage, stage, JSON.stringify({ stage, loaded: current.stage, mode: current.mode, player: current.player }));
+    }
     await shot(`spawn${(await state()).stage}`);
   };
   const use = async (name) => {
@@ -50,10 +49,11 @@ module.exports = async ({
     await press("e");
   };
   const sprint = (x, z) => go(x, z, "Shift");
-  const guide = async (name) => {
+  const guide = async (name, label) => {
     await page.keyboard.down("q");
     await step(220);
     await shot(name);
+    if (label) assert.equal(await page.locator(".mark:visible", { hasText: label }).count(), 1);
     await page.keyboard.up("q");
   };
   if (route === "all" || route === "sew") {
@@ -96,7 +96,9 @@ module.exports = async ({
   }
   if (["all", "tape", "snag"].includes(route)) {
     await check(4);
-    await go(0, 92);
+    // Ring the bell from the inspection side. At x=0 even sub-centimetre
+    // movement rounding can switch which end of the hall the guard uses.
+    await go(1, 92);
     await toward(0, 94.51, -0.05);
     await press("Space");
     await step(840);
@@ -163,6 +165,10 @@ module.exports = async ({
     await step(670);
     await shot("insideFridge");
     assert.equal((await state()).side.lunch, "box");
+    if (process.env.MEAL_TURNS) {
+      await toward(-24.64, 115.93, -0.1);
+      await guide("island", "绕过中岛");
+    }
     await go(-24.64, 115.93);
     await go(-24.64, 118.39);
     await toward(-25.32, 120.1, -0.139);
@@ -178,6 +184,10 @@ module.exports = async ({
     assert.equal((await state()).side.lunch, "hot");
     await shot("food");
     await use("端走便当");
+    if (process.env.MEAL_TURNS) {
+      await toward(-24.85, 124.96, -0.1);
+      await guide("toAisle", "靠窗过道");
+    }
     await go(-24.71, 125.29);
     await toward(-15, 125, -0.211);
     await shot("serve");
@@ -243,7 +253,11 @@ module.exports = async ({
       await toward(s.side.target.x, s.side.target.z, -0.38);
       await shot(`star${i + 1}`);
     });
-    await toward(24.21, 140.51, -0.56);
+    if (process.env.QUILT_EDGE) {
+      await go(23.46, 140.75);
+      await toward(23.816, 141.85, -0.56);
+      await shot("quiltEdge");
+    } else await toward(24.21, 140.51, -0.56);
     await use("盖好小被子");
     await step(110);
     assert((await state()).side.rested);

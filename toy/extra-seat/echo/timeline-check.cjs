@@ -514,6 +514,34 @@ assert.equal(pace.renderScale, 1);
 assert.equal(pace.cap, 30);
 pace.change();
 assert.equal(pace.cap, 60);
+// Long uploads are not gameplay, nor are two isolated shader stalls
+// enough to lower the image quality. Real backpressure skips one resize
+// and then uses the same gradual recovery at either chosen frame rate.
+for (const cap of [30, 60]) {
+  if (pace.cap !== cap) pace.change();
+  pace.reset();
+  ready = false;
+  pump(4, 850);
+  ready = true;
+  pump(2, 700);
+  assert.equal(pace.renderScale, 1);
+  pump(70, 1000 / 60);
+  pump(2, 700);
+  assert.equal(pace.renderScale, 1);
+  pump(1, 700);
+  assert.equal(pace.renderScale, 0.55);
+  assert.equal(pace.snapshot().target, 30);
+  assert.equal(pace.cap, cap);
+  assert.equal(storage.get("echo.fps"), String(cap));
+  pump(640, 1000 / 60);
+  assert.equal(pace.renderScale, 0.75);
+  pump(930, 1000 / 60);
+  assert.equal(pace.renderScale, 1);
+  // Give the 60 Hz probe and its full-resolution cooldown time to finish
+  // before feeding a separate series of stalls to the same scheduler.
+  pump(3000, 1000 / 60);
+  assert.equal(pace.snapshot().target, cap);
+}
 // Widely separated stalls must not accumulate a minute of backoff.
 // A brief rebound still gets the longer cooldown on the next attempt.
 for (const cap of [60, 30]) {
@@ -603,6 +631,7 @@ require("./door-check.cjs")({ read, city });
 const { shifts, shiftDisplay, banquetTables } = box.exports;
 
 require("./wedding-check.cjs")({ read, city, shifts, shiftDisplay, banquetTables });
+require("./shift-route-check.cjs")({ read, city, ...box.exports });
 require("./wedding-memory-check.cjs")({ read, city, shifts });
 require("./tracks-check.cjs")({ read, city, waitHere });
 require("./wake-check.cjs")({ read, waitHere });

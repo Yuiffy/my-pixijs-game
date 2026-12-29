@@ -31,6 +31,9 @@ export function streetSeason(p: Play) {
   const show = p.story.city && next && time < 6.2 && !p.story.phone && !p.listening;
   if (card.hidden === !!show) card.hidden = !show;
   if (!show) return;
+  // In the wedding hall the whole upper third belongs to the hanging
+  // invitation. Leave its three simultaneous demands legible as we walk in.
+  card.classList.toggle("banquet", p.stage === 6);
   set("street-age", next[0]);
   set("street-location", next[1]);
   card.style.opacity = String(ramp(time / 0.62) * ramp((6.2 - time) / 1.35));
@@ -39,7 +42,7 @@ export function placeName(p:Play) {
   const s = p.story;
   if (s.wharf.active) return "西堤码头";
   if (s.hours.inside) return s.hours.info.where;
-  return s.indoors ? (p.z < 5.5 ? "出租屋 203" : p.z < 46 ? "回字廊" : p.z < 50.5 ? "包厢洗手间" : p.z > 66.8 ? "春茗阁走廊" : "团年饭") :
+  return s.indoors ? (p.z < 5.5 ? "出租屋 203" : p.z < 46 ? "回字廊" : s.second ? "汀岸里" : p.z < 50.5 ? "包厢洗手间" : p.z > 66.8 ? "春茗阁走廊" : "团年饭") :
     !s.last ? "汀岸里" : s.kind ? "同路人" : "雨廊";
 }
 export function storyState(p:Play) {
@@ -92,6 +95,8 @@ alert: p.warning,
       bait: q.bait,
       listening: q.listen,
       stoop: q.stoop,
+      search: q.search,
+      tracking: q.tracking,
       distance: dist(p, q),
       stalled: q.stalled,
     })),
@@ -254,7 +259,7 @@ export function dreamHUD(p:Play, mark:Pin) {
     if (s.homeLife.sitting)hint = "移动起身";
     if (p.z > 6 && p.z < 15 && s.time < 35)hint = "Shift  奔跑  ·  按住右键或 Q 侧耳";
     if (p.guided && p.z < 66.8) {
-      const i = p.z < 5.5 ? 0 : p.z < 46 ? 1 : 2;
+      const i = p.z < 5.5 && !s.openDoors[0] ? 0 : s.second || p.z < 46.48 ? 1 : 2;
       const door = reunionDoors[i];
       const name = i === 0 ? "203" : i === 1 ? s.second ? "雨声" : "碰杯声" : "离席";
       // The lift is sealed. Follow the side the player chose, or the wet
@@ -269,11 +274,17 @@ export function dreamHUD(p:Play, mark:Pin) {
         } else if (Math.abs(dx) > 0.86) turn = { x: door.x, z: Math.max(24.94, p.z) };
       }
       if (turn) mark(0, turn, 1.51, "↓", `${name}  ${Math.round(dist(p, door))} m`, "#b2ffe6");
-      else point(0, door, "门", name);
+      else if (s.openDoors[i]) {
+        const beyond = { x: door.x, z: door.z + (i === 1 ? 4.7 : 3.8) };
+        point(0, beyond, "↓", i === 2 ? "客梯" : name);
+      } else point(0, door, "门", name);
     }
   } else if (!s.last) {
     if (s.chase) {
       if (s.chaseTime > 0.92 && s.chaseTime < 7.24)hint = s.round === 2 ? "水声停了  ·  绿灯处能过" : "Shift  跑  ·  左键掷币引开她  ·  Q 侧耳";
+      if (!s.round && s.retry && s.chaseTime > 3.7 && s.chaseTime < 7.24 && !p.low) {
+        hint = "绕过墙角，按住 C 收住脚步";
+      }
       if (p.listening) {
         if (p.z < 38) openPassages(p, s).forEach(({ turn, name }, i) => {
           mark(i, turn, 1.51, "↓", name, "#b2ffe6");
@@ -283,8 +294,15 @@ export function dreamHUD(p:Play, mark:Pin) {
           mark(0, next, 1.51, next === datePlan.exit ? "门" : "↓", "南区连廊", "#b2ffe6");
         }
         s.visibleThreats.sort((a, b) => dist(p, a) - dist(p, b))
-          .forEach((q, i) => mark(i + 6, q, 2, "!", `${Math.round(dist(p, q))} m`, "#ff8062"));
-      } else if (s.highFootsteps(p)) mark(6, s.shades[0], 1.4, "↑", "脚步", "#ffb079");
+          .forEach((q, i) => {
+            const d = dist(p, q);
+            const paused = d < 12 && !q.tracking && q.search > 0.7;
+            mark(i + 6, q, 2, "!", paused ? "脚步停了" : `${Math.round(d)} m`, paused ? "#ffc18c" : "#ff8062");
+          });
+      } else {
+        const cue = s.footstepCue(p);
+        if (cue) mark(6, s.shades[0], 1.4, cue, "脚步", "#ffb079");
+      }
     } else {
       const spot = ["露台 · 圆桌", "未晚咖啡 · 吧台", "木棉花房 · 花墙"][s.round];
       // A retry starts at the lift. The far exit is still shut until

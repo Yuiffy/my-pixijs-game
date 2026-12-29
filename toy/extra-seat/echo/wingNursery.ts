@@ -17,7 +17,7 @@ import {
   tube,
 } from "./art";
 import type { Play } from "./play";
-import { cotPath } from "./sidePlan";
+import { blanket, cotPath } from "./sidePlan";
 import { clamp } from "./plan";
 
 const y = -7.2;
@@ -220,8 +220,7 @@ function crib() {
   return mobile;
 }
 function bedding() {
-  const x = 24.08;
-  const z = 141.85;
+  const { x, z } = blanket;
   shadow(x, z, 4.2, 2.54);
   for (const s of [-1, 1]) {
     for (const k of [-1, 1]) box(x + s * 1.3, y + 0.209, z + k * 0.712, 0.108, 0.413, 0.103, oak, 2);

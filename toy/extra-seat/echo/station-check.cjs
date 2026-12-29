@@ -1,8 +1,10 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { prepareCheckpoint } = require("./browser-check.cjs");
 
 module.exports = async ({ page, state, step, start, press, look, go, toward, shot }) => {
-  // One starting checkpoint. All later saves, replay transitions and retakes use gameplay controls.
+  // The station and the far platform have separate starting checkpoints.
+  // Retakes, replay transitions and every later reload use the real save.
   const slot = await page.evaluate(() => {
     const preview = document.body.dataset.preview === "rain";
     const key = preview ? "chopsticks.echo.saturday" : "chopsticks.echo.reunion";
@@ -147,4 +149,41 @@ module.exports = async ({ page, state, step, start, press, look, go, toward, sho
   const resumed = await state();
   assert.equal(resumed.stage, 3);
   assert(resumed.walk.photo && !resumed.walk.print && (await image()) === stock);
+
+  // An interrupted question can be the first sound on the far platform.
+  // Press the shutter during the question. The real JPEG and the answer
+  // should coexist, even with a short viewport and the photo still open.
+  const seed = await prepareCheckpoint(page);
+  const save = JSON.parse(await stored());
+  save.dream.meetings = ["proof", "offered", "returned"];
+  save.dream.nextGreeting = "seeYou";
+  save.walk = { seen: true, photo: false, misses: 0, supper: false, atGate: true, invited: false };
+  await seed(save);
+  await page.reload();
+  await start("load");
+  await step(140);
+  assert.equal((await state()).story.phrase, "gateBoundary");
+  await press("e");
+  await look(0, -1.37);
+  await step(1480);
+  assert((await state()).walk.ready);
+  await shot("gateReady");
+  await press("Space");
+  const early = (await state()).walk;
+  assert(early.photo && early.print > 0 && !early.framing);
+  await step(3900);
+  assert.equal((await state()).story.phrase, "gateReply");
+  assert(await page.locator("#portrait").isVisible());
+  assert(await page.locator("#subtitle").isVisible());
+  assert.match(await page.locator("#spoken").textContent(), /练了一路/);
+  await shot("gateAnswer");
+  await step(4510);
+  assert.equal((await state()).story.phrase, "twoShoes");
+  await shot("gatePhoto");
+  await page.reload();
+  await start("load");
+  await step(430);
+  const alone = await state();
+  assert.equal(alone.walk.print, early.print);
+  assert(!["gateBoundary", "gateReply", "ourPicture", "twoShoes"].includes(alone.story.phrase));
 };

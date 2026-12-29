@@ -41,7 +41,11 @@ export function datingHud(p: Play) {
   const frame = el("two-cups");
   frame.style.opacity = String(ramp(b.lens));
   setHidden(el("lens-note"), b.phase !== "lens");
-  if (b.phase !== "lens") frame.classList.remove("clear");
+  if (b.phase !== "lens" && b.lens > 0) {
+    frame.classList.remove("clear");
+    setHidden(el("rim-a"), true);
+    setHidden(el("rim-b"), true);
+  }
   if (b.flash > 0) el("dates-flash").style.opacity = String(0.9 * ramp(b.flash / 0.31));
   let main: Hint = "";
   let secondary: Hint = "";
@@ -50,12 +54,19 @@ export function datingHud(p: Play) {
     const a = b.frame(p);
     frame.classList.toggle("clear", a.ok);
     word("lens-note", a.guide);
+    a.cups.forEach(({ x, y }, i) => {
+      const target = el(i ? "rim-b" : "rim-a");
+      setHidden(target, !a.rims[i] || b.lens <= 0.55);
+      if (!target.hidden) target.style.transform = `translate(-50%,-50%) translate(${(100 * x).toFixed(2)}vh,${(100 * y).toFixed(2)}vh)`;
+    });
     if (b.lens > 0.55) main = keyAction("拍下两杯", "左键", "空格");
     secondary = keyAction("不拍了", "E");
   } else if (b.phase === "reel") {
     main = keyAction("摇动胶片", "A", "D", "滚轮");
     secondary = keyAction("收起", "E");
-    extra = b.spool > 0.79 ? "倒回去一点，找码头" : "找到码头，停一停";
+    if (b.spool < 0.001) extra = "已到片头，按 D 或向下滚";
+    else if (b.spool > 0.999) extra = "已到片尾，按 A 或向上滚";
+    else extra = b.spool > 0.79 ? "倒回去一点，找码头" : "找到码头，停一停";
   } else if (b.phase === "offer") {
     if (b.near(p)) main = keyAction("递给她一张", "左键", "E");
     else if (p.guided) extra = "手里还捏着两张连座";

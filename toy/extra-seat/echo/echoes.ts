@@ -179,7 +179,7 @@ export class Echoes {
       this.replayRoom = active;
     }
     if (active < 0) return;
-    let audible = !game.story.phone && !game.story.line && !game.side.target && this.occupied.some(Boolean);
+    let audible = !game.story.phone && !game.story.line && !game.side.target && (this.occupied.some(Boolean) || game.listening);
     for (let i = 0; i < this.occupied.length; i++) {
       const pad = shifts[room][i];
       const bar = this.replayBars[i];

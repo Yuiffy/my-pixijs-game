@@ -444,6 +444,10 @@ export class AfterHours {
     // Finish the seat-card answer before the kitchen call. Directions
     // to the ferry no longer apply once the player has gone home.
     this.queue = this.queue.filter(id => id === "hallKeep" || id === "hallTake");
+    // At a sprint Dad can still be in the middle of the first sentence.
+    // Never carry that echo across to the other door or a film replay.
+    const last = this.schedule.takeEcho();
+    if (!home && last) this.queue.push(last);
     g.story.phone = false;
     g.keys.clear();
     g.listening = false;

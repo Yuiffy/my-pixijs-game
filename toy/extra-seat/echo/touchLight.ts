@@ -2,7 +2,7 @@ import type { PerspectiveCamera } from "three";
 import type { Play } from "./play";
 import type { LightEdge } from "./lightEdge";
 import { hallX, stops } from "./afterHours";
-import { reunionActions, reunionDoors, reunionPhone } from "./reunionPlan";
+import { doorGrips, reunionActions, reunionDoors, reunionPhone } from "./reunionPlan";
 import { datePlan, riverX } from "./datePlan";
 import { streetLight } from "./streetLight";
 import { shutters } from "./lastFlight";
@@ -83,7 +83,8 @@ function home(light: LightEdge, p: Play) {
   const s = p.story;
   const h = s.homeLife;
   if (s.clink > 0 || h.sitting || s.rising > 0.36) return;
-  const kind = s.near(p)?.kind;
+  const action = s.near(p);
+  const kind = action?.kind;
   if (p.z < 5.5) {
     if (p.pitch < -0.17 || p.listening) light.top("phone", kind === "phone", reunionPhone.x, reunionPhone.y + 0.004, reunionPhone.z, 0.104, 0.208, -half + 0.2, 0.012, 2.8);
     if (p.x < 98.38 && p.z > 0.24) {
@@ -94,8 +95,16 @@ function home(light: LightEdge, p: Play) {
   }
   const side = p.z < 5.5 ? -1 : 1;
   if (!s.progress[0]) light.face("203", kind === "portal", 99.355, 1.043, 5.5 + side * 0.118, 0.198, 0.045);
-  if (!s.progress[1]) {
-    light.face("lift", kind === "portal", 101.033, 1.221, 45.831, 0.15, 0.45, back, 0, 0.014, 6.1);
+  if (!s.progress[1] || (action?.kind === "portal" && action.index === 1)) {
+    const button = doorGrips[1][0];
+    light.face("lift", kind === "portal", button.x, button.y, button.z - 0.008, 0.15, 0.45, back, 0, 0.014, 6.1);
+  }
+  if (action?.kind === "portal" && action.index !== 1 && s.openDoors[action.index]) {
+    const hotel = action.index === 2;
+    for (const grip of doorGrips[action.index]) {
+      const x = grip.x + Math.sign(p.x - grip.x) * (hotel ? 0.175 : 0.118);
+      light.face(hotel ? "banquet" : "203", true, x, grip.y, grip.z, hotel ? 0.051 : 0.198, hotel ? 0.51 : 0.045, half);
+    }
   }
   if (!s.progress[2]) {
     for (const dx of [-1, 1]) light.face("banquet", kind === "portal", 100 + dx * 0.128, 1.126, reunionDoors[2].z + (p.z < 66.8 ? -0.175 : 0.175), 0.051, 0.51);

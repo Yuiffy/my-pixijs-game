@@ -51,8 +51,36 @@ const { pathToFileURL } = require("node:url");
       }, id);
     const look = (x, y, n = 1) => page.evaluate(([dx, dy, m]) => window.motion(dx, dy, m), [x, y, n]);
     const almost = (v, goal) => assert(Math.abs(v - goal) < 0.002, `${String(v)} vs ${goal}`);
+    const view = () => page.evaluate(() => {
+      const surface = document.querySelector("canvas");
+      return [surface.width, surface.height];
+    });
     await click("start-btn");
-    const initial = (await state()).player;
+    // The folder version can still be waiting for its first recording.
+    // With the display clock frozen, draw the room once it is really ready.
+    await page.waitForFunction(() => JSON.parse(window.render_game_to_text()).ready, undefined, { polling: 75 });
+    await page.evaluate(() => window.advanceTime(0));
+    const waking = await state();
+    const shaded = await view();
+    assert(shaded[0] * shaded[1] < 450000);
+    const eyelids = await page.locator("#lids").evaluate(el => [el.hidden, el.style.getPropertyValue("--eye")]);
+    assert.equal(eyelids[0], false, JSON.stringify([waking.mode, waking.story.wake, waking.draws, eyelids]));
+    assert.equal(parseFloat(eyelids[1]), 0);
+    await page.evaluate(() => {
+      window.advanceTime(410);
+      window.advanceTime(17);
+    });
+    const awake = await state();
+    const opened = await view();
+    assert(opened[0] * opened[1] > 900000);
+    assert.equal(awake.quality, waking.quality);
+    assert.equal(awake.performance.cap, waking.performance.cap);
+    assert(!awake.performance.reduced);
+    assert.equal(awake.player.yaw, waking.player.yaw);
+    assert.equal(awake.player.pitch, waking.player.pitch);
+    assert.equal(await page.evaluate(() => localStorage.getItem("echo.fps")), null);
+    console.log("First blink restored the chosen image size", shaded, opened, awake.quality);
+    const initial = awake.player;
     await look(28, -14);
     const moved = (await state()).player;
     almost(moved.yaw, initial.yaw - 28 * 0.00255);
@@ -109,10 +137,6 @@ const { pathToFileURL } = require("node:url");
     assert.equal((await state()).player.yaw, fallback.player.yaw);
     // Windows can resize an unfocused window repeatedly (snap layouts
     // and monitor changes). Do not redraw until focus AND visibility return.
-    const view = () => page.evaluate(() => {
-      const surface = document.querySelector("canvas");
-      return [surface.width, surface.height];
-    });
     const held = await state();
     assert.equal(held.performance.scheduled, false);
     const size = await view();
