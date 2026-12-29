@@ -1,9 +1,10 @@
+import { barrows } from './pushcarts';
 import { recoveryGraphics } from './mobile-profile';
 import { slope } from './underground-plan';
 import { lampPosts } from './avenues';
 import * as T from 'three';
 import { random, Solid, solids } from './world';
-import { basic, std, texture, gradient, paint } from './materials';
+import { basic, std, texture, gradient } from './materials';
 
 const pi = Math.PI;
 type Mat = T.Material;
@@ -32,13 +33,9 @@ export function street(cube: Cube, put: Put, pool: Pool) {
   const iron = std('#293541');
   const silver = std('#747d87');
   const rubber = std('#20252a');
-  const cream = std('#ddd6c3');
-  const red = std('#912318');
   const bronze = std('#997544');
   const hot = basic('#ffd098');
   const led = basic('#fffdea');
-  const lime = std('#94a647');
-  const tomato = std('#bd3420');
   const mustard = std('#e09524');
   const shade = new T.MeshBasicMaterial({
     map: gradient(),
@@ -109,42 +106,9 @@ export function street(cube: Cube, put: Put, pool: Pool) {
       }
     shadow(x + 0.25, z + 0.27, 8.6, 8.2);
   }
-  const panel = paint(768, 192, (c, w, h) => {
-    c.fillStyle = '#98291d';
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = '#f1cf8b';
-    c.font = 'bold 48px Microsoft YaHei';
-    c.textAlign = 'center';
-    c.fillText('时令鲜果   ·   现切现拌', w / 2, 74);
-    c.font = '31px Microsoft YaHei';
-    c.fillText('青芒\u3000\u3000番石榴\u3000\u3000杨桃\u3000\u3000菠萝', w / 2, 142);
-    c.strokeStyle = '#e2bd7b';
-    c.lineWidth = 3;
-    c.strokeRect(12, 12, w - 24, h - 24);
-  });
-  const food = basic('#ffecd4', panel);
+  const serve = barrows(cube, put);
   function cart(x: number, z: number) {
-    for (const side of [-1, 1]) {
-      put(new T.PlaneGeometry(2.89, 0.68).rotateY(side < 0 ? pi : 0).translate(x, 0.52, z + side * 0.949), food);
-      cube(bronze, x, 0.92, z + side * 0.967, 3.08, 0.064, 0.062);
-    }
-    for (let i = 0; i < 7; i++) {
-      const u = x - 1.24 + i * 0.412;
-      cube(silver, u, 1, z, 0.39, 0.075, 1.13);
-      for (let k = 0; k < 6; k++) {
-        const a = i === 0 ? cream : i < 3 ? lime : i < 5 ? tomato : mustard;
-        const w = z + (k - 2.5) * 0.164;
-        put(new T.SphereGeometry(0.086, 7, 5).scale(1.22, 0.83, 1).translate(u - 0.074, 1.11, w), a);
-        put(new T.SphereGeometry(0.081, 7, 5).translate(u + 0.075, 1.12, w + 0.04), a);
-        put(segment(u - 0.068, 1.138, w, u - 0.068, 1.138, w + 0.33, 0.009), brown);
-      }
-    }
-    for (const s of [-1, 1]) {
-      const u = x + 1.19 * s;
-      put(new T.CylinderGeometry(0.19, 0.091, 0.21, 12).translate(u, 1.93, z), bronze);
-      put(new T.SphereGeometry(0.114, 10, 8).translate(u, 1.82, z), hot);
-    }
-    for (let j = 0; j < 16; j++) cube(j % 2 === 0 ? red : cream, x - 1.57 + j * 0.21, 2.54, z, 0.212, 0.063, 2.18);
+    serve(x, z);
     shadow(x, z, 6.2, 4.8);
   }
   function lantern(x: number, y: number, z: number, emit: Put) {

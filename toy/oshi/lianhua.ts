@@ -329,6 +329,10 @@ function exhibits(k: GardenKit) {
     }
   }));
   for (const [i, u, h, v, width, yaw] of [
+    // The two solid street-side bays double as display cases. Share
+    // prints with the gallery and leave the timber windows unobstructed.
+    [0, east + 0.057, 2.12, -35.58, 3.163, pi / 2],
+    [2, west - 0.057, 2.12, -35.58, 3.163, -pi / 2],
     [0, 118.18, 6.463, -43.814, 2.82, 0],
     [1, 116.593, 6.285, -39.77, 3.39, pi / 2],
     [2, 116.593, 4.69, -35.04, 3.5, pi / 2],

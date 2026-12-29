@@ -1,3 +1,6 @@
+import { frontage } from './frontage';
+import { collectionWindow } from './collection-window';
+import { streetPlan, isTenant, florist } from './frontage-plan';
 import { eastLimit, eastBackdrop } from './east-plan';
 import { riversideHomes } from './riverside-homes';
 import { funfair } from './fair';
@@ -22,7 +25,7 @@ import { drape } from './relief-mesh';
 import { datum, bridgeStart, riverDatum } from './relief';
 import { skyline } from './skyline';
 import { arcade } from './arcade';
-import { food, foodBays } from './food';
+import { food } from './food';
 import { cinema } from './cinema';
 import { hotel } from './hotel';
 import { overlooks } from './overlooks';
@@ -45,7 +48,7 @@ import { street } from './street';
 import { mall } from './mall';
 import { random, solids } from './world';
 
-import { texture, basic, std, sign, soft } from './materials';
+import { texture, basic, std, soft } from './materials';
 
 const pi = Math.PI;
 function wet(scene: T.Scene) {
@@ -136,7 +139,52 @@ function wet(scene: T.Scene) {
    rgb*=1.-.48*trim*(1.-smoothstep(.24,.267,channel));
    rgb+=trim*(1.-smoothstep(.012,.029,abs(channel-.181)))*vec3(.204,.113,.041);
  }
- vec2 tile=zz*(courtyard ? vec2(.913,1.638) : hall ? vec2(1.5,2.) : vec2(1.45,2.35));
+ // Local paving belongs to the terrain, including at the bottom of the
+ // slope. Geometry strips would float above stairs or cover a passage.
+ bool fishRow=zz.x>=10. && zz.x<=51. && abs(zz.y+111.)<=4.;
+ bool fishTurn=zz.x>=30. && zz.x<=39. && zz.y> -107. && zz.y< -90.;
+ bool fish=fishRow || fishTurn;
+ bool quay=zz.x>= -62. && zz.x<= -26. && zz.y>=9. && zz.y<=49.;
+ bool service=road.a<.1 && zz.y< -11. && zz.y> -80. && ((zz.x> -150. && zz.x< -62.) || (zz.x>97. && zz.x<151.));
+ // The east passage uses the blue channel of the existing road mask.
+ // Street markings and crossings on top of that mask keep priority.
+ bool eastYard=zz.x>120. && zz.x<195. && zz.y> -25. && zz.y<35.;
+ bool woven=eastYard && road.a>.46 && road.b-road.r>.136;
+ vec2 local=fishTurn ? zz.yx : zz;
+ if(woven){
+   local=mat2(.987,.161,-.161,.987)*zz;
+   rgb=vec3(.084,.109,.122)*(.43+.637*pavement.g+.406*grain)+ref*(.076+.239*film+.079*fres);
+ }
+ vec2 tile=local*(woven ? vec2(2.07) : fish ? vec2(1.81,3.1) : quay ? vec2(1.37,1.37) : service ? vec2(.45,.61)
+                : courtyard ? vec2(.913,1.638) : hall ? vec2(1.5,2.) : vec2(1.45,2.35));
+ float pixelWidth=max(.002,fwidth(local.y));
+ if(fish){
+   // Warm brick paving, with twin iron drains under the edge of the
+   // awnings. Stop the inner run across the mouth of the side passage.
+   float across=abs(local.y+(fishTurn ? -34.5 : 111.));
+   float lip=abs(across-(fishTurn ? 3.12 : 2.69));
+   float channel=fishRow && zz.y> -111. && abs(zz.x-34.5)<4.48 ? 0. : 1.;
+   float rim=channel*(1.-smoothstep(.169,.185+pixelWidth,lip));
+   float slots=channel*(1.-smoothstep(.074,.093+pixelWidth,lip));
+   float wet=1.-smoothstep(2.54,3.93,across);
+   float grate=smoothstep(.44,.56,fract(local.x*7.14));
+   vec3 bricks=vec3(.174,.135,.115)*(.56+.57*pavement.g+.34*grain);
+   rgb=mix(bricks+ref*(.031+wet*(.093+.22*film)),bricks*vec3(1.42,1.41,1.36),rim);
+   rgb=mix(rgb,vec3(.041,.056,.062)*(.74+.47*grate*close),slots);
+ }else if(quay){
+   float eave=zz.y<24. ? abs(zz.x+46.)-3. : zz.y<31. ? 9.
+      : zz.y<40. ? abs(zz.x+40.)-3. : abs(zz.x+50.5)-2.5;
+   float crossway=zz.x< -52.9 ? abs(zz.y-35.75)-1.75 : 9.;
+   float drip=min(eave,crossway);
+   float roof=(1.-smoothstep(-.58,.91,drip))*(1.-smoothstep(47.62,49.,zz.y));
+   vec3 granite=vec3(.079,.101,.115)*(.66+.45*pavement.g+.32*grain);
+   rgb=mix(rgb*.73+granite*.27,granite+ref*.057,roof);
+   float trim=1.-smoothstep(.056,.068+pixelWidth,abs(drip+.24));
+   rgb+=vec3(.12,.089,.038)*trim*close;
+ }else if(service){
+   vec3 concrete=vec3(.108,.119,.13)*(.48+.59*pavement.g+.52*grain);
+   rgb=mix(rgb,concrete+ref*(.038+.24*film),.89);
+ }
  vec2 footprint=fwidth(tile);
  // The open aisle stays damp. Under the two covered counters on
  // either side, the roof breaks the continuous mirror on the ground.
@@ -148,13 +196,23 @@ function wet(scene: T.Scene) {
    rgb*=1.+(grain-.52)*.28*tarmac*close;
  }
  bool promenade=zz.x>-10. && zz.x<18. && ((zz.y>=12. && zz.y<=78.9) || (zz.y>85.25 && zz.y<111.9 && zz.x>5.));
- if(close>0. && road.a>.5 && (promenade || paving || courtyard)){
-   tile.x+=mod(floor(tile.y),2.)*.5;
+ if(close>0. && woven){
+   // A basketweave bond with two bricks to each square, rotated 90
+   // degrees on alternate courses. Keep the seams stable at a distance.
+   float across=mod(dot(floor(tile),vec2(1.)),2.);
+   vec2 pair=tile*(vec2(1.,2.)+vec2(across,-across));
+   vec2 seam=abs(fract(pair+.5)-.5);
+   vec2 edge2=smoothstep(vec2(.009),vec2(.036)+footprint*.58,seam);
+   float tone=fract(dot(floor(pair),vec2(.348,.697)))-.5;
+   float nearBrick=(1.-smoothstep(.12,.33,max(footprint.x,footprint.y)))*close;
+   rgb*=mix(1.,(.542+.458*edge2.x*edge2.y)*(1.+.242*tone+.093*(across-.5)),nearBrick);
+ }else if(close>0. && (fish || quay || service || (road.a>.5 && (promenade || paving || courtyard)))){
+   if(!quay && !service) tile.x+=mod(floor(tile.y),2.)*.5;
    vec2 grout=abs(fract(tile+.5)-.5);
    vec2 panel=smoothstep(vec2(.002),vec2(.012)+footprint*.64,grout);
    float colour=fract(dot(floor(tile),vec2(.391,.193)))-.5;
    float inlay=(1.-smoothstep(.09,.27,max(footprint.x,footprint.y)))*close;
-   rgb=mix(rgb,rgb*(.89+.19*colour+.13*grain)+ref*(hall || courtyard ? .04 : .19),inlay);
+   rgb=mix(rgb,rgb*(.89+.19*colour+.13*grain)+ref*(hall || courtyard || fish || quay || service ? .04 : .19),inlay);
    rgb*=mix(1.,.53+.47*panel.x*panel.y,inlay);
  }
    ${parkFragment}
@@ -277,36 +335,13 @@ export function city(scene: T.Scene) {
   const retail = basic('#fff5f0', texture('retail.png'));
   const lane = basic('#fff5f1', texture('lane.png'));
   const balcony = basic('#e2eafa', texture('balcony.png'));
-  // The market passages have their own mix of food and small shops, not random chains.
-  const marketShops = [
-    ...foodBays,
-    { x: -49, z: 20.25, id: 13 }, // flowers
-    { x: -43, z: 12.75, id: 4 }, // tea
-    { x: -37, z: 35.5, id: 1 }, // fruit
-    { x: -50.5, z: 31, id: 11 }, // photographer
-    { x: -45.5, z: 31, id: 10 }, // pickles
-    { x: -38.5, z: 24, id: 8 }, // hot soy milk
-  ];
-  const nearby: { x: number; z: number; id: number }[] = [...marketShops];
-  // Shops that share a sight line should have distinct signs, including the opposite pavement.
-  const shopAt = (x: number, z: number, id: number) => {
-    const busy = nearby.filter((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 19 * 19).map((p) => p.id);
-    for (let i = 0; i < 16 && busy.includes(id); i++) id = (id + 5) % 16;
-    nearby.push({ x, z, id });
-    return id;
-  };
   const iron = std('#243143');
   const silver = std('#758797');
   const white = basic('#ffefd1');
   const gold = basic('#ffbb58');
   const stone = std('#67737c');
   const dark = std('#17202d');
-  const wood = std('#874334');
   const green = std('#205843');
-  const fruitSigns = ['鲜 切 水 果', '柳 州 酸 嘢', '冰 镇 果 串', '酸 嘢 拼 盘'].map((t, i) => {
-    const bg = ['#8d2316', '#285224', '#075363', '#842844'][i];
-    return basic('#fff', sign(t, '#fff5ca', bg, 512, 128));
-  });
   skyline(put);
   basement(scene, cube, quad, pool, put);
   promenade(cube, quad, pool, put, lane, retail, balcony);
@@ -315,6 +350,7 @@ export function city(scene: T.Scene) {
   const buildCinema = cinema(cube, quad, pool, put);
   const buildHotel = hotel(cube, quad, pool, put, lane, retail);
   const buildMarket = market(cube, quad, pool, put);
+  const clockwork = collectionWindow(scene, cube, quad, pool, put);
   const ringDisplay = funfair(scene, cube, quad, pool, put);
   const steam = snackStreet(scene, cube, quad, pool, put);
   const buildArcade = arcade(cube, quad, pool, put, retail, lane);
@@ -332,6 +368,8 @@ export function city(scene: T.Scene) {
   const gate = dongmen(cube, quad, pool, put);
   const buildMall = mall(cube, quad, pool, put);
   const buildHomes = riversideHomes();
+  const dress = frontage(lane, cube, quad, pool, put);
+  const plan = streetPlan();
   for (const s of solids) {
     grade = s.y < 0 && /^(tree|stall|planter|freight)$/.test(s.type) ? s.y : 0;
     if (
@@ -360,11 +398,7 @@ export function city(scene: T.Scene) {
     if (type === 'stall') {
       cube(iron, x, 0.48, z, w, 0.89, d);
       cube(silver, x, 0.95, z, w + 0.12, 0.08, d + 0.1);
-      for (const side of [-1, 1]) for (const end of [-1, 1]) cube(silver, x + side * 1.42, 1.68, z + end * 0.82, 0.07, 1.54, 0.07);
-      cube(wood, x, 2.4, z, w + 0.25, 0.22, d + 0.24);
-      cube(white, x, 2.24, z, 2.9, 0.05, 1.3);
-      const label = fruitSigns[Math.floor(rnd() * fruitSigns.length)];
-      for (const side of [-1, 1]) quad(label, x, 2.18, z + side * 1.07, 3.17, 0.58, side < 0 ? pi : 0);
+      rnd(); // Retain the previous per-stall roll for the original shop signs.
       detail.cart(x, z);
       pool(x, 0.02, z, 8, 7, '#ff942a');
     } else if (type === 'tree') {
@@ -434,20 +468,23 @@ export function city(scene: T.Scene) {
         if (X(0) < -150.5 || X(0) > eastLimit || Z(0) < -120.5 || Z(0) > 153 || length < 3) continue;
         const bright = Math.floor(x * 7 + z * 11 + w * 13) % 3 !== 0;
         const rows = Math.max(1, Math.round((h - 4.4) / 3.35));
+        const local = dress({ X, Z, rot, box, front });
+        const hash = Math.abs(Math.round(X(0) * 10) * 73856093 + Math.round(Z(0) * 10) * 19349663 + (i + 1) * 83492791);
         if (h > 4.4) {
           const offset = Math.floor(rnd() * 4) * 0.25;
-          const repeat = Math.max(1, Math.round(length / 4.3)) * 0.25;
-          front(
+          const repeat = Math.max(1, Math.round(length / (bright ? 4.3 : 3.46))) / (bright ? 4 : 6);
+          const base = (!bays && type === 'block' && local.homes(length, h, rows, hash)) || 4.4;
+          if (h - base > 0.01) front(
             bays || (bright ? balcony : flats),
             X(0),
-            h / 2 + 2.2,
+            (h + base) / 2,
             Z(0),
             length,
-            h - 4.4,
+            h - base,
             rot,
             bays ? (i % 2 ? 0.625 : 1) : repeat,
-            bays ? 1 : rows * 0.25,
-            bays ? (i % 2 ? offset / 2 : 0) : offset,
+            bays ? 1 : rows * 0.25 * ((h - base) / (h - 4.4)),
+            bays ? (i % 2 ? offset / 2 : 0) : bright ? offset : Math.floor(offset * 6) / 6,
             0,
           );
         }
@@ -459,54 +496,16 @@ export function city(scene: T.Scene) {
           for (let j = 0; j < n * 2; j++) rnd();
           continue;
         }
-        // The two north-facing rows in north-lane.ts have four and two fixed snack signs.
-        // Match their bays right to left and crop the original shop names off the interiors.
+        // Match the six narrow southern awnings in north-lane.ts. Consume
+        // the same old rolls, regardless of the change to the bay count.
         if (dz === -1 && z === -104 && (x === 20 || x === 45)) {
-          const interiors = x === 20 ? [1, 3, 3, 0] : [1, 0];
-          const bay = length / interiors.length;
-          for (let j = 0; j < interiors.length; j++) {
-            const id = interiors[j];
-            const u = bay * (j + 0.5) - length / 2;
-            nearby.push({ x: X(u), z: Z(u), id: id + 7 });
-            const ox = (id % 3) / 3 + 0.004;
-            const oy = (2 - Math.floor(id / 3)) / 3 + 0.005;
-            if (id === 1) {
-              // Leave out the breakfast shop's printed menu between the two window panes.
-              const split = u + bay * 0.08;
-              front(lane, X(u - bay * 0.21), 1.51, Z(u), bay * 0.58, 3.02, rot, 0.156, 0.231, ox, oy);
-              front(lane, X(u + bay * 0.29), 1.51, Z(u), bay * 0.42, 3.02, rot, 0.115, 0.231, ox + 0.209, oy);
-              box(wood, X(split, 0.08), 1.51, Z(u, 0.08), 0.13, 3.02, 0.12);
-            } else if (id === 3 && j === 1) {
-              // Dessert counter with stacked jars and six ceramic bowls.
-              front(lane, X(u), 1.96, Z(u), bay - 0.09, 2.12, rot, 0.189, 0.118, ox + 0.007, oy + 0.107);
-              box(green, X(u, 0.12), 0.48, Z(u, 0.12), bay, 0.96, 0.23);
-              box(wood, X(u, 0.17), 1, Z(u, 0.17), bay, 0.09, 0.32);
-              for (let b = -2.5; b <= 2.5; b++) {
-                put(
-                  new T.CylinderGeometry(0.155, 0.08, 0.123, 10).translate(X(u + b * 0.59), 1.1, Z(u, 0.18)),
-                  white,
-                );
-              }
-            } else {
-              const flip = x === 45;
-              front(
-                lane,
-                X(u),
-                1.51,
-                Z(u),
-                bay - 0.09,
-                3.02,
-                rot,
-                flip ? -0.325 : 0.325,
-                0.231,
-                flip ? ox + 0.325 : ox,
-                oy,
-              );
-            }
-            box(wood, X(u, 0.14), 3.58, Z(u, 0.14), bay - 0.07, 1.24, 0.27, rot);
-            box(iron, X(u - bay / 2, 0.08), 2.13, Z(u - bay / 2, 0.08), 0.21, 4.26, 0.23);
+          const runs = x === 20 ? 4 : 2;
+          const span = length / runs;
+          for (let j = 0; j < runs; j++) {
+            const u = (j + 0.5) * span - length / 2;
+            const key = plan(X(u), Z(u), span, hash);
+            if (isTenant(key)) local.trade(key, u, span, j);
           }
-          // Keep the seeded storefront and blade rolls for the rest of town stable.
           for (let j = 0; j < n * 2; j++) rnd();
           continue;
         }
@@ -530,9 +529,21 @@ export function city(scene: T.Scene) {
           }
           const bakery = Math.abs(Z(u) + 38.5) < 0.1 && Math.abs(X(u) - 7.975) < 0.1 && dx === -1;
           const k = bakery ? 3 : 2;
-          const bay = marketShops.find((p) => Math.abs(p.x - X(u)) < 0.1 && Math.abs(p.z - Z(u)) < 0.1);
-          const roll = Math.floor(rnd() * 16);
-          const alt = bay ? bay.id : shopAt(X(u), Z(u), roll);
+          const bay = Math.abs(florist.x - X(u)) < 0.1 && Math.abs(florist.z - Z(u)) < 0.1;
+          rnd(); // Preserve the random sequence for projecting signs.
+          const blade = rnd() < 0.34 && !(z < -88 && x > 0 && x < 60);
+          const frame = blade && rnd() < 0.5 ? dark : iron;
+          // Cosmetic choices use a local address. Do not perturb the seeded
+          // selection of carts and signs elsewhere as the kit evolves.
+          const tint = Math.abs(Math.imul(hash + (j + 1) * 7393, 73856093));
+          const key = type === 'block' ? plan(X(u), Z(u), span, tint) : 'original';
+          if (key !== 'original') {
+            if (key === 'counter') local.counter(u, span);
+            else if (isTenant(key)) local.trade(key, u, span, tint);
+            else if (key !== 'reserved') local.residence(key, u, span, tint);
+            continue;
+          }
+          const alt = bay ? florist.id : bakery ? 6 : plan.legacy(X(u), Z(u), Math.floor(tint / 2048) % 16);
           if (!bakery && alt > 6) {
             const id = alt - 7;
             front(
@@ -600,8 +611,7 @@ export function city(scene: T.Scene) {
               dx ? span * 1.7 : 9,
               '#ff852d',
             );
-          if (rnd() < 0.34 && !(z < -88 && x > 0 && x < 60)) {
-            const frame = rnd() < 0.5 ? dark : iron;
+          if (blade) {
             if (bay) continue;
             // Take the sign from the same tile as the storefront, including the bakery.
             const m = bakery || alt === 6 ? shops : alt > 6 ? lane : retail;
@@ -641,6 +651,7 @@ export function city(scene: T.Scene) {
   const people = civic(scene, cube, quad, pool, put);
   const fountain = (eye: T.Vector3, t: number, quality: number) => {
     steam(eye, t, quality);
+    clockwork(eye, t);
     star(eye, t, quality);
     people(eye, t, quality);
   };

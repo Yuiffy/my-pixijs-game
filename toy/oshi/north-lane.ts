@@ -60,35 +60,63 @@ export function northLane(...[cube, quad, pool, put]: Parameters<typeof mall>) {
     cube(frame, x + dx * 0.37, 4.43, z + dz * 0.37, 3.7, 1, 0.24, rot);
     quad(z === -104 ? panel : word, x + dx * 0.51, 4.43, z + dz * 0.51, 3.64, 0.94, rot);
   }
-  for (const [x, z, w, s] of [
-    [30.5, -115, 41, 1],
-    [20, -107, 20, -1],
-    [45, -107, 12, -1],
+  // The two sides developed one bay at a time. Leave the cafe's own
+  // scalloped frontage exposed instead of hanging a second fascia over it.
+  const wine = std('#883930');
+  const pine = std('#11514b');
+  const linen = std('#e8bc8b');
+  const hanging = ['寄', '甜', '煲', '茶', '酸', '卷'];
+  const print = basic('#fff4dd', paint(768, 128, (c) => {
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = 'bold 90px KaiTi, STKaiti, serif';
+    hanging.forEach((ch, index) => {
+      const x = 128 * index;
+      c.fillStyle = index === 1 ? '#753549' : index % 2 ? '#963020' : '#1d5649';
+      c.fillRect(x, 0, 128, 128);
+      c.strokeStyle = '#fcbd6b';
+      c.lineWidth = 4;
+      c.strokeRect(x + 6, 5, 116, 118);
+      c.fillStyle = '#ffe6b2';
+      c.fillText(ch, x + 64, 65, 99);
+    });
+  }));
+  for (const [x, z, w, s, count] of [
+    [30.5, -115, 41, 1, 6],
+    [20, -107, 20, -1, 4],
+    [45, -107, 12, -1, 2],
   ]) {
-    const rot = s === 1 ? 0 : pi;
-    const runs = Math.round(w / 5);
-    for (let i = 0; i < runs; i++) {
-      const u = x - w / 2 + (w / runs) * (i + 0.5);
-      const span = w / runs - 0.09;
-      const canopy = new T.BoxGeometry(span, 0.064, 1.4).rotateX(0.3 * s).translate(u, 4.37, z + s * 0.91);
-      put(canopy, stripe);
-      cube(frame, u, 4.08, z + s * 1.58, span, 0.24, 0.073);
-      cube(gold, u, 3.96, z + s * 1.58, span, 0.03, 0.091);
-      pool(u, 0.014, z + 1.6 * s, 6, 5, i % 2 ? '#ff8124' : '#f84132');
-    }
-    if (s === 1) continue;
-    for (let i = 0; i < runs; i++) {
-      const t = ['老友粉', '酸嘢', '糖水', '云吞', '糯米饭', '卷粉'][(i + (x > 30 ? 4 : 0)) % 6];
-      const u = x - w / 2 + (w / runs) * (i + 0.5);
-      quad(
-        basic('#ffffff', sign(t, '#ffedb9', i % 2 ? '#772c20' : '#116054', 384, 112)),
-        u,
-        3.46,
-        z + s * 0.36,
-        w / runs - 0.36,
-        0.98,
-        rot,
-      );
+    for (let i = 0; i < count; i++) {
+      if (s === 1 && i === 3) continue;
+      const n = s === 1 ? i : i + (x === 20 ? 6 : 10);
+      const u = x - w / 2 + (w / count) * (i + 0.5);
+      const span = w / count - (n % 3 === 1 ? 0.29 : 0.093);
+      const deep = [1.39, 1.08, 1.72, 0, 0.78, 1.18, 1.73, 1.28, 1.51, 1.21, 1.43, 1.57][n];
+      const cloth = [pine, stripe, wine, pine, linen, pine, stripe, wine, pine, stripe, linen, wine][n];
+      const trim = cloth === linen ? wine : cloth;
+      const end = z + s * deep;
+      const drop = [0.31, 0.52, 0.344, 0.27][n % 4];
+      const height = 4.578 - drop;
+      const roof = new T.BoxGeometry(span, 0.063, Math.hypot(deep, drop));
+      put(roof.rotateX(s * Math.atan2(drop, deep)).translate(u, 4.578 - drop * 0.5, z + s * deep * 0.5), cloth);
+      cube(trim, u, height - 0.107, end, span, 0.231, 0.071);
+      cube(n % 3 ? gold : white, u, height - 0.217, end, span, 0.031, 0.083);
+      for (const side of [-1, 1]) {
+        const a = u + (span * 0.5 - 0.083) * side;
+        const pole = new T.BoxGeometry(0.042, 0.055, Math.hypot(deep, 0.512));
+        put(pole.rotateX(-s * Math.atan2(0.512, deep)).translate(a, height - 0.34, z + s * deep * 0.5), frame);
+      }
+      const letter = [0, 1, 2, 5, 7, 11].indexOf(n);
+      if (letter >= 0) {
+        const a = u + (n % 2 ? -1 : 1) * (span / 2 - 0.494);
+        const line = z + s * (deep - 0.063);
+        cube(frame, a, height - 0.367, line, 0.052, 0.697, 0.067);
+        cube(frame, a, height - 0.764, line, 0.096, 0.803, 0.791);
+        for (const side of [-1, 1]) {
+          quad(print, a + side * 0.051, height - 0.764, line, 0.746, 0.746, (side * pi) / 2, 0.164, 0.984, letter / 6 + 0.001, 0.008);
+        }
+      }
+      pool(u, 0.014, z + 1.6 * s, 6, 5, trim === pine ? '#ffbf63' : '#fc6432');
     }
   }
   // The hanging fish is an original landmark, at the end of the sightline

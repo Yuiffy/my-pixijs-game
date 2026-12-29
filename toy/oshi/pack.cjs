@@ -164,7 +164,7 @@ async function publishWeb(data, code, shell) {
       manifest[`compact/${key}`] = emit(folder, `${base}-lite`, ext, await resizeGlb(bytes, true));
     } else if (folder === 'textures') {
       // Give shopfronts a few more pixels than terrain and material maps.
-      const edge = key.endsWith('_1k.jpg') ? 384 : 672;
+      const edge = key.endsWith('_1k.jpg') || key === 'riverpaint58.png' ? 384 : key === 'courts58.png' || key === 'artisan58.png' ? 504 : 672;
       const sourceImage = sharp(bytes);
       const { width, height } = await sourceImage.metadata();
       if (Math.max(width, height) > edge) {
@@ -247,6 +247,10 @@ async function pack() {
           .webp({ quality: 82 })
           .toBuffer();
         data[file] = `data:image/webp;base64,${bytes.toString('base64')}`;
+      } else if (['neighbours58.png', 'courts58.png', 'riverpaint58.png', 'artisan58.png'].includes(file)) {
+        const width = file === 'riverpaint58.png' ? 896 : file === 'neighbours58.png' ? 1536 : 1152;
+        const sheet = await sharp(full).resize({ width, withoutEnlargement: true }).webp({ quality: 86 }).toBuffer();
+        data[file] = `data:image/webp;base64,${sheet.toString('base64')}`;
       } else if (['branch.png', 'menu48.png', 'storefront48.png', 'snacks50.png', 'shopping50.png'].includes(file)) data[file] =
           `data:image/webp;base64,${(await sharp(full).webp({ quality: 89 }).toBuffer()).toString('base64')}`;
       else data[file] =

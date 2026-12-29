@@ -19,13 +19,13 @@ const { roster, techNodes } = require('./sim.cjs');
 
 const profile = process.argv[2] || 'webkit';
 assert(
-  ['webkit', 'recovery', 'iphone', 'ipad', 'route', 'crowd', 'water', 'sail', 'controls'].includes(profile),
-  'Expected webkit, recovery, iphone, ipad, route, crowd, water, sail, or controls',
+  ['webkit', 'recovery', 'iphone', 'ipad', 'route', 'crowd', 'water', 'sail', 'controls', 'streets'].includes(profile),
+  'Expected webkit, recovery, iphone, ipad, route, crowd, water, sail, controls, or streets',
 );
-const wk = ['webkit', 'recovery', 'sail'].includes(profile);
+const wk = ['webkit', 'recovery', 'sail', 'streets'].includes(profile);
 const byBoat = profile === 'water' || profile === 'sail';
 const base = path.resolve(process.argv.includes('--preview') ? 'output/oshi/preview/games/oshi' : 'public/games/oshi');
-const folder = process.env.OSHI_CAPTURE || (byBoat || profile === 'controls' ? 'v57' : 'v56');
+const folder = process.env.OSHI_CAPTURE || (profile === 'streets' ? 'v58' : byBoat || profile === 'controls' ? 'v57' : 'v56');
 assert(/^[a-zA-Z0-9_-]+$/.test(folder));
 const out = path.resolve('output/oshi', folder, 'ios');
 fs.mkdirSync(out, { recursive: true });
@@ -319,6 +319,42 @@ async function run() {
     };
     await wait('title');
     const title = await report('title');
+    if (profile === 'streets') {
+      const original = await frame.evaluate(() => localStorage.getItem('oshi.wuxing.1'));
+      await tap('roam');
+      await wait('raid');
+      const stops = [
+        ['金鱼巷', 'fish', 34, -98],
+        ['风情港内街', 'port', -57, 27.7],
+        ['青云路', 'morning', -112.9, 6],
+        ['罗池路东一巷', 'lane', 120.3, 31.25],
+        ['联华印刷厂旧址', 'print', 120.4, -19.74],
+        ['青云菜市', 'market', -114, 43],
+      ];
+      await serial(stops, async ([name, tag, x, z]) => {
+        await touch('KeyM');
+        await wait('map');
+        await frame.locator(`button[data-hop][title*="${name}"]`).tap();
+        await wait('raid');
+        const state = await get();
+        assert(state.roaming && !state.focus);
+        assert(Math.hypot(state.player.x - x, state.player.z - z) < 0.2, name);
+        // Location changes before the next translated camera reaches the
+        // framebuffer. A WebKit screenshot taken immediately can be stale.
+        await frame.evaluate(() => window.advanceTime(400));
+        await frame.evaluate(() => new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }));
+        await report(tag);
+      });
+      const maps = await frame.evaluate(() => performance.getEntriesByType('resource')
+        .map((e) => e.name.split('/').pop().split('.')[0])
+        .filter((n) => /^(courts|artisan|riverpaint|neighbours)58/.test(n)));
+      assert.deepEqual([...new Set(maps)].sort(), ['artisan58-lite', 'courts58-lite', 'neighbours58-lite', 'riverpaint58-lite']);
+      assert.equal(await frame.evaluate(() => localStorage.getItem('oshi.wuxing.1')), original);
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (byBoat) {
       await sightseeing({ page, frame, get, touch, tap, wait, report, wk });
       assert.deepEqual(errors, []);

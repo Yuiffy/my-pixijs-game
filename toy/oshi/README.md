@@ -2,6 +2,13 @@
 
 第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
 
+## 第 58 版 · 街巷近景
+
+- 在主菜单选「自由逛街」，打开地图，在金鱼巷、青云路、罗池路东一巷或风情港内街旁点「直达」。从青云菜市北口向西看红墙和齿轮，从公园路进金鱼巷看墙绘和明信片架。
+- 商铺和民居按街区搭配。固定门面、街边摊和图集的分配见 [frontage-plan.ts](./frontage-plan.ts)、[pushcarts.ts](./pushcarts.ts) 和[街巷取材](./五星街地图参考.md)。新增橱窗仅用于辨认街道。街区任务、加成店、战斗通行和存档沿用第 57 版。
+- 本地打包预览用 `node toy/oshi/pack.cjs --preview --web --release`。桌面离线版在 `output/oshi/preview/play.html`。测试分文件网页用 `node toy/oshi/ios56.cjs streets --preview`，需要 Playwright WebKit。该测试依次直达六个街角，检查人物位置、触控模式、四张精简图集和存档。
+- `node toy/oshi/frontage58.cjs` 检查固定地址和近邻橱窗。设置 `OSHI_BUILD=preview/play` 后运行 `node toy/oshi/scene58.cjs fish mural gate lane westhouse clock fruit back port steps letter` 获取同机位截屏。取景工具用当前 TypeScript 源码和指定包的资源，镜头控制代码仅在测试中加载。完整游戏的按键走街测试用 `node toy/oshi/guide-walk.cjs --walk=3`。
+
 ## 第 57 版 · 从东门到柳江
 
 - 「自由逛街」打开地图，选「跟走迎船」。从观景酒店上天台，穿东门、登城楼，再沿江堤到东栈桥。靠近柜机自动叫船。也可在地图上直达客运码头，手动呼船。

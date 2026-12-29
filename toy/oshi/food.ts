@@ -2,17 +2,10 @@ import * as T from 'three';
 import type { mall } from './mall';
 import { basic, paint, sign, std } from './materials';
 import type { Solid } from './world';
+import { foodBays } from './frontage-plan';
 
 // Two short, offset passages link Fengqinggang to the boulevards.
 export const coveredFood = (x: number, z: number) => (x >= -49 && x <= -43 && z >= 9 && z <= 24) || (x >= -43 && x <= -37 && z >= 31 && z <= 40);
-// In foodBar order. Match the five counters to the shop bays immediately behind them.
-export const foodBays = [
-  { x: -49, z: 12.75, id: 7, face: 1, width: 7.5, name: '螺蛳鸭脚煲' },
-  { x: -43, z: 20.25, id: 14, face: -1, width: 7.5, name: '炒田螺' },
-  { x: -43, z: 35.5, id: 8, face: 1, width: 9, name: '豆腐花' },
-  { x: -51, z: 24, id: 14, face: 0, width: 4, name: '烤生蚝' },
-  { x: -35.5, z: 31, id: 10, face: 2, width: 3, name: '酸梅汤' },
-];
 export function food(
   ...[cube, quad, pool, put, lamp, balcony]: [
     ...Parameters<typeof mall>,

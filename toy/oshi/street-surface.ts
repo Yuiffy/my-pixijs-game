@@ -65,8 +65,9 @@ export function streetSurface() {
     run(lane, 4.06, '#574f45');
     run(lane, 3.91, '#887b68', [1.3, 0.08]);
     run(lane, 3.29, '#2b3136');
-    run(lane, 3.05, '#706a65', [0.56, 0.04]);
-    run(lane, 0.145, '#534a44');
+    // Blue minus red is a material mask for the small woven bricks on
+    // Luochi's bending lane. It follows the same spline as navigation.
+    run(lane, 3.05, '#53608e');
     // Rain-dark asphalt, a segmented stone walk and slot drains. Paint on
     // the terrain mask so the kerb follows the change in grade at the hall.
     const bazaar = [marketWest, marketFork, marketWay];
