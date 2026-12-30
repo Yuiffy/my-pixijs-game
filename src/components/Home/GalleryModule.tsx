@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { Typography, Row, Col, Image as AntImage, Tabs, Tag } from 'antd';
 import { PictureOutlined, CoffeeOutlined } from '@ant-design/icons';
 import Image from 'next/image';
+import Link from 'next/link';
 import { artworkMaterials } from './SuiData';
 
 const { Title, Text } = Typography;
@@ -132,6 +133,9 @@ const GalleryModule = () => {
           <PictureOutlined className="text-pink-400" /> 角色素材库
         </Title>
         <Text className="text-slate-400">来自岁己多形态的精选材料，供各位饼干岁二创使用 ✨</Text>
+        <Link href="/miki/" className="block w-fit py-2 text-sm text-purple-300 hover:text-purple-100">
+          弥希 Miki 应援站 · 查看与小猫帽搭配的立绘 →
+        </Link>
       </div>
 
       <Tabs
