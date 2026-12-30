@@ -31,6 +31,8 @@
   background: linear-gradient(145deg, #262438, #191b29);
 }
 .art img { object-fit: contain; }
+.lineup { grid-column: span 2; }
+.lineup .art { aspect-ratio: 2247 / 1440; background: white; }
 @media (prefers-reduced-motion: no-preference) {
   .bio, .art { animation: appear .35s ease-out; }
   .art img { transition: transform .35s; }

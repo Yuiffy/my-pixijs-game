@@ -5,7 +5,7 @@ import styles from './page.module.css';
 
 export const metadata = {
   title: '弥希 Miki 应援站｜立绘素材库',
-  description: '收录弥希 Miki 的制服、白裙、紫色外套等立绘，支持放大预览、保存原图和岁己小猫帽搭配对照。',
+  description: '收录弥希 Miki 的制服、白裙、紫色外套等立绘，支持放大预览和保存原图。',
 };
 
 export default function MikiPage() {
@@ -33,7 +33,7 @@ export default function MikiPage() {
           <div className="flex gap-x-6 flex-wrap text-purple-300">
             <a href="https://zh.moegirl.org.cn/弥希">萌娘百科图集 ↗</a>
             <a href="https://vrp.moe/talents/miki">紫阳花立绘出处 ↗</a>
-            <a href="https://www.bilibili.com/opus/703565091176448001">弥希的素材包动态 ↗</a>
+            <a href="https://www.bilibili.com/opus/703565091176448001">弥希的四套全身立绘 ↗</a>
           </div>
         </footer>
       </div>

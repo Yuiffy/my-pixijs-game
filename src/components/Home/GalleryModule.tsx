@@ -134,7 +134,7 @@ const GalleryModule = () => {
         </Title>
         <Text className="text-slate-400">来自岁己多形态的精选材料，供各位饼干岁二创使用 ✨</Text>
         <Link href="/miki/" className="block w-fit py-2 text-sm text-purple-300 hover:text-purple-100">
-          弥希 Miki 应援站 · 查看与小猫帽搭配的立绘 →
+          弥希 Miki 应援站 · 查看弥希立绘 →
         </Link>
       </div>
 
