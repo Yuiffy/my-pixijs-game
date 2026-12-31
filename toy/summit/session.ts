@@ -1,9 +1,11 @@
+import { chartVersion } from './atlas';
 import {
   Body,
   Hiker,
   Trip,
   Notice,
   closest,
+  count,
   Input,
   Packet,
   hiker,
@@ -35,7 +37,7 @@ import { checkpoint, restoreBody } from './checkpoint';
 import { nearPerch, perched } from './perch';
 import { Ask, Signal, Roster, version, packed, Command, readPose, SignalReader } from './wire';
 import { moveBytes } from './motion';
-import { eat, handOver, pollPot } from './things';
+import { drinks, eat, handOver, pollPot } from './things';
 import { delta, distance, mix } from './island';
 import { playFruit } from './fruit';
 import { Guide, trailSlot } from './guide';
@@ -107,6 +109,26 @@ export class Session {
     this.change = change;
   }
 
+  // E, R and the two touch targets must agree on a handoff. The
+  // availability checks (distance, occupancy, heat) live in nearby().
+  acceptsHand(o: { kind: string; index: number }) {
+    const item = this.me.hand?.item;
+    if (!item) return false;
+    if (o.kind === 'deliver') return item === 'chicken';
+    if (o.kind === 'plate') return item === 'tarts';
+    if (o.kind === 'load' || o.kind === 'guest') return drinks.includes(item);
+    if (o.kind !== 'wild' || !this.t.trek) return false;
+    const { device } = devices[this.t.trek.day][o.index];
+    return (
+      (item === 'egg' && device === 'nest') ||
+      (item === 'ember' && device === 'fire') ||
+      (drinks.includes(item) && device === 'picnic')
+    );
+  }
+  gatedLight(o: { kind: string; icon?:string }) {
+    return (o.kind === 'light' && (count(this.t.sent) < this.t.need || !this.leader)) ||
+      (o.kind === 'wild' && o.icon === 'flag' && !this.leader);
+  }
   nearby() {
     const normal = closest(this.t, this.me);
     if (!this.remote || (normal && !(normal.kind === 'wild' && normal.offered))) {
@@ -290,6 +312,7 @@ export class Session {
         this.send({
           op: 'join',
           v: version,
+          chart: chartVersion,
           packed,
           freeColor: this.freeColor,
           name: me.name,
@@ -317,6 +340,11 @@ export class Session {
           return;
         }
         if (msg.op === 'welcome') {
+          if (msg.state.t.trek?.day === 7 && msg.chart !== chartVersion) {
+            this.error = '原野地图版本不同，请更新游戏和房间服务';
+            s.close();
+            return;
+          }
           clearTimeout(this.timeout);
           this.binary = msg.packed === packed;
           this.code = msg.code;
@@ -561,8 +589,10 @@ export class Session {
     }
     const tracks = landing ?? (target.air ? { x: target.safeX, z: target.safeZ } : target);
     const rank = this.players.filter((q) => q.here && q.id !== lead.id).indexOf(this.me);
-    const group = !landing && this.players.length > 2 && rank >= 0;
-    const goal = group ? trailSlot(tracks, target.facing, rank) : tracks;
+    const group = !landing && rank >= 0;
+    // Leave a sightline straight over the leader's shoulder in a pair.
+    const flank = this.players.length === 2 ? 1 : rank;
+    const goal = group ? trailSlot(tracks, target.facing, flank) : tracks;
     if (distance(goal, b) < (goal === tracks ? 2.5 : 0.47)) {
       return idle();
     }

@@ -9,7 +9,7 @@ const bundlePath = path.join(dir, 'logic.cjs');
 esbuild.buildSync({
   stdin: {
     contents:
-      "export * from './island';export * from './walk';export * from './guide';export * from './things';export * from './fruit'; export * from './wire';export * from './saddle';export * from './motion';export * from './range';export * from './atlas';export * from './leafride'; export * from './routebook'; export * from './wildplay'; export * from './checkpoint';export * from './snapshot';",
+      "export * from './island';export * from './walk';export * from './guide';export * from './things';export * from './fruit'; export * from './wire';export * from './saddle';export * from './motion';export * from './range';export * from './atlas';export * from './wayside';export * from './leafride'; export * from './routebook'; export * from './wildplay'; export * from './checkpoint';export * from './snapshot';",
     resolveDir: __dirname,
   },
   bundle: true,
@@ -123,10 +123,36 @@ function test() {
     const q = o.kind === 'zip' ? cables[Math.floor(o.index / 2)][1 - (o.index % 2)] : launchers[o.index].to;
     assert(distance(p.body, q) < 0.1 && !p.body.ride && !p.body.air, JSON.stringify([o, q, p.body]));
   }
-  for (const q of bells) {
-    p.body = avatar(q);
-    use(t, p, false);
+  for (const direction of [bells, [...bells].reverse()]) {
+    const solo = expedition(212);
+    const walker = hiker('山雀', 1, 0);
+    walker.body = avatar(direction[0]);
+    for (const q of direction) {
+      march(solo, walker, q, 0.645);
+      stand(walker, solo, 26);
+      assert(['chime', 'festival'].includes(use(solo, walker, false).kind));
+    }
+    assert.equal(solo.festival, solo.elapsed);
+    assert.equal(solo.chimeSeconds, game.soloChimeClock);
+    console.log('Walked all three chimes without sprinting in', solo.elapsed.toFixed(1), 'seconds');
   }
+  const bell = (i, seats = 3) => {
+    p.body = avatar(bells[i]);
+    return use(t, p, false, 'chime', i, undefined, seats).kind;
+  };
+  bell(0);
+  t.elapsed += 5;
+  bell(1, 1);
+  t.elapsed += 5.2;
+  assert.equal(bell(2, 1), 'chime');
+  assert.equal(t.chimeSeconds, game.chimeClock);
+  t.elapsed += 12;
+  assert.equal(bell(0, 1), 'chime', 'a longer attempt cannot revive expired notes');
+  assert.equal(t.chimeSeconds, game.soloChimeClock);
+  t.elapsed += 23;
+  bell(0);
+  bell(1);
+  assert.equal(bell(2), 'festival');
   assert.equal(t.festival, t.elapsed);
   p.body = avatar(camp);
   assert.equal(game.toss(t, p, 0).kind, 'fail');
@@ -278,6 +304,20 @@ function servingFriends() {
   }
   assert.equal(lonely.diners.length, 1);
   assert.equal(lonely.drafted, 0);
+  // R must agree with E at an empty plate even in a crowd.
+  const social = expedition(4);
+  one.body = avatar(game.plates[0]);
+  waiter.body = avatar(game.pt(one.body.x, one.body.z - 1.5));
+  one.hand = game.held('tarts', 8);
+  social.elapsed = 20;
+  assert.equal(game.eat(social, one, [one, waiter]).kind, 'pair');
+  assert.equal(social.plates, 1);
+  assert.equal(one.hand.n, 6);
+  assert.equal(social.diners.length, 0);
+  assert.equal(
+    game.recipient(one, [one, waiter], 0, '', () => false),
+    undefined,
+  );
   console.log('Sharing a box among four diners works even when one holds a radio.');
 }
 function passAndCatch() {

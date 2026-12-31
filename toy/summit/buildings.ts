@@ -18,6 +18,7 @@ import {
   spine,
 } from './island';
 import { Batch, V, tau, group, place, tint, blend } from './paint';
+import { chimeClock } from './things';
 import type { Trip } from './walk';
 
 const { sin, cos, PI } = Math;
@@ -289,14 +290,29 @@ function toys(b: Batch) {
   });
 }
 function chimes(parent: T.Scene, b: Batch, m: T.Material) {
+  // Repeat the three coloured chimes in their west-to-east order on
+  // every beam. One illuminated notch fades each second of the chord.
+  const bands = tones.map(() => new Batch(true));
   const rings = bells.map(({ x, z }, i) => {
     const y = ground(x, z);
     for (const s of [-1, 1]) {
       b.pole(x + s * 2.42, y - 1, z, 6.09, 0.19, 0.17, walnut);
       b.pole(x + s * 2.42, y + 0.235, z, 1, 0.224, 0.227, red);
     }
-    b.box(x, y + 4.94, z, 6.71, 0.4, 1.46, 0x355764);
+    b.box(x, y + 5.45, z, 6.71, 0.22, 1.46, 0x355764);
+    b.box(x, y + 4.946, z, 5.593, 0.924, 0.94, 0x234653);
     b.box(x, y + 4.55, z, 5.44, 0.28, 0.37, red);
+    for (const [j, color] of tones.entries()) {
+      const cx = x + (j - 1) * 1.705;
+      for (const k of [-1, 1]) {
+        const side = z + k * 0.516;
+        b.pole(cx, y + 4.858, side, 0.358, 0.273, 0.129, color, 10);
+        b.pole(cx, y + 4.837, side, 0.083, 0.298, 0.292, color, 10);
+        b.oval(cx, y + 5.218, side, 0.067, 0.082, 0.067, yellow, 6, 4);
+        b.oval(cx, y + 4.803, side, 0.064, 0.061, 0.063, yellow, 6, 4);
+      }
+      b.box(cx, y + 4.64, z, 1.409, 0.141, 0.992, 0x132832);
+    }
     const bell = new Batch();
     bell.pole(0, -0.6, 0, 0.6, 0.096, 0.09, yellow);
     bell.pole(0, -2.47, 0, 1.95, 1.19, 0.563, tones[i], 14);
@@ -304,6 +320,18 @@ function chimes(parent: T.Scene, b: Batch, m: T.Material) {
     bell.pole(0, -3.81, 0, 1.54, 0.088, 0.078, white, 7);
     bell.oval(0, -3.93, 0, 0.256, 0.277, 0.24, red);
     return place(bell.mesh(m, parent), x, y + 4.61, z);
+  });
+  // Build one mesh per note, grouping each tenth across all three
+  // gates. The draw range expresses time left without per-frame uploads.
+  const counters = bands.map((band, j) => {
+    const width = 1.38 / chimeClock;
+    for (let sec = 0; sec < chimeClock; sec++) {
+      for (const p of bells) {
+        const dx = p.x + (j - 1) * 1.705 + (sec + 0.5 - chimeClock / 2) * width;
+        band.box(dx, alt(p) + 4.64, p.z, width * 0.847, 0.128, 1.012, sec < 3 ? 0xff7938 : 0xffec78);
+      }
+    }
+    return band.mesh(m, parent);
   });
   const lights = new Batch();
   const random = dice(5237);
@@ -319,6 +347,11 @@ function chimes(parent: T.Scene, b: Batch, m: T.Material) {
     rings.forEach((r, j) => {
       const age = t.elapsed - t.chimes[j];
       r.rotation.z = 0.53 * Math.exp(-Math.max(0, age) * 0.55) * sin(age * 6);
+      const duration = t.chimeSeconds || chimeClock;
+      const n = t.elapsed - t.festival < 3 ? chimeClock : Math.min(chimeClock, Math.ceil(chimeClock * (1 - age / duration)));
+      const bar = counters[j];
+      bar.visible = n > 0;
+      if (bar.visible) bar.geometry.setDrawRange(0, (n * bar.geometry.getAttribute('position').count) / chimeClock);
     });
     const dt = t.elapsed - t.festival;
     show.visible = dt >= 0 && dt < 49;

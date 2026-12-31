@@ -101,7 +101,7 @@ async function bench(link, host, rooms, size, kind) {
   const peers = [];
   const parties = [];
   const legacy = kind === 'json';
-  const long = kind === 'trek';
+  const long = kind === 'open' ? 'open' : kind === 'trek';
   const before = record(link, peers);
   for (let r = 0; r < rooms; r++) {
     const peer = (code, i) => new Peer(link.address, code, i, null, false, { ca: link.ca, legacy, long }).ready();
@@ -111,6 +111,7 @@ async function bench(link, host, rooms, size, kind) {
     peers.push(...team);
     await expect('every seat visible', () => team.every((p) => p.room.crowd.length === size && p.room.host === lead.id),);
   }
+  if (kind === 'open')assert(peers.every(p => p.t.trek?.day === 7));
   await wait(355);
   const joined = report(`join-${rooms}x${size}`, link, before, peers, host);
   if (!legacy) assert(joined.applicationBytes / peers.length < 8000, 'Unexpectedly large welcome');

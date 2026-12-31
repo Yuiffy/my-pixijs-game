@@ -1,7 +1,6 @@
 import { peak } from './atlas';
 import {
   Point,
-  pearlGoal,
   camp,
   summit,
   shelters,
@@ -36,6 +35,10 @@ import { leavePerch, perched } from './perch';
 import { canKick, freshFruit, shoot } from './fruit';
 import {
   drinks,
+  chimeClock,
+  chimeLimit,
+  aimPoint,
+  inCup,
   itemNames,
   dropAt,
   landing,
@@ -130,6 +133,7 @@ export function expedition(seed: number, long: boolean | 'open' = false) {
     elapsed: 0,
     finish: 0,
     chimes: [-100, -100, -100],
+    chimeSeconds: chimeClock,
     festival: -100,
     puffs: [] as Puff[],
     flare: null as (Point & { end: number }) | null,
@@ -351,7 +355,7 @@ export function closest(t: Trip, p: Hiker, pressing = false) {
   return place;
 }
 
-export function use(t: Trip, p: Hiker, leader: boolean, kind?: string, index?: number, angle?: number): Notice {
+export function use(t: Trip, p: Hiker, leader: boolean, kind?: string, index?: number, angle?: number, players = 1): Notice {
   const b = p.body;
   if (kind === 'kick') {
     return shoot(t, p, angle);
@@ -380,17 +384,22 @@ export function use(t: Trip, p: Hiker, leader: boolean, kind?: string, index?: n
       b.vz = 0;
       p.mood = -1;
       return note(p, o.kind, o.kind === 'zip' ? '搭上了滑索' : o.kind === 'rocket' ? '起飞！' : '坐上了独角鲸', i);
-    case 'chime':
+    case 'chime': {
       if (t.elapsed - t.chimes[i] < 0.85) {
         return fail('余音未落');
       }
+      const limit = chimeLimit(t, players);
+      // Retire old notes before switching to a longer solo window.
+      if (t.chimeSeconds !== limit) t.chimes.fill(-100);
+      t.chimeSeconds = limit;
       t.chimes[i] = t.elapsed;
-      if (t.chimes.every((at) => t.elapsed - at < 10) && t.elapsed - t.festival > 25) {
+      if (t.chimes.every((at) => t.elapsed - at < limit) && t.elapsed - t.festival > 25) {
         t.festival = t.elapsed;
         release(t, 4);
         return note(p, 'festival', '枫谷的灯都飞起来了', i);
       }
       return note(p, 'chime', '摇响了风铃', i);
+    }
     case 'light':
       if (count(t.sent) < t.need) {
         return fail(
@@ -422,8 +431,8 @@ export function discard(t: Trip, p: Hiker, angle: number, power: number) {
   const b = p.body;
   const q = landing(p, angle, power);
   const bead = h.item === 'pearl';
-  const goal = pt(b.x + Math.sin(angle) * (4 + power * 8), b.z + Math.cos(angle) * (4 + power * 8));
-  const scored = bead && power > 0 && distance(goal, pearlGoal) < 2.28 && distance(b, pearlGoal) < 14;
+  const goal = aimPoint(b, angle, power);
+  const scored = bead && inCup(b, goal, power);
   p.hand = null;
   if (t.trek && (h.item === 'cone' || h.item === 'egg' || drinks.includes(h.item))) {
     const result = onLanding(t, p, h, power > 0 ? goal : q, power);
@@ -463,21 +472,31 @@ export function toss(t: Trip, p: Hiker, angle: number): Notice {
   return fail('这里放不下，换个方向试试');
 }
 
+// Fly low across the eastern wetlands, climb above the western crowns,
+// then skirt the tall tree beyond the peak. Interpolate between surveyed
+// clearances to keep both riders and spectators on the same smooth curve.
+const tourHeights = [247, 223, 178, 148, 125, 88, 61, 55, 55, 59, 54, 57, 71, 75, 90, 110, 103, 107, 126, 145, 159, 188, 216, 249];
+function islandWhale(a: number) {
+  const f = smooth(0, 10, a);
+  const turn = smooth(0.05, 0.95, ((Math.max(0, a - 10)) % 150) / 150);
+  const u = 2 * Math.PI * turn;
+  const x = peak.x - 33 + 540 * Math.sin(u) - 107 * (1 - f);
+  const z = peak.z + 6 - 874 * (1 - Math.cos(u)) + 64 * (1 - f);
+  const n = turn * tourHeights.length;
+  const i = Math.floor(n);
+  const s = n - i;
+  const get = (k: number) => tourHeights[(k + tourHeights.length) % tourHeights.length];
+  const left = get(i);
+  const right = get(i + 1);
+  const y = left + (right - left) * s * s * (3 - 2 * s) + 0.5 * s * (1 - s) * ((1 - s) * (right - get(i - 1)) - s * (get(i + 2) - left));
+  const facing = Math.atan2(540 * Math.cos(u), -874 * Math.sin(u)) + 0.54 * (1 - smooth(0.002, 0.056, Math.min(turn, 1 - turn)));
+  return { x, z, y: y + 55 * (1 - f), facing };
+}
 // A shared flight, driven by room time. The whale brushes past the lighthouse,
 // then makes a low loop over both shores so riders can jump off wherever they like.
 export function whaleAt(t: Trip) {
   const a = Math.max(0, t.elapsed - t.finish);
-  if (t.trek?.day === 7) {
-    const u = 2 * Math.PI * smooth(0.06, 0.95, (a % 150) / 150);
-    const x = peak.x + 550 * Math.sin(u);
-    const z = peak.z - 880 * (1 - Math.cos(u));
-    return {
-      x,
-      z,
-      y: ground(peak.x, peak.z) + 18 - 66 * (1 - Math.cos(u)) + 32 * Math.sin(u) ** 2,
-      facing: Math.atan2(550 * Math.cos(u), -880 * Math.sin(u)),
-    };
-  }
+  if (t.trek?.day === 7) return islandWhale(a);
   if (a < 13) {
     const f = smooth(0, 13, a);
     return { x: mix(-117, -5, f), y: mix(187, 146, f) + 5 * Math.sin(f * Math.PI), z: mix(731, 692, f), facing: 1.86 };
@@ -651,7 +670,7 @@ export function move(p: Body, t: Trip, input: Input, dt = step) {
       p.air = true;
       p.wind = 2.85;
       p.bound = false;
-      if (spring?.to && (dz >= -0.31 || k < 0.12)) {
+      if (spring?.to && (k < 0.12 || (day === 7 ? (spring.to.x - p.x) * dx + (spring.to.z - p.z) * dz >= -1.8 : dz >= -0.31))) {
         // Solve the ballistic arc for the next cap on this slope. The
         // half-step compensates for semi-implicit Euler on both peers.
         const tx = spring.to.x - p.x;

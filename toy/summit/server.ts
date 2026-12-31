@@ -1,3 +1,4 @@
+import { chartVersion } from './atlas';
 import { deflateRawSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -404,7 +405,9 @@ function connect(s: WebSocket, cmd: Join, local: boolean, toy: boolean) {
       if (!resume) return reject(s, '没有找到存档，请确认是上次的服务器');
     }
   }
+  const mismatch = () => reject(s, '原野地图已更新，请刷新游戏后再加入');
   if (!cmd.code && !cmd.token) {
+    if ((resume ? resume.t.trek?.day === 7 : cmd.long === 'open') && cmd.chart !== chartVersion) return mismatch();
     if (rooms.size >= maxRooms) {
       return reject(s, '营地满了，稍后再来吧');
     }
@@ -432,6 +435,7 @@ function connect(s: WebSocket, cmd: Join, local: boolean, toy: boolean) {
   if (!r || r.toy !== toy) {
     return reject(s, '没有找到这个房间，请核对六位房号');
   }
+  if (r.t.trek?.day === 7 && cmd.chart !== chartVersion) return mismatch();
   let u = cmd.token ? Array.from(r.users.values()).find((v) => v.token === cmd.token) : undefined;
   if (cmd.token && !u) {
     return reject(s, '重连席位已过期，请重新加入');
@@ -457,7 +461,7 @@ function connect(s: WebSocket, cmd: Join, local: boolean, toy: boolean) {
   if (!r.users.has(r.host)) {
     r.host = u.p.id;
   }
-  const welcome = { op: 'welcome' as const, code: r.code, self: u.p.id, state: roster(r), lan: local ? ips : [] };
+  const welcome = { op: 'welcome' as const, chart: r.t.trek?.day === 7 ? chartVersion : undefined, code: r.code, self: u.p.id, state: roster(r), lan: local ? ips : [] };
   if (u.motion) {
     u.view = snapshot(welcome.state);
     const data = deflateRawSync(JSON.stringify({ ...welcome, state: leanRoster(welcome.state), packed }), { level: 5 });
@@ -563,7 +567,8 @@ function act(r: Room, u: User, cmd: Ask) {
     return;
   }
   if (action === 'use') {
-    const n = use(r.t, p, leader, cmd.text, i, cmd.power);
+    const company = Array.from(r.users.values()).some((other) => other !== u && other.p.here);
+    const n = use(r.t, p, leader, cmd.text, i, cmd.power, company ? 2 : 1);
     if (n.kind === 'fail' || n.kind === 'hint') {
       tell(u, n);
     } else {

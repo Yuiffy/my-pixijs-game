@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { leafAt, ports, boarding, crossing, returnTime } from './leafride';
+import { leafAt, leafSlope, ports, boarding, crossing, returnTime } from './leafride';
+import { OPEN } from './atlas';
 import { group, place, Batch, tau, blend, tint, type V } from './paint';
 import { distance, ground, smooth, type Point } from './island';
 import type { Trip } from './walk';
@@ -16,13 +17,17 @@ export function windLeaf(root: T.Group, m: T.Material, bright: T.Material, day: 
   const ivory = 0xfff8cd;
   const n = 36;
   const foot: V = [0, 0, 0];
+  // This landing is a through trail. Keep the idle leaf shallow enough
+  // for passing birds to walk across it without disappearing into it.
+  const fold = day === OPEN ? 0.24 : 1;
+  const slope = leafSlope(day);
   const point = (j: number, edge: number): V => {
     const a = (tau * j) / n;
     const radius = edge * (7.139 + 0.191 * cos(a * 7) + 0.219 * (j % 2));
     const bend = smooth(0.75, 1, edge) * Math.max(0, cos(a) * cos(a));
     return [
       radius * sin(a),
-      radius * 0.07 + bend * 1.151 + (j % 2) * 0.12 * edge,
+      radius * slope + (bend * 1.151 + (j % 2) * 0.12 * edge) * fold,
       radius * cos(a) * (1.14 + 0.29 * cos(a) ** 6),
     ];
   };
@@ -41,7 +46,7 @@ export function windLeaf(root: T.Group, m: T.Material, bright: T.Material, day: 
       b.tube(a, d, 0.049, 0.019, mint, 6, false);
     }
   }
-  b.tube([0, 1.711, -9.738], [0, 2.386, -12.552], 0.247, 0.128, 0x348544, 8);
+  b.tube([0, 1.711 * fold, -9.738], [0, 2.386, -12.552], 0.247, 0.128, 0x348544, 8);
   b.tube([0, 2.386, -12.552], [0, 2.316, -13.811], 0.128, 0.086, 0x78ac31, 7);
   for (const j of [-1, 1]) {
     // Two seed-heads move up like sails. They stay outside the eye line
@@ -76,10 +81,10 @@ export function windLeaf(root: T.Group, m: T.Material, bright: T.Material, day: 
   const point0 = ports[day][0];
   for (let k = 0; k < 13; k++) {
     const a = (tau * k) / 13;
-    const mid: V = [cos(a) * 5, 0.133, sin(a) * 5];
-    const end: V = [cos(a) * 7.92, 0.172, sin(a) * 7.92];
+    const mid: V = [cos(a) * 5, 0.133 * fold, sin(a) * 5];
+    const end: V = [cos(a) * 7.92, 0.172 * fold, sin(a) * 7.92];
     for (const side of [-1, 1]) {
-      const q: V = [5.62 * cos(a + 0.22 * side), 0.183, 5.62 * sin(a + 0.22 * side)];
+      const q: V = [5.62 * cos(a + 0.22 * side), 0.183 * fold, 5.62 * sin(a + 0.22 * side)];
       pad.tri([0, 0, 0], mid, q, shell);
       pad.tri(mid, q, end, mint);
     }

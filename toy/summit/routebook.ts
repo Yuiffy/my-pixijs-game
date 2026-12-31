@@ -1,6 +1,7 @@
-import { OPEN, fires, stopPoints, xy, boat, paths } from './atlas';
+import { OPEN, fires, stopPoints, boat } from './atlas';
 import { camps, clearings, kinds, lengths, pathAt, siteMeters, split, type Mystery } from './range';
 import { ports } from './leafride';
+import { trailSprings, trailSupplies, type Orchard } from './wayside';
 import type { Point } from './island';
 import type { Item } from './things';
 
@@ -27,16 +28,18 @@ export const clues: Record<Mystery, string> = {
   flow: '踩下圆石，水会流向这朵花和相连的一朵花，也会把原有的水截住。让四朵一起开。',
   fire: '在蓝色的大花里捧起萤火，趁它还亮，把三株灯笼草点亮。每株亮一分钟。',
 };
+// Reuse the drawing on the actual objects in the field, paper map,
+// assignment list and the small badge next to the player's room number.
 export const jobIcons: Record<Mystery, string> = {
-  nest: 'food',
-  choir: 'sound',
-  flight: 'up',
-  herd: 'team',
-  sun: 'lens',
-  pitch: 'target',
+  nest: 'eggs',
+  choir: 'conch0',
+  flight: 'wing',
+  herd: 'bird',
+  sun: 'prism',
+  pitch: 'cone',
   picnic: 'tea',
-  flow: 'swap',
-  fire: 'flare',
+  flow: 'drop',
+  fire: 'lantern',
 };
 export const badgeColors = [0xffbf42, 0x49d0bb, 0xff7352, 0x927dea];
 export const hereBit = (mask: number, j: number) => Math.floor(mask / 2 ** j) % 2 === 1;
@@ -56,6 +59,7 @@ export function beginning(day = 0, seed = 1, now = 0, previous: number[] = []) {
     sailAt: -120,
     found: 1, // start, three clearings, three lookouts and camp
     stock: {} as Record<number, number>,
+    ...(day === OPEN ? { orchard: {} as Orchard } : {}),
     tasks: (kinds[day] || []).map((kind, i) => ({
       bits: kind === 'flow' ? [3, 9, 10, 12][Math.abs(seed + i) % 4] : 0,
       state:
@@ -230,32 +234,7 @@ for (const site of clearings[OPEN]) {
 }
 fires.forEach((q, i) => addOpen(q, 'camp', -1, i));
 addOpen(boat[0], 'leaf');
-const cache = (q: Point, item: Item, offset = 4) => addOpen({ x: q.x + offset, z: q.z }, 'stock', -1, 0, item);
-cache(xy(0, -1442), 'horn');
-for (const j of [0, 10, 27]) {
-  const points = paths[j];
-  const a = points[Math.floor(points.length * 0.78)];
-  cache(a, 'radio', -5);
-  cache(a, 'radio', -11);
-}
-for (const [i, item] of [
-  [2, 'lens'],
-  [3, 'tea'],
-  [5, 'cloud'],
-  [6, 'horn'],
-  [9, 'lens'],
-  [11, 'flare'],
-  [13, 'cloud'],
-  [14, 'tea'],
-  [16, 'flare'],
-] as const) {
-  const q = clearings[OPEN][i];
-  const path =
-    paths.find((row) => Math.hypot(row[0].x - q.x, row[0].z - q.z) < 1) ??
-    paths.find((row) => Math.hypot(row[row.length - 1].x - q.x, row[row.length - 1].z - q.z) < 1)!;
-  const k = Math.abs(path[0].z - q.z) < 1 ? 2 : path.length - 3;
-  cache(path[k], item, 5);
-}
+for (const q of trailSupplies) addOpen(q, 'stock', -1, 0, q.item);
 devices[OPEN] = worldProps;
 export const mechanics = clearings.map((sites, day) => sites.map((q) => devices[day].filter((o) => o.area === q.i && o.device === q.kind)),);
 // The routes are authored in metres. They sit off the walking line so a
@@ -347,9 +326,4 @@ export const springs = lengths.map((_, day) => {
 });
 
 springs[OPEN] = devices[OPEN].filter((q) => q.device === 'flight').map((q) => ({ ...q, type: 'air', power: 20.61 }));
-for (const i of [2, 7, 19, 31, 42]) {
-  const row = paths[i];
-  const at = Math.floor(row.length / 2);
-  const q = row[at];
-  springs[OPEN].push({ ...q, x: q.x + 6, type: i === 7 ? 'cap' : i === 31 ? 'echo' : 'air', power: i === 31 ? 5 : 24 });
-}
+springs[OPEN].push(...trailSprings);

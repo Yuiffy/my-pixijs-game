@@ -19,7 +19,7 @@ function skyDome(scene: T.Scene, u: Weather) {
         gl_Position = projectionMatrix*viewMatrix*vec4(position + cameraPosition,1.);
       }`,
       fragmentShader: `
-      uniform float dusk, fogMix, time,biome;
+      uniform float dusk, fogMix, time, night, aurora;
       varying vec3 dir;
       uniform vec3 air;
       float seed(vec2 p){return fract(sin(dot(p,vec2(13.074,97.112)))*5791.22);}
@@ -37,15 +37,17 @@ function skyDome(scene: T.Scene, u: Weather) {
         vec2 sp=(d.xz/(max(.01,d.y)+.25))*110.;
         float star=step(.991,seed(floor(sp)))*(1.-smoothstep(.0,.16,length(fract(sp)-.5)));
         tint+=star*dusk*smoothstep(.24,.7,d.y)*(.6+.4*sin(time*2.+sp.x*4.));
-        if(biome>3.5){
+        if(night>.001){
+          vec3 sunlight=tint;
           vec3 deep=mix(vec3(.19,.14,.36),vec3(.027,.047,.169),smoothstep(.0,.82,d.y));
           tint=mix(air,deep,smoothstep(-.04,.44,d.y));
           float arc=d.y+.117*sin(d.x*5.+time*.12)+.081*sin(d.z*7.6+time*.179);
           float gauze=(1.-smoothstep(.015,.39,abs(arc-.25)))*smoothstep(.12,.26,arc);
           gauze*=.65+.17*sin(91.*d.x+18.*d.z+time*.53)+.12*sin(d.z*47.-time*.47);
-          if(biome>4.5)tint+=gauze*mix(vec3(.043,.732,.537),vec3(.423,.14,.716),smoothstep(.22,.45,arc));
+          tint+=aurora*gauze*mix(vec3(.043,.732,.537),vec3(.423,.14,.716),smoothstep(.22,.45,arc));
           tint+=star*smoothstep(.0,.4,d.y)*(.79+.21*sin(time*2.+sp.x*4.));
-          if(biome>4.5)tint+=vec3(.97,.86,.55)*(1.-smoothstep(.066,.068,distance(d,normalize(vec3(.35,.365,-.8)))));
+          tint+=aurora*vec3(.97,.86,.55)*(1.-smoothstep(.066,.068,distance(d,normalize(vec3(.35,.365,-.8)))));
+          tint=mix(sunlight,tint,night);
         }
         gl_FragColor=vec4(mix(tint,air,fogMix*.53),1.);
       }`,
@@ -208,10 +210,21 @@ export function sky(scene: T.Scene, u: Weather, compact = false) {
   const white = new T.Vector3(0.775, 0.917, 0.972);
   const gold = new T.Vector3(1, 0.782, 0.625);
   const haze = new T.Vector3(0.73, 0.845, 0.819);
+  const air = new T.Vector3();
+  // Cross-fade weather at biome edges. Entering a save, riding a flare,
+  // or switching islands should settle immediately at the destination.
+  let lastX = Infinity;
+  let lastZ = Infinity;
   return (p: Point, t: number, dt: number, end: boolean) => {
     const day = wide(p.z) ? zone(p.x, p.z) : inRange(p.z) ? dayAt(p.z) : -1;
     const height = wide(p.z) ? islandHeight(p.x, p.z) : day >= 0 ? slopeHeight(day, local(p.z)) : 0;
-    const change = day !== u.biome.value;
+    const field = wide(p.z);
+    const change = field ? Math.abs(lastX - p.x) + Math.abs(lastZ - p.z) > 47 : day !== u.biome.value || wide(lastZ);
+    lastX = p.x;
+    lastZ = p.z;
+    const fade = !field || change ? 1 : 1 - Math.exp(-dt * 0.55);
+    u.night.value = mix(u.night.value, Number(day === 4 || day === 5), fade);
+    u.aurora.value = mix(u.aurora.value, Number(day === 5), fade);
     u.biome.value = day;
     sea.position.set(day < 0 ? 0 : p.x, 0, day < 0 ? -330 : -p.z);
     ridge.visible = day < 0;
@@ -230,12 +243,13 @@ export function sky(scene: T.Scene, u: Weather, compact = false) {
     }
     u.dusk.value = mix(u.dusk.value, twilight, 1 - Math.exp(-dt * 0.78));
     u.fogMix.value = mix(u.fogMix.value, mist, 1 - Math.exp(-dt * 0.8));
-    u.air.value.copy(white).lerp(gold, u.dusk.value).lerp(haze, u.fogMix.value);
-    if (day === 1) u.air.value.set(0.777, 0.885, 0.766);
-    if (day === 2) u.air.value.set(0.733, 0.935, 0.886);
-    if (day === 4) u.air.value.set(0.141, 0.152, 0.334);
-    if (day === 5) u.air.value.set(0.476, 0.609, 0.864);
-    clouds.m.visible = day !== 4 && day !== 5;
+    air.copy(white).lerp(gold, u.dusk.value).lerp(haze, u.fogMix.value);
+    if (day === 1) air.set(0.777, 0.885, 0.766);
+    if (day === 2) air.set(0.733, 0.935, 0.886);
+    if (day === 4) air.set(0.141, 0.152, 0.334);
+    if (day === 5) air.set(0.476, 0.609, 0.864);
+    u.air.value.lerp(air, fade);
+    clouds.m.visible = u.night.value < 0.985;
     clouds.m.position.set(
       sin(t * 0.013) * 60 + (day >= 0 ? p.x : 0),
       day >= 0 ? height * 0.96 : Math.max(0, p.z - 425) * 0.26,
@@ -244,7 +258,7 @@ export function sky(scene: T.Scene, u: Weather, compact = false) {
     clouds.bank.visible = day < 0;
     clouds.bank.position.x = sin(t * 0.019) * 7;
     flock.forEach(({ g, a, m }, i) => {
-      if (day === 4 || day === 5 || (compact && i > 3)) {
+      if (u.night.value > 0.88 || (compact && i > 3)) {
         g.visible = false;
         return;
       }

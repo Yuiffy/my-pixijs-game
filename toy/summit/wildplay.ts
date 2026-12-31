@@ -1,4 +1,5 @@
-import { closestSite, stopTitles } from './atlas';
+import { OPEN, closestSite, fires, sites, stopTitles } from './atlas';
+import { chases, fruitPhase, gustRadius, gustSeconds, hopSeconds } from './wayside';
 import { aboard, returnTime } from './leafride';
 import { distance, ground, region, type Point } from './island';
 import { drinks, dropAt, full, held, itemNames, preferences, type Held, type Item } from './things';
@@ -36,18 +37,30 @@ const say = (p: Hiker | undefined, kind: Notice['kind'], text: string, i = 0): N
   i,
 });
 export const wantsOf = (t: Trip, i: number) => preferences(t.seed + 41 * i + (t.trek?.day ?? 0) * 13);
-export const isWeighted = (t: Trip, players: Hiker[], o: Point) => players.some((p) => p.here && !p.body.air && !p.body.ride && distance(o, p.body) < 2.49) ||
-  t.drops.some((g) => g.born + g.duration <= t.elapsed && distance(o, g) < 2.49);
+// The server polls every clearing for the whole room. Reject distant
+// hikers before sampling terrain even when the entire party is gliding.
+function within(a: Point, b: Point, r: number) {
+  const dz = a.z - b.z;
+  return Math.abs(dz) < r && (a.x - b.x) ** 2 + dz * dz < r * r;
+}
+export const isWeighted = (t: Trip, players: Hiker[], o: Point) => players.some((p) => p.here && !p.body.air && !p.body.ride && within(o, p.body, 2.49)) ||
+  t.drops.some((g) => g.born + g.duration <= t.elapsed && within(o, g, 2.49));
+const destinations = [...fires, ...sites];
 export function markVisit(t: Trip, p: Hiker) {
   const w = t.trek!;
   if (p.body.air || p.body.ride) return;
-  // Lookouts are shared. Walking past the clearing on the other side of a
-  // fork also leaves a way back to it.
-  if (w.day === 7) {
-    for (const [i, q] of centers[w.day].entries()) if (!hereBit(w.found, i) && distance(p.body, q) < (i > 6 ? 64 : 46)) {
-        w.found = addBit(w.found, i);
-        return say(p, 'camp', stopTitles[i], i);
-      }
+  if (w.day === OPEN) {
+    // Warp landings sit south of each puzzle, sometimes near a different
+    // path. A distant pass along that path shouldn't unlock the puzzle.
+    for (let i = 1; i <= destinations.length; i++) {
+      if (hereBit(w.found, i)) continue;
+      const center = destinations[i - 1];
+      const landing = centers[OPEN][i];
+      if (Math.abs(center.x - p.body.x) > 30) continue;
+      if (distance(center, p.body) > (i > fires.length ? 30 : 28) && distance(landing, p.body) > 5) continue;
+      w.found = addBit(w.found, i);
+      return say(p, 'camp', stopTitles[i], i);
+    }
     return;
   }
   const d = p.body.z - origin(w.day);
@@ -139,7 +152,9 @@ export function wildNear(t: Trip, p: Hiker, pressing = false): WildTarget | unde
   }
   return best ?? occupied;
 }
-export const allLit = (task: Puzzle, end: number) => task.times.every((start) => end - start < 60);
+export const choirHold = 1.32;
+export const glowSeconds = 60;
+export const allLit = (task: Puzzle, end: number) => task.times.every((start) => end - start < glowSeconds);
 export function completed(t: Trip, w: Voyage, i: number) {
   const a = w.tasks[i];
   switch (clearings[w.day][i].kind) {
@@ -150,7 +165,7 @@ export function completed(t: Trip, w: Voyage, i: number) {
     case 'sun':
       return a.state.every((n) => n === 0);
     case 'choir':
-      return a.since >= 0 && t.elapsed - a.since >= 1.32;
+      return a.since >= 0 && t.elapsed - a.since >= choirHold;
     case 'flow':
       return a.bits === 15;
     case 'fire':
@@ -205,7 +220,8 @@ export function wildUse(t: Trip, p: Hiker, index: number): Notice {
   }
   if (device === 'stock') {
     if (h || !item) return fail(full);
-    p.hand = held(item, item === 'egg' ? slot : 1, t.elapsed);
+    const numbered = w.day === OPEN && (item === 'tea' || item === 'juice');
+    p.hand = held(item, item === 'egg' ? slot : numbered ? ++t.cups : 1, t.elapsed);
     w.stock[q.id] =
       t.elapsed +
       ((
@@ -278,8 +294,44 @@ export function pitchCone(t: Trip, p: Hiker, to: Point) {
   if (completed(t, w, area)) return award(t, w, area, p);
   return say(p, 'brew', '接住了', slot);
 }
-// Poll only the three active clearings. No per-frame distances, role
-// banners, bird paths or moving puzzle parts are sent over the socket.
+// A relay, not a race: a second bird waiting by the next flower can make
+// the catch. Never change anyone's hand; the reward falls onto the ground.
+function pollOrchard(t: Trip, w: Voyage, players: Hiker[]) {
+  for (const q of chases) {
+    const last = w.orchard?.[q.id];
+    const phase = fruitPhase(last, t.elapsed);
+    if (phase === 3 || (phase && last && t.elapsed - last[1] < hopSeconds)) continue;
+    const target = q.points[phase];
+    // The first wingtip just brushes a bird walking straight out of spawn.
+    const reach = !q.id && !phase ? 3.25 : 2.8;
+    for (const p of players) {
+      const b = p.body;
+      if (!p.here || b.ride || !within(b, target, reach) || b.y - ground(b.x, b.z) > 3.4) continue;
+      // Don't keep kicking off the same chase while resting on the first bud.
+      if (!phase && b.run < 0.05 && !b.air) continue;
+      w.orchard ??= {};
+      // An update sends just the active relays, even on a long-lived save.
+      for (const key of Object.keys(w.orchard)) {
+        if (!fruitPhase(w.orchard[+key], t.elapsed)) delete w.orchard[+key];
+      }
+      w.orchard[q.id] = [phase === 0 ? 1 : phase === 1 ? 2 : 3, t.elapsed];
+      if (phase !== 2) return say(p, 'brew', '扑棱！', phase);
+      for (const { here, body } of players) {
+        if (here && !body.ride && distance(body, target) <= gustRadius) {
+          body.rush = Math.max(body.rush, t.elapsed + gustSeconds);
+        }
+      }
+      if (!t.drops.some((g) => g.item === q.treat && distance(g, target) < 3)) {
+        const n = q.treat === 'tea' || q.treat === 'juice' ? ++t.cups : 1;
+        dropAt(t, held(q.treat, n, t.elapsed), target, target, ground(target.x, target.z) + 2, 0.82);
+      }
+      return say(p, 'brew', '追上了！', -1 - q.id);
+    }
+  }
+  return undefined;
+}
+// No per-frame distances, role banners, bird paths or moving puzzle parts
+// are sent over the socket.
 export function pollWild(t: Trip, players: Hiker[]): Notice | undefined {
   const w = t.trek;
   if (!wild(w)) return;
@@ -302,7 +354,7 @@ export function pollWild(t: Trip, players: Hiker[]): Notice | undefined {
       for (const q of items) {
         if (hereBit(a.bits, q.slot)) continue;
         const flyer = players.find(
-          ({ body: b, here }) => here && !b.ride && b.air && b.y - ground(b.x, b.z) > 3.27 && distance(b, q) < 4.98,
+          ({ body: b, here }) => here && !b.ride && b.air && within(b, q, 4.98) && b.y - ground(b.x, b.z) > 3.27,
         );
         if (flyer) {
           a.bits = addBit(a.bits, q.slot);
@@ -329,7 +381,7 @@ export function pollWild(t: Trip, players: Hiker[]): Notice | undefined {
       }
     }
   }
-  return undefined;
+  return w.day === OPEN ? pollOrchard(t, w, players) : undefined;
 }
 export const siteAt = (w: Voyage, position: Point) => (w.day === 7 ? closestSite(position.x, position.z) : nearbySite(w.day, position.z - origin(w.day)));
 export const walkedDay = (w: Voyage, pos: Point) => (w.day === 7

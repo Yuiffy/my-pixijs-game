@@ -55,6 +55,22 @@ async function fresh(run) {
 async function main() {
   let resume;
   await fresh(async (url) => {
+    await assert.rejects(peer(url, '', 0, { long: 'open', chart: 1 }), /地图/);
+    const old = await peer(url, '', 0, { chart: 1 });
+    assert(!old.t.trek);
+    old.act('exit');
+    const host = await peer(url, '', 0, { long: 'open' });
+    await expect('new island saved', () => host.save);
+    await assert.rejects(peer(url, host.code, 1, { chart: 1 }), /地图/);
+    await assert.rejects(peer(url, '', 1, { resume: prepare(7, g.start), chart: 1 }), /地图/);
+    const team = [host, ...(await Promise.all(Array.from({ length: 31 }, (_, j) => peer(url, host.code, j + 1))))];
+    await expect('32 on the island', () => team.every(v => v.t.trek?.day === 7 && v.room.crowd.length === 32));
+    assert(team.every(v => g.distance(v.pos, g.start) < 12 && g.free(v.pos.x, v.pos.z)));
+    for (const v of team) v.move(0, 1, 5);
+    await expect('32 walking', () => team.every(v => v.ack > 0 && v.pos.travel > 0), 4000);
+    console.log('32 walkers enter together. Old map clients rejected on open create, join and restore, still admitted on short.');
+  });
+  await fresh(async (url) => {
     const owner = await peer(url, '', 0, { long: true });
     const guest = await peer(url, owner.code, 1);
     await expect('initial host checkpoint', () => owner.save && owner.room.crowd.length === 2);

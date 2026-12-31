@@ -456,10 +456,24 @@ function grow() {
     }
     grove.push({ x, z, kind, scale, tint: rand() });
   }
+  // Thin the sightlines to the waiting table and snowy parcel pads after
+  // growth. The seeded forest and the rest of its collisions stay unchanged.
+  for (const tree of grove) {
+    const { x, z, kind } = tree;
+    if (kind === 'shrub' || kind === 'stone') continue;
+    if ((z > 573 && z < 594 && abs(x - 19) < 5) || (x > 12 && x < 42 && abs(z - (443 + (x - 4) * 0.6)) < 7)) {
+      for (const row of obstacles) {
+        const i = row.findIndex(q => q.x === x && q.z === z);
+        if (i >= 0)row.splice(i, 1);
+      }
+      tree.kind = 'shrub';
+      tree.scale *= 0.7;
+    }
+  }
   // Pine glades conceal the play field until the second bend. Leave
   // open sight lines along the path, from the hut and through the pass.
   for (const [x, z, scale] of [
-    [-12, 17, 1.69],
+    [-15.2, 15.8, 1.15],
     [-18, 19, 2.11],
     [-23, 14, 1.51],
     [-17, 26, 1.27],

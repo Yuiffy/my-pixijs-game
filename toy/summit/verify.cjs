@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const { chromium, webkit } = require('playwright-core');
 const sharp = require('sharp');
 const jsQR = require('jsqr');
+const checkTrails = require('./trail-checks.cjs');
 const { unzipSync } = require('fflate');
 const { root } = require('./build.cjs');
 const { game } = require('./test.cjs');
@@ -46,14 +47,14 @@ const quiet = () => {
   };
   window.simulateLook = (dx, dy) => {
     const canvas = document.querySelector('#landscape');
-    if (navigator.maxTouchPoints > 0) {
+    if (navigator.maxTouchPoints > 0 || document.body.classList.contains('touch')) {
       const x = window.innerWidth * 0.77;
       const y = window.innerHeight * 0.47;
       const drag = (event, a, b) => canvas.dispatchEvent(
           new PointerEvent(event, { pointerId: 174, pointerType: 'touch', clientX: a, clientY: b, bubbles: true }),
         );
       drag('pointerdown', x, y);
-      drag('pointermove', x - (dx * 2.73) / 3.42, y - (dy * 2.73) / 3.42);
+      drag('pointermove', x + (dx * 2.73) / 3.42, y + (dy * 2.73) / 3.42);
       drag('pointerup', x, y);
       return;
     }
@@ -218,7 +219,18 @@ async function shot(pg, name) {
   }
   return v;
 }
-const tap = (pg, cmd) => pg.locator(`[data-do="${cmd}"]`).first().click();
+async function tap(pg, cmd) {
+  if (/^start(Walk|Team)\./.test(cmd)) {
+    const prefix = cmd.split('.')[0];
+    const choices = pg.locator('.trailChoices .choice');
+    await choices.first().waitFor();
+    assert.deepEqual(await choices.evaluateAll((buttons) => buttons.map((b) => b.dataset.do)), [`${prefix}.0`, `${prefix}.2`]);
+    assert.match(await choices.last().innerText(), /环山原野（打磨中）/);
+    // Exercise legacy save flows only inside this disposable test page.
+    if (cmd.endsWith('.1')) await choices.first().evaluate((b, name) => b.setAttribute('data-do', name), cmd);
+  }
+  return pg.locator(`[data-do="${cmd}"]`).first().click();
+}
 async function press(pg, cmd) {
   await tap(pg, cmd);
   if (cmd === 'host' || cmd === 'solo') await tap(pg, (cmd === 'solo' ? 'startWalk' : 'startTeam') + (args.includes('long') ? '.1' : '.0'));
@@ -292,6 +304,9 @@ async function main() {
     } else {
       browser = await chromium.launch({ channel: 'chrome', headless: true, args: flags });
     }
+    if (args.some(a => ['stamps', 'takeout', 'clues', 'insignia', 'scout', 'flight', 'signs', 'album', 'inputs', 'stroll', 'relayDuo'].includes(a))) {
+      await checkTrails(browser, url, { args, page, shot, advance, trail, command, at, tap, press, openTrailSave, until, turnWalk, walkLive, state });
+    }
     if (args.includes('wind')) await drift(browser, url);
     if (args.includes('boardTogether')) await boardTogether(browser, url);
     if (args.includes('flock')) await assignParty(browser, url);
@@ -310,6 +325,7 @@ async function main() {
     if (args.includes('faces')) {
       await faceViews(browser, url);
     }
+    if (args.includes('tilt')) await touchTilt(browser, url);
     if (args.includes('look')) {
       await mouseLook(browser, url);
     }
@@ -604,6 +620,16 @@ async function duo(browser, url) {
   await b.locator('#tool').tap();
   await until(b, (x) => x.toast?.includes('领队'), 'visitor not authorized');
   await shot(b, 'guestitem');
+  const direction = game.bearing(visitor.self, visitor.peers[0]);
+  await turnWalk(b, [], direction - Math.PI, 0.26);
+  await until(b, x => !x.passTo, 'aimed away');
+  assert(await b.locator('#receiver').isHidden());
+  await b.keyboard.press('x');
+  assert.equal((await state(b)).self.holding?.item, 'flare');
+  await turnWalk(b, [], direction, 0.26);
+  await until(b, x => x.passTo === visitor.peers[0].id, 'face an empty-handed friend');
+  assert(await b.locator('#receiver').isVisible());
+  await shot(b, 'handToLeader');
   await b.locator('#give').tap();
   await until(a, (x) => x.self.holding?.item === 'flare', 'pass back');
   await a.keyboard.press('q');
@@ -674,7 +700,7 @@ async function mobile(browser, url) {
     await fingers('touchStart', [[305, 317]]);
     await fingers('touchMove', [[209, 316]]);
     await fingers('touchEnd', []);
-    await until(pg, (x) => x.yaw > 0.35, 'camera drag');
+    await until(pg, (x) => x.yaw < -0.35, 'camera drag');
     await c.detach();
   }
   await pg.locator('#emoteBtn').tap();
@@ -1606,8 +1632,11 @@ async function toyRooms(browser, url, http, box) {
   const opts = { box, localTLS: true };
   try {
     const link = `${process.env.SUMMIT_TOY_ORIGIN}/`;
+    if (args.includes('toyTilt')) await touchTilt(browser, link, opts);
     const a = await page(browser, link, 1280, 720, false, opts);
-    await press(a, 'host');
+    await tap(a, 'host');
+    await shot(a, 'toyRoutes');
+    await tap(a, 'startTeam.0');
     const host = await until(a, (x) => x.mode === 'live' && x.panel === 'team', 'Toy captain');
     assert.equal(host.kind, 'box-rooms');
     assert.equal(await a.locator('#inviteLink, .image, #ip, input:visible').count(), 0);
@@ -1930,7 +1959,7 @@ async function faceViews(browser, url) {
 // Test-only checkpoints are installed in a disposable browser's own storage.
 // No fixture, warp cheat or inspector is shipped to players.
 async function openTrailSave(pg, day, where, angle = 0, setup = undefined) {
-  const { p, t } = startTrek(day, 17999);
+  const { p, t } = day === -1 ? { p: game.hiker('test', 0, 0), t: game.expedition(17999) } : startTrek(day, 17999);
   t.elapsed = 300;
   const stop = typeof where === 'number' ? game.pathAt(day, where) : where;
   p.body = game.avatar(stop);
@@ -1970,7 +1999,7 @@ async function openTrailSave(pg, day, where, angle = 0, setup = undefined) {
     .first()
     .getAttribute('data-do');
   await tap(pg, code);
-  const landed = await until(pg, (v) => v.mode === 'solo' && v.trek?.day === day, 'test waypoint');
+  const landed = await until(pg, (v) => v.mode === 'solo' && (v.trek?.day ?? -1) === day, 'test waypoint');
   assert(game.distance(landed.self, stop) < 4, 'waypoint mismatch');
   return landed;
 }
@@ -2386,5 +2415,36 @@ async function openViews(browser, url) {
     t.finish = t.elapsed;
   });
   await shot(pg, 'openWhale');
+  await pg.close();
+}
+
+async function touchTilt(browser, url, opts = {}) {
+  const pg = await page(browser, url, 527, 1080, true, opts);
+  const c = await pg.context().newCDPSession(pg);
+  const drag = async (right = false, direction = 1) => {
+    const v = await state(pg);
+    for (const [type, y] of [['touchStart', 515], ['touchMove', 535], ['touchMove', 555], ['touchEnd', 0]]) {
+      await c.send('Input.dispatchTouchEvent', { type, touchPoints: y ? [right ? { x: 378 + direction * (y - 515), y: 515 } : { x: 378, y: 515 + direction * (y - 515) }] : [] });
+    }
+    const p = await state(pg);
+    console.log(right ? 'horizontal' : 'vertical', direction, v.pitch, p.pitch, 'yaw', v.yaw, p.yaw);
+    return right ? p.yaw - v.yaw : p.pitch - v.pitch;
+  };
+  await press(pg, 'solo');
+  await until(pg, (v) => v.mode === 'solo', 'walk');
+  const off = await drag();
+  assert((await drag(false, -1)) < 0);
+  const horizontal = await drag(true);
+  assert((await drag(true, -1)) < 0);
+  for (const cmd of ['menu', 'gear', 'invert', 'close']) await pg.locator(`[data-do="${cmd}"]`).first().tap();
+  const on = await drag();
+  assert(off > 0 && on < 0);
+  assert((await drag(false, -1)) > 0);
+  assert(horizontal > 0 && (await drag(true)) > 0);
+  await pg.reload();
+  await pg.waitForFunction(() => typeof window.render_game_to_text === 'function');
+  await press(pg, 'solo');
+  await until(pg, (v) => v.mode === 'solo', 'resume');
+  assert((await drag()) * on > 0);
   await pg.close();
 }

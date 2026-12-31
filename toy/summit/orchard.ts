@@ -10,9 +10,100 @@ const ivory = 0xfff6c7;
 const apricot = 0xffac26;
 const colors = [0x198873, 0xe55039];
 const bark = 0x824125;
+const enamel = ['#116752', '#bc3925'];
+const white = '#fff8dc';
+type Pen = CanvasRenderingContext2D;
 
-// A clearing by the first fork. Signs face inwards so hikers see both flavours as
-// soon as they kick off. A second view of the score faces the approach from camp.
+function oval(g: Pen, x: number, y: number, w: number, h: number, color: string, angle = 0) {
+  g.fillStyle = color;
+  g.beginPath();
+  g.ellipse(x, y, w, h, angle, 0, tau);
+  g.fill();
+}
+
+// Match the shield over the goal to the team's counter. A red-green
+// distinction alone would not be enough on a small screen.
+function shield(g: Pen, team: number, x: number, y: number, r: number) {
+  g.save();
+  g.translate(x, y);
+  g.scale(r, r);
+  g.fillStyle = team ? '#e4472c' : '#079879';
+  g.strokeStyle = white;
+  g.lineWidth = 0.11;
+  g.beginPath();
+  g.moveTo(-0.94, -0.86);
+  g.lineTo(0.94, -0.86);
+  g.quadraticCurveTo(1.07, 0.59, 0, 1);
+  g.quadraticCurveTo(-1.07, 0.59, -0.94, -0.86);
+  g.fill();
+  g.stroke();
+  for (let i = -team; i <= team; i++) oval(g, i * 0.49, -0.055, team ? 0.16 : 0.29, team ? 0.39 : 0.55, white, 0.26);
+  g.restore();
+}
+
+function lettering(g: Pen, msg: string, at: number, max: number) {
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = white;
+  g.font = '900 78px system-ui';
+  const metrics = g.measureText(msg);
+  g.fillText(msg, at, (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2 || 26, max);
+}
+
+// The woodwork belongs to the defending team. The orange passing into
+// that goal awards the other team a point. Flip to the scorer on impact.
+function goalMark(g: Pen, h: number, defender: number, hit: boolean) {
+  g.translate(0, h / 2);
+  if (hit) {
+    g.fillStyle = enamel[1 - defender];
+    g.fillRect(11, 11 - h / 2, 490, h - 22);
+  } else {
+    shield(g, defender, 71, 0, 47);
+    g.fillStyle = '#ffdb69';
+    g.fillRect(177, -7, 68, 14);
+    g.beginPath();
+    g.moveTo(240, -24);
+    g.lineTo(269, 0);
+    g.lineTo(240, 24);
+    g.fill();
+    oval(g, 172, 4, 29, 29, '#ff9814');
+    oval(g, 167, -28, 17, 8, '#a6ed70', 0.43);
+    oval(g, 162, -4, 8, 5, '#ffdf79', -0.55);
+  }
+  shield(g, 1 - defender, hit ? 177 : 328, 0, hit ? 53 : 44);
+  lettering(g, '+1', hit ? 309 : 439, hit ? 132 : 97);
+}
+
+// The reward is cooperative: fill both sides once, even if the scores
+// differ. Reverse the order on the back so the shield points to its net.
+function tallyMark(g: Pen, h: number, tally: number[], reverse: number) {
+  g.translate(256, h / 2);
+  for (const s of [-1, 1]) {
+    const team = Number(s * reverse > 0);
+    // The path behind the field is uphill. Put the numbers on the outside
+    // of the shields there, clear of the player's silhouette when descending.
+    const uphill = reverse < 0;
+    shield(g, team, s * (uphill ? 155 : 196), 0, uphill ? 27 : 35);
+    lettering(g, String(tally[team]), s * (uphill ? 213 : 129), uphill ? 48 : 69);
+    const dot = s * (uphill ? 91 : 68);
+    oval(g, dot, 0, 21, 21, white);
+    oval(g, dot, 0, 16, 16, tally[team] ? '#ffcf40' : '#21453f');
+    if (tally[team]) {
+      g.lineWidth = 6;
+      g.strokeStyle = '#224239';
+      g.beginPath();
+      g.moveTo(dot - 11, -1);
+      g.lineTo(dot - 3, 8);
+      g.lineTo(dot + 11, -8);
+      g.stroke();
+    }
+  }
+  const ready = tally.every(Boolean);
+  oval(g, 0, 0, 39, 27, ready ? '#ffd758' : white);
+  oval(g, 0, 0, 33, 21, ready ? '#ff8ca7' : '#bc9899');
+  for (const s of [-1, 1]) oval(g, s * 12, 1, 7, 12, '#562f43', 0.17 * s);
+}
+
 export function orchard(parent: T.Scene, m: T.Material, b: Batch) {
   const { x, z, height: h, length: l, width: w, goal: g } = court;
   for (let i = -4; i < 4; i++) {
@@ -29,60 +120,55 @@ export function orchard(parent: T.Scene, m: T.Material, b: Batch) {
     }
   };
   mark(x, z, 3.31);
-  const score = board(parent, x, h + 3.82, z + 12.04, 7.56, 2.16, '果茶杯', '三分糖  0     全糖  0', '#25564a');
-  const badge = (ctx: CanvasRenderingContext2D, side: number, cx: number, cy: number, r: number) => {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(r, r);
-    ctx.fillStyle = side ? '#f96043' : '#14ba8b';
-    ctx.lineWidth = 0.087;
-    ctx.strokeStyle = '#fff2be';
-    ctx.beginPath();
-    ctx.arc(0, 0, 1, 0, tau);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#fff8d9';
-    // One leaf or three drops. A second cue beyond colour.
-    const count = side ? 3 : 1;
-    for (let j = 0; j < count; j++) {
-      ctx.beginPath();
-      ctx.ellipse(
-        (j - (count - 1) / 2) * 0.49,
-        0,
-        count === 1 ? 0.31 : 0.159,
-        count === 1 ? 0.654 : 0.412,
-        0.31,
-        0,
-        tau,
-      );
-      ctx.fill();
-    }
-    ctx.restore();
-  };
-  score.emblem((ctx, height, below) => {
-    const nums = below.match(/\d+/g) || ['0', '0'];
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#fff8e2';
-    ctx.font = 'bold 87px system-ui';
-    ctx.fillText(nums[0], 175, height * 0.498, 116);
-    ctx.fillText(nums[1], 337, height * 0.498, 116);
-    ctx.fillRect(244, height * 0.47, 24, 8);
-    badge(ctx, 0, 68, height / 2, 39);
-    badge(ctx, 1, 444, height / 2, 39);
+  let tally = [0, 0];
+  let gate = -1;
+  const scores = [1, -1].map((face) => {
+    const sign = board(
+      parent,
+      x,
+      h + 4.76,
+      z + 12.21 - face * 0.17,
+      7.56,
+      2.16,
+      '果茶杯',
+      '',
+      '#21453f',
+      face > 0 ? 0 : PI,
+    );
+    sign.emblem((ctx, height) => tallyMark(ctx, height, tally, face));
+    return sign;
   });
+  const goals: ReturnType<typeof board>[][] = [];
+  const goalFace = (s: number, face: number) => {
+    const side = Number(s > 0);
+    const sign = board(
+      parent,
+      x + s * (l - face * 0.89),
+      h + 4.98,
+      z,
+      5.92,
+      1.69,
+      sugars[side],
+      '',
+      enamel[side],
+      (-s * face * PI) / 2,
+    );
+    sign.emblem((ctx, height) => goalMark(ctx, height, side, gate === side));
+    return sign;
+  };
   for (const s of [-1, 1]) {
     const dx = x + s * l;
-    const col = colors[Number(s > 0)];
-    b.pole(x + s * 3.32, h - 0.36, z + 12.21, 5.83, 0.118, 0.115, bark);
-    b.oval(x + s * 3.32, h + 5.47, z + 12.21, 0.28, 0.29, 0.28, apricot);
+    const defender = Number(s > 0);
+    const col = colors[defender];
+    b.pole(x + s * 3.32, h - 0.36, z + 12.21, 6.48, 0.118, 0.115, bark);
+    b.oval(x + s * 3.32, h + 6.12, z + 12.21, 0.28, 0.29, 0.28, apricot);
     b.pole(x + s * (l + 1.23), h - 0.55, z - w - 1.2, 4.39, 0.125, 0.129, bark);
     b.oval(x + s * (l + 1.23), h + 3.92, z - w - 1.2, 0.269, 0.285, 0.269, apricot);
     b.box(x, line, z + s * w, (l + 0.12) * 2, 0.021, 0.143, ivory);
     b.box(dx, line, z, 0.118, 0.02, w * 2, ivory);
     mark(dx, z, g + 0.17, -s);
     for (let j = -5; j <= 5; j++) {
-      b.box(x + j * 2.77, h + 0.15, z + s * (w + 1.08), 2.66, 0.311, 0.479, j % 2 ? ivory : col);
+      b.box(x + j * 2.77, h + 0.15, z + s * (w + 1.08), 2.66, 0.311, 0.479, j % 2 ? colors[Number(j > 0)] : ivory);
     }
     for (const side of [-1, 1]) {
       const end = z + side * g;
@@ -106,33 +192,31 @@ export function orchard(parent: T.Scene, m: T.Material, b: Batch) {
     b.box(dx, h + 4.56, z, 0.474, 0.41, 2 * g + 0.17, col);
     b.box(dx, h + 4.93, z, 1.64, 0.36, 3.88, col);
     cup(b, dx, h + 5.02, z, 3.471, true);
-    board(
-      parent,
-      dx - s * 0.88,
-      h + 4.826,
-      z,
-      4.52,
-      1.47,
-      sugars[Number(s > 0)],
-      '',
-      s < 0 ? '#127762' : '#bd3926',
-      (-s * PI) / 2,
-    ).emblem((ctx, height) => badge(ctx, Number(s > 0), 256, height / 2, height * 0.364));
+    goals.push([goalFace(s, 1), goalFace(s, -1)]);
+    // Leave the view through the near sideline clear of bunting.
+    pennants(b, [dx, h + 4.46, z - g], [dx + s * 1.23, h + 3.73, z - w - 1.2], 6, 0.7);
+    pennants(b, [dx, h + 4.46, z + g], [x + s * 3.32, h + 6.12, z + 12.21], 10, 1.22);
   }
-  pennants(b, [x - l - 1.23, h + 3.73, z - w - 1.2], [x + l + 1.23, h + 3.73, z - w - 1.2], 21, 0.735);
-  pennants(b, [x - l, h + 4.46, z + g], [x - 3.32, h + 5.23, z + 12.21], 10, 1.22);
-  pennants(b, [x + 3.32, h + 5.23, z + 12.21], [x + l, h + 4.46, z + g], 10, 1.22);
   b.pole(x, h + 0.012, z + 11.61, 0.167, 0.915, 1.07, 0xe4742d, 15);
   b.pole(x, h + 0.166, z + 11.61, 0.037, 0.993, 0.91, 0xffdb59, 15);
-  let result = '';
+  let result = -1;
   return (t: Trip) => {
-    const tally = t.fruit.tally.join();
-    if (tally === result) {
-      return;
-    }
-    result = tally;
     const [left, right] = t.fruit.tally;
-    score.draw('果茶杯', `三分糖  ${left}       全糖  ${right}`);
+    const next = busy(t.fruit, t.elapsed) ? t.fruit.gate : -1;
+    if (gate !== next || result < 0) {
+      gate = next;
+      goals.forEach((faces, i) => {
+        const msg = gate === i ? `${sugars[1 - i]} +1` : `${sugars[i]} 守门`;
+        for (const face of faces) face.draw(msg, gate === i ? '' : `进球 · ${sugars[1 - i]} +1`);
+      });
+    }
+    if (result !== left + right || tally[0] !== left) {
+      result = left + right;
+      tally = [left, right];
+      const title = left && right ? '鲜橙茶开喝！' : '两队各进一球';
+      scores[0].draw(title, `三分糖  ${left}       全糖  ${right}`);
+      scores[1].draw(title, `全糖  ${right}       三分糖  ${left}`);
+    }
   };
 }
 export function giantOrange(parent: T.Scene, material: T.Material) {

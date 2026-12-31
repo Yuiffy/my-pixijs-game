@@ -2,6 +2,41 @@ const assert = require('node:assert/strict');
 const { game: g } = require('./test.cjs');
 const { play, start } = require('./traverse.cjs');
 
+// Version 1 saves have no chart field. These are real coordinates on
+// that island, so this regression does not depend on a second checkout.
+function testMigration() {
+  const { t, p } = start(7);
+  t.trek.marks = 13;
+  t.trek.found = 0x16f;
+  t.trek.docked = true;
+  t.elapsed = 91;
+  p.hand = g.held('snout', 12, 4);
+  const shell = g.pt(541, -47554);
+  g.dropAt(t, g.held('stone', 0, 17), shell, shell, 3, 10);
+  const v = g.checkpoint(t, p);
+  delete v.chart;
+  for (const [i, x, z] of [[24, 0, -47450], [0, -220, -47190], [1, 555, -47550], [23, 0, -43510], [-1, -72.991818, -47303.55718]]) {
+    Object.assign(v.guide, { x, z });
+    const c = g.parseCheckpoint(JSON.stringify(v));
+    assert.equal(c.chart, g.chartVersion);
+    assert.equal(c.t.trek.marks, 13);
+    assert.equal(c.t.trek.found, 0x16f);
+    assert(c.t.trek.docked);
+    assert(g.distance(c.t.drops[0], g.mechanics[7][1][0]) < 0.01);
+    assert(g.free(c.guide.x, c.guide.z));
+    if (i < 0) {
+      assert(g.trailGap(c.guide.x, c.guide.z) < 0.1);
+      assert(g.distance(c.guide, g.start) > 32 && g.distance(c.guide, g.sites[0]) > 32);
+    } else assert(g.distance(c.guide, g.nodes[i]) < 0.01);
+    const r = g.hiker('a', 1, 0, 'a');
+    g.restoreBody(c.t, r, c.guide);
+    assert.equal(r.hand.n, 12);
+    assert.deepEqual(g.parseCheckpoint(JSON.stringify(c)), c);
+    assert.equal(g.parseCheckpoint(JSON.stringify({ ...c, chart: g.chartVersion + 1 })), undefined);
+  }
+  console.log('Island migration retains stops, path progress, pressure plates, hand, marks and deposits.');
+}
+testMigration();
 const { t, p } = start(7);
 assert.deepEqual(g.expedition(t.seed, 'open').trek, t.trek);
 assert.equal(g.distance(p.body, g.start), 0);
@@ -9,7 +44,7 @@ assert.equal(g.jumpTo(t, p, 6, p).kind, 'fail');
 const lengths = [];
 function walk(path, id) {
   const b = g.avatar(path[0]);
-    const guide = new g.Guide();
+  const guide = new g.Guide();
   for (const target of path.slice(1)) {
     let n = 0;
     const max = 500 + Math.ceil(g.distance(b, target) / (5 * g.step));
@@ -30,7 +65,7 @@ for (const [i, path] of g.paths.entries()) {
   walk([...path].reverse(), i);
 }
 console.log('Both ways', lengths.length, 'paths', Math.round(lengths.reduce((a, b) => a + b)), 'm');
-walk([g.start, g.xy(130, -1200), g.xy(300, -1050)], 'off road');
+walk([g.start, g.xy(55, -629), g.xy(126, -567)], 'off road');
 for (const [i, q] of g.stopPoints.entries()) {
   assert(g.free(q.x, q.z));
   p.body = g.avatar(q);

@@ -2,6 +2,8 @@ import type { Point } from './island';
 
 // The wide island lives in a separate coordinate band from the old saves.
 export const OPEN = 7;
+// Only the open island needs a shared coordinate revision.
+export const chartVersion = 2;
 export const baseZ = -46000;
 export const wide = (z: number) => z < -40000;
 export const xy = (x: number, y: number): Point => ({ x, z: y + baseZ });
@@ -27,50 +29,47 @@ export const places = [
   '守夜峰',
 ];
 export const hearths = ['贝壳湾', '树梢营地', '萤火洲', '落日台', '月石池', '望鲸峰'];
-export const start = xy(0, -1450);
+export const start = xy(0, -660);
+// The first overlook frames two playable shores. The three coastal loops
+// meet again at the wetlands and up on the lower saddle. Node indices are
+// part of the save format, even when the coastline changes.
 export const sites = [
-  [-220, -1190],
-  [555, -1550],
-  [-1040, -1610],
-  [-1270, -740],
-  [-680, -190],
-  [-1480, 410],
-  [910, -940],
-  [1350, -210],
-  [330, -390],
-  [-780, 770],
-  [-1350, 1420],
-  [-440, 1810],
-  [735, 340],
-  [1400, 900],
-  [735, 1440],
-  [80, 870],
-  [250, 1990],
-  [1160, 2140],
+  [-17, -580],
+  [84, -540],
+  [-400, -770],
+  [-520, -324],
+  [-231, -94],
+  [-600, 148],
+  [379, -411],
+  [576, -54],
+  [133, -197],
+  [-360, 332],
+  [-540, 625],
+  [-200, 768],
+  [294, 141],
+  [581, 394],
+  [334, 613],
+  [14, 407],
+  [112, 860],
+  [490, 910],
 ].map(([x, y]) => xy(x, y));
 export const fires = [
-  [-515, -1730],
-  [-1150, -110],
-  [940, -335],
-  [-940, 1280],
-  [1060, 1020],
-  [0, 2490],
+  [-122, -742],
+  [-486, -49],
+  [406, -150],
+  [-361, 555],
+  [455, 489],
+  [0, 1101],
 ].map(([x, y]) => xy(x, y));
 export const nodes = [...sites, ...fires, start];
 export const peak = fires[5];
-export const landmarks = [0, 3, 6, 10, 13, 17, 23].map((n, i) => ({
-  x: nodes[n].x,
-  z: nodes[n].z + 65,
-  arch: i === 6 ? 51 : i === 0 || i === 3 ? 33 : 0,
-  type: [0, 2, 3, 4, 5, 6, 0][i],
-}));
 
 // Outer coastal route, inland passes, the central junction and two traverses.
 // A bend in metres controls which side of a ridge each path wraps around.
-const links = [
-  [24, 0, 48],
-  [24, 1, -94],
-  [24, 18, 64],
+export const links = [
+  [24, 0, 22],
+  [24, 1, -35],
+  [24, 18, 47],
   [18, 2, -73],
   [18, 0, 71],
   [2, 3, 112],
@@ -123,10 +122,12 @@ export const paths = links.map(([a, b, bend]) => {
   const dx = q.x - p.x;
   const dz = q.z - p.z;
   const d = hypot(dx, dz);
-  const n = Math.ceil(d / 23);
+  const n = Math.ceil(d / 12);
   return Array.from({ length: n + 1 }, (_, j) => {
     const f = j / n;
-    const side = sin(Math.PI * f) * (bend + 19 * sin(f * 14 + a) + 7 * sin(f * 29 + b));
+    const arch = sin(Math.PI * f);
+    const wobble = (7 * sin(f * 14 + a) + 3 * sin(f * 29 + b)) * min(1, d / 260);
+    const side = arch * (bend * min(0.42, d / 850) + wobble * arch);
     return { x: p.x + dx * f + (dz * side) / d, z: p.z + dz * f - (dx * side) / d };
   });
 });
@@ -169,53 +170,96 @@ export function closestSite(x: number, z: number) {
   }
   return n;
 }
+// Positive on land. The coves on each side give a different outline when
+// viewed from above, and the river mouths stop short of the hiking loops.
 export function coast(x: number, z: number) {
   const y = z - baseZ;
+  const edge = Math.abs(x);
+  const east = 786 - x - max(0, (y - 960) * 0.67) + 52 * sin(y * 0.011) - 27 * cos(y * 0.033);
+  const west = 795 + x - max(0, (y - 750) * 0.55) + 58 * cos(y * 0.012) + 33 * sin(y * 0.023);
+  const north = 1345 - y - edge * 0.42 + 46 * sin(x * 0.019) + 25 * cos(x * 0.033);
+  const south = y + 914 - max(x * 0.52, -x * 0.026) + 52 * sin(x * 0.017) - 31 * cos(x * 0.032);
   return min(
-    1855 - Math.abs(x) + 56 * sin(y * 0.009) + 28 * cos(y * 0.027),
-    y + 2100 + 81 * sin(x * 0.005),
-    2910 - y + 112 * sin(x * 0.004),
+    east,
+    west,
+    north,
+    south,
+    // A narrow inlet beside the sheltered starting beach.
+    Math.hypot(x * 1.44 - 31, (y + 858) * 0.75) - 71 + sin(x * 0.082) * 5,
+    Math.hypot(x - 698, (y - 162) * 1.28) - 135 + sin(y * 0.07) * 9,
+    Math.hypot(x + 746, (y - 361) * 1.15) - 102 + sin(y * 0.057) * 13,
   );
 }
 
 export const zone = (x: number, z: number) => {
-  const y = z - baseZ + 74 * sin(x * 0.006) + 45 * cos(x * 0.012);
-  if (y > 1675 + max(0, -x * 0.76)) return 5;
-  if (y < -1080 + max(-410, min(205, -x * 0.41))) return 0;
-  if (y < 270 - x * 0.14) return x < 90 + 130 * sin(y * 0.006) ? 1 : 2;
-  if (x < -145 + 145 * sin(y * 0.007)) return 3;
-  return x > 375 + 160 * sin(y * 0.006) || y < 630 ? 4 : 5;
+  const y = z - baseZ + 29 * sin(x * 0.014) + 18 * cos(x * 0.027);
+  if (y > 713 + max(0, -x * 0.76)) return 5;
+  if (y < -457 + max(-175, min(94, -x * 0.41))) return 0;
+  if (y < 111 - x * 0.14) return x < 36 + 51 * sin(y * 0.014) ? 1 : 2;
+  if (x < -60 + 58 * sin(y * 0.017)) return 3;
+  return x > 157 + 68 * sin(y * 0.014) || y < 265 ? 4 : 5;
 };
 const ramp = (v: number) => {
   const f = min(1, max(0, v));
   return f * f * (3 - 2 * f);
 };
 function ridge(x: number, y: number) {
-  const h =
-    32 +
-    21 * sin(x * 0.007 + y * 0.004) +
-    16 * cos(y * 0.012 - x * 0.002) +
-    7 * sin(x * 0.024) * cos(y * 0.021) +
-    2.6 * sin(x * 0.051 + y * 0.035);
-  const marsh = ramp((x - 60) / 640) * ramp((270 - y) / 470);
-  const snow = ramp((y - 580) / 2050);
-  const crown = 155 * Math.exp(-((x / 500) ** 2 + ((y - 2480) / 510) ** 2));
-  return (h + 28 + 39 * sin(0.003 * x) * cos(y * 0.004)) * (1 - 0.94 * marsh) + snow * 170 + crown;
+  const swell =
+    19 +
+    10 * sin(x * 0.016 + y * 0.008) +
+    8 * cos(y * 0.022 - x * 0.006) +
+    4 * sin(x * 0.035) * cos(y * 0.039) +
+    1.2 * sin(x * 0.084 + y * 0.051);
+  // An airy first drop towards the shore, with flanks that rise into
+  // vantage points when circling back. No invisible walls on the flats.
+  const bowl = ramp((238 - Math.abs(x - 10)) / 130) * ramp((-y - 369) / 109);
+  const beach = 4.6 + 12.7 * ramp((-y - 600 - x * 0.13) / 58) + 1.35 * sin(x * 0.032) + 0.63 * cos(y * 0.041);
+  const marsh = ramp((x - 60) / 262) * ramp((225 - y) / 276);
+  const woods = ramp((y + 563) / 258) * ramp((275 - x) / 532);
+  const heights = ramp((y - 25) / 570) * ramp((181 - x) / 592);
+  const snow = ramp((y - 235) / 866);
+  const crown = 82 * Math.exp(-((x / 266) ** 2 + ((y - 1101) / 245) ** 2));
+  const mesa = 29 * Math.exp(-(((x + 396) / 152) ** 2 + ((y - 361) / 197) ** 2));
+  return (
+    ((swell + woods * 14 + heights * 24) * (1 - bowl) + beach * bowl) * (1 - 0.88 * marsh) + snow * 86 + crown + mesa
+  );
 }
+
+// Flatten only the usable part of each clearing. Cache the height and
+// spatial index since terrain and the movement solver sample this constantly.
+const glades = new Map<number, { x: number; z: number; h: number; inner: number; slope: number }[]>();
+[...nodes, ...boat].forEach(({ x, z }, i) => {
+  const inner = i > 24 ? 10 : i === 24 ? 6 : i < 2 ? 29 : i >= 18 ? 16 : 37;
+  const slope = i >= 24 ? 18 : i < 2 ? 23 : 46;
+  const radius = inner + slope;
+  const patch = { x, z, h: ridge(x, z - baseZ), inner, slope };
+  for (let a = floor((x - radius) / 64); a <= floor((x + radius) / 64); a++) for (let b = floor((z - radius) / 64); b <= floor((z + radius) / 64); b++) {
+      const key = a * 2048 + b;
+      if (!glades.has(key)) glades.set(key, []);
+      glades.get(key)!.push(patch);
+    }
+});
 export function islandHeight(x: number, z: number) {
   const y = z - baseZ;
+  const edge = coast(x, z);
+  if (edge < -15) return -8;
   let h = ridge(x, y);
   let wet = 1;
-  for (const p of nodes) {
-    if (Math.abs(p.z - z) > 102 || Math.abs(p.x - x) > 102) continue;
-    const f = ramp((hypot(x - p.x, z - p.z) - 37) / 65);
-    wet = min(wet, f);
-    h = h * f + ridge(p.x, p.z - baseZ) * (1 - f);
+  const list = glades.get(floor(x / 64) * 2048 + floor(z / 64));
+  if (list) for (const p of list) {
+      const d2 = (x - p.x) ** 2 + (z - p.z) ** 2;
+      if (d2 > (p.slope + p.inner) ** 2) continue;
+      const f = ramp((Math.sqrt(d2) - p.inner) / p.slope);
+      wet = min(wet, f);
+      h = h * f + p.h * (1 - f);
+    }
+  const shore = ramp((edge - 4) / (y < -350 ? 79 : 116));
+  let water = 0;
+  if (x > 176 && y < 120 && y > -527 && wet) {
+    const pools = ramp((x - 176) / 145) * ramp((120 - y) / 184) * ramp((y + 527) / 127);
+    water = pools * wet * ramp((cos(x * 0.045) + sin(y * 0.033) + 0.4) / 1.13) * ramp((trailGap(x, z) - 5) / 7);
   }
-  const shore = ramp((coast(x, z) - 10) / 285);
-  const pools = ramp((x - 400) / 370) * ramp((-y + 140) / 360) * ramp((y + 1220) / 360);
-  const water = pools * wet * ramp((cos(x * 0.021) + sin(y * 0.014) + 0.48) / 1.16) * ramp((trailGap(x, z) - 5) / 7);
-  return max(1.15, h) * (1 - water) * shore - 0.23 * water - 8 * (1 - ramp(coast(x, z) / 45));
+  return max(1.15, h) * (1 - water) * shore - 0.23 * water - 8 * (1 - ramp((edge + 15) / 31));
 }
 export const stopPoints = [
   start,

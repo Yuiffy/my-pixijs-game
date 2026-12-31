@@ -55,6 +55,8 @@ export class Display {
       height: this.h,
       triangles: this.gl.info.render.triangles,
       calls: this.gl.info.render.calls,
+      geometries: this.gl.info.memory.geometries,
+      textures: this.gl.info.memory.textures,
     };
   }
   prepare() {

@@ -8,7 +8,7 @@ import { Display, safeArea } from './screen';
 import { toast, Journal, pickupAt } from './hud';
 import { inktips, feathers, palette, clean, calls, callSigns, Notice, step, idle, Hiker, count, prices } from './walk';
 import { distance, region, clamp, ground, shelters } from './island';
-import { serving, preferences } from './things';
+import { serving, preferences, throwPower } from './things';
 import { byId, icon, put } from './icons';
 
 function start() {
@@ -127,6 +127,7 @@ function start() {
     if (audible) {
       audio.react(n);
     }
+    if (n.kind === 'find') remember();
     journal.message(n);
   }
   function remember(leaving = false) {
@@ -248,7 +249,10 @@ function start() {
     }
     const kind = h.item;
     if (serving.includes(kind)) {
-      s.act('eat');
+      // Beside an unsatisfied table both buttons have the same effect.
+      const target = s.nearby();
+      if (target && s.acceptsHand(target)) s.act('use', target.index, target.kind);
+      else s.act('eat');
       return;
     }
     if (kind === 'flare') {
@@ -269,11 +273,11 @@ function start() {
     if (kind === 'stone') s.act('discard', lens.yaw);
     if (kind === 'egg' || kind === 'ember') {
       const o = s.nearby();
-      if (o?.kind === 'wild' && !o.offered) s.act('use', o.index, o.kind);
+      if (o?.kind === 'wild' && s.acceptsHand(o)) s.act('use', o.index, o.kind);
       else if (kind === 'egg') s.act('discard', lens.yaw);
     }
     if (kind === 'pearl' || kind === 'cone') {
-      s.act('discard', lens.yaw, '', 0.625);
+      s.act('discard', lens.yaw, '', throwPower(hands.takeCharge()));
     }
     if (kind === 'snout') {
       s.act('oink', 0, '', lens.yaw);
@@ -419,6 +423,12 @@ function start() {
         }
         break;
       }
+      case 'seal':
+        panels.inspectStamp(i);
+        break;
+      case 'chart':
+        panels.pointTo(i);
+        break;
       case 'checkpoint':
         s.save();
         break;
@@ -690,6 +700,7 @@ function start() {
           return;
         }
         const o = s.nearby();
+        if (o && s.gatedLight(o) && !profile.tips) break;
         if (s.me.hand && pickupAt(o)) {
           journal.handsFull();
           break;
@@ -974,6 +985,7 @@ function start() {
               previous: t.trek.previous,
               marks: t.trek.marks,
               docked: t.trek.docked,
+              relays: t.trek.orchard,
               found: t.trek.found,
               tasks: t.trek.tasks.map((q) => [q.bits, ...q.state]),
             },
@@ -990,6 +1002,8 @@ function start() {
             self: who(me),
             peers: s.players.filter((q) => q !== me).map(who),
             nearby: s.nearby(),
+            cue: byId('clue').hidden ? undefined : byId('clue').dataset.cue,
+            imprint: !byId('imprint').hidden,
             use: text('use'),
             heldButton: me.hand ? text('tool') : undefined,
             passTo: me.hand ? byId('give').dataset.to : undefined,

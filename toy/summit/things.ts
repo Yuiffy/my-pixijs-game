@@ -21,6 +21,7 @@ import {
   summit,
   dinner,
   plates,
+  pearlGoal,
 } from './island';
 import { inRange } from './range';
 import type { Hiker, Trip, Notice } from './walk';
@@ -125,6 +126,24 @@ export function fitTower(t: Trip, seats: number) {
   t.need = t.drafted ? Math.min(t.need, goal) : goal;
 }
 export const dishClock = 22;
+export const chimeClock = 10;
+export const soloChimeClock = 22;
+// A lone bird walks 69 m between the three ropes. Allow turns and taps.
+// Once any bell sounds, arrivals and departures cannot change the tempo.
+export function chimeLimit(t: Trip, players: number) {
+  const limit = t.chimeSeconds === soloChimeClock ? soloChimeClock : chimeClock;
+  if (t.chimes.some((at) => t.elapsed - at < limit)) return limit;
+  return players > 1 ? chimeClock : soloChimeClock;
+}
+export const potClock = 1.65;
+export const heatLeft = (t: Trip, h: Held) => dishClock - (t.elapsed - h.made);
+export const inServingRange = (t: Trip, p: Hiker) => !!p.hand &&
+  p.hand.item === 'chicken' &&
+  heatLeft(t, p.hand) >= 0 &&
+  !p.body.ride &&
+  distance(dinner, p.body) < 3.38 &&
+  p.body.y - ground(p.body.x, p.body.z) <= 3;
+export const inCup = (p: Point, goal: Point, power: number) => power > 0 && distance(goal, pearlGoal) < 2.28 && distance(p, pearlGoal) < 14;
 export const flavors = ['奶茶', '鲜橙果茶', '椰奶'];
 export const drinks: Item[] = ['tea', 'juice', 'milk'];
 export const transit = 3.6;
@@ -243,7 +262,7 @@ export function nearestProp(t: Trip, actor: Hiker, pressing = false): Prop | und
     if (o.kind === 'socket' && hand !== 'snout') {
       continue;
     }
-    if (o.kind === 'deliver' && hand !== 'chicken') {
+    if (o.kind === 'deliver' && !inServingRange(t, actor)) {
       continue;
     }
     const r = distance(b, o);
@@ -353,7 +372,7 @@ export function pollPot(t: Trip, players: Hiker[]): Notice | undefined {
     if (t.soupSince < 0) {
       t.soupSince = t.elapsed;
     }
-    if (t.elapsed - t.soupSince > 1.65 && release(t, 2)) {
+    if (t.elapsed - t.soupSince > potClock && release(t, 2)) {
       return { kind: 'prize', text: '锅盖飞了！', i: 2 };
     }
   } else {
@@ -498,7 +517,7 @@ export function interact(t: Trip, p: Hiker, o: Prop) {
       if (p.hand?.item !== 'chicken') {
         return fail('等一份油焖鸡');
       }
-      if (t.elapsed - p.hand.made > dishClock) {
+      if (heatLeft(t, p.hand) < 0) {
         return fail('油焖鸡凉了，先自己吃吧');
       }
       markTaste(t, p, 3);
@@ -515,6 +534,10 @@ export function interact(t: Trip, p: Hiker, o: Prop) {
   }
 }
 
+export function canShareTarts(p: Hiker, q: Hiker) {
+  return q.id !== p.id && q.here && !q.body.ride &&
+    distance(q.body, p.body) < 4.9 && Math.abs(q.body.y - p.body.y) < 4;
+}
 export function eat(t: Trip, p: Hiker, others: Hiker[]) {
   const h = p.hand;
   if (!h) {
@@ -531,15 +554,9 @@ export function eat(t: Trip, p: Hiker, others: Hiker[]) {
   if (i === 2) {
     const seat = plates.findIndex((q, j) => distance(q, p.body) < 2.41 && !hasBit(t.plates, j));
     const friends = others
-      .filter(
-        (q) => q.id !== p.id &&
-          q.here &&
-          !q.body.ride &&
-          distance(q.body, p.body) < 4.9 &&
-          Math.abs(q.body.y - p.body.y) < 4,
-      )
+      .filter((q) => canShareTarts(p, q))
       .sort((a, b) => a.biting - b.biting);
-    if (seat >= 0 && !friends.length) {
+    if (seat >= 0) {
       return servePair(t, p, seat);
     }
     // Pass round two apiece, including the server. No other person's held
@@ -574,7 +591,7 @@ export function eat(t: Trip, p: Hiker, others: Hiker[]) {
   }
   return notice(p, 'eat', i === 4 ? '椰子鸡这边多一票，先喝汤！' : '椰奶是椰奶，鸡是鸡！', i);
 }
-export function recipient(p: Hiker, players: Hiker[], angle: number, id = '') {
+export function recipient(p: Hiker, players: Hiker[], angle: number, id = '', inView?: (q: Hiker) => boolean) {
   const { body } = p;
   let best: Hiker | undefined;
   let priority = -Infinity;
@@ -587,6 +604,7 @@ export function recipient(p: Hiker, players: Hiker[], angle: number, id = '') {
       continue;
     }
     const dot = ((q.body.x - body.x) * Math.sin(angle) + (q.body.z - body.z) * Math.cos(angle)) / Math.max(0.01, d);
+    if (inView && (!inView(q) || (dot < -0.82 && d > 1.75))) continue;
     const score = dot - d * 0.087;
     if (score > priority) {
       best = q;
@@ -609,6 +627,12 @@ export function handOver(p: Hiker, players: Hiker[], angle: number, id = '') {
   return notice(p, 'pass', `把${itemNames[hand.item]}递给了 ${target.name}`);
 }
 
+// Instant throws, the charge bar, aim preview and the server must agree.
+export const throwPower = (charge: number) => (charge < 0 ? 0.625 : clamp(charge));
+export const aimPoint = (p: Point, yaw: number, power: number) => {
+  const range = 4 + clamp(power) * 8;
+  return pt(p.x + Math.sin(yaw) * range, p.z + Math.cos(yaw) * range);
+};
 export function landing(p: Hiker, angle: number, power: number) {
   const b = p.body;
   const len = power > 0 ? 4 + clamp(power) * 8 : 0.82;

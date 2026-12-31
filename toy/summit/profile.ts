@@ -6,7 +6,7 @@ const key = SUMMIT_BOX ? 'summit.toy.journal.1' : 'summit.journal.1';
 export const isTouch = () => window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 export const cheap = () => (navigator.hardwareConcurrency || 6) <= 4 || isTouch();
 const toBits = (x: number) => (Number.isInteger(x) ? clamp(x, 0, 65535) : 0);
-function merge(a: number, b: number) {
+export function merge(a: number, b: number) {
   let bits = a;
   for (let i = 0; i < 16; i++) {
     if (has(b, i) && !has(a, i)) {

@@ -1,10 +1,12 @@
+import { Signals, actionPicture } from './signals';
+import { art } from './motifs';
 import { byId, esc, icon, put } from './icons';
 import { wild, jobIcons, namesOfSites, isSolved } from './routebook';
 import { kinds } from './range';
 import { Session } from './session';
 import { Profile } from './profile';
 import { Lens, voyage } from './world';
-import { Hiker, Notice, fmtTime, rides, has, walkerHat } from './walk';
+import { Hiker, Notice, fmtTime, rides, walkerHat } from './walk';
 import {
   drinks,
   recipient,
@@ -14,8 +16,8 @@ import {
   serving,
   namesOfSnacks,
   labelOf,
-  dishClock,
   signalOnly,
+  heatLeft,
   full,
 } from './things';
 import { clamp, distance, region } from './island';
@@ -94,6 +96,7 @@ export function toast(text: string, error = false, time = 2650, ambient = false)
   el.dataset.end = String(performance.now() + time);
 }
 export class Journal {
+  private marks = new Signals();
   private badges = new Map<string, HTMLElement>();
   private bubbles = new Map<string, { text: string; end: number }>();
   private chat: { id: string; name: string; text: string; end: number }[] = [];
@@ -118,6 +121,7 @@ export class Journal {
     this.lens = lens;
   }
   reset() {
+    this.marks.reset(this.s.t);
     this.badges.clear();
     this.bubbles.clear();
     this.chat = [];
@@ -156,6 +160,7 @@ export class Journal {
   message(n: Notice) {
     const { s } = this;
     const self = n.who === s.me.id;
+    this.marks.message(n, s, this.p);
     const q = s.players.find((p) => p.id === n.who);
     const d = q ? distance(s.me.body, q.body) : 0;
     if (n.kind === 'say' && q) {
@@ -196,13 +201,9 @@ export class Journal {
       byId('toast').hidden = true;
       this.storyTime = 0;
       if (d < 56 && !this.p.less) {
-        if (s.t.trek?.day === 7) {
-          if (this.p.tips) toast(n.text);
-          return;
-        }
         this.lens.cinematic = s.t.elapsed;
-        this.finale();
-      } else if (this.p.tips) toast('望鲸灯塔亮了！');
+        if (s.t.trek?.day !== 7) this.finale();
+      } else if (this.p.tips) toast(n.text);
       return;
     }
     if (n.kind === 'fail') {
@@ -266,9 +267,7 @@ export class Journal {
       return;
     }
     if (n.kind === 'find') {
-      if (self) {
-        toast(`盖下了「${n.text}」`);
-      }
+      if (self && this.p.tips) toast(`盖下了「${n.text}」`);
       return;
     }
     if (self && ['zip', 'rocket', 'whale'].includes(n.kind)) {
@@ -291,7 +290,35 @@ export class Journal {
     this.scoreTime = this.s.t.elapsed + 10.7;
     document.body.classList.add('film');
   }
-  private labels(view: Projection) {
+  // Pick the same visible bird for the arrow and the actual X/touch handoff.
+  // In third person an adjacent bird can be visible even beside the camera.
+  private passing(view: Projection) {
+    const { s, lens } = this;
+    const marker = byId('receiver');
+    marker.hidden = true;
+    const btn = byId('give');
+    btn.hidden = true;
+    btn.dataset.to = '';
+    const { me } = s;
+    if (!s.remote || !me.hand || me.body.ride || lens.portrait || lens.cinematic >= 0 || lens.scope) return;
+    const buddy = recipient(me, s.players, lens.yaw, '', (q) => {
+      const at = view.project(q.body, q.body.y + 1.36);
+      return !!at && at.x > 0.02 && at.x < 0.98 && at.y > 0.07 && at.y < 0.96;
+    });
+    if (!buddy) return;
+    const b = buddy.body;
+    const at = view.project(b, b.y + 2.36) ?? view.project(b, b.y + 1.36);
+    if (!at) return;
+    const x = Math.round(clamp(at.x * window.innerWidth, 22, window.innerWidth - 22));
+    const y = Math.round(clamp(at.y * window.innerHeight - 4, 65, window.innerHeight - 80));
+    marker.hidden = false;
+    put(marker, icon('swap'));
+    marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
+    btn.hidden = false;
+    btn.dataset.to = buddy.id;
+    return buddy;
+  }
+  private labels(view: Projection, buddy?: Hiker) {
     const { s, p, badges, bubbles } = this;
     const time = s.t.elapsed;
     for (const [key, blip] of bubbles) {
@@ -343,7 +370,7 @@ export class Journal {
         const d = distance(s.me.body, q.body);
         const speech = bubbles.get(q.id);
         const lead = q.id === s.host;
-        return { q, d, lead, speech, priority: d - (lead ? 70 : 0) - (speech ? 160 : 0) };
+        return { q, d, lead, speech, priority: d - (q === buddy ? 200 : 0) - (lead ? 70 : 0) - (speech ? 160 : 0) };
       })
       .sort((a, b) => a.priority - b.priority);
     for (const { q, d, lead, speech } of order) {
@@ -390,7 +417,7 @@ export class Journal {
       const x = Math.round(clamp(desired, width / 2 + 4, w - width / 2 - 4));
       const left = x - width / 2 - 3;
       const right = x + width / 2 + 3;
-      const anchor = Math.round(at.y * h + (pile ? height * 0.5 : 0));
+      const anchor = Math.round(at.y * h + (pile ? height * 0.5 : 0) - (q === buddy ? 43 : 0));
       let y = anchor;
       for (let i = 0; i < 3; i++) {
         const bottom = y;
@@ -487,11 +514,12 @@ export class Journal {
       badge.setAttribute('aria-label', `队伍分工 · ${title}`);
       badge.title = title;
       badge.classList.toggle('ready', done);
-      put(badge, icon(done ? 'check' : j === w.tasks.length ? 'snout' : jobIcons[kind]));
+      put(badge, art(done ? 'check' : j === w.tasks.length ? 'snout' : jobIcons[kind]));
     }
     put(head, content);
-    head.setAttribute('aria-label', s.remote ? '队伍与邀请' : '沿途路标');
-    head.title = s.remote ? '队伍与邀请  Tab' : '沿途路标  Tab';
+    const destination = s.remote ? '队伍与邀请' : w?.day === 7 ? '原野地图' : '沿途路标';
+    head.setAttribute('aria-label', destination);
+    head.title = `${destination}  Tab`;
     const follow = byId('follow');
     follow.hidden = s.leader || !s.remote;
     if (!follow.hidden) {
@@ -514,7 +542,6 @@ export class Journal {
       );
     }
     const b = s.me.body;
-    const h = s.me.hand;
     const left = [];
     if (s.status === 'offline') {
       left.push('<span class="hot">断线重连中…</span>');
@@ -522,13 +549,10 @@ export class Journal {
     if (s.following && this.p.tips) {
       left.push(`<span>${icon('walk')}跟队中</span>`);
     }
-    if (this.p.tips && b.rush > now) {
-      left.push(`<span>${icon('tea')}二段跳 ${Math.ceil(b.rush - now)}s</span>`);
-    }
-    if (h?.item === 'chicken' && !has(t.drafted, 3)) {
-      const time = Math.ceil(h.made + dishClock - now);
+    if (b.rush > now) {
+      const seconds = Math.ceil(b.rush - now);
       left.push(
-        `<span class="hot">${icon('clock')}${time > 0 ? `${this.p.tips ? '保温 ' : ''}${time}s` : this.p.tips ? '凉了' : '0'}</span>`,
+        `<span class="gust" aria-label="二段跳还剩 ${seconds} 秒">${art('wing')}${this.p.tips ? '二段跳 ' : ''}${seconds}s</span>`,
       );
     }
     if (this.p.tips && b.ride) {
@@ -540,26 +564,27 @@ export class Journal {
     byId('reticle').hidden = !this.lens.eye;
   }
 
-  private action(power: number) {
+  private action(power: number, project: Projection, buddy?: Hiker) {
     const { s } = this;
     const { me } = s;
     const { hand } = me;
     const what = s.nearby();
     const use = byId('use');
+    this.marks.draw(s, this.p, this.lens, project, what, power);
     const offered = pickupAt(what);
     const blocked = !!hand && !!offered;
-    use.hidden = !what || (!!hand && hand.item === offered && offered !== 'egg');
+    use.hidden = !what || s.gatedLight(what) || (!!hand && hand.item === offered && offered !== 'egg');
     use.classList.toggle('occupied', blocked);
     if (what && !use.hidden) {
       use.setAttribute('aria-label', blocked ? '手里只能拿一件' : what.label);
+      const visual = actionPicture(what, s.t, preferences[what.kind] || 'use', !!hand);
       put(
         use,
         !this.p.tips
-          ? (blocked ? icon('cross') : cap('E')) +
-              icon(what.kind === 'wild' ? what.icon : preferences[what.kind] || 'use')
+          ? (blocked ? icon('cross') : cap('E')) + visual
           : blocked
             ? `${icon(signs[offered])}${itemNames[offered]} · 先腾手`
-            : cap('E') + icon(what.kind === 'wild' ? what.icon : preferences[what.kind] || 'use') + esc(what.label),
+            : cap('E') + visual + esc(what.label),
       );
     }
     const carrying = byId('carrying');
@@ -573,16 +598,47 @@ export class Journal {
       const action = item === 'lens' && this.lens.scope ? '收起' : actionNames[item];
       const badge = item === 'radio' ? (SUMMIT_BOX ? '短句' : '打字') : action;
       const chief = !s.leader && (item === 'horn' || item === 'flare');
-      const label = chief ? '领队专用' : badge;
-      byId('tool').setAttribute('aria-label', `${name} ${label}`);
-      put(
-        byId('tool'),
-        cap('R') + icon(signs[item]) + (this.p.tips ? `<span>${name}<small>${label}</small></span>` : ''),
-      );
-      const buddy = s.remote && !me.body.ride ? recipient(me, s.players, this.lens.yaw) : undefined;
+      const giveMeal = item === 'chicken' && what?.kind === 'deliver';
+      const plate = item === 'tarts' && what?.kind === 'plate';
+      const onStand = what && s.acceptsHand(what);
+      const giveDrink = onStand && drinks.includes(item);
+      const cup = item === 'milk' ? 'trayMilk' : item === 'tea' ? 'trayTea' : 'trayJuice';
+      const label = giveMeal
+        ? '上菜'
+        : plate
+          ? '摆两个蛋挞'
+          : giveDrink
+            ? what.label
+            : chief
+              ? '领队专用'
+              : item === 'egg' && !onStand
+                ? '轻放'
+                : badge;
+      const tool = byId('tool') as HTMLButtonElement;
+      tool.disabled = item === 'ember' && !onStand;
+      const utensil = serving.includes(item);
+      const toolArt = giveMeal
+        ? art('handoff')
+        : giveDrink
+          ? art(what.kind === 'load' ? 'basket' : cup)
+          : item === 'tarts'
+            ? `<span class="held-meal">${art(plate ? 'serve' : 'tarts')}${plate ? '' : art('bird')}<b class="portion">${hand.n}</b></span>`
+            : utensil
+              ? `<span class="held-meal">${art(item === 'chicken' && heatLeft(s.t, hand) < 0 ? 'cold' : item)}${art('eat')}</span>`
+              : item === 'pearl'
+                ? art('flight')
+                : item === 'egg'
+                  ? art(`egg${hand.n}`)
+                  : item === 'cone'
+                    ? art('seedFlight')
+                    : ['stone', 'snout', 'ember'].includes(item)
+                      ? art(item)
+                      : icon(signs[item]);
+      tool.classList.toggle('feed', giveMeal || plate || !!giveDrink);
+
+      tool.setAttribute('aria-label', `${name} ${label}`);
+      put(byId('tool'), cap('R') + toolArt + (this.p.tips ? `<span>${name}<small>${label}</small></span>` : ''));
       const give = byId('give');
-      give.hidden = !buddy;
-      give.dataset.to = buddy?.id || '';
       if (buddy) {
         const alias = Array.from(buddy.name);
         const short =
@@ -634,7 +690,8 @@ export class Journal {
     const { s } = this;
     const { me, t } = s;
     const time = t.elapsed;
-    this.labels(project);
+    const buddy = this.passing(project);
+    this.labels(project, buddy);
     if (this.lens.cinematic < 0 || this.scoreTime < time) {
       if (!byId('film').hidden) {
         document.body.classList.remove('film');
@@ -683,7 +740,7 @@ export class Journal {
       !byId('broadcast').hidden ||
       !byId('summons').hidden;
     this.showCrew();
-    this.action(power);
+    this.action(power, project, buddy);
     byId('area').style.visibility =
       !story.hidden || !byId('toast').hidden || !byId('broadcast').hidden || !byId('summons').hidden ? 'hidden' : '';
   }

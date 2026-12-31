@@ -222,6 +222,9 @@ export class Batch {
 
 export const uniforms = () => ({
   biome: { value: -1 },
+  horizon: { value: 0 },
+  night: { value: 0 },
+  aurora: { value: 0 },
   shadeFrame: { value: new T.Vector3() },
   trailColor: { value: new T.Vector3(1, 0.767, 0.45) },
   focus: { value: new T.Vector3(0, -400, 0) },
@@ -234,10 +237,12 @@ export const uniforms = () => ({
 export type Weather = ReturnType<typeof uniforms>;
 const fog = `
 uniform vec3 air;
-uniform float fogMix, dusk;
+uniform float fogMix, dusk, night, horizon;
 float veil(float d) {
-  float depth = max(0., d - 17.) * (0.0042 + fogMix * .009);
-  return 1. - exp(-pow(depth,1.45));
+  float depth = max(0., d - 17.) * (horizon > 0. ? .00285 + fogMix * .0034 : .0042 + fogMix * .009);
+  float haze = 1. - exp(-pow(depth,1.45));
+  if (horizon > 0.) haze=mix(haze,1.,smoothstep(310.,horizon,d));
+  return haze;
 }
 vec3 grading(vec3 c) {
   return mix(c, c*vec3(1.03,.77,.79)+vec3(.035,.008,.05),dusk);
@@ -381,7 +386,8 @@ export function pigment(
         ${type === 'far' ? 'f=min(.86, .12+dist*.0012+fogMix*.45);' : ''}
         ${type === 'cloud' ? 'f=min(.58,dist*.00047+fogMix*.5);' : ''}
         vec3 shaded=grading(c);
-        if(biome>3.5)shaded=mix(c*vec3(.72,.83,1.)+vec3(.006,.022,.049),c,1.-smoothstep(3.,48.,dist));
+        if(night>.001)shaded=mix(shaded,mix(c*vec3(.72,.83,1.)+vec3(.006,.022,.049),c,1.-smoothstep(3.,48.,dist)),night);
+        ${type === 'cloud' ? 'f=mix(f,1.,night);' : ''}
         gl_FragColor=vec4(mix(shaded,air,f),1.);
       }`,
   });

@@ -9,6 +9,8 @@ export const crossing = 25.4;
 export const returnTime = boarding + crossing + 5;
 export const ports = leafRoutes.map((r, j) => r.map((d, i) => pathAt(j, d, i ? -4.84 : 4.84)));
 ports[OPEN] = boat;
+const dockHeight = boat.map(({ x, z }) => islandHeight(x, z));
+export const leafSlope = (day: number) => (day === OPEN ? 0.018 : 0.07);
 export const aboard = (age: number) => age < boarding || age >= returnTime;
 export const leafSeats = Array.from({ length: 32 }, (_, i) => {
   if (i === 0) return { x: 0, z: 0 };
@@ -23,7 +25,11 @@ export function leafAt(day: number, age: number) {
     const f = age >= returnTime ? 0 : ease(boarding, boarding + crossing, age);
     const x = lerp(boat[0].x, boat[1].x, f) + 49 * sin(f * PI);
     const z = lerp(boat[0].z, boat[1].z, f);
-    return { x, z, y: islandHeight(x, z) + 0.95 + 49 * sin(PI * f), facing: -0.15, done: f >= 1 };
+    // The leaf lies almost flush while waiting. Interpolate between the
+    // two docks: riders shouldn't feel the individual pools far below.
+    const y = lerp(dockHeight[0], dockHeight[1], f) + 0.045 + 49 * sin(PI * f);
+    const facing = Math.atan2(boat[1].x - boat[0].x + 49 * PI * cos(PI * f), boat[1].z - boat[0].z);
+    return { x, z, y, facing, done: f >= 1 };
   }
   const [a, b] = leafRoutes[day];
   const f = age >= returnTime ? 0 : ease(boarding, boarding + crossing, age);
@@ -49,7 +55,7 @@ export function leafSeat(day: number, age: number, slot: number) {
   return {
     x: q.x + x * c + z * s,
     z: q.z - x * s + z * c,
-    y: q.y + 0.078 + 0.07 * hypot(x, z),
+    y: q.y + 0.078 + leafSlope(day) * hypot(x, z),
     facing: q.facing,
     done: q.done,
   };

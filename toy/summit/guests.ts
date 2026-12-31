@@ -66,7 +66,9 @@ export function teaGuests(scene: T.Scene, material: T.Material) {
     const ease = 1 - exp(-Math.min(dt, 0.13) * 4.53);
     seats.forEach((s, i) => {
       const { root, frame, loc, x, y, z, wings } = s;
-      const full = has(t.plates, i) || i < t.diners.length;
+      // Sharing with players is a separate route. A bite by one player
+      // doesn't fill any physical seat; four distinct diners clear them all.
+      const full = has(t.plates, i) || has(t.drafted, 1);
       const focus = full ? pt(x, z - 1.7) : snack || watching[0]?.body;
       const phase = clock * 2.13 + i * 3.79;
       const circling = !full && !!snack;

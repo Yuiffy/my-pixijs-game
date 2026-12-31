@@ -49,6 +49,7 @@ class Peer {
     socket.on('open', () => this.send({
         op: 'join',
         v: game.version,
+        chart: options.chart ?? game.chartVersion,
         code,
         packed: this.legacy ? undefined : game.packed,
         ...identity,
@@ -447,6 +448,15 @@ async function relay(url) {
     assert.equal(b.t.shipped, 36);
     assert.equal(a.t.sent, 0);
     report('Freight dispatched');
+    const [west, mid, east] = game.bells;
+    await Promise.all([a.walk(west), b.walk(east)]);
+    await a.use('chime');
+    assert.equal(b.t.chimeSeconds, game.chimeClock);
+    await b.use('chime');
+    await a.reach(mid, 'festival');
+    await expect('both hear the same festival', () => a.t.festival === b.t.festival && b.t.festival > 0);
+    assert.equal(b.t.drops.filter(d => d.item === 'snout' && d.n === 4).length, 1);
+    report('Ten-second duet and single bell prize');
     await Promise.all([a.walk(parcels[2]), b.walk(parcels[5])]);
     await a.use('take');
     await b.use('take');

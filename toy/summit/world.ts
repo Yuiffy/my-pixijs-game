@@ -4,7 +4,8 @@ import { perchHeight, perched, perches } from './perch';
 import { leafSeats } from './leafride';
 import { seat } from './saddle';
 import { distantBird } from './bird';
-import { Hiker, palette, whaleAt, walkerHat, inktips, feathers } from './walk';
+import { peak } from './atlas';
+import { type Trip, Hiker, palette, whaleAt, walkerHat, inktips, feathers } from './walk';
 import type { Session } from './session';
 import { wilds } from './wilderness';
 import { wild } from './routebook';
@@ -35,6 +36,7 @@ export class Lens {
   zoom = 6.88;
   cinematic = -1;
   private manual = 0;
+  private crowd = 0;
   private y = -1000;
   private lift = 0;
   private ride = 0;
@@ -46,6 +48,7 @@ export class Lens {
     this.ride = 0;
     this.y = -1000;
     this.manual = 0;
+    this.crowd = 0;
     this.cinematic = -1;
   }
   get eye() {
@@ -71,6 +74,8 @@ export class Lens {
     following: boolean,
     less: boolean,
     stackSize = 0,
+    companions = 0,
+    island?: Trip,
   ) {
     const b = p.body;
     const air = b.fly || (b.ride !== 0 && !perched(b));
@@ -107,7 +112,9 @@ export class Lens {
     const ease = 1 - exp(-dt * (b.air ? 14 : 19));
     this.y = mix(this.y, b.y, ease);
     const mobile = aspect < 0.94;
-    const scale = mobile ? 1.12 : 1;
+    const groupView = less || this.eye || b.ride || stackSize > 1 ? 0 : Math.min(0.5, 0.125 * Math.log2(1 + companions));
+    this.crowd = snap ? groupView : mix(this.crowd, groupView, 1 - exp(-dt * 2.4));
+    const scale = (mobile ? 1.12 : 1) * (1 + this.crowd);
     const stacked = stackSize > 1 && !this.eye;
     const far = this.eye
       ? 0
@@ -120,7 +127,7 @@ export class Lens {
             : (b.ride === 2 ? this.zoom * 1.54 : this.zoom) * scale;
     const target = this.eye ? 1.661 : 1.416;
     const rangeXZ = cos(this.pitch) * far;
-    const offsetY = sin(this.pitch) * far;
+    const offsetY = sin(this.pitch) * far + (this.eye ? 0 : this.crowd * 2.7);
     // Frame the whole whale on the tour. A first-person rider can still
     // look over the head and jump off above a chosen patch of ground.
     const position = mount || onLeaf;
@@ -157,21 +164,41 @@ export class Lens {
     const age = t - this.cinematic;
     if (this.cinematic >= 0 && age >= 0 && age < 10.8 && !less) {
       const a = smooth(0, 2.2, age) * smooth(10.8, 9, age);
-      const pos = new T.Vector3(-30 + sin(age * 0.31) * 23, 156 + age * 1.79, -632);
+      if (island) {
+        // Share the frame with the hikers at the fire. Keep the whale on the
+        // far side of the view so a portrait phone can see her whole face.
+        const w = whaleAt(island);
+        const narrow = smooth(1.25, 0.52, aspect);
+        const farSide = 1 - smooth(2, 8.9, age);
+        const pos = new T.Vector3(19 + 21 * narrow + 10 * farSide, ground(peak.x, peak.z) + 15 + 11 * farSide, -peak.z + 37 + 23 * narrow);
+        const original = cam.position.clone();
+        const baseRotation = cam.quaternion.clone();
+        cam.position.copy(pos);
+        cam.lookAt(w.x * (0.61 + 0.17 * farSide), mix(ground(peak.x, peak.z), w.y, 0.59 + 0.13 * farSide), -mix(peak.z, w.z, 0.74));
+        cam.position.lerpVectors(original, pos, a);
+        cam.quaternion.slerp(baseRotation, 1 - a);
+        cam.fov = mix(cam.fov, 51 + 8 * narrow, a);
+      } else {
+      // A portrait crop used to point into the light beam between the
+      // two subjects. Lead with the lantern, then pan as the whale arrives.
+      const portrait = smooth(1.3, 0.59, aspect);
+      const come = smooth(5.6, 9.2, age);
+      const pos = new T.Vector3(mix(-30 + sin(age * 0.31) * 23, -8 - 19 * come, portrait), 156 + age * 1.79, -632 + 16 * portrait);
       const q = cam.quaternion.clone();
       const orig = cam.position.clone();
       cam.position.copy(pos);
-      cam.lookAt(mix(-38, -6, smooth(1.2, 8.74, age)), 165.5, -688);
+      cam.lookAt(mix(mix(-38, -6, smooth(1.2, 8.74, age)), -1 - 9 * come, portrait), 165.5 - 6 * portrait, -688);
       cam.position.lerpVectors(orig, pos, a);
       cam.quaternion.slerp(q, 1 - a);
-      cam.fov = mix(cam.fov, 56, a);
+      cam.fov = mix(cam.fov, 56 + 6 * portrait, a);
+      }
     }
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
   }
 }
 
-function hikers(scene: T.Scene, m: T.Material, instancing: boolean) {
+function hikers(scene: T.Scene, selfMat:T.Material, m: T.Material, instancing: boolean) {
   const sh = shadowMat();
   const grouped = caravan(scene, m, sh);
   const crew = new Map<string, ReturnType<typeof traveler>>();
@@ -266,7 +293,7 @@ function hikers(scene: T.Scene, m: T.Material, instancing: boolean) {
         dot.rotation.z = b.fly ? -b.bank : 0;
       } else {
         if (!o) {
-          o = traveler(scene, m, sh, p.color, p.hat, p.wing, p.down);
+          o = traveler(scene, self ? selfMat : m, sh, p.color, p.hat, p.wing, p.down);
           crew.set(id, o);
         }
         o.update(p, s.t.elapsed, d > 23);
@@ -296,11 +323,11 @@ function setDressing(scene: T.Scene, m: T.Material, printed: Print[], compact: b
   const edge = new T.Vector3();
   const ray = new T.Vector3();
   const toPlayer = new T.Vector3();
-  return (s: Session, cam: T.PerspectiveCamera, lite: boolean, tips: boolean) => {
+  return (s: Session, cam: T.PerspectiveCamera, lite: boolean, tips: boolean, less:boolean) => {
     const b = s.me.body;
     const c = cam.position;
     seen(s.t, b);
-    props(s.t);
+    props(s.t, s.me, cam.position, less);
     toPlayer.set(b.x - c.x, b.y + 1 - c.y, -b.z - c.z);
     const len2 = toPlayer.lengthSq();
     const portrait = smooth(0.97, 0.52, cam.aspect);
@@ -391,7 +418,11 @@ export function voyage(small: boolean, instancing: boolean) {
   };
   let village: ReturnType<typeof buildShort> | undefined;
   const fx = effects(scene, m, instancing);
-  const party = hikers(scene, m, instancing);
+  // The same near-camera cutout as foliage keeps a foreground follower
+  // from swallowing the local bird. Never cut out the player or a group photo.
+  const focusFriends = { value: new T.Vector3() };
+  const friends = pigment({ ...u, focus: focusFriends }, 'cover');
+  const party = hikers(scene, m, friends, instancing);
   const projection = new T.Vector3();
   const draw = (
     s: Session,
@@ -420,6 +451,8 @@ export function voyage(small: boolean, instancing: boolean) {
         s.following,
         less,
         perched(s.me.body) ? perches(s.players, s.me.body).length : 0,
+        s.players.reduce((n, q) => (q !== s.me && q.here ? n + smooth(8, 3, distance(b, q.body)) : n), 0),
+        t.trek?.day === 7 && t.lit ? t : undefined,
       );
     }
     const inScene = lens.cinematic >= 0 && t.elapsed - lens.cinematic < 10.8 && !less;
@@ -442,7 +475,7 @@ export function voyage(small: boolean, instancing: boolean) {
       base.visible = true;
       const levels = range[quality];
       for (const c of valley.chunks) c.model.visible = distance(b, c) < levels[c.tier];
-      prepare(s, camera, lite, tips);
+      prepare(s, camera, lite, tips, less);
       birds(t, s.me, s.players, dt);
       orange(t, b, dt);
       whale.root.visible = t.lit;
@@ -451,6 +484,7 @@ export function voyage(small: boolean, instancing: boolean) {
         whale.pose(w.x, w.y, w.z, w.facing, t.elapsed);
       }
     }
+    focusFriends.value.copy(lens.portrait || inScene || lens.eye || perched(b) || b.ride ? camera.position : u.focus.value);
     party(s, lens, lite, camera);
     fx(t, s.me, s.players, lens.yaw, power, lens.eye, lite, less);
   };

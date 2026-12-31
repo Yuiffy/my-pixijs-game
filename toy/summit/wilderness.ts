@@ -373,8 +373,10 @@ export function wilds(world: T.Scene, u: Weather, m: T.Material, cover: T.Materi
   const terrain = new Map<number, T.Group>();
   const details = new Map<number, T.Group>();
   let garden: ReturnType<typeof wildGarden> | undefined;
-  const land = openLand(root, soil, cover, blade, small, colors, shade);
+  const land = openLand(root, soil, cover, blade, small, colors);
   let current = -1;
+  let lastX = Infinity;
+  let lastZ = Infinity;
   const unload = () => {
     land.clear();
     for (const map of [terrain, details]) {
@@ -400,6 +402,7 @@ export function wilds(world: T.Scene, u: Weather, m: T.Material, cover: T.Materi
   };
   return (s: Session, cam: T.PerspectiveCamera, quality: number, dt: number, less: boolean) => {
     const w = s.t.trek;
+    u.horizon.value = w?.day === 7 ? (quality === 0 ? 405 : 492) : 0;
     if (!wild(w)) {
       if (current !== -1) unload();
       current = -1;
@@ -412,14 +415,21 @@ export function wilds(world: T.Scene, u: Weather, m: T.Material, cover: T.Materi
       unload();
       current = day;
       garden = wildGarden(root, m, cover, bloom, day, small);
+      lastX = Infinity;
       const c = colors[day === 7 ? 0 : day][3];
       u.trailColor.value.set(floor(c / 65536) / 255, (floor(c / 256) % 256) / 255, (c % 256) / 255);
     }
     occlusion.update(day, s.me.body);
     if (day === 7) {
       const { x, z } = s.me.body;
-        const c = colors[biomeAt(x, z)][3];
-      u.trailColor.value.set(floor(c / 65536) / 255, (floor(c / 256) % 256) / 255, (c % 256) / 255);
+      const c = colors[biomeAt(x, z)][3];
+      const tr = u.trailColor.value;
+      const fade = Math.abs(x - lastX) + Math.abs(z - lastZ) > 47 ? 1 : 1 - Math.exp(-dt * 1.24);
+      lastX = x;
+      lastZ = z;
+      tr.x += (floor(c / 65536) / 255 - tr.x) * fade;
+      tr.y += ((floor(c / 256) % 256) / 255 - tr.y) * fade;
+      tr.z += ((c % 256) / 255 - tr.z) * fade;
       land.update(s.me.body, quality);
       garden!.update(s, cam, dt, less);
       return;

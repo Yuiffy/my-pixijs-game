@@ -1,11 +1,13 @@
 import { avatar, footing, startOf, type Hiker, type Trip } from './walk';
 import { dropAt, itemNames, type Held } from './things';
 import { dayAt, inRange, lengths } from './range';
-import { wild } from './routebook';
-import { ground, pt } from './island';
+import { devices, wild } from './routebook';
+import { ground, pt, type Point } from './island';
+import { baseZ, chartVersion, nodes, OPEN, links, paths } from './atlas';
 
 export interface Checkpoint {
   schema: 1;
+  chart?: number;
   time: number;
   t: Trip;
   guide: {
@@ -48,6 +50,7 @@ export function checkpoint(t: Trip, p: Hiker, others: Hiker[] = []): Checkpoint 
   const { safeX: x, safeZ: z, facing, travel, rush } = p.body;
   return {
     schema: 1,
+    ...(state.trek?.day === OPEN ? { chart: chartVersion } : {}),
     time: Date.now(),
     t: state,
     guide: { x, z, facing, travel, rush, tally: p.tally, ate: p.ate, hand: p.hand ? { ...p.hand } : null },
@@ -57,6 +60,127 @@ function valid(h: Held | null) {
   return (
     !h || (Object.prototype.hasOwnProperty.call(itemNames, h.item) && Number.isInteger(h.n) && Number.isFinite(h.made))
   );
+}
+// The first public island had the same numbered places, but the distances
+// were much longer. Keep offsets inside each puzzle intact, especially
+// weights left on the shells. Shrink only the gaps between clearings.
+const oldChart = [
+  [-220, -1190],
+  [555, -1550],
+  [-1040, -1610],
+  [-1270, -740],
+  [-680, -190],
+  [-1480, 410],
+  [910, -940],
+  [1350, -210],
+  [330, -390],
+  [-780, 770],
+  [-1350, 1420],
+  [-440, 1810],
+  [735, 340],
+  [1400, 900],
+  [735, 1440],
+  [80, 870],
+  [250, 1990],
+  [1160, 2140],
+  [-515, -1730],
+  [-1150, -110],
+  [940, -335],
+  [-940, 1280],
+  [1060, 1020],
+  [0, 2490],
+  [0, -1450],
+];
+// Recover along-path progress from version 1. The link order has not
+// changed. Only evaluate the old polyline for saves on the open island.
+function oldRoad(q: Point) {
+  let dist = 15 * 15;
+  let target: Point | undefined;
+  for (let i = 0; i < links.length; i++) {
+    const [a, b, width] = links[i];
+    const bend = [48, -94, 64][i] ?? width;
+    const [x, y] = oldChart[a];
+    const dx = oldChart[b][0] - x;
+    const dy = oldChart[b][1] - y;
+    const length = Math.hypot(dx, dy);
+    const n = Math.ceil(length / 23);
+    const z = y + baseZ;
+    if (
+      Math.abs(q.x - x - dx / 2) > Math.abs(dx) / 2 + Math.abs(bend) + 42 ||
+      Math.abs(q.z - z - dy / 2) > Math.abs(dy) / 2 + Math.abs(bend) + 42
+    ) continue;
+    let ax = x;
+    let az = z;
+    for (let j = 1; j <= n; j++) {
+      const f = j / n;
+      const side = Math.sin(Math.PI * f) * (bend + 19 * Math.sin(f * 14 + a) + 7 * Math.sin(f * 29 + b));
+      const bx = x + dx * f + (dy * side) / length;
+      const bz = z + dy * f - (dx * side) / length;
+      const u = bx - ax;
+      const v = bz - az;
+      const t = Math.max(0, Math.min(1, ((q.x - ax) * u + (q.z - az) * v) / (u * u + v * v)));
+      const ox = q.x - ax - u * t;
+      const oz = q.z - az - v * t;
+      if (ox * ox + oz * oz < dist) {
+        dist = ox * ox + oz * oz;
+        const road = paths[i];
+        const index = ((j - 1 + t) * (road.length - 1)) / n;
+        const k = Math.min(road.length - 2, Math.floor(index));
+        const r = road[k];
+        const s = road[k + 1];
+        target = pt(r.x + (s.x - r.x) * (index - k) + ox * 0.5, r.z + (s.z - r.z) * (index - k) + oz * 0.5);
+      }
+      ax = bx;
+      az = bz;
+    }
+  }
+  return target;
+}
+function relocate(q: Point, traveler = false) {
+  let nearest = 0;
+  let best = Infinity;
+  const y = q.z - baseZ;
+  for (let i = 0; i < oldChart.length; i++) {
+    const [x, z] = oldChart[i];
+    const gap = Math.hypot(x - q.x, z - y);
+    if (gap < best) {
+      nearest = i;
+      best = gap;
+    }
+  }
+  const home = nodes[nearest];
+  const [x, z] = oldChart[nearest];
+  const scale = best <= 40 ? 1 : Math.max(0.42, 40 / best);
+  const local = pt(home.x + (q.x - x) * scale, home.z + (y - z) * scale);
+  // Preserve weights on the pedals and players by an actual interaction.
+  // A walker passing by the same clearing should stay on their path.
+  const overlook = nearest < 18 && Math.hypot(q.x - x, y - z + 33) < 1.5;
+  const passing =
+    traveler &&
+    !overlook &&
+    best > 18 &&
+    !devices[OPEN].some((d) => d.area === nearest && Math.hypot(local.x - d.x, local.z - d.z) < 4);
+  const dest = (best > 40 || passing ? oldRoad(q) : undefined) ?? local;
+  const safe = footing(dest, Math.atan2(home.x - dest.x, home.z - dest.z)) || home;
+  q.x = safe.x;
+  q.z = safe.z;
+}
+function upgrade(value: Checkpoint) {
+  const { t, guide } = value;
+  const w = t.trek!;
+  relocate(guide, true);
+  for (const q of t.drops) {
+    relocate(q);
+    q.from = pt(q.x, q.z);
+    q.hi = ground(q.x, q.z) + 0.62;
+    q.born = t.elapsed - 0.1;
+    q.duration = 0.04;
+  }
+  w.stock = {};
+  w.orchard = {};
+  w.toss = null;
+  w.sailAt = -120;
+  value.chart = chartVersion;
 }
 export function parseCheckpoint(s: string): Checkpoint | undefined {
   if (s.length > 150000) return;
@@ -87,6 +211,10 @@ export function parseCheckpoint(s: string): Checkpoint | undefined {
       t.drops.length > 48 ||
       !Array.isArray(t.tables)
     ) return;
+    if (w?.day === OPEN) {
+      if (value.chart === undefined || value.chart === 1) upgrade(value);
+      else if (value.chart !== chartVersion) return;
+    }
     return value;
   } catch {
     return undefined;

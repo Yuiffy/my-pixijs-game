@@ -13,7 +13,9 @@ import {
   rangeBlock,
   stoneLimits,
 } from './range';
-import { wide, zone, nodes, trailGap, landmarks } from './atlas';
+import { wide, zone, nodes, trailGap, start } from './atlas';
+import { landmarkFeet } from './sightlines';
+import { chases } from './wayside';
 import type { Obstacle } from './island';
 import { ports } from './leafride';
 import { devices, springs, centers } from './routebook';
@@ -32,14 +34,7 @@ for (const row of devices) {
     }
   }
 }
-for (const q of landmarks) {
-  if (q.arch) {
-    for (const side of [-1, 1]) rangeBlock(q.x + side * q.arch, q.z, 6.6, 19);
-  } else for (const side of [-1, 0, 1]) {
-      const h = side ? 40 : 74;
-      rangeBlock(q.x + 19 * side, q.z, h * [0, 0, 0.043, 0.025, 0, 0.14, 0.052][q.type], h);
-    }
-}
+for (const q of landmarkFeet) rangeBlock(q.x, q.z, q.radius, q.height);
 export const blockSize = 84;
 export type Stand = Obstacle & { y: number; size: number; type: number; variant: number };
 const bands = new Map<number, Stand[]>();
@@ -106,6 +101,10 @@ export function stands(day: number, j: number) {
   return data;
 }
 const woods = new Map<number, Stand[]>();
+const props = [...devices[7], ...springs[7], ...ports[7], ...chases.flatMap((c) => c.points)];
+export function fieldProps(i: number, j: number) {
+  return props.filter((q) => abs(q.x - (i + 0.5) * blockSize) < 60 && abs(q.z - (j + 0.5) * blockSize) < 60);
+}
 export function grove(i: number, j: number) {
   const key = i * 2048 + j;
   const known = woods.get(key);
@@ -117,21 +116,37 @@ export function grove(i: number, j: number) {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  const count = [13, 28, 12, 9, 10, 15][zone((i + 0.5) * blockSize, (j + 0.5) * blockSize)];
-  const special = [...devices[7], ...springs[7], ...ports[7]].filter(
-    (q) => abs(q.x - (i + 0.5) * blockSize) < 60 && abs(q.z - (j + 0.5) * blockSize) < 60,
-  );
+  const count = [16, 30, 14, 11, 12, 18][zone((i + 0.5) * blockSize, (j + 0.5) * blockSize)];
+  const special = fieldProps(i, j);
   for (let k = 0; k < count; k++) {
     const x = (i + rand()) * blockSize;
     const z = (j + rand()) * blockSize;
     const day = zone(x, z);
     const variant = rand();
-    const type = rand() < 0.21 ? 0 : day === 1 && variant > 0.66 ? 7 : day === 0 && variant > 0.78 ? 7 : day + 1;
-    const size = [3, 12, 39, 10, 25, 14, 15, 9][type] * (0.48 + rand() * 0.88);
-    const radius = size * [0.932, 0.052, 0.043, 0.025, 0.189, 0.164, 0.052, 0.064][type];
+    // A clearing grades from scree and saplings to groups of mature trees.
+    const glade = sin(x * 0.045 + z * 0.019) * 0.6 + sin(z * 0.074 - x * 0.032) * 0.4;
+    const rock = rand() < (day === 3 ? 0.39 : 0.18) - 0.18 * glade;
+    const leafy = (day === 0 && glade > 0.38) || (day === 1 && glade < -0.25);
+    const type = rock ? 0 : leafy ? 7 : day === 1 && variant < 0.21 ? 1 : day + 1;
+    const gap = trailGap(x, z);
+    let growth = (0.59 + rand() * 0.59 + 0.22 * glade) * (gap < 10 ? 0.76 : 1);
+    if (type === 6) growth *= 0.41 + 0.64 * variant;
+    // Wind strips the flanks down to low shelves. Only the crests
+    // retain a few tall pillars of sandstone.
+    if (type === 4) growth *= 0.28 + Math.max(0, glade + 0.25) * 0.62;
+    const size = [2.7, 11, 28, 10, 16, 10, 12, 9][type] * growth;
+    const radius = type === 4
+      ? Math.min(0.46 * size, 1.45 + size * 0.104 + variant * 1.41)
+      : size * [0.932, 0.052, 0.043, 0.025, 0, 0.164, 0.052, 0.064][type];
+    const spread = type === 4 ? radius * 1.54 : size * [1, 0.3, 0.18, 0.63, 0, 0.52, 0.3, 0.56][type];
+    const north = z - start.z;
     if (
-      trailGap(x, z) < 5 + radius ||
-      nodes.some((q) => hypot(q.x - x, q.z - z) < (q === nodes[24] ? 13 : 43)) ||
+      gap < 5 + radius ||
+      (glade < -0.48 && variant < 0.77) ||
+      // Frame both coastal destinations from the spawn, including the tree crowns.
+      (north > -6 && north < 175 && abs(x - start.x) < 0.73 * north + spread + 6) ||
+      nodes.some((q) => hypot(q.x - x, q.z - z) < (q === start ? 14 : 43)) ||
+      landmarkFeet.some((q) => hypot(q.x - x, q.z - z) < q.radius + spread + 2) ||
       special.some((q) => hypot(q.x - x, q.z - z) < radius + 6) ||
       list.some((q) => hypot(q.x - x, q.z - z) < radius + q.radius + 2)
     ) continue;

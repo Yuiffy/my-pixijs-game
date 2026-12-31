@@ -294,9 +294,7 @@ export class Hands {
         const speed =
           (this.speed * (touch ? 3.42 : 2.73)) / clamp(Math.min(window.innerWidth, window.innerHeight), 340, 900);
         if (this.active()) {
-          // Mouse moves the gaze, touch drags the panorama.
-          const sign = touch ? -1 : 1;
-          lens.look(dx * speed * sign, dy * speed * this.invert * sign * 0.789);
+          lens.look(dx * speed, dy * speed * this.invert * 0.789);
         } else if (document.body.dataset.screen === 'title') {
           onCommand('turn', dx * 0.018);
         }
@@ -372,6 +370,11 @@ export class Hands {
     this.strength = -1;
     this.throwBtn.classList.remove('down');
     this.throwBtn.style.removeProperty('--pressure');
+  }
+  takeCharge() {
+    const current = this.power;
+    this.stopThrow();
+    return current;
   }
   private release() {
     if (this.strength >= 0 && this.active()) {

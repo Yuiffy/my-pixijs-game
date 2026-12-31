@@ -19,6 +19,7 @@ export interface Join {
   token?: string;
   freeColor?: boolean;
   long?: boolean | 'open';
+  chart?:number;
   resume?: string;
   packed?: number;
 }
@@ -74,6 +75,7 @@ export interface Roster {
 }
 export interface Welcome {
   op: 'welcome';
+  chart?:number;
   self: string;
   token: string;
   code: string;

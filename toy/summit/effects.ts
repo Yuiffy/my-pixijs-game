@@ -5,7 +5,7 @@ import { Trip, Hiker, palette } from './walk';
 import { coneTarget } from './wildplay';
 import { objectShape } from './craft';
 import { disposeObject } from './hikers';
-import { landing, held, dropPosition } from './things';
+import { aimPoint, throwPower, landing, held, dropPosition, inCup } from './things';
 import { pearlGoal, ground, smooth, mix, clamp, distance, Point, prizes, dice } from './island';
 
 const { sin, cos, PI } = Math;
@@ -206,11 +206,11 @@ function trace(t: Trip, p: Hiker, pooler: Pool, yaw: number, power: number) {
   if (!p.hand || b.ride || (!isPearl && !cone && power < 0)) {
     return;
   }
-  const strength = power < 0 ? 0.625 : power;
+  const strength = throwPower(power);
   let q = landing(p, yaw, strength);
-  const projection = { x: b.x + sin(yaw) * (4 + 8 * strength), z: b.z + cos(yaw) * (4 + 8 * strength) };
+  const projection = aimPoint(b, yaw, strength);
   const flower = cone && coneTarget(t, b, projection);
-  const yes = !!flower || (isPearl && distance(projection, pearlGoal) < 2.28);
+  const yes = !!flower || (isPearl && inCup(b, projection, strength));
   if (yes) q = flower || pearlGoal;
   const y = ground(q.x, q.z) + (flower ? 2.16 : yes ? 2.96 : 0.57);
   for (let j = 1; j <= 16; j++) {
