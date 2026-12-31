@@ -53,6 +53,10 @@ async function fresh(run) {
   }
 }
 async function main() {
+  if (process.argv.includes('supper')) {
+    await module.require('./supper-room.cjs')({ fresh, peer, filename });
+    return;
+  }
   let resume;
   await fresh(async (url) => {
     await assert.rejects(peer(url, '', 0, { long: 'open', chart: 1 }), /地图/);

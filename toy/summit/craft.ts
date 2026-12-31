@@ -128,10 +128,95 @@ function pigWhistle(b: Batch, i: number, compact: boolean) {
   }
   b.oval(0.686, -0.156, 0.02, 0.051, 0.053, 0.051, brass, 7, 5);
 }
+export function catchShape(b: Batch, x: number, y: number, z: number, scale: number, size: number) {
+  const s = scale * [0.74, 1, 1.27][size];
+  const ink = [0x3cc3ae, 0x3cafe0, 0x9473d6][size];
+  b.oval(x, y, z, 0.43 * s, 0.25 * s, 0.145 * s, ink, 12, 7);
+  b.oval(x - 0.04 * s, y - 0.074 * s, z, 0.365 * s, 0.172 * s, 0.138 * s, ivory, 10, 5);
+  b.tube([x - s * 0.28, y, z], [x - s * 0.493, y - s * 0.03, z], 0.13 * s, 0.049 * s, ink, 7);
+  b.tube([x + s * 0.34, y, z], [x + s * 0.56, y, z], 0.059 * s, 0.17 * s, brass, 5);
+  b.tube([x - 0.098 * s, y + 0.195 * s, z], [x - 0.153 * s, y + 0.385 * s, z], 0.085 * s, 0.012 * s, brass);
+  for (const side of [-1, 1]) {
+    b.oval(x - s * 0.239, y + s * 0.047, z + side * s * 0.118, s * 0.054, s * 0.057, s * 0.028, 0x17363f);
+    b.oval(x - s * 0.251, y + s * 0.062, z + side * s * 0.143, s * 0.017, s * 0.017, s * 0.01, ivory);
+    for (let i = 0; i <= size; i++) {
+      const dx = -0.048 + i * 0.12;
+      b.oval(
+        x + s * dx,
+        y + s * 0.111,
+        z + side * s * (0.12 - dx * dx * 0.48),
+        0.034 * s,
+        0.119 * s,
+        0.028 * s,
+        0x1f4962,
+        7,
+        5,
+        0,
+        -0.18,
+      );
+    }
+  }
+}
+export function redStock(b: Batch, x: number, y: number, z: number, s: number) {
+  b.pole(x, y, z, s * 0.12, s * 0.23, s * 0.32, 0xc23717, 10);
+  b.pole(x, y + s * 0.12, z, s * 0.27, s * 0.32, s * 0.23, 0xf94c1d, 10);
+  b.pole(x, y + s * 0.383, z, s * 0.206, s * 0.235, s * 0.075, ivory, 10);
+  b.pole(x, y + s * 0.565, z, s * 0.07, s * 0.117, s * 0.117, 0x228a70, 10);
+  b.pole(x, y + s * 0.627, z, s * 0.127, s * 0.079, s * 0.173, ivory, 7);
+  for (let j = 0; j < 6; j++) {
+    const a = (tau * j) / 6;
+    b.oval(x + 0.29 * s * sin(a), y + 0.201 * s, z + 0.29 * s * cos(a), s * 0.057, s * 0.077, s * 0.058, brass);
+  }
+}
+export function seasideDish(b: Batch, x: number, y: number, z: number, s: number, fish: boolean) {
+  if (fish) {
+    b.pole(x, y, z, 0.226 * s, 0.31 * s, 0.43 * s, 0x1888b9, 16);
+    b.pole(x, y + 0.207 * s, z, 0.063 * s, 0.45 * s, 0.45 * s, 0x82daef, 16);
+    b.pole(x, y + 0.26 * s, z, 0.016 * s, 0.406 * s, 0.406 * s, 0xcf3914, 16);
+    catchShape(b, x, y + s * 0.323, z, s * 0.67, 1);
+    for (const d of [-1, 1]) b.box(x + d * 0.5 * s, y + 0.2 * s, z, s * 0.16, s * 0.06, s * 0.14, dark);
+    return;
+  }
+  copper(b, x, y, z, s, true);
+  // A drumstick and generous coating of golden mashed potato.
+  b.oval(x, y + s * 0.38, z, s * 0.24, s * 0.148, s * 0.16, 0xf58224, 10, 6, 0, 0.26);
+  b.tube([x + 0.13 * s, y + 0.442 * s, z], [x + 0.36 * s, y + 0.6 * s, z], 0.067 * s, 0.043 * s, ivory);
+  for (const d of [-1, 1]) b.oval(x + 0.36 * s, y + 0.6 * s, z + d * s * 0.039, 0.059 * s, 0.058 * s, 0.05 * s, ivory);
+}
+// The small folded version is used on stumps, in a friend's wing and on
+// the ground. Both sides are inked so it reads from either side of the path.
+export function foldedMap(b: Batch, y: number, z: number, s: number) {
+  for (let j = -1; j <= 1; j++) {
+    const a = j === 0 ? -0.45 : 0.45;
+    const x = j * 0.305;
+    const v = y + j * 0.023 * s;
+    const layer = (u: number, h: number, d: number, w: number, l: number, depth: number, c: number) => {
+      const left = x + u * cos(a) + d * sin(a);
+      const front = d * cos(a) - u * sin(a);
+      b.box(left * s, v + h * s, z + front * s, w * s, l * s, depth * s, c, a);
+    };
+    layer(0, 0, 0, 0.347, 0.76, 0.024, j ? 0xffe4a9 : 0xfff4cb);
+    layer(0, 0, 0, 0.31, 0.63, 0.029, 0x5ebbbb);
+    layer(-0.03 * j, j * 0.037, 0, j ? 0.236 : 0.311, j ? 0.32 : 0.577, 0.034, j > 0 ? 0x4f9057 : 0x99b955);
+    layer(0, 0.077 * j, 0, 0.327, 0.039, 0.04, 0xffefbc);
+    if (!j) {
+      layer(0.053, 0.021, 0, 0.12, 0.135, 0.05, 0xb5371c);
+      layer(0.053, 0.021, 0, 0.054, 0.064, 0.055, 0xffdd72);
+    }
+  }
+}
 export function objectShape(h: Held, compact = false) {
   const b = new Batch(compact);
   const c = h.item;
-  if (c === 'egg') {
+  if (c === 'map') {
+    foldedMap(b, 0, 0, 1);
+  } else if (c === 'filefish') {
+    catchShape(b, 0, 0, 0, 0.88, h.n);
+  } else if (c === 'broth') {
+    redStock(b, 0, -0.3, 0, 1.12);
+  } else if (c === 'oilpot' || c === 'fishpot') {
+    seasideDish(b, 0, -0.18, 0, 1.08, c === 'fishpot');
+  } else if (c === 'egg') {
     // Coral shells have a cream zigzag belt, teal shells have large spots.
     const ink = h.n ? 0x178f9f : 0xf15c37;
     b.oval(0, -0.065, 0, 0.353, 0.422, 0.353, ink, 16, 11);

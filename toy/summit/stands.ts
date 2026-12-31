@@ -13,7 +13,8 @@ import {
   rangeBlock,
   stoneLimits,
 } from './range';
-import { wide, zone, nodes, trailGap, start } from './atlas';
+import { wide, zone, nodes, trailGap, start, beach } from './atlas';
+import { jug, launch, nests, packet, seats, spuds, springPot, standee, wok, ladles, presses } from './supper';
 import { landmarkFeet } from './sightlines';
 import { chases } from './wayside';
 import type { Obstacle } from './island';
@@ -35,6 +36,16 @@ for (const row of devices) {
   }
 }
 for (const q of landmarkFeet) rangeBlock(q.x, q.z, q.radius, q.height);
+for (const q of [jug, packet, launch, ...nests]) rangeBlock(q.x, q.z, 1.39, 1.31);
+for (const q of seats) {
+  rangeBlock(q.x, q.z, 1.19, 0.92);
+  rangeBlock(q.x, q.z - 1.97, 1.09, 2.42);
+}
+rangeBlock(standee.x, standee.z - 0.64, 0.94, 1.42);
+rangeBlock(beach.x, beach.z, 0.22, 6);
+rangeBlock(spuds.x, spuds.z - 3.34, 1.52, 1.24);
+rangeBlock(wok.x, wok.z, 2.45, 2.28);
+rangeBlock(springPot.x, springPot.z, 1.93, 1.42);
 export const blockSize = 84;
 export type Stand = Obstacle & { y: number; size: number; type: number; variant: number };
 const bands = new Map<number, Stand[]>();
@@ -101,7 +112,7 @@ export function stands(day: number, j: number) {
   return data;
 }
 const woods = new Map<number, Stand[]>();
-const props = [...devices[7], ...springs[7], ...ports[7], ...chases.flatMap((c) => c.points)];
+const props = [...devices[7], ...springs[7], ...ports[7], ...chases.flatMap((c) => c.points), ...ladles, ...presses, wok, spuds];
 export function fieldProps(i: number, j: number) {
   return props.filter((q) => abs(q.x - (i + 0.5) * blockSize) < 60 && abs(q.z - (j + 0.5) * blockSize) < 60);
 }
@@ -142,6 +153,8 @@ export function grove(i: number, j: number) {
     const north = z - start.z;
     if (
       gap < 5 + radius ||
+      (abs(z - beach.z) < 23 && abs(x - beach.x) < 22 + spread) ||
+      (north < 0 && north > -52 && abs(x - (7 - north * 0.12)) < spread + 5) ||
       (glade < -0.48 && variant < 0.77) ||
       // Frame both coastal destinations from the spawn, including the tree crowns.
       (north > -6 && north < 175 && abs(x - start.x) < 0.73 * north + spread + 6) ||

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { Batch, V, Color, tint, group, place, rgb } from './paint';
 import { objectShape } from './craft';
+import { birdPage, showMap, walkerPage } from './foldout';
 import { Hiker, palette, Body, walkerHat, inktips, feathers } from './walk';
 import { dayAt, inRange, onIce } from './range';
 import { ground, smooth, clamp } from './island';
@@ -203,7 +204,8 @@ export function traveler(
   let thing: T.Mesh | undefined;
   const handleItem = (p: Hiker, time: number) => {
     const h = p.hand;
-    const key = h ? h.item + (h.item === 'egg' || h.item === 'tarts' || h.item === 'snout' ? h.n : '') : '';
+    const display = h?.item === 'map' && p.mood === 7 && time < p.until && !p.body.air;
+    const key = display ? `sheet-${h.n}` : h ? h.item + (h.item === 'egg' || h.item === 'tarts' || h.item === 'snout' || h.item === 'filefish' ? h.n : '') : '';
     if (key !== item) {
       if (thing) {
         if (props) {
@@ -212,7 +214,7 @@ export function traveler(
           disposeObject(thing);
         }
       }
-      thing = h ? props?.get(key) || objectShape(h, compact).mesh(material) : undefined;
+      thing = h ? props?.get(key) || (display ? showMap(h.n) : objectShape(h, compact).mesh(material)) : undefined;
       if (thing) {
         thing.name = `prop-${key}`;
         pivot.add(thing);
@@ -236,9 +238,16 @@ export function traveler(
       }
       return;
     }
-    if (thing) {
+    if (thing && display) {
+      root.rotation.y = -p.aim;
+      const page = bird ? birdPage : walkerPage;
+      place(thing, -page.side, 1.914 + sin(time * 2) * 0.028, page.front);
+      thing.rotation.set(0.067, -0.07, -0.028);
+      thing.scale.setScalar(bird ? 1.36 : 1.22);
+      limbs[0].arm.rotation.set(0.46, 0, -2.12);
+    } else if (thing) {
       const up = p.mood === 7 && time < p.until;
-      const front = h?.item === 'tarts' || h?.item === 'soup' || h?.item === 'chicken';
+      const front = h?.item === 'tarts' || h?.item === 'soup' || h?.item === 'chicken' || h?.item === 'fishpot' || h?.item === 'oilpot';
       const whistle = h?.item === 'snout';
       const squeeze = whistle && p.mood === 9 && p.until > time;
       const f = squeeze ? clamp(Math.min(1.32 + time - p.until, p.until - time) * 5) : 0;
@@ -283,6 +292,11 @@ export function traveler(
     if (p.mood === 4 && time < p.until) {
       root.rotation.y = -p.aim;
       limbs[1].arm.scale.y = bird ? 1.34 : 1.66;
+    } else if (p.mood === 10 && time < p.until) {
+      limbs[1].arm.rotation.set(0.22, 0, 2.12);
+      limbs[1].arm.scale.y = bird ? 1.52 : 1.78;
+      head.rotation.y = 0.17;
+      head.rotation.x = 0.15;
     } else {
       limbs[1].arm.scale.y = 1;
     }
@@ -484,7 +498,7 @@ export function caravan(parent: T.Scene, m: T.Material, sh: T.Material) {
     }
     const j = pile.count++;
     pile.setMatrixAt(j, o.matrixWorld);
-    pile.setColorAt(j, color);
+    if (!o.name.startsWith('prop-sheet-')) pile.setColorAt(j, color);
   }
   return {
     start(cam: T.Camera) {

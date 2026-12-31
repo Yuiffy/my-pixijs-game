@@ -55,7 +55,7 @@ export function firstPerson(cam: T.PerspectiveCamera, mat: T.Material) {
       wrist.add(arm);
     }
     const c = h.item;
-    const key = c + (c === 'egg' || c === 'tarts' || c === 'snout' ? h.n : '');
+    const key = c + (c === 'egg' || c === 'tarts' || c === 'snout' || c === 'filefish' ? h.n : '');
     if (key !== currentKey) {
       if (item) {
         item.geometry.dispose();
@@ -63,7 +63,7 @@ export function firstPerson(cam: T.PerspectiveCamera, mat: T.Material) {
       }
       item = objectShape(h).mesh(mat, lift);
       currentKey = key;
-      const plate = c === 'tarts' || c === 'soup' || c === 'chicken';
+      const plate = c === 'tarts' || c === 'soup' || c === 'chicken' || c === 'oilpot' || c === 'fishpot';
       const hold = c === 'snout' || c === 'pearl';
       item.scale.setScalar(c === 'snout' ? 0.68 : plate ? 0.84 : hold ? 0.82 : 1);
       place(item, 0, plate ? -0.057 : hold ? 0.122 : 0, plate ? 0.08 : 0.041);
@@ -98,7 +98,7 @@ export function firstPerson(cam: T.PerspectiveCamera, mat: T.Material) {
 
 // Frame the actual group in place. Only the printed card uses the posed bodies.
 // The camera stays on the viewer's side, preserving the landscape they chose.
-export function groupPhoto(camera: T.PerspectiveCamera, me: Hiker, players: Hiker[], yaw: number, aspect: number) {
+export function groupPhoto(camera: T.PerspectiveCamera, me: Hiker, players: Hiker[], yaw: number, aspect: number, seaside = false) {
   const b = me.body;
   const forward = new T.Vector3(sin(yaw), 0, -cos(yaw));
   const right = new T.Vector3(cos(yaw), 0, sin(yaw));
@@ -111,7 +111,8 @@ export function groupPhoto(camera: T.PerspectiveCamera, me: Hiker, players: Hike
   const vv = tan((fov * PI) / 360);
   const hv = vv * aspect;
   let far = max(1.8 / vv, 1.62 / hv);
-  center.y += 0.46;
+  center.y += seaside ? 0.89 : 0.46;
+  if (seaside) center.x += Math.min(0.97, aspect * 0.85);
   for (const q of points) {
     const offset = q.sub(center);
     far = max(far, max((abs(offset.y) + 1.395) / vv, (abs(offset.dot(right)) + 1.71) / hv) - offset.dot(forward));
@@ -125,12 +126,17 @@ export function groupPhoto(camera: T.PerspectiveCamera, me: Hiker, players: Hike
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
 }
-export function smile(p: Hiker, me: Hiker, cam: T.PerspectiveCamera, time: number) {
+export function smile(p: Hiker, me: Hiker, cam: T.PerspectiveCamera, time: number, seaside = false) {
   const b = p.body;
   if (distance(b, me.body) >= closeUp || (abs(b.y - me.body.y) >= 4 && !sameTree(b, me.body))) {
     return p;
   }
   const facing = Math.atan2(cam.position.x - b.x, -cam.position.z - b.z);
+  if (seaside) {
+    // Only the postcard gets this gesture. The real bird can still be
+    // carrying the tea in its other wing when a friend takes the photo.
+    return { ...p, body: { ...b, facing: 0.48, run: 0, bank: 0 }, mood: 10, until: time + 1 };
+  }
   const mood = p.until > time && p.mood !== 4 ? p.mood : [0, 3, 7, 6][p.color % 4];
   return { ...p, body: { ...b, facing, run: 0, bank: 0 }, mood, until: time + 1 };
 }

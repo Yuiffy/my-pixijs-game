@@ -8,7 +8,7 @@ import type { Trip, Hiker } from './walk';
 export function distribute(t: Trip, party: Hiker[], host: string) {
   const w = t.trek;
   const result = new Map<Hiker, number>();
-  if (!wild(w)) return result;
+  if (!wild(w) || w.day === 7) return result;
   const here = party.filter((p) => p.here);
   const idle = here.filter((p) => p.id !== host && p.job < 0);
   const hand = here.find((p) => p.hand?.item === 'snout');
@@ -24,18 +24,21 @@ export function distribute(t: Trip, party: Hiker[], host: string) {
       idle.splice(idle.indexOf(courier), 1);
     }
   }
-  if (w.day !== 7 && doneCount(w.marks) >= 2) return result;
+  if (doneCount(w.marks) >= 2) return result;
   const work = clearings[w.day]
     .filter((o) => !isSolved(w, o.i))
-    .sort((a, b) => {
-      const lead = here.find((p) => p.id === host);
-      return w.day === 7 && lead ? distance(a, lead.body) - distance(b, lead.body) : 0;
-    })
-    .slice(0, 4)
     .map((o) => ({
       site: o,
       count: here.filter((p) => p.job === o.i).length,
     }));
+  fillJobs(idle, work, result);
+  return result;
+}
+function fillJobs(
+  idle: Hiker[],
+  work: { site: { i: number; x: number; z: number }; count: number }[],
+  result: Map<Hiker, number>,
+) {
   // Fill uncovered places first. Within the least staffed group, send
   // the person who has the shortest walk. Re-evaluate on the server.
   while (idle.length && work.length) {
@@ -57,5 +60,4 @@ export function distribute(t: Trip, party: Hiker[], host: string) {
     task.count++;
     result.set(idle.splice(member, 1)[0], task.site.i);
   }
-  return result;
 }

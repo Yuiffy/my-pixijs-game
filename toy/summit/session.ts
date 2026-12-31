@@ -1,4 +1,5 @@
 import { chartVersion } from './atlas';
+import { foodCargo, stations } from './supper';
 import {
   Body,
   Hiker,
@@ -17,7 +18,10 @@ import {
   visit,
   note,
   fail,
-  emotes,
+  gesture,
+  setPose,
+  restingPose,
+  showingPaper,
   clean,
   toss,
   jumpTo,
@@ -118,7 +122,8 @@ export class Session {
     if (o.kind === 'plate') return item === 'tarts';
     if (o.kind === 'load' || o.kind === 'guest') return drinks.includes(item);
     if (o.kind !== 'wild' || !this.t.trek) return false;
-    const { device } = devices[this.t.trek.day][o.index];
+    const { device, slot } = devices[this.t.trek.day][o.index];
+    if (device === 'supper') return foodCargo(item) && ['guest', 'dispatch', 'cook'].includes(stations[slot].kind);
     return (
       (item === 'egg' && device === 'nest') ||
       (item === 'ember' && device === 'fire') ||
@@ -389,13 +394,18 @@ export class Session {
     this.host = state.host;
     this.t = state.t;
     this.players = state.crowd.map((p) => {
+      const prior = old.find((x) => x.id === p.id);
+      // A compact gesture may have arrived between two inventory updates.
+      // When the paper leaves the wing, don't raise the next object as well.
+      if (prior && showingPaper(prior) && p.hand?.item !== 'map' && p.mood === 7) {
+        setPose(p, -1, this.t.elapsed, p.aim);
+      }
       if (p.id === this.me.id) {
         const b = init ? p.body : this.me.body;
         b.rush = p.body.rush;
         this.me = { ...p, body: b };
         return this.me;
       }
-      const prior = old.find((x) => x.id === p.id);
       const destination = this.dest.get(p.id);
       if (state.incremental && destination && prior?.here === p.here) {
         destination.rush = p.body.rush;
@@ -462,9 +472,7 @@ export class Session {
         if (n.kind === 'mood' || n.kind === 'oink') {
           const p = this.players.find((v) => v.id === n.who);
           if (p) {
-            p.mood = n.kind === 'oink' ? 9 : (n.i ?? -1);
-            p.until = this.t.elapsed + (n.kind === 'oink' ? 1.32 : n.i === 1 ? 3600 : 3.1);
-            p.aim = n.aim ?? p.body.facing;
+            setPose(p, n.kind === 'oink' ? 9 : (n.i ?? -1), this.t.elapsed, n.aim ?? p.body.facing);
           }
         }
         if (n.kind === 'kick' && n.who === this.me.id && n.aim !== undefined) {
@@ -614,8 +622,8 @@ export class Session {
     this.sync *= 0.96;
     t.elapsed += dt;
     const cmd = this.following ? this.chase(input) : input;
-    if ((cmd[0] || cmd[1] || cmd[2]) && me.mood === 1) {
-      me.mood = -1;
+    if ((cmd[0] || cmd[1] || cmd[2]) && restingPose(me)) {
+      setPose(me, -1, t.elapsed, me.aim);
     }
     move(me.body, t, cmd);
     if (this.remote) {
@@ -743,10 +751,7 @@ export class Session {
         n = note(me, 'say', clean(text, 48));
         break;
       case 'mood':
-        me.mood = me.mood === 1 && i === 1 && me.until > t.elapsed ? -1 : i;
-        me.until = t.elapsed + (i === 1 ? 3600 : 3.1);
-        me.aim = power;
-        n = note(me, 'mood', me.mood < 0 ? '起身' : emotes[i], me.mood);
+        n = gesture(me, i, t.elapsed, power);
         break;
       case 'again':
         if (!t.lit) {

@@ -1,6 +1,8 @@
 import { OPEN, closestSite, fires, sites, stopTitles } from './atlas';
 import { chases, fruitPhase, gustRadius, gustSeconds, hopSeconds } from './wayside';
 import { aboard, returnTime } from './leafride';
+import { foodCargo, stations } from './supper';
+import { pollSupper, supperHint, supperUse, withinSupper } from './supperPlay';
 import { distance, ground, region, type Point } from './island';
 import { drinks, dropAt, full, held, itemNames, preferences, type Held, type Item } from './things';
 import {
@@ -84,6 +86,8 @@ function label(t: Trip, p: Hiker, w: Voyage, q: Find, pressed: boolean) {
   const { area, device, slot } = q;
   const task = w.tasks[area];
   const h = p.hand;
+  if (device === 'chart') return h?.item === 'map' || readyAt(w, q) > t.elapsed - (pressed ? 0 : 0.15) ? undefined : ['map', '拿一张纸地图'];
+  if (device === 'supper') return withinSupper(t, q, p.body, pressed) ? supperHint(t, h, q, pressed) : undefined;
   if (device === 'leaf') return aboard(t.elapsed - w.sailAt) ? ['leaf', '搭上风叶舟'] : undefined;
   if (device === 'camp') {
     if (w.day === 7) {
@@ -135,7 +139,7 @@ export function wildNear(t: Trip, p: Hiker, pressing = false): WildTarget | unde
   for (const q of devices[w.day]) {
     if (Math.abs(q.z - b.z) > 8) continue;
     const r = distance(q, b);
-    const reach = q.device === 'leaf' ? 7.49 : q.device === 'stock' ? 2.85 : q.device === 'camp' ? 4.81 : 3.78;
+    const reach = q.device === 'leaf' ? 7.49 : q.device === 'stock' || q.device === 'chart' ? 2.85 : q.device === 'camp' ? 4.81 : 3.78;
     if (r > d || r > reach) continue;
     const hint = label(t, p, w, q, pressing);
     if (!hint) continue;
@@ -143,7 +147,7 @@ export function wildNear(t: Trip, p: Hiker, pressing = false): WildTarget | unde
     const target: WildTarget = { kind: 'wild', index: q.id, label: text, icon, x: q.x, z: q.z };
     // A full wing can still point at a find. Never let it displace a nest,
     // passenger seat or other interaction that can be used with an item.
-    if (p.hand && q.device === 'stock') {
+    if (p.hand && (q.device === 'stock' || q.device === 'chart' || (q.device === 'supper' && q.item))) {
       if (!pressing && (!occupied || distance(occupied, b) > r)) occupied = { ...target, offered: q.item };
       continue;
     }
@@ -190,6 +194,13 @@ export function wildUse(t: Trip, p: Hiker, index: number): Notice {
   const { area, device, slot, item } = q;
   if (!label(t, p, w, q, true)) return fail('再靠近一点');
   const h = p.hand;
+  if (device === 'chart') {
+    if (h) return fail(full);
+    p.hand = held('map', slot, t.elapsed);
+    w.stock[q.id] = t.elapsed + 24;
+    return say(p, 'take', itemNames.map);
+  }
+  if (device === 'supper') return supperUse(t, p, q);
   if (device === 'leaf') {
     if (t.elapsed - w.sailAt >= returnTime) w.sailAt = t.elapsed;
     Object.assign(p.body, { ride: 5, vehicle: 0, timer: 0, air: true, fly: false, vx: 0, vy: 0, vz: 0, run: 0 });
@@ -381,7 +392,7 @@ export function pollWild(t: Trip, players: Hiker[]): Notice | undefined {
       }
     }
   }
-  return w.day === OPEN ? pollOrchard(t, w, players) : undefined;
+  return w.day === OPEN ? pollSupper(t, players) ?? pollOrchard(t, w, players) : undefined;
 }
 export const siteAt = (w: Voyage, position: Point) => (w.day === 7 ? closestSite(position.x, position.z) : nearbySite(w.day, position.z - origin(w.day)));
 export const walkedDay = (w: Voyage, pos: Point) => (w.day === 7
@@ -395,6 +406,14 @@ export function onLanding(t: Trip, p: Hiker, h: Held, land: Point, power: number
   if (!wild(w)) return;
   if (h.item === 'cone') return power > 0 ? pitchCone(t, p, land) : undefined;
   if (power > 0 || p.body.air) return;
+  if (foodCargo(h.item)) {
+    const q = devices[w.day].find((o) => o.device === 'supper' &&
+      ['dispatch', 'guest', 'cook'].includes(stations[o.slot].kind) &&
+      distance(o, land) < 2.15 && withinSupper(t, o, p.body, true) && supperHint(t, h, o, true));
+    if (!q) return;
+    p.hand = h;
+    return supperUse(t, p, q);
+  }
   const q = devices[w.day].find(
     (o) => o.device === (h.item === 'egg' ? 'nest' : 'picnic') &&
       !isSolved(w, o.area) &&

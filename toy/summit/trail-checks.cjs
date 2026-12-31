@@ -437,6 +437,8 @@ module.exports = async (
       assert(fit);
       await shot(pg, shotName(name));
     };
+    // Explicit opt-in only. The default wild island uses physical landmarks.
+    for (const id of ['menu', 'gear', 'tips', 'close']) await tap(pg, id);
     const pads = game.mechanics[7];
     const stock = (i, item) => game.devices[7].find((q) => q.area === i && q.item === item);
     const land = async (q, setup, d = 1.6, yaw = 0) => {
@@ -807,51 +809,36 @@ module.exports = async (
     await until(pg, (v) => v.trek?.day === 7 && v.saved === 'done', 'start');
     await view('fieldStart');
     await readGuide(pg, true, phone ? 'm-guideOpen' : 'guideOpen');
-    await tap(pg, 'team');
-    await until(pg, (v) => v.panel === 'camps', 'chart');
-    assert.equal(await pg.locator('.survey-pin').count(), 24);
-    const testPins = async () => {
-      const checks = await pg.locator('.survey-pin').evaluateAll((buttons) => buttons.map((b) => {
-          const rect = b.getBoundingClientRect();
-          const x = rect.x + rect.width / 2;
-          const y = rect.y + rect.height / 2;
-          const target = document.elementFromPoint(x, y)?.closest('button');
-          return [b.dataset.do, target?.dataset.do, rect.width, x, y];
-        }),);
-      console.log(
-        'map',
-        pg.viewportSize(),
-        checks[0],
-        checks.filter(([q, k]) => k && k !== q),
-      );
-      for (const [q, k] of checks) if (k) assert.equal(q, k);
-    };
-    await testPins();
-    const pin = async (i) => {
-      const q = pg.locator(`[data-do="chart.${i}"]`);
-      if (phone) await q.tap({ timeout: 3200 });
-      else await q.click({ timeout: 3200 });
-      assert.equal(await q.getAttribute('aria-pressed'), 'true');
-      assert.match(
-        await pg.locator('.survey-note strong').innerText(),
-        new RegExp(game.stopTitles[i < 18 ? i + 7 : i - 17]),
-      );
-    };
-    await pin(0);
-    assert.equal(await pg.locator('.survey-note [data-do^="warp"]').count(), 0);
+    assert.equal(await pg.locator('#group').isVisible(), false);
+    await pg.keyboard.press('Tab');
+    assert(!(await state(pg)).panel);
+    await tap(pg, 'menu');
+    assert.equal(await pg.locator('#inside [data-do="camps"]').count(), 0);
+    await tap(pg, 'book');
+    assert.equal(await pg.locator('.survey, .meal-list, [data-do^="chart."], [data-do^="job."], [data-do^="warp."]').count(), 0);
+    await tap(pg, 'close');
+    const desk = game.mapStacks[0];
+    await trail(pg, game.pt(desk.x, desk.z - 2), 0, 0.27);
+    const held = await command(pg);
+    assert.equal(held.self.holding?.item, 'map');
+    assert(!held.panel);
+    const reading = await command(pg, 'r', 470);
+    assert(reading.reading && reading.eye && !reading.panel && !reading.cue);
     await view('fieldMapEarly');
     if (phone) {
       await pg.setViewportSize({ width: 320, height: 568 });
-      await testPins();
-      await pin(1);
+      await advance(pg, 410);
       await view('mapSmall');
       await pg.setViewportSize({ width: 844, height: 390 });
-      await testPins();
-      await pin(23);
+      await advance(pg, 410);
       await view('mapSide');
       await pg.setViewportSize({ width: 390, height: 844 });
     }
-    await tap(pg, 'close');
+    const folded = await command(pg, 'Escape');
+    assert(!folded.panel && !folded.reading && folded.self.holding?.item === 'map');
+    const dropped = await command(pg, 'q', 680);
+    assert(dropped.drops.some((q) => q[0] === 'map'));
+    assert(!dropped.self.holding);
     const [a, b, c] = game.chases[0].points;
     for (const [i, q] of [game.pt(0, a.z), b, c].entries()) {
       const dir = game.bearing(q, [b, c, game.sites[0]][i]);
@@ -867,12 +854,7 @@ module.exports = async (
     assert(!v.self.holding);
     await trail(pg, game.stopPoints[7], 0, 0.23);
     await view('fieldHatchery');
-    await tap(pg, 'team');
-    await pin(0);
-    assert.equal(await pg.locator('.survey-pin.visited .eggs').count(), 1);
-    assert.equal(await pg.locator('.survey-note .eggs').count(), 1);
-    await view('fieldMapNest');
-    await tap(pg, 'close');
+    assert(game.hereBit((await state(pg)).trek.found, 7));
     const eggs = game.devices[7].filter((d) => d.area === 0 && d.item === 'egg');
     for (const [i, d] of eggs.entries()) {
       await trail(pg, d, game.bearing(d, game.sites[0]), 0.44);
@@ -894,36 +876,23 @@ module.exports = async (
     await trail(pg, back, game.bearing(back, bud), 0.182);
     await view('fieldReturn');
     await trail(pg, game.pt(game.sites[0].x, game.sites[0].z - 9), 0, 0.26);
-    await tap(pg, 'team');
-    await pin(0);
-    assert.equal(await pg.locator('.survey-pin.done').count(), 1);
-    assert.equal(await pg.locator('.survey-note [data-do="warp.7"]').count(), 1);
-    assert.match(await pg.locator('.whistle-note').innerText(), /白花/);
-    await view('fieldMapDone');
-    await pg.locator('.survey-note [data-do="warp.7"]').click();
-    v = await until(pg, (q) => !q.panel && game.distance(q.self, game.stopPoints[7]) < 2, 'return to marked nest');
+    v = await trail(pg, game.stopPoints[7], 0, 0.22);
     assert.equal(v.trek.marks, 1);
+    assert.equal(v.cue, undefined);
     await trail(pg, bud, 0, 0.28);
     v = await command(pg);
     assert.equal(v.self.holding?.item, 'snout');
     await trail(pg, game.pt(bud.x + 9, bud.z - 9), 0, 0.26);
     v = await command(pg, 'q', 1500);
     assert(!v.self.holding);
-    await tap(pg, 'team');
-    await pin(0);
-    assert.match(await pg.locator('.whistle-note').innerText(), /唤回/);
-    await view('fieldRecallMap');
-    await tap(pg, 'close');
     v = await trail(pg, bud, 0, 0.28);
-    assert.equal(v.cue, 'recall');
+    assert.equal(v.cue, undefined);
+    assert.equal(v.nearby.kind, 'wild');
     await view('fieldRecall');
     v = await command(pg);
     assert.equal(v.self.holding?.item, 'snout');
-    await tap(pg, 'team');
-    await pin(0);
-    assert.match(await pg.locator('.whistle-note').innerText(), /在你手上/);
     console.log(
-      'Map selection and return, winged fruit, shared gust, real pickup, both eggs, dropped whistle + recall passed.',
+      'Paper pickup and fold, winged fruit, shared gust, real pickup, both eggs, dropped whistle + recall passed.',
     );
     await pg.close();
   }
@@ -981,11 +950,8 @@ module.exports = async (
     const guest = await until(b, (v) => v.mode === 'live' && v.trek?.day === 7, 'second hiker');
     await until(a, (v) => v.peers.length === 1, 'joined');
     await tap(a, `member.${guest.self.id}`);
-    assert.equal(await a.locator('.assignments .trip-art').count(), 19);
-    await shot(a, 'crewMissions');
-    await tap(a, `job.0.${guest.self.id}`);
-    await until(b, (v) => v.self.job === 0, 'egg duty');
-    assert(await b.locator('#myJob .eggs').isVisible());
+    assert.equal(await a.locator('.assignments,.divide,[data-do^="job."]').count(), 0);
+    assert.equal(await b.locator('#myJob').isVisible(), false);
     await tap(a, 'close');
     await a.keyboard.press('q');
     await until(a, (v) => !v.self.holding, 'set flare down');

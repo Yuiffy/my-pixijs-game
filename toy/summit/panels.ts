@@ -1,5 +1,4 @@
-import { places, stopTitles, fires, sites } from './atlas';
-import { fieldProgress, paperMap } from './trailchart';
+import { stopTitles } from './atlas';
 import qrcode from 'qrcode-generator';
 import { byId, esc, icon, put } from './icons';
 import { art, taskArt } from './motifs';
@@ -14,6 +13,7 @@ import {
   inkNames,
   walkerHat,
   emotes,
+  showingPaper,
   calls,
   palette,
   names,
@@ -142,8 +142,9 @@ function routeGuide(s: Session) {
   if (!s.playing) return short + open;
   if (s.t.trek?.day === 7) return (
       open +
+      tip('map', '纸地图', '红伞和营火旁有折页。空手拿一张，按 R 或点手里的地图展开，再按一次放低。红圈印的是拿图处。') +
       tip('wing', '追风果', '追着带翅膀的果子跑，队友也能接力。看见翅膀和秒数时，在空中再跳一下。') +
-      tip('snout', '找回哨子', '翻开旅行手记，点地图上开过花的地方，看看哨子在哪儿。空手可以回到走过的地方。')
+      tip('snout', '找回哨子', '地上没找到猪鼻哨，空手回开过的白花旁就能唤回。队友拿着的哨子要当面交接。')
     );
   return (
     short +
@@ -233,7 +234,7 @@ function picnicGuide(t: Session['t'], players: number) {
    ${tips.map((line, i) => `<div class="rule">${art(taskArt[i])}<div><b>${marker[i]}</b>${line}</div></div>`).join('')}
    </details>`;
 }
-function journal(s: Session, p: Profile, focus = -1) {
+function journal(s: Session, p: Profile) {
   const { t } = s;
   const { me } = s;
   const play = s.playing;
@@ -245,7 +246,7 @@ function journal(s: Session, p: Profile, focus = -1) {
     : '';
   if (play && !wild(t.trek)) body += picnicGuide(t, s.present.length);
   if (play && t.trek) {
-    if (wild(t.trek)) body += itinerary(s, true, focus);
+    if (wild(t.trek)) body += itinerary(s, true);
     if (t.trek.previous.length) body += `${heading('走过的路', 'boot')}<div class="traveled">${t.trek.previous
         .map((v, j) => `<span>${icon('check')}${sectionNames[j]} · ${doneCount(v)}/3</span>`)
         .join('')}</div>`;
@@ -298,7 +299,8 @@ function menu(s: Session) {
     if (s.remote) {
       list.push(action('team', '队伍与邀请', 'team'));
     }
-    list.push(action('camps', wild(s.t.trek) ? '行程与歇脚处' : '路标', 'flag'), action('photo', '拍张照片', 'camera'));
+    if (s.t.trek?.day !== 7) list.push(action('camps', wild(s.t.trek) ? '行程与歇脚处' : '路标', 'flag'));
+    list.push(action('photo', '拍张照片', 'camera'));
     if (s.leader) list.push(action('checkpoint', '保存进度', 'clock', 'yes'));
   } else {
     list.push(action('identity', '我的造型', 'smile'));
@@ -325,12 +327,10 @@ function menu(s: Session) {
       : ''
   }<div class="menuItems"> ${list.join('')}</div>${active ? saveLine(s) : ''}${go('close', active ? '继续散步' : '返回', 'arrow', 'yellow block')}`;
 }
-function camps(s: Session, focus = -1) {
+function camps(s: Session) {
   const w = s.t.trek;
   const stops = wild(w)
-    ? w.day === 7
-      ? stopTitles
-      : ['出发处', ...landscapeNames[w.day].slice(1, -1), '山腰歇脚处', stopNames[w.day]]
+    ? ['出发处', ...landscapeNames[w.day].slice(1, -1), '山腰歇脚处', stopNames[w.day]]
     : shelterNames;
   const nodes = stops.flatMap((name, i) => (has(wild(w) ? w.found : s.t.camps, i) ? [action(`warp.${i}`, name, 'tent')] : []),);
   if (!s.leader && s.remote) {
@@ -339,11 +339,17 @@ function camps(s: Session, focus = -1) {
   if (s.t.flare && s.t.flare.end > s.t.elapsed) {
     nodes.push(action('warp.-2', '到信号处', 'flare', 'yes'));
   }
-  return `${itinerary(s, true, focus)}<p>${s.me.hand ? `手上还拿着${labelOf(s.me.hand)}，放下它才能赶路。` : '去过的地方都有路标，可以空手赶回去。'}</p>${divider}<div class="menuItems">${nodes.join('')}</div>`;
+  return `${itinerary(s, true)}<p>${s.me.hand ? `手上还拿着${labelOf(s.me.hand)}，放下它才能赶路。` : '去过的地方都有路标，可以空手赶回去。'}</p>${divider}<div class="menuItems">${nodes.join('')}</div>`;
 }
 function emote(s: Session) {
   const symbols = ['use', 'tent', 'swap', 'heart', 'point', 'clock', 'check', 'flag'];
-  return `<div class="menuItems">${emotes.map((name, i) => action(`mood.${i}`, i === 1 && s.me.mood === 1 ? '起身' : name, symbols[i])).join('')}</div>${
+  const map = s.me.hand?.item === 'map';
+  if (map) symbols[7] = 'map';
+  const holdingUp = showingPaper(s.me) && s.me.until > s.t.elapsed;
+  const labels = emotes.slice();
+  if (s.me.mood === 1) labels[1] = '起身';
+  if (map) labels[7] = holdingUp ? '收起地图' : '展开给大家看';
+  return `<div class="menuItems">${labels.map((name, i) => action(`mood.${i}`, name, symbols[i])).join('')}</div>${
     s.remote
       ? `${go('perch', s.me.body.ride === 4 ? '从小鸟塔下来' : '叠小鸟', 'team', 'yellow block')}<span class="sub">先蹲下来，附近的朋友就能跳到你头上。最多叠八只，走动就能离开。</span>`
       : ''
@@ -360,13 +366,9 @@ function roster(s: Session) {
       const item = q.hand ? itemNames[q.hand.item] : '空手';
       const title = esc(q.name) + (mine ? '（我）' : '');
       const prefix = lead ? icon('flag') : '';
-      const where = q.here
-        ? mine
-          ? item
-          : `${region(q.body.z)} · ${item} · ${Math.round(distance(s.me.body, q.body))} m`
-        : '重连中';
-      const cmd = s.leader && !mine ? action(`member.${q.id}`, wild(t.trek) ? '分工' : '管理', '', 'plain') : '';
-      const job = wild(t.trek) && q.job >= 0 ? ` · ${jobName(t.trek.day, q.job)}` : '';
+      const where = !q.here ? '重连中' : t.trek?.day === 7 || mine ? item : `${region(q.body.z)} · ${item} · ${Math.round(distance(s.me.body, q.body))} m`;
+      const cmd = s.leader && !mine ? action(`member.${q.id}`, wild(t.trek) && t.trek.day !== 7 ? '分工' : '管理', '', 'plain') : '';
+      const job = wild(t.trek) && t.trek.day !== 7 && q.job >= 0 ? ` · ${jobName(t.trek.day, q.job)}` : '';
       return `<div class="row whoRow ${q.here ? '' : 'offline'}">${face(q.color, q.hat, q.wing, q.down)}<div class="playerCard"><span>${prefix}${title}</span><small>${where}${job}</small></div>${cmd}</div>`;
     })
     .join('');
@@ -410,22 +412,6 @@ function online(s: Session, nic: number) {
 }
 export class Panels {
   page = '';
-  private pin = -1;
-  pointTo(i: number) {
-    if (!['campfire', 'camps', 'plan', 'book'].includes(this.page) || this.s.t.trek?.day !== 7 || !(i >= 0 && i < 24)) return;
-    this.pin = this.pin === i ? -1 : i;
-    this.open(this.page, true);
-    const button = byId('inside').querySelector<HTMLButtonElement>(`[data-do="chart.${i}"]`);
-    button?.focus({ preventScroll: true });
-    const inside = byId('inside');
-    const note = inside.querySelector<HTMLElement>('.survey-note');
-    if (window.innerWidth >= 640 && ['plan', 'camps'].includes(this.page)) {
-      inside.scrollTop = 0;
-    } else if (note) {
-      const bottom = note.getBoundingClientRect().bottom - inside.getBoundingClientRect().bottom;
-      if (bottom > 0) inside.scrollTop += Math.ceil(bottom + 10);
-    }
-  }
   inspectStamp(i: number) {
     if (this.page !== 'book' || !keepsakes[i]) return;
     const album = byId('inside').querySelector<HTMLElement>('.album');
@@ -473,7 +459,6 @@ export class Panels {
     document.body.classList.remove('fitting');
     this.page = '';
     this.previous = [];
-    this.pin = -1;
     byId('overlay').hidden = true;
     byId('inside').replaceChildren();
     if (document.activeElement instanceof HTMLElement) {
@@ -504,6 +489,7 @@ export class Panels {
     if (page === 'team' && !s.remote) {
       page = 'camps';
     }
+    if (s.t.trek?.day === 7 && ['plan', 'camps', 'campfire'].includes(page)) return;
     if (this.page && !redraw && this.page !== page) {
       this.previous.push(this.page);
     }
@@ -518,10 +504,6 @@ export class Panels {
       byId('heading').textContent = name;
       byId('back').style.visibility = this.previous.length ? 'visible' : 'hidden';
       byId('sheet').className = style;
-      byId('sheet').classList.toggle(
-        'atlased',
-        s.t.trek?.day === 7 && ['camps', 'plan', 'book', 'campfire'].includes(page),
-      );
       inside.innerHTML = body;
       inside.scrollTop = top;
       this.tag = page;
@@ -535,10 +517,10 @@ export class Panels {
         show('继续旅程', savedRoutes(this.history));
         break;
       case 'campfire':
-        show('围着火塘歇一会儿', campfire(s, this.pin));
+        show('围着火塘歇一会儿', campfire(s));
         break;
       case 'plan':
-        show('队伍分工', itinerary(s, true, this.pin) + divideButton(s) + assign(s, s.me.id));
+        show('队伍分工', itinerary(s, true) + divideButton(s) + assign(s, s.me.id));
         break;
       case 'menu':
         show('山顶见！', menu(s));
@@ -564,13 +546,13 @@ export class Panels {
         }
         break;
       case 'book':
-        show('旅行手记', journal(s, p, this.pin), 'wide');
+        show('旅行手记', journal(s, p), 'wide');
         break;
       case 'emote':
         show('打个招呼', emote(s));
         break;
       case 'camps':
-        show(s.t.trek?.day === 7 ? '原野地图' : '沿途路标', camps(s, this.pin));
+        show('沿途路标', camps(s));
         break;
       case 'calls':
       case 'shout': {
@@ -699,15 +681,7 @@ function saveLine(s: Session) {
   return `<p class="sub saveLine" role="status">${icon(s.leader && s.saved === 'error' ? 'cross' : s.leader && s.saved === 'pending' ? 'clock' : 'check')}${text}</p>`;
 }
 function jobName(day: number, i: number) {
-  return i < 0
-    ? '自由行动'
-    : day === 7
-      ? i === 18
-        ? '带哨子去望鲸峰'
-        : places[i]
-      : i === 3
-        ? '带哨子去营地'
-        : namesOfSites[kinds[day][i]];
+  return i < 0 ? '自由行动' : i === 3 ? '带哨子去营地' : namesOfSites[kinds[day][i]];
 }
 function divideButton(s: Session) {
   if (!s.leader || !s.remote) return '';
@@ -716,12 +690,12 @@ function divideButton(s: Session) {
   return `<div class="divide">${go('split', `给 ${countFree} 位空闲队员分工`, 'team', 'block')}<small>优先安排送哨和还没人去的地方。已认领的分工会保留，队员随时能换。</small></div>`;
 }
 function jobIcon(day: number, i: number) {
-  return i < 0 ? 'walk' : i === (day === 7 ? 18 : 3) ? 'snout' : jobIcons[kinds[day][i]];
+  return i < 0 ? 'walk' : i === 3 ? 'snout' : jobIcons[kinds[day][i]];
 }
 function assign(s: Session, id: string) {
   const w = s.t.trek;
   const person = s.players.find((v) => v.id === id);
-  if (!wild(w) || !person) return '';
+  if (!wild(w) || w.day === 7 || !person) return '';
   return `${heading(id === s.me.id ? '我去帮忙' : '请这位队友帮忙', 'team')}<div class="menuItems assignments">${[
     ...w.tasks.map((_, i) => i),
     w.tasks.length,
@@ -730,11 +704,11 @@ function assign(s: Session, id: string) {
     .map((i) => action(`job.${i}.${id}`, art(jobIcon(w.day, i)) + jobName(w.day, i), '', person.job === i ? 'yes' : ''))
     .join('')}</div>${divider}`;
 }
-function itinerary(s: Session, more: boolean, focus = -1) {
+function itinerary(s: Session, more: boolean) {
   const w = s.t.trek;
   if (!wild(w)) return '';
   const { day } = w;
-  if (day === 7) return fieldMap(s, more, focus);
+  if (day === 7) return '';
   const progress = walkedDay(w, s.me.body);
   const n = doneCount(w.marks);
   const porter = s.players.find((p) => p.hand?.item === 'snout');
@@ -779,19 +753,11 @@ function itinerary(s: Session, more: boolean, focus = -1) {
     ${more && n && !w.docked ? '<small>哨子掉远了，可以空手回开过的花旁唤回。</small>' : ''}
     </div>`;
 }
-function campfire(s: Session, focus = -1) {
+function campfire(s: Session) {
   const w = s.t.trek;
   if (!wild(w)) return '';
   const ready = campReady(w);
-  if (w.day === 7) return (
-      fieldMap(s, true, focus) +
-      saveLine(s) +
-      buttons(
-        action('camps', '去别处', 'flag', 'plain'),
-        s.leader ? action('checkpoint', '存档', 'clock', 'plain') : '',
-        action('close', '继续走', 'walk', 'yes'),
-      )
-    );
+  if (w.day === 7) return '';
   const next = sectionNames[w.day + 1] || '望鲸灯塔';
   const together = s.present.filter((v) => distance(v.body, campsites[w.day]) < 24).length;
   return `<div class="connection"><strong>${stopNames[w.day]}</strong>${s.remote ? `${together} / ${s.present.length} 人在火塘边` : '已暂停'}</div>
@@ -800,18 +766,4 @@ function campfire(s: Session, focus = -1) {
     ${saveLine(s)}
     ${buttons(action('book', '查看手记', 'note', 'plain'), s.remote ? action('team', '队伍', 'team', 'plain') : '', s.leader ? action('checkpoint', '存档', 'clock', 'plain') : '')}
     ${ready && s.leader ? go('depart', `下一程 · ${next}`, 'arrow', 'yellow block') : go('close', '回到火塘', 'tent', 'yellow block')}`;
-}
-
-function fieldMap(s: Session, more: boolean, focus = -1) {
-  const w = s.t.trek!;
-  const p = s.me.body;
-  const goal = s.me.job === 18 ? fires[5] : sites[s.me.job];
-  const svg = more ? paperMap(s, focus) : '';
-  const nearest = sites
-    .map((q, i) => ({ i, d: distance(q, p) }))
-    .sort((a, b) => a.d - b.d)
-    .slice(0, 3);
-  return `<div class="itinerary${more ? ' mapped' : ''}"><div class="headingLine"><strong>环山原野 · ${doneCount(w.marks)} / 18</strong>${s.remote ? action('plan', s.me.job >= 0 ? jobName(7, s.me.job) : '分工', 'team', 'plain') : ''}</div>${svg}${goal ? `<div class="jobLine goal">${icon('flag')}<span>${jobName(7, s.me.job)} · ${Math.round(distance(p, goal))} 米</span></div>` : ''}
- ${nearest.map(({ i, d }) => `<div class="jobLine">${art(isSolved(w, i) ? 'check' : jobIcon(7, i))}<span>${places[i]} · ${Math.round(d)} 米${s.present.some((v) => v.job === i) ? ' · 有人接手' : ''}</span></div>`).join('')}
- <div class="jobLine goal">${icon('snout')}<span>${fieldProgress(s, focus)}</span></div></div>`;
 }

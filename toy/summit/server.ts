@@ -32,6 +32,8 @@ import {
   jumpTo,
   toss,
   emotes,
+  gesture,
+  restingPose,
   squeak,
   tag,
   use,
@@ -150,12 +152,12 @@ function sendAll(r: Room, msg: Signal) {
   let reduced: string | Buffer | undefined;
   if (msg.op === 'note' && msg.notice.kind === 'mood' && msg.notice.who && !r.changed) {
     const { who, i = 0, aim = 0 } = msg.notice;
-    const gesture = Buffer.allocUnsafe(10);
-    gesture[0] = 2;
-    gesture.write(who, 1, 6, 'hex');
-    gesture[7] = i + 1;
-    gesture.writeInt16BE(Math.round((aim % (2 * Math.PI)) * 4096), 8);
-    reduced = gesture;
+    const packet = Buffer.allocUnsafe(10);
+    packet[0] = 2;
+    packet.write(who, 1, 6, 'hex');
+    packet[7] = i + 1;
+    packet.writeInt16BE(Math.round((aim % (2 * Math.PI)) * 4096), 8);
+    reduced = packet;
   }
   const stamp = Math.round(r.t.elapsed * 1000);
   let list: (ReturnType<typeof sample> | null)[] | undefined;
@@ -482,6 +484,7 @@ function act(r: Room, u: User, cmd: Ask) {
   const now = Date.now();
   const target = r.users.get(String(cmd.text));
   const { action, i } = cmd;
+  if (r.t.trek?.day === 7 && (action === 'split' || action === 'job')) return;
   if (action === 'split') {
     if (!leader) return tell(u, fail('只有领队可以给队伍分工'));
     const plan = distribute(
@@ -636,10 +639,8 @@ function act(r: Room, u: User, cmd: Ask) {
       return;
     }
     u.lastMood = now;
-    p.mood = p.mood === 1 && i === 1 && p.until > r.t.elapsed ? -1 : i;
-    p.aim = Number.isFinite(cmd.power) ? Number(cmd.power) : p.body.facing;
-    p.until = r.t.elapsed + (p.mood === 1 ? 3600 : 3.1);
-    announce(r, { ...note(p, 'mood', p.mood < 0 ? '起身' : emotes[i], p.mood), aim: p.aim });
+    const yaw = Number.isFinite(cmd.power) ? Number(cmd.power) : p.body.facing;
+    announce(r, gesture(p, i, r.t.elapsed, yaw));
     return;
   }
   if (r.toy && (action === 'chat' || action === 'horn') && !calls.includes(cmd.text || '')) {
@@ -798,9 +799,8 @@ function command(r: Room, u: User, cmd: Command) {
       continue;
     }
     u.credit -= n;
-    if ((Math.hypot(x, z) > 0.05 || up) && u.p.mood === 1) {
-      u.p.mood = -1;
-      announce(r, note(u.p, 'mood', '起身', -1));
+    if ((Math.hypot(x, z) > 0.05 || up) && restingPose(u.p)) {
+      announce(r, gesture(u.p, -1, r.t.elapsed, u.p.aim));
     }
     simulate(u.p.body, r.t, [x, z, !!up, !!fly, n]);
     const stop = visit(r.t, u.p);

@@ -3,7 +3,7 @@ import type { Point } from './island';
 // The wide island lives in a separate coordinate band from the old saves.
 export const OPEN = 7;
 // Only the open island needs a shared coordinate revision.
-export const chartVersion = 2;
+export const chartVersion = 3;
 export const baseZ = -46000;
 export const wide = (z: number) => z < -40000;
 export const xy = (x: number, y: number): Point => ({ x, z: y + baseZ });
@@ -30,6 +30,7 @@ export const places = [
 ];
 export const hearths = ['贝壳湾', '树梢营地', '萤火洲', '落日台', '月石池', '望鲸峰'];
 export const start = xy(0, -660);
+export const beach = xy(15, -725);
 // The first overlook frames two playable shores. The three coastal loops
 // meet again at the wetlands and up on the lower saddle. Node indices are
 // part of the save format, even when the coastline changes.
@@ -63,6 +64,13 @@ export const fires = [
 ].map(([x, y]) => xy(x, y));
 export const nodes = [...sites, ...fires, start];
 export const peak = fires[5];
+// Spare copies are printed on paper. A map remembers where it was picked
+// up, never where its owner or any of their companions are standing.
+export const mapStacks = [
+  // Leave two complete pickup radii between this sheet and the megaphone.
+  { x: start.x + 4.17, z: start.z + 13.32 },
+  ...fires.map((p) => ({ x: p.x + 5.8, z: p.z - 2.6 })),
+];
 
 // Outer coastal route, inland passes, the central junction and two traverses.
 // A bend in metres controls which side of a ridge each path wraps around.
@@ -213,7 +221,7 @@ function ridge(x: number, y: number) {
   // An airy first drop towards the shore, with flanks that rise into
   // vantage points when circling back. No invisible walls on the flats.
   const bowl = ramp((238 - Math.abs(x - 10)) / 130) * ramp((-y - 369) / 109);
-  const beach = 4.6 + 12.7 * ramp((-y - 600 - x * 0.13) / 58) + 1.35 * sin(x * 0.032) + 0.63 * cos(y * 0.041);
+  const shoreSlope = 4.6 + 12.7 * ramp((-y - 600 - x * 0.13) / 58) + 1.35 * sin(x * 0.032) + 0.63 * cos(y * 0.041);
   const marsh = ramp((x - 60) / 262) * ramp((225 - y) / 276);
   const woods = ramp((y + 563) / 258) * ramp((275 - x) / 532);
   const heights = ramp((y - 25) / 570) * ramp((181 - x) / 592);
@@ -221,7 +229,7 @@ function ridge(x: number, y: number) {
   const crown = 82 * Math.exp(-((x / 266) ** 2 + ((y - 1101) / 245) ** 2));
   const mesa = 29 * Math.exp(-(((x + 396) / 152) ** 2 + ((y - 361) / 197) ** 2));
   return (
-    ((swell + woods * 14 + heights * 24) * (1 - bowl) + beach * bowl) * (1 - 0.88 * marsh) + snow * 86 + crown + mesa
+    ((swell + woods * 14 + heights * 24) * (1 - bowl) + shoreSlope * bowl) * (1 - 0.88 * marsh) + snow * 86 + crown + mesa
   );
 }
 
@@ -259,7 +267,14 @@ export function islandHeight(x: number, z: number) {
     const pools = ramp((x - 176) / 145) * ramp((120 - y) / 184) * ramp((y + 527) / 127);
     water = pools * wet * ramp((cos(x * 0.045) + sin(y * 0.033) + 0.4) / 1.13) * ramp((trailGap(x, z) - 5) / 7);
   }
-  return max(1.15, h) * (1 - water) * shore - 0.23 * water - 8 * (1 - ramp((edge + 15) / 31));
+  const height = max(1.15, h) * (1 - water) * shore - 0.23 * water - 8 * (1 - ramp((edge + 15) / 31));
+  // A shelf in the sand, clear of the high-water line. Keep the original
+  // collision coastline and ease back into the dunes behind the blanket.
+  if (y < -690 && y > -756 && x > -24 && x < 55) {
+    const f = ramp(max((Math.abs(x - beach.x) - 17) / 18, (Math.abs(z - beach.z) - 12) / 17));
+    return 4.35 + (height - 4.35) * f;
+  }
+  return height;
 }
 export const stopPoints = [
   start,

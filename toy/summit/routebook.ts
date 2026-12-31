@@ -1,7 +1,9 @@
-import { OPEN, fires, stopPoints, boat } from './atlas';
+import { hereBit, addBit } from './flags';
+import { OPEN, fires, stopPoints, boat, mapStacks } from './atlas';
 import { camps, clearings, kinds, lengths, pathAt, siteMeters, split, type Mystery } from './range';
 import { ports } from './leafride';
 import { trailSprings, trailSupplies, type Orchard } from './wayside';
+import { newSupper, stations } from './supper';
 import type { Point } from './island';
 import type { Item } from './things';
 
@@ -42,8 +44,7 @@ export const jobIcons: Record<Mystery, string> = {
   fire: 'lantern',
 };
 export const badgeColors = [0xffbf42, 0x49d0bb, 0xff7352, 0x927dea];
-export const hereBit = (mask: number, j: number) => Math.floor(mask / 2 ** j) % 2 === 1;
-export const addBit = (mask: number, j: number) => (hereBit(mask, j) ? mask : mask + 2 ** j);
+export { hereBit, addBit };
 export const flipBit = (mask: number, j: number) => (hereBit(mask, j) ? mask - 2 ** j : mask + 2 ** j);
 export const doneCount = (mask: number) => mask.toString(2).split('1').length - 1;
 export const campReady = (w: Voyage) => w.docked && doneCount(w.marks) >= 2;
@@ -59,7 +60,7 @@ export function beginning(day = 0, seed = 1, now = 0, previous: number[] = []) {
     sailAt: -120,
     found: 1, // start, three clearings, three lookouts and camp
     stock: {} as Record<number, number>,
-    ...(day === OPEN ? { orchard: {} as Orchard } : {}),
+    ...(day === OPEN ? { orchard: {} as Orchard, supper: newSupper() } : {}),
     tasks: (kinds[day] || []).map((kind, i) => ({
       bits: kind === 'flow' ? [3, 9, 10, 12][Math.abs(seed + i) % 4] : 0,
       state:
@@ -78,6 +79,8 @@ export type Voyage = ReturnType<typeof beginning>;
 export type Puzzle = Voyage['tasks'][number];
 export const isSolved = (w: Voyage, i: number) => hereBit(w.marks, i);
 export type Device =
+  | 'supper'
+  | 'chart'
   | 'stock'
   | 'nest'
   | 'choir'
@@ -235,6 +238,9 @@ for (const site of clearings[OPEN]) {
 fires.forEach((q, i) => addOpen(q, 'camp', -1, i));
 addOpen(boat[0], 'leaf');
 for (const q of trailSupplies) addOpen(q, 'stock', -1, 0, q.item);
+// Keep existing item respawn indices stable for saved walks.
+stations.forEach((q, slot) => addOpen(q, 'supper', -1, slot, q.offer));
+mapStacks.forEach((q, slot) => addOpen(q, 'chart', -1, slot, 'map'));
 devices[OPEN] = worldProps;
 export const mechanics = clearings.map((sites, day) => sites.map((q) => devices[day].filter((o) => o.area === q.i && o.device === q.kind)),);
 // The routes are authored in metres. They sit off the walking line so a

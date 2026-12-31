@@ -1,4 +1,4 @@
-import { boat, islandHeight, paths, trailGap, zone } from './atlas';
+import { beach, boat, islandHeight, paths, trailGap, zone } from './atlas';
 import { dice, smooth } from './island';
 import { Batch, blend, tau, type V } from './paint';
 import { blockSize as size, fieldProps } from './stands';
@@ -37,6 +37,10 @@ export function fieldInk(
     const c = colors[area];
     let ink = blend(c[0], c[1], area === 5 ? 0.35 + light * 0.72 : light);
     if (area === 0) ink = blend(0xf3da8c, ink, smooth(0.9, 6.6, h));
+    if (Math.abs(z - beach.z) < 32) {
+      const fade = smooth(14, 30, hypot((x - beach.x) * 0.74, z - beach.z));
+      ink = blend(blend(0xecc078, 0xffdf9b, light), ink, fade);
+    }
     if (area === 1) ink = blend(ink, 0xb0893b, smooth(0.22, 0.9, fold * drift) * 0.42);
     if (area === 2) ink = blend(0x3cbea6, ink, smooth(0.58, 3.25, h));
     if (area === 3) ink = blend(ink, 0xffbe6c, smooth(0.54, 1, sin(h * 1.66 + fold)) * 0.53);
@@ -223,6 +227,7 @@ export function drawFieldPatch(
   const nearby = fieldProps(i, j);
   const seed = 5369251 + key * 103;
   function patch(x: number, z: number, id: number, accent = -1) {
+    if (Math.abs(z - beach.z) < 17 && Math.abs(x - beach.x) < 19) return;
     const day = zone(x, z);
     const rand = dice(seed + id * 39217);
     const track = accent >= 0;

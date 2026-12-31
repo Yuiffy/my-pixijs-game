@@ -3,7 +3,8 @@ import { dropAt, itemNames, type Held } from './things';
 import { dayAt, inRange, lengths } from './range';
 import { devices, wild } from './routebook';
 import { ground, pt, type Point } from './island';
-import { baseZ, chartVersion, nodes, OPEN, links, paths } from './atlas';
+import { baseZ, chartVersion, nodes, OPEN, links, paths, mapStacks } from './atlas';
+import { newSupper, validSupper } from './supper';
 
 export interface Checkpoint {
   schema: 1;
@@ -58,7 +59,9 @@ export function checkpoint(t: Trip, p: Hiker, others: Hiker[] = []): Checkpoint 
 }
 function valid(h: Held | null) {
   return (
-    !h || (Object.prototype.hasOwnProperty.call(itemNames, h.item) && Number.isInteger(h.n) && Number.isFinite(h.made))
+    !h || (Object.prototype.hasOwnProperty.call(itemNames, h.item) && Number.isInteger(h.n) && Number.isFinite(h.made) &&
+      (h.item !== 'filefish' || (h.n >= 0 && h.n <= 2)) &&
+      (h.item !== 'map' || (h.n >= 0 && h.n < mapStacks.length)))
   );
 }
 // The first public island had the same numbered places, but the distances
@@ -212,8 +215,13 @@ export function parseCheckpoint(s: string): Checkpoint | undefined {
       !Array.isArray(t.tables)
     ) return;
     if (w?.day === OPEN) {
-      if (value.chart === undefined || value.chart === 1) upgrade(value);
-      else if (value.chart !== chartVersion) return;
+      if (value.chart === undefined || value.chart === 1) {
+        upgrade(value);
+        w.supper = newSupper();
+      } else if (value.chart === 2) {
+        value.chart = chartVersion;
+        w.supper = newSupper();
+      } else if (value.chart !== chartVersion || !w.supper || !validSupper(w.supper, t.seed, t.elapsed)) return;
     }
     return value;
   } catch {

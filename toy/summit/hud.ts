@@ -1,4 +1,5 @@
 import { Signals, actionPicture } from './signals';
+import { foodCargo } from './supper';
 import { art } from './motifs';
 import { byId, esc, icon, put } from './icons';
 import { wild, jobIcons, namesOfSites, isSolved } from './routebook';
@@ -31,12 +32,17 @@ const signs: Record<string, string> = {
   pearl: 'target',
   snout: 'snout',
   chicken: 'food',
+  filefish: 'food',
+  broth: 'food',
+  oilpot: 'food',
+  fishpot: 'food',
   tarts: 'food',
   soup: 'food',
   tea: 'tea',
   juice: 'tea',
   milk: 'tea',
   radio: 'chat',
+  map: 'map',
   cloud: 'cloud',
   lens: 'lens',
   flare: 'flare',
@@ -182,6 +188,8 @@ export class Journal {
       return;
     }
     if (n.kind === 'mood') {
+      if (n.i === 7 && q?.hand?.item === 'map') return;
+      if (s.t.trek?.day === 7 && !this.p.tips && (n.i === 1 || n.i === 4)) return;
       if (q && n.i !== -1) {
         this.say(q, n.text, 2.46);
       }
@@ -311,7 +319,7 @@ export class Journal {
     if (!at) return;
     const x = Math.round(clamp(at.x * window.innerWidth, 22, window.innerWidth - 22));
     const y = Math.round(clamp(at.y * window.innerHeight - 4, 65, window.innerHeight - 80));
-    marker.hidden = false;
+    marker.hidden = lens.reading || !!lens.paperHost;
     put(marker, icon('swap'));
     marker.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
     btn.hidden = false;
@@ -379,7 +387,8 @@ export class Journal {
       }
       const self = s.me.id === q.id;
       const b = q.body;
-      const tag = p.tags && !self && d < (lead ? 67 : 24);
+      const inView = !this.lens.paperHost || this.lens.paperHost === q.id;
+      const tag = p.tags && !this.lens.reading && inView && !self && d < (lead ? 67 : 24);
       if (!tag && (!speech || d > 29)) {
         continue;
       }
@@ -494,7 +503,7 @@ export class Journal {
     const w = t.trek;
     const j = s.me.job;
     const badge = byId('myJob');
-    badge.hidden = !s.remote || !wild(w) || j < 0;
+    badge.hidden = !s.remote || !wild(w) || w.day === 7 || j < 0;
     const duty = badge.hidden ? '' : String(j);
     if (badge.dataset.duty !== duty) {
       badge.dataset.duty = duty;
@@ -510,14 +519,15 @@ export class Journal {
     if (wild(w) && j >= 0 && !badge.hidden) {
       const kind = kinds[w.day][j];
       const done = j === w.tasks.length ? w.docked : isSolved(w, j);
-      const title = j === w.tasks.length ? (w.day === 7 ? '带哨子去望鲸峰' : '带哨子去营地') : namesOfSites[kind];
+      const title = j === w.tasks.length ? '带哨子去营地' : namesOfSites[kind];
       badge.setAttribute('aria-label', `队伍分工 · ${title}`);
       badge.title = title;
       badge.classList.toggle('ready', done);
       put(badge, art(done ? 'check' : j === w.tasks.length ? 'snout' : jobIcons[kind]));
     }
+    head.hidden = w?.day === 7 && !s.remote;
     put(head, content);
-    const destination = s.remote ? '队伍与邀请' : w?.day === 7 ? '原野地图' : '沿途路标';
+    const destination = s.remote ? '队伍与邀请' : '沿途路标';
     head.setAttribute('aria-label', destination);
     head.title = `${destination}  Tab`;
     const follow = byId('follow');
@@ -561,7 +571,8 @@ export class Journal {
     put(byId('runtime'), left.join(''));
     byId('chatBtn').hidden = t.quiet && !s.leader;
     byId('scope').hidden = !this.lens.scope;
-    byId('reticle').hidden = !this.lens.eye;
+    byId('hud').classList.toggle('reading-map', this.lens.reading);
+    byId('reticle').hidden = !this.lens.eye || this.lens.reading || !!this.lens.paperHost;
   }
 
   private action(power: number, project: Projection, buddy?: Hiker) {
@@ -573,7 +584,7 @@ export class Journal {
     this.marks.draw(s, this.p, this.lens, project, what, power);
     const offered = pickupAt(what);
     const blocked = !!hand && !!offered;
-    use.hidden = !what || s.gatedLight(what) || (!!hand && hand.item === offered && offered !== 'egg');
+    use.hidden = this.lens.reading || !what || s.gatedLight(what) || (!!hand && hand.item === offered && offered !== 'egg');
     use.classList.toggle('occupied', blocked);
     if (what && !use.hidden) {
       use.setAttribute('aria-label', blocked ? '手里只能拿一件' : what.label);
@@ -595,7 +606,7 @@ export class Journal {
     if (hand) {
       const { item } = hand;
       const name = item === 'snout' ? '猪鼻哨' : labelOf(hand);
-      const action = item === 'lens' && this.lens.scope ? '收起' : actionNames[item];
+      const action = (item === 'lens' && this.lens.scope) || (item === 'map' && this.lens.reading) ? '收起' : actionNames[item];
       const badge = item === 'radio' ? (SUMMIT_BOX ? '短句' : '打字') : action;
       const chief = !s.leader && (item === 'horn' || item === 'flare');
       const giveMeal = item === 'chicken' && what?.kind === 'deliver';
@@ -615,9 +626,9 @@ export class Journal {
                 ? '轻放'
                 : badge;
       const tool = byId('tool') as HTMLButtonElement;
-      tool.disabled = item === 'ember' && !onStand;
+      tool.disabled = (item === 'ember' || foodCargo(item)) && !onStand;
       const utensil = serving.includes(item);
-      const toolArt = giveMeal
+      const toolArt = foodCargo(item) ? art(item === 'filefish' ? item + hand.n : item) : giveMeal
         ? art('handoff')
         : giveDrink
           ? art(what.kind === 'load' ? 'basket' : cup)

@@ -5,7 +5,9 @@ import { leafSeats } from './leafride';
 import { seat } from './saddle';
 import { distantBird } from './bird';
 import { peak } from './atlas';
-import { type Trip, Hiker, palette, whaleAt, walkerHat, inktips, feathers } from './walk';
+import { foldout, paperView } from './foldout';
+import { preparePaper } from './trailchart';
+import { type Trip, Hiker, palette, whaleAt, walkerHat, inktips, feathers, showingPaper } from './walk';
 import type { Session } from './session';
 import { wilds } from './wilderness';
 import { wild } from './routebook';
@@ -32,7 +34,10 @@ export class Lens {
   pitch = 0.265;
   first = false;
   scope = false;
+  reading = false;
+  paperHost = '';
   portrait = false;
+  seaside = false;
   zoom = 6.88;
   cinematic = -1;
   private manual = 0;
@@ -43,6 +48,8 @@ export class Lens {
   private fov = 59;
   reset(a = 0) {
     this.scope = false;
+    this.reading = false;
+    this.paperHost = '';
     this.pitch = 0.265;
     this.yaw = a;
     this.ride = 0;
@@ -52,7 +59,7 @@ export class Lens {
     this.cinematic = -1;
   }
   get eye() {
-    return this.first || this.scope;
+    return this.first || this.scope || this.reading;
   }
   look(dx: number, dy: number) {
     this.cinematic = -1;
@@ -82,6 +89,7 @@ export class Lens {
     if (p.hand?.item !== 'lens') {
       this.scope = false;
     }
+    if (p.hand?.item !== 'map' || b.fly || b.ride || this.cinematic >= 0) this.reading = false;
     this.manual = Math.max(0, this.manual - dt);
     const snap = this.y < -500 || abs(b.y - this.y) > 12;
     if (snap) {
@@ -232,6 +240,7 @@ function hikers(scene: T.Scene, selfMat:T.Material, m: T.Material, instancing: b
     return tmpl;
   };
   const low = new Map<string, T.Mesh>();
+  const sheet = paperView();
   return (s: Session, lens: Lens, lite: boolean, cam: T.PerspectiveCamera) => {
     for (const [id, o] of crew) {
       const person = s.players.find((p) => p.id === id && p.here);
@@ -256,20 +265,34 @@ function hikers(scene: T.Scene, selfMat:T.Material, m: T.Material, instancing: b
       }
     }
     const pos = cam.position;
+    sheet.begin();
+    if (lens.eye && !lens.reading && !lens.portrait && lens.cinematic < 0 && s.t.trek?.day === 7) {
+      for (const q of s.players) {
+        if (q !== s.me && q.here && !q.body.air && showingPaper(q) && s.t.elapsed < q.until) sheet.consider(q, cam);
+      }
+    }
+    lens.paperHost = sheet.reader;
     grouped.start(cam);
     for (const player of s.players) {
       if (!player.here) {
         continue;
       }
-      const p = lens.portrait ? smile(player, s.me, cam, s.t.elapsed) : player;
+      const p = lens.portrait ? smile(player, s.me, cam, s.t.elapsed, lens.seaside) : player;
       const { id, body: b } = p;
       const self = s.me.id === id;
       let o = crew.get(id);
       const d = distance(s.me.body, b);
       const hide =
         (self && lens.eye) ||
-        (!self && (d > (lite ? 104 : 165) || hypot(b.x - pos.x, b.z + pos.z, b.y + 1 - pos.y) < 1.46));
-      const approx = !self && d > (!instancing ? (s.players.length > 8 ? 3.32 : 25) : lite ? 64 : 95);
+        (!self && (
+          d > (lite ? 104 : 165) ||
+          hypot(b.x - pos.x, b.z + pos.z, b.y + 1 - pos.y) < (lens.reading ? 3.2 : 1.46) ||
+          sheet.inFront(p, cam)
+        ));
+      // Even in a crowd on WebGL 1, a nearby reader must see the printed
+      // side of a friend's map before the bird turns into a distant silhouette.
+      const nearPaper = d < 8 && showingPaper(p) && s.t.elapsed < p.until;
+      const approx = !self && !nearPaper && d > (!instancing ? (s.players.length > 8 ? 3.32 : 25) : lite ? 64 : 95);
       const pack = instancing && !self && !approx && (lite || s.players.length > 8 || d > 16);
       if (o) {
         o.root.visible = !hide && !approx && !pack;
@@ -399,6 +422,7 @@ export function voyage(small: boolean, instancing: boolean) {
   const u = uniforms();
   const m = pigment(u);
   const wrist = firstPerson(camera, m);
+  const chart = foldout(camera, m);
   const weather = sky(scene, u, small);
   const cover = pigment(u, 'cover');
   const printed: Print[] = [];
@@ -437,10 +461,11 @@ export function voyage(small: boolean, instancing: boolean) {
     const b = s.me.body;
     const { t } = s;
     const lite = quality === 0;
+    if (t.trek?.day === 7) preparePaper();
     const night = t.lit || t.elapsed - t.festival < 36 || t.elapsed - t.sunset < 34;
     weather(b, t.elapsed, dt, night);
     if (lens.portrait) {
-      groupPhoto(camera, s.me, s.players, lens.yaw, aspect);
+      groupPhoto(camera, s.me, s.players, lens.yaw, aspect, lens.seaside);
     } else {
       lens.track(
         s.me,
@@ -456,15 +481,22 @@ export function voyage(small: boolean, instancing: boolean) {
       );
     }
     const inScene = lens.cinematic >= 0 && t.elapsed - lens.cinematic < 10.8 && !less;
-    wrist(s.me, t.elapsed, lens.first && !lens.scope && !inScene, power, less);
+    wrist(s.me, t.elapsed, lens.first && !lens.scope && !lens.reading && !inScene, power, less);
+    chart(s.me, t.elapsed, dt, lens.reading && !lens.portrait, less);
     u.focus.value.set(b.x, b.y + 1.15, -b.z);
+    camera.userData.seaside = lens.seaside;
     wilderness(s, camera, quality, dt, less);
     if (tour) tour.root.visible = false;
     if (t.trek?.day === 7 && t.lit) {
       tour ??= miJing(scene, m, u);
       tour.root.visible = true;
       const w = whaleAt(t);
-      tour.pose(w.x, w.y, w.z, w.facing, t.elapsed);
+      // A photo-only cameo for friends who did both outings. Keep the
+      // networked ride and its passengers on the real route.
+      if (lens.seaside) {
+        const offset = aspect < 0.96 ? 6.7 : 26;
+        tour.pose(b.x + offset, b.y + (aspect < 0.96 ? 12.6 : 9.3), b.z - (aspect < 0.96 ? 61 : 70), -0.45, 5.49);
+      } else tour.pose(w.x, w.y, w.z, w.facing, t.elapsed);
     }
     if (wild(t.trek)) {
       printed.length = 0;

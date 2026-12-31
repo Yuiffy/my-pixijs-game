@@ -142,8 +142,8 @@ export class Display {
     this.gl.render(v.scene, v.camera);
     return v;
   }
-  snap(s: Session, lens: Lens, portrait: boolean) {
-    const shot = portrait ? Object.assign(new Lens(), { yaw: lens.yaw, portrait: true }) : lens;
+  snap(s: Session, lens: Lens, portrait: boolean, seaside = false) {
+    const shot = portrait ? Object.assign(new Lens(), { yaw: seaside ? Math.PI : lens.yaw, portrait: true, seaside }) : lens;
     this.world(s, shot, 0, -1);
     const { w } = this;
     const { h } = this;
@@ -164,7 +164,8 @@ export class Display {
     ctx.fillStyle = '#69795c';
     ctx.font = `700 ${Math.round(gap * 1.167)}px "PingFang SC","Microsoft YaHei",sans-serif`;
     ctx.fillText(
-      `${region(s.me.body.z)}  ·  ${s.present.length} 人同行  ·  ${Math.round(s.me.body.travel)} m`,
+      seaside ? `${s.t.lit ? '山顶见过，海边又见' : '下山去海边开饭'}  ·  ${s.present.length} 人同行` :
+        `${region(s.me.body.z)}  ·  ${s.present.length} 人同行  ·  ${Math.round(s.me.body.travel)} m`,
       w + gap * 0.8,
       h + 3.05 * gap,
     );

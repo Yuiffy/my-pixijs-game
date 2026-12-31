@@ -165,7 +165,53 @@ const wildArt = {
   seedFlight: `${shape('M3 32Q7 8 24 11', 'none', 'stroke-dasharray="3 4" stroke-width="3"')}<g transform="translate(16 2) scale(.55)">${cone}</g>`,
   boat: shape('M3 24Q9 10 34 11q1 24-31 13Z', mint) + shape('M2 29L31 14m-14 7V16m5 3 7 4'),
 };
+// The same number of dark stripes appears on the 3D fish, its request
+// bubble and the handheld icon. Colour alone is never the answer.
+const filefish = (n: number) => {
+  const scale = [0.77, 0.9, 1][n];
+  return `<g transform="translate(20 20) scale(${scale}) translate(-20 -20)">${shape(
+    'M15 17 19 4l7 11M29 19l9-7-1 17-9-6Z',
+    gold,
+  )}${shape(
+    'M2 21Q11 6 26 12q6 2 6 8t-7 9Q11 33 2 21Z',
+    ['#85e7d4', '#6ed4fc', '#bca5fb'][n],
+  )}${cut('M6 24q10 2 22-1-9 11-22 1', paper)}${dot(
+    11,
+    19,
+    2.4,
+    ink,
+  )}${Array.from({ length: n + 1 }, (_, j) => shape(`M${18 + 4 * j} 14l-1 7`)).join('')}</g>`;
+};
+const spud =
+  shape('M6 20C12 5 30 4 35 16c5 12-8 19-16 18S0 31 6 20Z', '#f6b455') +
+  shine('M10 20q5-8 11-8') +
+  dot(25, 18, 1.8, brown) +
+  dot(15, 26, 2, brown) +
+  dot(28, 26, 1.7, brown);
+const castle =
+  shape('M5 34V18h6v5h5V12h8v11h5v-5h6v16Z', gold) +
+  shape('M20 12V3l11 4-11 4Z', red) +
+  shape('M16 34v-4a4 4 0 0 1 8 0v4', brown);
 const dishes = {
+  camera: shape('M4 12h7l3-5h12l3 5h7v21H4Z', '#238c79') + dot(20, 22, 8, paper, ink) + dot(20, 22, 5, '#37a7c6') + dot(18, 20, 1.7, paper) + dot(31, 16, 1.8, gold),
+  castle,
+spud,
+  filefish: filefish(1),
+filefish0: filefish(0),
+filefish1: filefish(1),
+filefish2: filefish(2),
+  oilpot: steamPot + shape('M17 19Q10 10 18 8l6-1 4 6-5 6Z', '#ff8e31') +
+    shape('M25 9l4-3q-1-5 4-3 6 2 2 6l-4 1-4 2Z', paper),
+  fishpot: `${steamPot.replace('#cc5925', '#258ac7')}<g transform="translate(4 -2) scale(.79)">${filefish(1)}</g>`,
+  broth: shape('M12 11l1-7 5 3 5-4 6 7-5 2Q41 31 29 35H11Q0 32 15 12Z', paper) +
+    cut('M12 20h16q12 14-8 14T12 20', red) + shape('M13 12h14') + shine('M15 24l-2 5') + dot(24, 28, 3, gold),
+  courier: wing + shape('M10 21h20l-3 13H13Z', '#e28832') + shape('M9 20h22v4H9Z', gold) + shine('M20 25v7'),
+  stomp: shape('M18 4v16m-7-6 7 6 7-6', 'none', 'stroke-width="4"') +
+    shape('M4 27q6-5 11-2l7 3 11-2 4 9H4Z', gold) + shape('M5 19l3 3m23-1 4-4'),
+  jumpMash: `<g transform="translate(2 10) scale(.88)">${spud}</g>${shape('M10 14 20 4l10 10M20 5v15', 'none', 'stroke-width="4"')}`,
+  stir: shape('M8 27A14 14 0 0 1 28 8l-5 5 12 1-1-12-5 5M33 19A14 14 0 0 1 12 32l4-6L4 25 5 37l5-5', gold) +
+    shape('M17 23 28 11', 'none', 'stroke-width="4"') + dot(16, 23, 5, '#f78839', ink),
+  banquet: `<g transform="translate(0 -1) scale(.86)">${parasol}</g><g transform="translate(13 14) scale(.7)">${pie}</g>`,
   ...wildArt,
   captain: shape('M9 35V5q6-5 13-1t13 1v16q-6 4-13-1T9 21', red) + shine('M18 11h8m-4-3v6'),
   chicken: steamPot + steam,

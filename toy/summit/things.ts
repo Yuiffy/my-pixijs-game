@@ -1,3 +1,4 @@
+import { hereBit as hasBit, addBit as lightBit } from './flags';
 import {
   Point,
   pt,
@@ -44,6 +45,11 @@ export const itemNames = {
   stone: '圆石',
   cone: '松果',
   ember: '萤火',
+  broth: '打包的红汤底料',
+  filefish: '耗儿鱼',
+  oilpot: '火烧云油焖鸡',
+  fishpot: '红汤耗儿鱼',
+  map: '折页地图',
 };
 export type Item = keyof typeof itemNames;
 export interface Held {
@@ -82,8 +88,7 @@ export const namesOfSnacks = [
   ['到底谁爱吃椰子鸡', '两边又争起来了。喜欢吃的，往锅这边站！'],
   ['椰奶是椰奶', '再喝一口。爱喝椰奶，和喜欢吃椰子鸡，明明就是两件事。'],
 ];
-export const hasBit = (bits: number, i: number) => Math.floor(bits / 2 ** i) % 2 === 1;
-const lightBit = (bits: number, i: number) => (hasBit(bits, i) ? bits : bits + 2 ** i);
+export { hasBit };
 export const full = '手里只能拿一件，先放下或递给朋友';
 export const signalOnly = '只有领队能使用，可以替领队拿着';
 export const actionNames: Record<Item, string> = {
@@ -91,6 +96,11 @@ export const actionNames: Record<Item, string> = {
   stone: '轻放',
   cone: '抛松果',
   ember: '点亮',
+  broth: '装上餐篮',
+  filefish: '放进锅里',
+  oilpot: '端上桌',
+  fishpot: '端上桌',
+  map: '展开',
   flare: '发信号',
   horn: '喊话',
   lens: '望远',
@@ -106,6 +116,7 @@ export const actionNames: Record<Item, string> = {
   soup: '喝汤',
 };
 export const labelOf = (h: Held) => {
+  if (h.item === 'filefish') return ['小耗儿鱼', '中号耗儿鱼', '大耗儿鱼'][h.n] ?? itemNames.filefish;
   if (h.item === 'tarts') {
     return `蛋挞 × ${h.n}`;
   }
@@ -622,6 +633,10 @@ export function handOver(p: Hiker, players: Hiker[], angle: number, id = '') {
     return fail(id ? '这位朋友走远了，或已经有东西了' : '靠近一个空手的队友');
   }
   const { hand } = p;
+  if (hand.item === 'map' && p.mood === 7) {
+    p.mood = -1;
+    p.until = 0;
+  }
   p.hand = null;
   target.hand = hand;
   return notice(p, 'pass', `把${itemNames[hand.item]}递给了 ${target.name}`);

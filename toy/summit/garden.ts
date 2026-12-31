@@ -1,8 +1,8 @@
-import { fires, OPEN } from './atlas';
+import { fires, mapStacks, OPEN } from './atlas';
 import * as T from 'three';
 import { Batch, group, tau, tint, place, type V } from './paint';
 import { ground, distance, dice, bearing, smooth, clamp } from './island';
-import { objectShape } from './craft';
+import { foldedMap, objectShape } from './craft';
 import { held, drinks } from './things';
 import { windLeaf } from './seedling';
 import { party as diner } from './orders';
@@ -23,6 +23,7 @@ import {
 } from './routebook';
 import { crystal, fungus, rosette, grass } from './habitat';
 import { chases } from './wayside';
+import { picnicGarden } from './supperArt';
 import { distantSpring, echoColors, fitGround, fruitGarden, plumes, silhouette, updraft } from './waysideArt';
 import type { Session } from './session';
 
@@ -249,7 +250,24 @@ export function wildGarden(
     paint(b);
     return b.mesh(m, where);
   };
+  const couriers = openWorld ? picnicGarden(root, add, cover, bloom, small) : undefined;
   if (openWorld) {
+    for (const [i, spot] of mapStacks.entries()) {
+      const rack = devices[day].find((q) => q.device === 'chart' && q.slot === i)!;
+      add(spot.x, spot.z, small ? 60 : 83, (at) => {
+        mesh(at, (b) => {
+          b.pole(0, -0.24, 0, 1.024, 0.85, 0.635, 0x75432b, 10);
+          b.pole(0, 0.758, 0, 0.067, 0.62, 0.61, 0xeeb16d, 10);
+          for (let j = 0; j < 3; j++) b.box(0, 0.854 + j * 0.044, 0, 1.21, 0.041, 0.598, j === 1 ? 0xaac9ae : 0xffe2a8, 0.18 - j * 0.149);
+          b.oval(-0.009, 1.01, 0.159, 0.281, 0.158, 0.14, 0x635c50, 7, 4);
+        });
+        const copy = mesh(at, (b) => foldedMap(b, 1.436, -0.086, 1.26));
+        copy.name = `paper-stack-${i}`;
+        return (s, w) => {
+          copy.visible = readyAt(w, rack) <= s.t.elapsed;
+        };
+      });
+    }
     for (const q of chases) {
       const { x, z } = q.points[0];
       add(
@@ -1100,6 +1118,7 @@ export function wildGarden(
       const time = s.t.elapsed;
       const b = s.me.body;
       ferry?.(s.t, b);
+      couriers?.(s, less ? time * 0.36 : time);
       for (const q of props) {
         const d2 = (q.x - b.x) ** 2 + (q.z - b.z) ** 2;
         if (d2 > q.reach ** 2) {

@@ -1,4 +1,5 @@
 import { Session, priorRoom, recoveryKey } from './session';
+import { foodCargo } from './supper';
 import { Profile, qualityNames } from './profile';
 import { Soundscape } from './audio';
 import { Hands } from './controls';
@@ -267,11 +268,15 @@ function start() {
     if (kind === 'lens') {
       lens.scope = !lens.scope;
     }
+    if (kind === 'map' && !s.me.body.ride && !s.me.body.fly) {
+      lens.cinematic = -1;
+      lens.reading = !lens.reading;
+    }
     if (kind === 'cloud') {
       s.act('puff', lens.yaw);
     }
     if (kind === 'stone') s.act('discard', lens.yaw);
-    if (kind === 'egg' || kind === 'ember') {
+    if (kind === 'egg' || kind === 'ember' || foodCargo(kind)) {
       const o = s.nearby();
       if (o?.kind === 'wild' && s.acceptsHand(o)) s.act('use', o.index, o.kind);
       else if (kind === 'egg') s.act('discard', lens.yaw);
@@ -346,15 +351,15 @@ function start() {
     hands.clear();
     then = performance.now();
   };
-  const photograph = (portrait = false) => {
+  const photograph = (portrait = false, seaside = false) => {
     if (!s.playing) {
       return;
     }
-    picture = display.snap(s, lens, portrait);
+    picture = display.snap(s, lens, portrait, seaside);
     panels.open('photo', true);
     const img = new Image();
     img.className = 'postcard';
-    img.alt = `山顶见 · ${region(s.me.body.z)}`;
+    img.alt = seaside ? '海边开饭 · 一起指着大海' : `山顶见 · ${region(s.me.body.z)}`;
     img.src = picture;
     byId('capture').appendChild(img);
     const pick = portrait ? 'portrait' : 'againPhoto';
@@ -382,6 +387,8 @@ function start() {
         hideChat();
       } else if (panels.page) {
         close();
+      } else if (lens.reading) {
+        lens.reading = false;
       } else if (lens.scope) {
         lens.scope = false;
       } else if (s.playing && lens.cinematic >= 0) {
@@ -425,9 +432,6 @@ function start() {
       }
       case 'seal':
         panels.inspectStamp(i);
-        break;
-      case 'chart':
-        panels.pointTo(i);
         break;
       case 'checkpoint':
         s.save();
@@ -621,6 +625,7 @@ function start() {
         break;
       case 'eye':
         close();
+        lens.reading = false;
         lens.scope = false;
         lens.first = !lens.first;
         lens.pitch = 0.265;
@@ -693,11 +698,16 @@ function start() {
       case 'point':
       case 'wave':
         close();
+        lens.reading = false;
         s.act('mood', cmd === 'mood' ? i : cmd === 'point' ? 4 : 0, '', lens.yaw);
         break;
       case 'use': {
         if (!active()) {
           return;
+        }
+        if (lens.reading) {
+          lens.reading = false;
+          break;
         }
         const o = s.nearby();
         if (o && s.gatedLight(o) && !profile.tips) break;
@@ -710,9 +720,14 @@ function start() {
           s.act('perch', 0, o.base);
           break;
         }
+        if (o?.kind === 'wild' && o.icon === 'camera') {
+          photograph(true, true);
+          break;
+        }
         if (o?.kind === 'wild' && o.icon === 'tent') {
           s.follow(false);
-          panels.open('campfire');
+          if (s.t.trek?.day === 7) s.act('mood', 1, '', lens.yaw);
+          else panels.open('campfire');
           if (s.leader) s.save();
           break;
         }
@@ -740,6 +755,7 @@ function start() {
       }
       case 'discard':
         if (s.me.hand) {
+          lens.reading = false;
           s.act('discard', lens.yaw, '', Math.max(0, amount));
         }
         break;
@@ -986,6 +1002,7 @@ function start() {
               marks: t.trek.marks,
               docked: t.trek.docked,
               relays: t.trek.orchard,
+              supper: t.trek.supper,
               found: t.trek.found,
               tasks: t.trek.tasks.map((q) => [q.bits, ...q.state]),
             },
@@ -997,6 +1014,8 @@ function start() {
             pitch: rounded(lens.pitch),
             eye: lens.eye,
             scope: lens.scope,
+            reading: lens.reading,
+            paperHost: lens.paperHost || undefined,
             zone: region(me.body.z),
             support: rounded(ground(me.body.x, me.body.z)),
             self: who(me),

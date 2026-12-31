@@ -29,6 +29,7 @@ import {
 import { leafSeat } from './leafride';
 import { beginning, centers, wild, springs, campReady } from './routebook';
 import { onLanding, wildUse, wildNear, markVisit } from './wildplay';
+import { foodCargo } from './supper';
 import { pathAt, camps, onIce, dayAt, inRange, lengths } from './range';
 import { seat } from './saddle';
 import { leavePerch, perched } from './perch';
@@ -309,6 +310,23 @@ export const note = (p: Hiker, kind: ResultType, text: string, i = 0): Notice =>
   name: p.name,
   i,
 });
+
+// Sit down or hold the map out for as long as the group wants to look.
+// Moving or repeating the gesture folds it. A wave is still a short wave.
+export const showingPaper = (p: Hiker) => p.mood === 7 && p.hand?.item === 'map';
+export const restingPose = (p: Hiker) => p.mood === 1 || showingPaper(p);
+export function setPose(p: Hiker, mood: number, time: number, aim: number) {
+  p.mood = mood;
+  p.aim = aim;
+  p.until = mood < 0 ? 0 : time + (restingPose(p) ? 3600 : mood === 9 ? 1.32 : 3.1);
+}
+export function gesture(p: Hiker, i: number, time: number, aim: number) {
+  const stop = i < 0 || (p.mood === i && restingPose(p) && p.until > time);
+  const label = stop ? (showingPaper(p) ? '收起地图' : '起身') : emotes[i];
+  setPose(p, stop ? -1 : i, time, aim);
+  return { ...note(p, 'mood', label, p.mood), aim };
+}
+
 // The squeaker stays in your single hand. Sound variants come from the
 // prize itself, never a client-supplied pitch or a microphone stream.
 export function squeak(t: Trip, p: Hiker, aim: number): Notice | undefined {
@@ -319,9 +337,7 @@ export function squeak(t: Trip, p: Hiker, aim: number): Notice | undefined {
     return;
   }
   p.lastOink = t.elapsed;
-  p.aim = Number.isFinite(aim) ? aim : p.body.facing;
-  p.mood = 9;
-  p.until = t.elapsed + 1.32;
+  setPose(p, 9, t.elapsed, Number.isFinite(aim) ? aim : p.body.facing);
   return { ...note(p, 'oink', '哼哼！', p.hand.n), aim: p.aim };
 }
 export function visit(t: Trip, p: Hiker) {
@@ -433,9 +449,13 @@ export function discard(t: Trip, p: Hiker, angle: number, power: number) {
   const bead = h.item === 'pearl';
   const goal = aimPoint(b, angle, power);
   const scored = bead && inCup(b, goal, power);
+  if (showingPaper(p)) setPose(p, -1, t.elapsed, p.aim);
   p.hand = null;
-  if (t.trek && (h.item === 'cone' || h.item === 'egg' || drinks.includes(h.item))) {
-    const result = onLanding(t, p, h, power > 0 ? goal : q, power);
+  if (t.trek && (h.item === 'cone' || h.item === 'egg' || drinks.includes(h.item) || foodCargo(h.item))) {
+    // The pot rim is solid. Test a gentle handoff at the wing tip before
+    // the collision solver moves an ordinary dropped item away from it.
+    const tip = foodCargo(h.item) ? pt(b.x + Math.sin(angle) * 0.82, b.z + Math.cos(angle) * 0.82) : q;
+    const result = onLanding(t, p, h, power > 0 ? goal : tip, power);
     if (result) return result;
   }
   if (scored) {

@@ -308,6 +308,9 @@ async function main() {
       await checkTrails(browser, url, { args, page, shot, advance, trail, command, at, tap, press, openTrailSave, until, turnWalk, walkLive, state });
     }
     if (args.includes('wind')) await drift(browser, url);
+    if (args.includes('supper') || args.includes('supperDuo')) await module.require('./supper-checks.cjs')(browser, url, {
+      args, page, shot, advance, trail, command, tap, press, openTrailSave, until, turnWalk, state, walkLive,
+    });
     if (args.includes('boardTogether')) await boardTogether(browser, url);
     if (args.includes('flock')) await assignParty(browser, url);
     if (args.includes('formats')) await formats(browser, url);
@@ -2156,10 +2159,16 @@ async function crewCheck(browser, url) {
   const guest = await until(b, (o) => !o.leader && o.trek?.day === (open ? 7 : 0), 'joined by code');
   await until(a, (o) => o.peers.length === 1, 'in party');
   await tap(a, `member.${guest.self.id}`);
-  await shot(a, 'assignJob');
-  await tap(a, `job.${open ? 17 : 1}.${guest.self.id}`);
-  await until(b, (o) => o.self.job === (open ? 17 : 1), 'job');
-  await shot(b, 'phoneDuty');
+  if (open) {
+    assert.equal(await a.locator('.assignments,.survey,[data-do^="job."]').count(), 0);
+    assert.equal(await b.locator('#myJob').isVisible(), false);
+    await shot(a, 'openMember');
+  } else {
+    await shot(a, 'assignJob');
+    await tap(a, `job.1.${guest.self.id}`);
+    await until(b, (o) => o.self.job === 1, 'job');
+    await shot(b, 'phoneDuty');
+  }
   for (const width of [375, 360, 320, 390]) {
     await b.setViewportSize({ width, height: 844 });
     const gap = await b.evaluate(
@@ -2169,10 +2178,12 @@ async function crewCheck(browser, url) {
     assert(gap >= 3, `top bar overlap ${width} gap ${gap}`);
     if (width === 320) await shot(b, 'tinyDuty');
   }
-  await b.locator('#myJob').tap();
-  await shot(b, 'phonePlan');
-  await tap(b, `job.${open ? 18 : 3}.${guest.self.id}`);
-  await until(a, (o) => o.peers[0].job === (open ? 18 : 3), 'switch job');
+  if (!open) {
+    await b.locator('#myJob').tap();
+    await shot(b, 'phonePlan');
+    await tap(b, `job.3.${guest.self.id}`);
+    await until(a, (o) => o.peers[0].job === 3, 'switch job');
+  }
   await tap(a, 'close');
   await tap(b, 'follow');
   await a.keyboard.down('w');
@@ -2207,7 +2218,9 @@ async function crewCheck(browser, url) {
   await a.close();
   await b.close();
   console.log(
-    'Actual host and phone, number join, job assignment, reclaim, group follow, leader copy and new room restore passed.',
+    open
+      ? 'Open island: number join, no assignment UI, follow, host change and room restore passed.'
+      : 'Long trip: number join, job assignment, reclaim, group follow, leader copy and new room restore passed.',
   );
 }
 

@@ -45,7 +45,11 @@ import {
   bearing,
 } from './island';
 import { devices, hereBit, isSolved, mechanics, doneCount, campReady, wild } from './routebook';
-import { closestSite, sites, OPEN, peak } from './atlas';
+import { beach, closestSite, sites, OPEN, peak } from './atlas';
+import {
+  arrived, changedMind, dishItems, flightTimes, foodCargo, pantry, plateFor,
+  sand, seats, served, sizeWanted, springPot, spuds, standee, wok,
+} from './supper';
 import { kinds } from './range';
 import { wantsOf, coneTarget, choirHold, glowSeconds } from './wildplay';
 
@@ -59,6 +63,8 @@ export function actionPicture(o: Near, t: Trip, fallback: string, handsFull: boo
     case 'wild': {
       const w = t.trek!;
       const q = devices[w.day][o.index];
+      if (q.device === 'chart') return icon('map');
+      if (q.device === 'supper') return art(o.icon);
       if (q.device === 'stock' && q.item) {
         if (q.item === 'radio') return icon('chat');
         return art(q.item === 'egg' ? `egg${q.slot}` : q.item);
@@ -109,6 +115,7 @@ export function actionPicture(o: Near, t: Trip, fallback: string, handsFull: boo
       const drop = t.drops.find((d) => d.uid === o.index);
       const item = drop?.item;
       if (item === 'egg') return art(`egg${drop!.n}`);
+      if (item && foodCargo(item)) return art(item === 'filefish' ? item + drop!.n : item);
       if (item === 'chicken' && drop && heatLeft(t, drop) < 0) return art('cold');
       if (item === 'stone' || item === 'cone' || item === 'ember') return art(item);
       if (item && (item === 'snout' || item === 'pearl' || serving.includes(item))) return art(item);
@@ -150,6 +157,84 @@ type Cue = {
   reward?: number;
   active?: boolean;
 };
+function supperCue({ t, me }: Session): Cue | undefined {
+  const s = t.trek?.supper;
+  if (!s) return;
+  const { body: b, hand } = me;
+  const now = t.elapsed;
+  const cue = (label: string, body: string, active = false) => ({ name: 'supper', label, body, active });
+  const parcel = (i: number, item: string) => {
+    if (s.sent[i] < 0 || arrived(s, i, now)) return tile(item, s.sent[i] >= 0);
+    return tile('courier') + dial(flightTimes[i], s.sent[i] + flightTimes[i] - now);
+  };
+  const row = (key: string, bits: number) => [0, 1, 2].map((i) => tile(key, hereBit(bits, i))).join('');
+  if (distance(b, standee) < 4.1) {
+    return cue(
+      '带上两道菜，到海边野餐',
+      tile('oilpot', hereBit(s.served, 0)) + tile('fishpot', hereBit(s.served, 1)) + goal('banquet', served(s)),
+    );
+  }
+  if (distance(b, spuds) < 11.6) {
+    return cue('跳到三个木槌上，把洋芋捣成泥', tile('jumpMash') + row('spud', s.mash) + goal('courier', s.mash === 7));
+  }
+  if (distance(b, pantry) < 11.8) {
+    return cue(
+      '把打包的锅底交给送餐鸟',
+      tile('broth', hand?.item === 'broth' || s.sent[1] >= 0) +
+        goal('courier', s.sent[1] >= 0) +
+        goal('fishpot', arrived(s, 1, now)),
+    );
+  }
+  const byWok = distance(b, wok) < 11.5;
+  if (byWok || (distance(b, springPot) < 14.2 && b.z > springPot.z - 9)) {
+    const i = byWok ? 0 : 1;
+    if (s.sent[i + 2] >= 0) return cue('热菜飞去海边了', parcel(i + 2, dishItems[i]) + goal('parasol', arrived(s, i + 2, now)));
+    if (byWok) return cue(
+        '沿锅边绕一圈，等山上的洋芋泥送来',
+        `${tile('stir', s.stir === 255)}<b>+</b>${parcel(0, 'spud')}${goal('oilpot')}`,
+      );
+    const want = sizeWanted(t.seed);
+    const picked = hand?.item === 'filefish';
+    const fish = picked ? tile(`filefish${hand.n}`, hand.n === want ? true : undefined, hand.n !== want) + toMark : '';
+    return cue(
+      '选和图案条纹一样的耗儿鱼，放进锅里',
+      `${
+        fish + tile(`filefish${want}`, s.fish >= 0 || (picked && hand.n === want))
+      }<b>+</b>${parcel(1, 'broth')}${goal('fishpot')}`,
+    );
+  }
+  if (distance(b, beach) > 18.8) return;
+  if (served(s)) return cue(
+      '海边开饭，一起指着大海拍照！',
+      tile('banquet', true) + tile('tea') + goal('camera') + (t.lit ? tile('whale') : ''),
+    );
+  if (Math.abs(b.z - sand[0].z) < 4.5 && s.prints !== 7) {
+    const pieces = [0, 1, 2]
+      .map((j) => tile(
+          hereBit(s.prints, j) ? 'stomp' : 'castle',
+          hereBit(s.prints, j) ? true : hereBit(s.built, j) ? undefined : false,
+        ),)
+      .join('');
+    return cue('先堆一排沙堡，再踩过去', pieces + goal('stomp', s.prints === 7));
+  }
+  const guest = seats.findIndex((q) => distance(b, q) < 4.9);
+  if (guest >= 0 && changedMind(s)) {
+    const i = plateFor(t.seed, guest);
+    const carrying = hand?.item === 'oilpot' || hand?.item === 'fishpot';
+    const plate = carrying ? tile(hand.item, undefined, hand.item !== dishItems[i]) : tile('bird');
+    return cue(i ? '等一锅耗儿鱼' : '这位今天改吃油焖鸡', plate + goal(dishItems[i], hereBit(s.served, i)));
+  }
+  const food = dishItems
+    .map((item, j) => (hereBit(s.served, j)
+        ? tile(item, true)
+        : s.sent[2 + j] < 0
+          ? tile(item, false)
+          : arrived(s, 2 + j, now)
+            ? tile(item)
+            : parcel(2 + j, item)),)
+    .join('');
+  return cue('送两道菜，踩完沙堡来开饭', food + tile('castle', s.prints === 7) + goal('banquet'));
+}
 // Island prompts stay next to an encounter. The nearest distant blossom
 // is deliberately never a destination arrow. Hide idle pictures again
 // unless time is running or the player is aiming a throw.
@@ -158,6 +243,8 @@ function islandCue(s: Session, what: Near | undefined, yaw: number, power: numbe
   const w = t.trek;
   const { body: b, hand: h } = me;
   if (!w || w.day !== OPEN || b.ride) return;
+  const food = supperCue(s);
+  if (food) return food;
   if (distance(b, peak) < 14 && !t.lit) {
     const n = doneCount(w.marks);
     return {
@@ -541,7 +628,7 @@ export class Signals {
         }
       }
     }
-    let hint = local ? context(s, what, lens.yaw, power) : islandCue(s, what, lens.yaw, power);
+    let hint = local ? context(s, what, lens.yaw, power) : t.trek?.day === 7 && !p.tips ? undefined : islandCue(s, what, lens.yaw, power);
     if (!local) {
       if (!hint) this.encounter = '';
       else {
@@ -565,7 +652,7 @@ export class Signals {
         hint = { ...this.award!, track: distance(b, prizes[reward]) > 6 };
       } else this.runUntil = -1;
     }
-    if (lens.scope || lens.cinematic >= 0 || b.ride === 3) hint = undefined;
+    if (lens.scope || lens.reading || lens.cinematic >= 0 || b.ride === 3) hint = undefined;
     // A player can stamp with one wing while keeping the pot in the
     // other. Never cover a running timer, including a nearby friend's.
     if (!this.imprint.hidden) {
