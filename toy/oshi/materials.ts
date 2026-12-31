@@ -50,7 +50,9 @@ export function paint(
   const scale = rawPixels ? 1 : paintScale(w, h);
   a.width = Math.max(1, Math.round(w * scale));
   a.height = Math.max(1, Math.round(h * scale));
-  const ctx = a.getContext('2d');
+  // These drawings are read back as static WebGL textures, never displayed
+  // as 2D canvases. Avoid a GPU round trip for the large desktop atlases.
+  const ctx = a.getContext('2d', { willReadFrequently: !compact });
   if (!ctx) throw new Error('画布内存不足，请关闭其他网页后重新打开');
   if (scale !== 1) ctx.scale(a.width / w, a.height / h);
   draw(ctx, w, h);

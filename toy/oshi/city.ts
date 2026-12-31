@@ -41,8 +41,8 @@ import { plaza } from './plaza';
 import { lanterns } from './lanterns';
 import * as T from 'three';
 import { Reflector, BufferGeometryUtils } from 'three/addons';
-import { compact } from './mobile-profile';
 import { streetBatches, streetBox } from './street-batches';
+import { afterPaint } from './passage';
 import { streetPlane, basement } from './subterranean';
 import { street } from './street';
 import { mall } from './mall';
@@ -271,10 +271,10 @@ function wet(scene: T.Scene) {
     u.mirrors.value = quality > 0 ? 1 : 0;
   };
 }
-const boxForStreet = compact ? streetBox() : undefined;
+const boxForStreet = streetBox();
 function shapes(put: Parameters<typeof mall>[3]) {
   const cube = (m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number, rot = 0) => {
-    const geometry = boxForStreet ? boxForStreet(m, w, h, d) : new T.BoxGeometry(w, h, d);
+    const geometry = boxForStreet(m, w, h, d);
     put(geometry.rotateY(rot).translate(x, y, z), m);
   };
   const quad = (
@@ -297,7 +297,22 @@ function shapes(put: Parameters<typeof mall>[3]) {
   };
   return { cube, quad };
 }
+// Keep placement order (including the seeded shop signs) while letting
+// the browser paint the loading card and service other windows.
+async function buildNext<T>(work: Generator<void, T>): Promise<T> {
+  const end = performance.now() + 28;
+  let next = work.next();
+  while (!next.done && performance.now() < end) next = work.next();
+  if (next.done) return next.value;
+  await afterPaint();
+  return buildNext(work);
+}
+
 export function city(scene: T.Scene) {
+  return buildNext(buildCity(scene));
+}
+
+function* buildCity(scene: T.Scene) {
   const rnd = random(314159);
   scene.background = new T.Color('#506584');
   scene.fog = new T.FogExp2('#384c68', 0.019);
@@ -344,15 +359,18 @@ export function city(scene: T.Scene) {
   const green = std('#205843');
   skyline(put);
   basement(scene, cube, quad, pool, put);
+  yield;
   promenade(cube, quad, pool, put, lane, retail, balcony);
   northLane(cube, quad, pool, put);
   specialtyShops(cube, quad, pool, put);
+  yield;
   const buildCinema = cinema(cube, quad, pool, put);
   const buildHotel = hotel(cube, quad, pool, put, lane, retail);
   const buildMarket = market(cube, quad, pool, put);
   const clockwork = collectionWindow(scene, cube, quad, pool, put);
   const ringDisplay = funfair(scene, cube, quad, pool, put);
   const steam = snackStreet(scene, cube, quad, pool, put);
+  yield;
   const buildArcade = arcade(cube, quad, pool, put, retail, lane);
   const buildBooks = books(cube, quad, pool, put, shops, retail);
   const detail = street(cube, put, pool);
@@ -361,6 +379,7 @@ export function city(scene: T.Scene) {
   lianhua(cube, quad, pool, put);
   const buildFood = food(cube, quad, pool, put, detail.lantern, balcony);
   streetSigns(cube, quad, pool, put);
+  yield;
   pressCourt(cube, quad, pool, put);
   const printer = printHouse(cube, quad, pool, put);
   const older = oldTown(cube, quad, pool, put);
@@ -371,6 +390,7 @@ export function city(scene: T.Scene) {
   const dress = frontage(lane, cube, quad, pool, put);
   const plan = streetPlan();
   for (const s of solids) {
+    yield;
     grade = s.y < 0 && /^(tree|stall|planter|freight)$/.test(s.type) ? s.y : 0;
     if (
       s.type === 'gardenStep' ||
@@ -645,7 +665,9 @@ export function city(scene: T.Scene) {
   }
   grade = 0;
   const paving = waterfront(cube, quad, pool, put);
+  yield;
   eastBank(paving, cube, quad, pool, put);
+  yield;
   wenhuiBridge(cube, quad, pool, put);
   const star = plaza(scene, put, pool);
   const people = civic(scene, cube, quad, pool, put);
@@ -658,6 +680,6 @@ export function city(scene: T.Scene) {
   overlooks(cube, quad, pool, put);
   southStop(cube, quad, pool, put);
   const strings = lanterns(scene, detail.lantern, iron);
-  const cull = batches.finish();
+  const cull = yield* batches.finish();
   return { ground, strings, fountain, ringDisplay, cull };
 }

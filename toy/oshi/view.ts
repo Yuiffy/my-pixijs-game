@@ -1,4 +1,5 @@
 import { compact, detail, pixelRatio, touch } from './mobile-profile';
+import { prepareTextures } from './prepare-textures';
 import { signature } from './loadout';
 import { displayWeapon } from './weapon';
 import { signatureFx, thunderFx, stepFlashes, type Flash } from './signature-fx';
@@ -114,7 +115,7 @@ export class View {
   works = new Works(this.scene);
   cabinets = postBoxes(this.scene);
   drone = new Drone(this.scene);
-  street = city(this.scene);
+  private street!: Awaited<ReturnType<typeof city>>;
   fleet = new DispatchView(this.scene);
   outing = new OutingView(this.scene);
   concealed = 0;
@@ -157,6 +158,9 @@ export class View {
     document.body.prepend(this.renderer.domElement);
     this.resize();
     window.addEventListener('resize', () => this.resize());
+  }
+  async buildStreet() {
+    this.street = await city(this.scene);
   }
   resize() {
     const w = Math.max(1, window.innerWidth);
@@ -465,7 +469,7 @@ export class View {
       return f.age < 0.65;
     });
   }
-  render(dt: number) {
+  private arrange(dt: number) {
     const g = this.game;
     const p = g.player;
     const cam = this.camera;
@@ -733,18 +737,32 @@ export class View {
     }
     this.outing.render(this, dt);
     for (let i = this.count; i < this.labels.length; i++) this.labels[i].hidden = true;
-    if (g.dream && g.mode !== 'title') {
-      this.renderer.shadowMap.enabled = detail(g.save.quality) > 0;
-      this.night.render(cam, g, this.stage);
-      this.renderer.shadowMap.enabled = false;
+    if (g.dream && g.mode !== 'title') return this.stage;
+    this.concealed = this.street.strings(cam.position, g.mode === 'title' ? null : p);
+    this.street.cull(cam.position, g.weather, !!g.outing.role, !!g.deckVisit);
+    this.street.ground(detail(g.save.quality), g.time);
+    this.street.ringDisplay(g, this.bodies[0]);
+    this.street.fountain(cam.position, g.time, detail(g.save.quality));
+    this.river.update(g, (q, y, t, c) => this.mark(q, y, t, c));
+    return this.scene;
+  }
+  async prepareFrame(active: () => boolean) {
+    const stage = this.arrange(0);
+    // The initial street compile doesn't include skinned characters. Queue
+    // their programs together instead of waiting for each first draw.
+    await Promise.all([
+      this.night.prime(this.camera, this.game, stage),
+      prepareTextures(this.renderer, stage, this.camera, active),
+    ]);
+  }
+  render(dt: number) {
+    const stage = this.arrange(dt);
+    if (stage === this.scene) {
+      this.night.render(this.camera, this.game);
     } else {
-      this.concealed = this.street.strings(cam.position, g.mode === 'title' ? null : p);
-      this.street.cull(cam.position, g.weather, !!g.outing.role, !!g.deckVisit);
-      this.street.ground(detail(g.save.quality), g.time);
-      this.street.ringDisplay(g, this.bodies[0]);
-      this.street.fountain(cam.position, g.time, detail(g.save.quality));
-      this.river.update(g, (q, y, t, c) => this.mark(q, y, t, c));
-      this.night.render(cam, g);
+      this.renderer.shadowMap.enabled = detail(this.game.save.quality) > 0;
+      this.night.render(this.camera, this.game, stage);
+      this.renderer.shadowMap.enabled = false;
     }
   }
 }

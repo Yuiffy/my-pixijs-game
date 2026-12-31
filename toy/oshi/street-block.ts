@@ -1,21 +1,21 @@
 import type * as T from 'three';
 
-// On phones, don't retain one BufferGeometry per bolt, rail or window
+// Don't retain one BufferGeometry per bolt, rail or window
 // until the whole district has been built. Append small opaque meshes directly
 // to fixed-size pages. The original positions stay in world coordinates so
 // culling, road grade and mirrored projection agree at the seams.
 export class StreetBlock {
   xyz: Float32Array;
-  normal?: Int8Array;
-  rgb: Uint8Array;
+  normal?: Int8Array | Float32Array;
+  rgb: Uint8Array | Float32Array;
   indices: Uint16Array;
   vertices = 0;
   count = 0;
 
-  constructor(lit: boolean, nv: number, ni: number) {
+  constructor(lit: boolean, nv: number, ni: number, private compact: boolean) {
     this.xyz = new Float32Array(nv * 3);
-    this.rgb = new Uint8Array(nv * 3);
-    if (lit) this.normal = new Int8Array(nv * 3);
+    this.rgb = compact ? new Uint8Array(nv * 3) : new Float32Array(nv * 3);
+    if (lit) this.normal = compact ? new Int8Array(nv * 3) : new Float32Array(nv * 3);
     this.indices = new Uint16Array(ni);
   }
 
@@ -28,17 +28,18 @@ export class StreetBlock {
     const { array } = g.index!;
     const start = this.vertices * 3;
     this.xyz.set(position.array, start);
-    // Signed normalized normals and linear RGB8 consume six bytes instead
-    // of twenty-four. Keep positions in float32 to avoid cracks in the road.
-    const r = Math.round(Math.min(1, color.r) * 255);
-    const green = Math.round(Math.min(1, color.g) * 255);
-    const b = Math.round(Math.min(1, color.b) * 255);
+    // Preserve full linear colours (especially dark trim) and normals on
+    // desktop. Only the compact profile uses normalized byte attributes.
+    if (!this.compact && this.normal) this.normal.set(normal.array, start);
+    const r = this.compact ? Math.round(Math.min(1, color.r) * 255) : color.r;
+    const green = this.compact ? Math.round(Math.min(1, color.g) * 255) : color.g;
+    const b = this.compact ? Math.round(Math.min(1, color.b) * 255) : color.b;
     for (let j = 0; j < position.count; ++j) {
       const i = start + j * 3;
       this.rgb[i] = r;
       this.rgb[i + 1] = green;
       this.rgb[i + 2] = b;
-      if (this.normal) {
+      if (this.compact && this.normal) {
         this.normal[i] = Math.round(normal.getX(j) * 127);
         this.normal[i + 1] = Math.round(normal.getY(j) * 127);
         this.normal[i + 2] = Math.round(normal.getZ(j) * 127);

@@ -152,6 +152,7 @@ function GameRow({
     <article className={styles.gameEntry} data-game={game.href}>
       <Link
         href={href}
+        prefetch={false}
         className={styles.gameRow}
         aria-label={`打开 ${game.title}`}
         onClick={() => { if (game.externalStats) recordGameOpen(game.href); }}
@@ -368,7 +369,7 @@ export default function DemosPage() {
               />
             </div>
             <div className={styles.heroActions}>
-              <Link href="/game/autochess" className={styles.primaryAction}>
+              <Link href="/game/autochess" prefetch={false} className={styles.primaryAction}>
                 开始对局 <ArrowRightOutlined aria-hidden />
               </Link>
               <a href="#games" className={styles.secondaryAction}>

@@ -48,20 +48,20 @@ export async function preload(ids: Role[], onLoaded?: (n: number) => void, activ
     done++;
     onLoaded?.(done);
   };
-  if (!compact) {
-    await Promise.all(todo.map(one));
-    return;
-  }
-  // Yield between residents so WebKit can present loading progress. Resolve
-  // the next task only after the previous decode releases its temporary data.
-  await todo.reduce(async (previous, k) => {
-    await previous;
-    if (active && !active()) return;
-    await one(k);
-    if (done < ids.length) await new Promise<void>((resolve) => {
-      window.setTimeout(resolve, 0);
-    });
-  }, Promise.resolve());
+  // Keep WebKit's single decoder. On desktop, let a small number of network
+  // requests overlap without starting the whole roster in the same task.
+  const width = compact ? 1 : 3;
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    if (next >= todo.length || (active && !active())) return;
+    const role = todo[next++];
+    await one(role);
+    if (next < todo.length) {
+      await new Promise<void>((resolve) => { window.setTimeout(resolve, 0); });
+      return worker();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(width, todo.length) }, worker));
 }
 const faces = new Map<string, string>();
 export function headshot(r: Role) {

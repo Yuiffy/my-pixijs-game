@@ -67,10 +67,13 @@ async function run() {
     await page.goto(url);
     const cold = await scene('title', 'webCold');
     assert.equal(cold.models, 1);
+    assert.equal(await page.locator('#frameLimit').inputValue(), '60');
+    await page.selectOption('#frameLimit', '30');
     await page.goto('about:blank');
     await page.goto(url);
     const warm = await scene('title', 'webWarm');
     assert.equal(warm.wire, 0);
+    assert.equal(await page.locator('#frameLimit').inputValue(), '30');
     await page.click('#pantry');
     await page.click('[data-dish="3"]');
     const food = await scene('title', 'webFood48');
@@ -146,6 +149,14 @@ async function run() {
     await page.click('#launch');
     const raid = await scene('raid', 'webRaid');
     assert(raid.decoded >= 7 && raid.decoded < 15);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#frameLimit').inputValue(), '30');
+    await page.selectOption('#frameLimit', '60');
+    await page.click('#resume');
+    await page.waitForFunction(() => {
+      const s = JSON.parse(window.render_game_to_text());
+      return s.mode === 'raid' && !s.loading && s.frameLimit === 60;
+    });
     assert.equal(await page.evaluate(() => JSON.parse(window.render_game_to_text()).player.ration), 3);
     assert(await page.evaluate(() => performance.getEntriesByType('resource').some(r => r.name.includes('/storefront48.'))));
     await page.keyboard.press('m');

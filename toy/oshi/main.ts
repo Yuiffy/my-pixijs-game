@@ -1,3 +1,4 @@
+import { defaultFrameLimit, FrameClock, frameLimits, readFrameLimit } from './frame-rate';
 import { TouchControls, touchLabel } from './touch';
 import { compact, detail, recoveryGraphics, settleEntry, touch, watchEntry } from './mobile-profile';
 import { besidePress } from './lianhua-plan';
@@ -73,7 +74,7 @@ import { Archive } from './archive';
 import { load } from './actors';
 import { Game, Mode, clock, names, weapons, title } from './game';
 import { View } from './view';
-import { clamp, range, zone, stores } from './world';
+import { range, zone, stores } from './world';
 
 initMeals();
 const sound = new StreetAudio();
@@ -95,6 +96,12 @@ function closePantry(apply = false) {
   menu(pantry.eating ? 'house' : g.mode);
 }
 const save = journal.data;
+const frames = new FrameClock();
+const frameOptions = frameLimits.map((fps) => {
+  const name = fps ? `${fps} 帧` : '不限';
+  return `<option value="${fps}">${name}${fps === defaultFrameLimit ? '（默认）' : ''}</option>`;
+});
+const frameControl = `<label class="frameRate">帧率上限<select id="frameLimit">${frameOptions.join('')}</select></label>`;
 const offlineSeconds = journal.away;
 const persist = () => journal.commit();
 const g = new Game(save, persist);
@@ -243,6 +250,10 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
       passage.stage(destination === 'house' ? '推开家门' : g.dream ? '进入梦境' : '走入街区');
       await afterPaint();
       if (stamp !== requestNo) return;
+      if (!compact && destination === 'raid') {
+        await v.prepareFrame(() => stamp === requestNo);
+        if (stamp !== requestNo) return;
+      }
     }
     if (firstFrame) {
       // Render under the loading card without ticking combat or committing
@@ -277,7 +288,7 @@ function prepare(roles: Role[], destination?: 'raid' | 'house') {
     advance(destination === 'house' ? 0.01 : needs.length ? 0.001 : 0);
     if (crossing && stamp === requestNo) {
       visited.add(crossing);
-      previous = performance.now();
+      frames.reset(performance.now());
       passage.close(true);
     }
   };
@@ -441,7 +452,7 @@ function menu(mode: Mode) {
   const dream = button('dream', save.owned.includes('sui') ? '岁己的房间' : '梦境试玩');
   let body = '';
   if (mode === 'phone') body = phoneMenu(g, reply);
-  if (mode === 'title') body = `<small>01\u3000/\u3000LIUZHOU\u3000\u3000\u3000柳州 · 五星街</small><h1>猛攻<em>我推</em></h1><p>${save.clears ? `人民广场\u3000·\u3000已通关 ${save.clears} 次` : '今夜，带谁回家？'}<br>赶上末班车，或去街北的人民广场，战到天亮。</p><div class="actions">${
+  if (mode === 'title') body = `<small>01\u3000/\u3000LIUZHOU\u3000\u3000\u3000柳州 · 五星街</small>${frameControl}<h1>猛攻<em>我推</em></h1><p>${save.clears ? `人民广场\u3000·\u3000已通关 ${save.clears} 次` : '今夜，带谁回家？'}<br>赶上末班车，或去街北的人民广场，战到天亮。</p><div class="actions">${
       launch
     }${button('hunt', '点名追猎')}${home}${preview ? button('tryFinale', '试玩广场决战') : ''}${dream}${button('archive', archive.label())}</div><div class="shortcut"><button id="outfitter">主角换装</button>${mealButton(save)}<button id="suiLooks">岁己小队</button><button id="book">推荐路线${touch ? '' : '\u3000F1'}</button><button id="roam" title="无敌人，无时限，不消耗物资。可在地图选择地标换起点。">自由逛街</button>${document.fullscreenEnabled ? button('full', '全屏') : ''}${headline(save)}</div>${controls()}${cityCredits}`;
   if (mode === 'title' && recoveryGraphics) body += '<div class="entryNotice">上次出击载入中断，这次已进一步降低画质。</div>';
@@ -449,7 +460,7 @@ function menu(mode: Mode) {
       save.sensitivity
     }"><br>游戏音量\u3000<input id="volume" type="range" min="0" max="1" step=".05" value="${
       save.volume
-    }"><br><span class="keyboardHint">空格操作\u3000<select id="jumpMode"><option value="1">空格跳跃 / Z 翻滚</option><option value="2">空格翻滚 / Z 跳跃</option></select><br></span>画面质量\u3000<select id="quality"><option value="2">精细 · 光晕和动态灯光</option><option value="1">均衡 · 动态灯光</option><option value="0">流畅 · 关闭实时倒影</option></select><br><label><input type="checkbox" id="motion" ${save.cameraMotion ? 'checked' : ''}> 镜头震动、骑行倾斜和追击特写</label><br><label><input type="checkbox" id="arrows" ${save.arrows ? 'checked' : ''}> 显示导航箭头、跳跃落点和竞速音符</label><br><label><input type="checkbox" id="showPack" ${save.showPack ? 'checked' : ''}> 显示主角的背包和挂件</label></p>${
+    }"><br><span class="keyboardHint">空格操作\u3000<select id="jumpMode"><option value="1">空格跳跃 / Z 翻滚</option><option value="2">空格翻滚 / Z 跳跃</option></select><br></span>画面质量\u3000<select id="quality"><option value="2">精细 · 光晕和动态灯光</option><option value="1">均衡 · 动态灯光</option><option value="0">流畅 · 关闭实时倒影</option></select><br>${frameControl}<br><label><input type="checkbox" id="motion" ${save.cameraMotion ? 'checked' : ''}> 镜头震动、骑行倾斜和追击特写</label><br><label><input type="checkbox" id="arrows" ${save.arrows ? 'checked' : ''}> 显示导航箭头、跳跃落点和竞速音符</label><br><label><input type="checkbox" id="showPack" ${save.showPack ? 'checked' : ''}> 显示主角的背包和挂件</label></p>${
       resume
     }${document.fullscreenEnabled ? button('full', '全屏') : ''}${g.roaming ? button('endRoam', g.outing.role ? '结束约会 · 回家' : '结束逛街') : g.practice ? button('endPractice', g.practice.fan ? '返回应援怪' : g.practice.site ? '返回街区异兽' : '结束陪练') : button('retire', compact && g.deploying ? '取消出击' : '放弃本局')}`;
   if (mode === 'archive') body = archive.html();
@@ -557,6 +568,14 @@ function menu(mode: Mode) {
   if (mode === 'title' && offlineSeconds > 0 && save.belt > 0) body += `<small>离线生产 ${clock(offlineSeconds)}\u3000${journal.report}</small>`;
   if (touch && mode === 'result') body = touchLabel('result', body);
   overlay.innerHTML = `<section>${body}</section>`;
+  const limit = overlay.querySelector<HTMLSelectElement>('#frameLimit');
+  if (limit) {
+    limit.value = String(save.frameLimit);
+    limit.onchange = () => {
+      save.frameLimit = readFrameLimit(Number(limit.value));
+      persist();
+    };
+  }
   if (mode === 'archive' && archive.tab === 5) displayFans(v.renderer);
   if (mode === 'base' && desk.tab === 5)showCards(v.renderer, furnish);
   if (mode === 'pause') {
@@ -1324,6 +1343,7 @@ function hudUpdate() {
   $('vignette').style.boxShadow = p.blink > 0 ? 'inset 0 0 120px #fb392d97' : p.hp < 40 ? 'inset 0 0 80px #b8121266' : '';
 }
 document.addEventListener('visibilitychange', () => {
+  frames.reset();
   if (document.hidden) { pad?.clear(); house?.games.tv.suspend(); }
 });
 window.addEventListener('keydown', (e) => {
@@ -1813,18 +1833,15 @@ function advance(dt: number) {
   }
   if (!celebrating(g)) v.render(dt);
 }
-let previous = 0;
 function frame(now: number) {
-  const dt = clamp((now - previous) / 1000, 0, 0.08);
-  previous = now;
-  if (
-    playing() ||
-    fitting ||
-    stagePreview ||
-    celebrating(g) ||
-    g.mode === 'base' ||
-    ((g.mode === 'title' || g.mode === 'hunt') && Math.floor(now / 50) !== Math.floor((now - dt * 1000) / 50))
-  ) advance(dt);
+  const active = playing() || fitting || stagePreview || celebrating(g) || g.mode === 'base';
+  const preview = g.mode === 'title' || g.mode === 'hunt';
+  if (!document.hidden && !waiting && (active || preview)) {
+    const dt = frames.step(now, active ? save.frameLimit : 20);
+    if (dt !== null) advance(dt);
+  } else {
+    frames.reset();
+  }
   pad?.sync(playing() && ready && !waiting);
   requestAnimationFrame(frame);
 }
@@ -1864,6 +1881,7 @@ Object.assign(window, {
         boat: g.boat,
         weather: g.weather,
         quality: detail(save.quality),
+        frameLimit: save.frameLimit,
         touch,
         recoveryGraphics,
         graphics: compact ? 'compact' : 'standard',
@@ -1962,7 +1980,7 @@ Object.assign(window, {
     if (waiting) await waiting;
     advance(ms / 1000);
     passage.settle();
-    previous = performance.now();
+    frames.reset(performance.now());
   },
 });
 // Bake one species per idle slice. All puppets share its fixed geometry,
@@ -2008,7 +2026,7 @@ function guardGraphics() {
     curtain.hidden = true;
     watchEntry(false);
     v.resize();
-    previous = performance.now();
+    frames.reset(performance.now());
   });
 }
 
@@ -2017,6 +2035,7 @@ async function boot() {
   await afterPaint();
   v = new View(g);
   if (compact) guardGraphics();
+  await v.buildStreet();
   look = new Look(
     g,
     () => v.renderer.domElement,
@@ -2039,7 +2058,7 @@ async function boot() {
       passage.stage(`干员就位\u3000${n} / ${starters.length}`);
       $('progress').textContent = `干员就位 ${n} / ${starters.length}`;
     }, starters),
-    v.night.prime(v.camera, g),
+    compact ? v.night.prime(v.camera, g) : v.prepareFrame(() => true),
   ]);
   passage.stage('点亮街灯');
   await afterPaint();

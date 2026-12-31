@@ -1,3 +1,4 @@
+import { defaultFrameLimit } from './frame-rate';
 import { entryRadius, exitRadius, holdPrompt, holdStatus, vaultRadius, vaultSeconds } from './hold';
 import { besidePress } from './lianhua-plan';
 import { startRing, ringState, ringTip, tickRing } from './night-plan';
@@ -130,6 +131,7 @@ export const fresh = () => ({
   sensitivity: 1,
   volume: 0.62,
   quality: 2,
+  frameLimit: defaultFrameLimit,
 });
 export type Save = ReturnType<typeof fresh>;
 export type Mode =

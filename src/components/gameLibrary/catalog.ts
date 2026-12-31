@@ -32,7 +32,7 @@ export const gameGroups: { id: string; title: string; games: GameItem[] }[] = [
         image: '/games/oshi/cover.png',
         meta: '第三人称搜打撤 · 键鼠 / 触屏 · 试玩版',
         releaseDate: '2026-12-20',
-        updateDate: '2026-12-29',
+        updateDate: '2026-12-31',
       },
       {
         title: '岁己 · 旅居之魂',

@@ -5,8 +5,6 @@ import { BufferGeometryUtils } from 'three/addons';
 import { datum } from './relief';
 import { isBasement } from './river-ground';
 
-type Slice = { g: T.BufferGeometry; color: T.Color };
-type Batch = { material: T.Material; parts: Slice[] };
 const simple = (m: T.Material) => {
   if (
     m.transparent ||
@@ -41,45 +39,6 @@ const simple = (m: T.Material) => {
   return m instanceof T.MeshBasicMaterial && !m.map && !m.aoMap && !m.alphaMap && !m.envMap && !m.wireframe;
 };
 
-// Only untextured, opaque, identical shading models share a batch. Retain
-// full-precision linear colour, so dark shop trim doesn't lose its colour in fog.
-// Writing directly avoids duplicating the thousands of little source buffers.
-function combine(geos: Slice[], lit: boolean) {
-  let nv = 0;
-  let ni = 0;
-  for (const { g } of geos) {
-    nv += g.attributes.position.count;
-    ni += g.index!.count;
-  }
-  const xyz = new Float32Array(nv * 3);
-  const colors = new Float32Array(nv * 3);
-  const normals = lit ? new Float32Array(nv * 3) : null;
-  const index = nv > 65534 ? new Uint32Array(ni) : new Uint16Array(ni);
-  let v = 0;
-  let f = 0;
-  for (const { g, color } of geos) {
-    xyz.set(g.attributes.position.array, v * 3);
-    if (normals) normals.set(g.attributes.normal.array, v * 3);
-    const a = g.index!.array;
-    for (let j = 0; j < a.length; j++) index[f++] = v + a[j];
-    const end = v + g.attributes.position.count;
-    const { r } = color;
-    const { b } = color;
-    const green = color.g;
-    for (; v < end; v++) {
-      colors[v * 3] = r;
-      colors[v * 3 + 1] = green;
-      colors[v * 3 + 2] = b;
-    }
-  }
-  const mesh = new T.BufferGeometry();
-  mesh.setIndex(new T.BufferAttribute(index, 1));
-  mesh.setAttribute('position', new T.BufferAttribute(xyz, 3));
-  mesh.setAttribute('color', new T.BufferAttribute(colors, 3));
-  if (normals) mesh.setAttribute('normal', new T.BufferAttribute(normals, 3));
-  return mesh;
-}
-
 // More than 600 cells can be open at the same time. Sparse cells should
 // pay for one small block, not a full 8K-vertex mesh. Keep the same split
 // points and index order for culling, with one final copy into each buffer.
@@ -90,6 +49,7 @@ class StreetPage {
   constructor(private shaded: boolean) {}
 
   fits(vertices: number, indices: number) {
+    if (!compact) return this.vertices + vertices <= 65534;
     return this.vertices + vertices <= 8192 && this.count + indices <= 24576;
   }
 
@@ -98,7 +58,7 @@ class StreetPage {
     const i = g.index!.count;
     let block = this.blocks[this.blocks.length - 1];
     if (!block?.fits(n, i)) {
-      block = new StreetBlock(this.shaded, Math.max(768, n), Math.max(2048, i));
+      block = new StreetBlock(this.shaded, Math.max(768, n), Math.max(2048, i), compact);
       this.blocks.push(block);
     }
     block.push(g, color, this.vertices);
@@ -110,8 +70,8 @@ class StreetPage {
     const g = new T.BufferGeometry();
     const size = this.vertices * 3;
     const xyz = new Float32Array(size);
-    const rgb = new Uint8Array(size);
-    const normal = this.shaded ? new Int8Array(size) : undefined;
+    const rgb = compact ? new Uint8Array(size) : new Float32Array(size);
+    const normal = this.shaded ? compact ? new Int8Array(size) : new Float32Array(size) : undefined;
     const indices = new Uint16Array(this.count);
     let v = 0;
     let i = 0;
@@ -127,8 +87,8 @@ class StreetPage {
     this.blocks.length = 0;
     g.setIndex(new T.BufferAttribute(indices, 1));
     g.setAttribute('position', new T.BufferAttribute(xyz, 3));
-    g.setAttribute('color', new T.BufferAttribute(rgb, 3, true));
-    if (normal) g.setAttribute('normal', new T.BufferAttribute(normal, 3, true));
+    g.setAttribute('color', new T.BufferAttribute(rgb, 3, compact));
+    if (normal) g.setAttribute('normal', new T.BufferAttribute(normal, 3, compact));
     return g;
   }
 }
@@ -172,7 +132,6 @@ export function streetBatches(scene: T.Scene) {
   const pages = new Map<number, StreetPage>();
   const unlit = new T.MeshBasicMaterial({ vertexColors: true });
   const lit = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.61 });
-  const groups = new Map<number, Batch>();
   const cells: { mesh: T.Mesh; box: T.Box3; horizon: boolean }[] = [];
   function add(g: T.BufferGeometry, m: T.Material, cluster = false) {
     const mesh = new T.Mesh(g, m);
@@ -192,12 +151,14 @@ export function streetBatches(scene: T.Scene) {
   }
   function put(g: T.BufferGeometry, m: T.Material) {
     if (
-      compact && (m instanceof T.MeshStandardMaterial || m instanceof T.MeshBasicMaterial) &&
+      (m instanceof T.MeshStandardMaterial || m instanceof T.MeshBasicMaterial) &&
       simple(m) && g.index && g.attributes.normal && g.attributes.position.count <= 65534
     ) {
       const p = g.attributes.position;
       const shaded = m instanceof T.MeshStandardMaterial;
-      const id = Math.floor(p.getX(0) / 25) + Math.floor(p.getZ(0) / 25) * 128;
+      const id = compact
+        ? Math.floor(p.getX(0) / 25) + Math.floor(p.getZ(0) / 25) * 128
+        : Math.floor((p.getX(0) + 20) / 40) + Math.floor((p.getZ(0) + 20) / 40) * 64;
       const key = id * 2 + Number(shaded);
       let page = pages.get(key);
       if (!page?.fits(p.count, g.index.count)) {
@@ -221,8 +182,9 @@ export function streetBatches(scene: T.Scene) {
       part.length = 0;
     } else batches.get(m)!.push(g);
   }
-  function finish() {
+  function* finish() {
     for (const [key, page] of pages) {
+      yield;
       add(page.geometry(), key % 2 ? lit : unlit, true);
       pages.delete(key);
     }
@@ -231,46 +193,24 @@ export function streetBatches(scene: T.Scene) {
     }
     leaves.clear();
     for (const [m, geos] of batches) {
+      yield;
+      // Keep custom shaders and transparent surfaces in the original order.
+      // Long opaque rows may span a whole district. Split the larger ones so
+      // their distant parts don't have to be uploaded on the first frame.
       if (
-        compact || !simple(m) ||
-        !(m instanceof T.MeshStandardMaterial || m instanceof T.MeshBasicMaterial) ||
-        geos.some((g) => !g.index || !g.attributes.normal)
+        compact && !m.transparent && m.onBeforeCompile === T.Material.prototype.onBeforeCompile &&
+        geos.length > 1 && geos.reduce((n, g) => n + g.attributes.position.count, 0) > 9500
       ) {
-        // Keep custom shaders and transparent surfaces in the original order.
-        // Long opaque rows may span a whole district. Split the larger ones so
-        // their distant parts don't have to be uploaded on the first frame.
-        if (
-          compact && !m.transparent && m.onBeforeCompile === T.Material.prototype.onBeforeCompile &&
-          geos.length > 1 && geos.reduce((n, g) => n + g.attributes.position.count, 0) > 9500
-        ) {
-          const chunks = new Map<number, T.BufferGeometry[]>();
-          for (const g of geos) {
-            const id = patchId(g);
-            if (!chunks.has(id)) chunks.set(id, []);
-            chunks.get(id)!.push(g);
-          }
-          for (const part of chunks.values()) add(BufferGeometryUtils.mergeGeometries(part), m);
-        } else add(BufferGeometryUtils.mergeGeometries(geos), m);
-        continue;
-      }
-      const material = m instanceof T.MeshStandardMaterial ? lit : unlit;
-      for (const g of geos) {
-        const p = g.attributes.position;
-        const x = p.getX(0);
-        const z = p.getZ(0);
-        const cell = Math.floor((x + 20) / 40) + Math.floor((z + 20) / 40) * 64;
-        const key = cell * 2 + Number(material === lit);
-        let bucket = groups.get(key);
-        if (!bucket) {
-          bucket = { material, parts: [] };
-          groups.set(key, bucket);
+        const chunks = new Map<number, T.BufferGeometry[]>();
+        for (const g of geos) {
+          const id = patchId(g);
+          if (!chunks.has(id)) chunks.set(id, []);
+          chunks.get(id)!.push(g);
         }
-        bucket.parts.push({ g, color: m.color });
-      }
+        for (const part of chunks.values()) add(BufferGeometryUtils.mergeGeometries(part), m);
+      } else add(BufferGeometryUtils.mergeGeometries(geos), m);
     }
-    for (const { material, parts } of groups.values()) add(combine(parts, material === lit), material, true);
     batches.clear();
-    groups.clear();
     return (eye: T.Vector3, weather: number, outing: boolean, aboard = false) => {
       const underground = isBasement({ x: eye.x, z: eye.z, y: eye.y - datum(eye.x, eye.z) });
       // The reflection camera uses independent frustum culling. Only reject

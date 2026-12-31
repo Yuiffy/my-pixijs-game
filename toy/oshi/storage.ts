@@ -1,3 +1,4 @@
+import { readFrameLimit } from './frame-rate';
 import { anchor, availableWeapon, coats, looks, missingGear, neon } from './loadout';
 import { decor, decorLimit, canTint, swatches } from './home-catalogue';
 import { hobbies } from './pastimes';
@@ -49,9 +50,10 @@ const role = (v: unknown): v is Role => roster.includes(v as Role);
 export function readSave(v: unknown): Save {
   if (!object(v)) throw new Error('存档格式不正确');
   const s = fresh();
+  s.frameLimit = readFrameLimit(v.frameLimit);
   for (const [k, base] of Object.entries(s)) {
     const value = v[k];
-    if (k === 'version') continue;
+    if (k === 'version' || k === 'frameLimit') continue;
     if (typeof base === 'number' && valid(value, limits[k] ?? 1e10)) {
       Object.assign(s, { [k]: ['volume', 'sensitivity', 'dreamBest'].includes(k) ? value : Math.floor(value) });
     } else if (typeof base === 'boolean' && typeof value === 'boolean') Object.assign(s, { [k]: value });
