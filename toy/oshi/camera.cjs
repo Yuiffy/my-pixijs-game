@@ -3,23 +3,33 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const build = require('../../tmp/oshi/node_modules/esbuild');
+
 const oldOnly = process.argv.includes('--baseline');
 const out = path.resolve('tmp/oshi/camera');
 fs.mkdirSync(out, { recursive: true });
 const outfile = path.join(out, 'rig.cjs');
 build.buildSync({
   stdin: {
-    contents: "export * from './world'; export { Game, fresh } from './game'; export { slope } from './tunnel';"
-      + "export { ride, toggleRide } from './mobility'; export { dreamStart } from './dream';"
-      + (oldOnly ? '' : "export { FollowCamera } from './camera';"),
+    contents: `
+      export * from './world';
+      export { Game, fresh } from './game';
+      export { slope } from './tunnel';
+      export { ride, toggleRide } from './mobility';
+      export { dreamStart } from './dream';
+      ${oldOnly ? '' : "export { FollowCamera } from './camera';"}
+    `,
     resolveDir: __dirname,
   },
-  bundle: true, platform: 'node', format: 'cjs', outfile,
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  outfile,
 });
 const {
   FollowCamera, Game, fresh, point, eye, range, trace, clear, angle, delta, clamp,
   floor, slope, ride, toggleRide, dreamStart, random, move,
-} = require(outfile);
+} = require('../../tmp/oshi/camera/rig.cjs');
+
 const pi = Math.PI;
 
 // Ground truth for the old direct, single-ray follow camera.
@@ -121,19 +131,36 @@ const paths = {
   oldSign(g, t) {
     Object.assign(g.player, point(3.6 + t * 4.8, 64.12));
   },
-  busStop(g,t) {
+  busStop(g, t) {
     Object.assign(g.player, point(-11.6 + 10.4 * t, 74.3));
   },
   tree(g, t) {
     Object.assign(g.player, point(5.38 + t * 4.2, 58.86));
   },
   gallery(g, t) {
-    Object.assign(g.player,point(83.5+6*t,-198.71));
-    g.yaw = Math.PI*2*t;
+    Object.assign(g.player, point(83.5 + 6 * t, -198.71));
+    g.yaw = Math.PI * 2 * t;
   },
 };
-const durations = { roomJump: 1.5, deskDrop: 2.8, corner: 2.8, entrance: 1.6, pier: 1.6, stairs: 3.2, bridge: 2.4, landing: 4.4,
-  bike: 0.8, mount: 2.1, roll: 0.46, orbit: 3.12, lock: 1.4, oldSign: 1.5, busStop: 2, gallery: 2, tree: 1.3 };
+const durations = {
+  roomJump: 1.5,
+  deskDrop: 2.8,
+  corner: 2.8,
+  entrance: 1.6,
+  pier: 1.6,
+  stairs: 3.2,
+  bridge: 2.4,
+  landing: 4.4,
+  bike: 0.8,
+  mount: 2.1,
+  roll: 0.46,
+  orbit: 3.12,
+  lock: 1.4,
+  oldSign: 1.5,
+  busStop: 2,
+  gallery: 2,
+  tree: 1.3,
+};
 function run(name, useOld, fps = 60) {
   const g = new Game(fresh());
   g.start(40);
@@ -146,17 +173,17 @@ function run(name, useOld, fps = 60) {
   for (let i = 0; i <= frames; ++i) {
     paths[name](g, i / frames, dt);
     const p = g.player;
-    assert(clear(p), name + ' invalid player at ' + JSON.stringify(point(p.x, p.z, p.y)));
+    assert(clear(p), `${name} invalid player at ${JSON.stringify(point(p.x, p.z, p.y))}`);
     const head = eye(p, p.riding ? 1.78 : 1.56);
     const frame = useOld ? original(g) : cam.frame(g, dt, null);
     const pos = frame.position;
     const d = range(head, pos);
-    assert(Number.isFinite(d + frame.yaw + frame.up), name + ': invalid pose');
-    if (name !== 'lock') assert(Math.abs(delta(frame.yaw, g.yaw)) < 1e-5, name + ': delayed manual yaw');
+    assert(Number.isFinite(d + frame.yaw + frame.up), `${name}: invalid pose`);
+    if (name !== 'lock') assert(Math.abs(delta(frame.yaw, g.yaw)) < 1e-5, `${name}: delayed manual yaw`);
     // The old overhead sign is gone. Test both a clean pan across its
     // previous pillars and a real camera obstruction at the new bus stop.
     const arch = name === 'busStop' && p.x > -9.8 && p.x < -3.2 && pos.z >= 76.76;
-    if (name === 'oldSign' && !useOld) assert(d>3.85, 'obsolete southern arch collider');
+    if (name === 'oldSign' && !useOld) assert(d > 3.85, 'obsolete southern arch collider');
     const tree = name === 'tree' && Math.abs(p.x - 7.55) < 0.12 && pos.z >= 60.88;
     const sign = name === 'bridge' && pos.z >= 2.49 && pos.y < 5.5;
     const ramp = slope(pos.x, pos.z);
@@ -169,7 +196,7 @@ function run(name, useOld, fps = 60) {
       m.stepY = Math.max(m.stepY, Math.abs(pos.y - prev.pos.y));
       if (p.landTime > 0) m.impact = Math.max(m.impact, Math.abs(pos.y - prev.pos.y - prev.dy));
       m.step = Math.max(m.step, range(pos, prev.pos));
-      m.yawStep = Math.max(m.yawStep, Math.abs(delta(frame.yaw, prev.yaw)) * 180 / pi);
+      m.yawStep = Math.max(m.yawStep, (Math.abs(delta(frame.yaw, prev.yaw)) * 180) / pi);
       if (prev.body !== frame.body) m.changes++;
     }
     prev = { d, pos, yaw: frame.yaw, body: frame.body, dy: prev ? pos.y - prev.pos.y : 0 };
@@ -196,7 +223,7 @@ if (!oldOnly) {
   for (const [name, { after }] of Object.entries(report)) {
     for (const fps of [24, 30, 60, 90, 120, 144]) {
       const m = fps === 60 ? after : run(name, false, fps);
-      assert.equal(m.cut, 0, name + ' cut at ' + fps + ' FPS');
+      assert.equal(m.cut, 0, `${name} cut at ${fps} FPS`);
       if (name === 'lock') assert(m.yawStep * fps <= 574);
     }
     if (['entrance', 'corner', 'pier', 'orbit'].includes(name)) assert.equal(after.pop, 0, name);
@@ -218,6 +245,15 @@ if (!oldOnly) {
   }
   const shot = { head: eye(g.player, 1.4), amount: 0.45, yaw: 1.23, dist: 3, roll: 0.04 };
   assert.equal(cam.frame(g, 1 / 60, shot).yaw, shot.yaw);
+  // C exit, at the back of the upper riser. The incline alone never
+  // intersects a cast entering the shaft horizontally from the B1 hall.
+  Object.assign(g.player, point(-69.047, -2.679, -6));
+  assert(clear(g.player));
+  g.yaw = 3.837;
+  g.pitch = 0.474;
+  g.lock = -1;
+  const under = new FollowCamera().frame(g, 1 / 60, null).position;
+  assert(under.z > -3 && trace(eye(g.player, 1.56), under, 0.045) === 1);
   console.log('Camera replays, 24–144 FPS, manual flicks and counter framing passed');
 }
 
@@ -236,7 +272,7 @@ if (!oldOnly && process.argv.includes('--stress')) {
       const north = !room && i % 8 === 3;
       const east = !room && i % 8 === 2;
       const x = (room ? 512 : east ? 192 : 0) + (rng() - 0.5) * (room ? 101 : east ? 92 : north ? 184 : 142);
-      const z = north ? -274+110*rng() : east ? -79+224*rng()-Math.max(0,x-150)*.72 : (rng()-.5)*(room?97:163);
+      const z = north ? -274 + 110 * rng() : east ? -79 + 224 * rng() - Math.max(0, x - 150) * 0.72 : (rng() - 0.5) * (room ? 97 : 163);
       const y = floor(x, z, i % 6 === 3 ? -6 : rng() < 0.4 ? 0 : rng() < 0.6 ? 4.5 : room ? 18 : 9);
       Object.assign(p, point(x, z, y));
       if (clear(p)) break;
@@ -246,7 +282,7 @@ if (!oldOnly && process.argv.includes('--stress')) {
     const rate = 8 * (rng() - 0.5);
     g.lock = i % 7 === 1 ? 1 : -1;
     for (let j = 0; j < 60; j++) {
-      g.yaw = yaw + rate * j / 60;
+      g.yaw = yaw + (rate * j) / 60;
       g.pitch = clamp(pitch + Math.sin(j * 0.14) * 0.35, -0.48, 1.03);
       const dir = g.yaw + i * 0.6;
       move(p, Math.cos(dir) * 0.12, Math.sin(dir) * 0.12);

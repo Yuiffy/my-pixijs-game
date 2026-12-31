@@ -1,12 +1,19 @@
 // Fixed cameras facing ordinary street fronts as well as local landmarks.
 // View-only fixture. No stage hooks are included in the release build.
 process.env.FIXED = '6';
+const sharp = require('../../tmp/oshi/node_modules/sharp');
 const { verify } = require('./verify.cjs');
 const serial = require('./serial.cjs');
 const { clear, floor, point } = require('./sim.cjs');
 require('./fixture.cjs')('scene58');
 
 const views = {
+  // The rain sky and river horizon share far depth. Keep a clear view
+  // of the other bank from the arch, the promenade and the ferry.
+  arch: [189.57, 61.7, 0, 3.01, -0.19],
+  outlook: [190, 79.12, 0, 3.14, -0.06],
+  wenhui: [190.33, 123.25, -6, 2.062, -0.056],
+  dock: [-15.64, 144.7, -4.7625, 3.14, -0.048],
   westhouse: [128, 29.1, 0, 2.905, -0.227],
   eastbrick: [143, 26.7, 0, 1.429, 0.289],
   brocade: [-145, 33, 0, 1.531, -0.087],
@@ -100,7 +107,21 @@ verify(
       });
       console.log(name, metrics);
       assert(metrics.tris > 200 && metrics.textures > 10, name);
-      await snap(`${prefix}_${name}`);
+      const frame = await snap(`${prefix}_${name}`);
+      if (name === 'wenhui') {
+        // The strip above the water and below the first span must have
+        // real lamps. Reflections alone can survive an obscured horizon.
+        const pixels = await sharp(frame)
+          .removeAlpha()
+          .extract({ left: 28, top: 300, width: 303, height: 68 })
+          .raw()
+          .toBuffer();
+        let lights = 0;
+        for (let i = 0; i < pixels.length; i += 3) {
+          if (pixels[i] > 120 && pixels[i + 1] > 68 && pixels[i] > pixels[i + 2] * 1.1) lights++;
+        }
+        assert(lights > 80, `missing far bank behind Wenhui Bridge (${lights})`);
+      }
       await page.keyboard.press('p');
     });
   },

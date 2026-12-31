@@ -33,11 +33,14 @@ async function quiet(page) {
   });
 }
 async function verify(run, file = 'dev', width = 1100, height = 640, panel = '#overlay') {
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--disable-speech-api'] });
+  const args = ['--mute-audio', '--disable-speech-api'];
+  if (process.env.OSHI_SOFTWARE === '1') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader');
+  const browser = await chromium.launch({ channel: 'chrome', args });
   try {
     // Keep data isolated per run, while allowing a second tab in a save test.
     const context = await browser.newContext({ viewport: { width, height } });
     const page = await context.newPage();
+    if (process.env.OSHI_SOFTWARE === '1') page.setDefaultTimeout(90000);
     const errors = [];
     page.on('pageerror', (e) => {
       console.error(e);
@@ -85,10 +88,11 @@ async function verify(run, file = 'dev', width = 1100, height = 640, panel = '#o
       assert((await page.locator(panel).isVisible()) === !['raid', 'house'].includes(s.mode));
       console.log(name, s.mode, s.time, s.player.x, s.player.z, s.player.hp, s.locked, canvas.width, canvas.height);
       fs.writeFileSync(`${out}${name}.json`, JSON.stringify(s, null, 2));
+      return png;
     };
     const step = (ms) => page.evaluate((v) => window.advanceTime(v), ms);
     await page.goto(url);
-    await page.waitForSelector(panel === '#overlay' ? '#launch' : panel, { timeout: 15000 });
+    await page.waitForSelector(panel === '#overlay' ? '#launch' : panel, { timeout: process.env.OSHI_SOFTWARE === '1' ? 60000 : 15000 });
     await run({ page, snap, state, step, assert });
     assert.equal(errors.length, 0);
   } finally {

@@ -10,6 +10,13 @@ export function northLane(...[cube, quad, pool, put]: Parameters<typeof mall>) {
   const white = basic('#fff1ce');
   const gold = basic('#ffbd62');
   const blue = basic('#9ce3fc');
+  const ivory = basic('#ffffff');
+  const honey = basic('#ffca62');
+  honey.color.setRGB(3.32, 1.64, 0.48);
+  ivory.color.setRGB(3.74, 2.68, 1.47);
+  blue.color.setRGB(0.71, 1.53, 1.93);
+  const wire = std('#1d1919');
+  const copper = std('#8b5941');
   const pi = Math.PI;
   const stripe = basic(
     '#f1caaf',
@@ -100,7 +107,15 @@ export function northLane(...[cube, quad, pool, put]: Parameters<typeof mall>) {
       const roof = new T.BoxGeometry(span, 0.063, Math.hypot(deep, drop));
       put(roof.rotateX(s * Math.atan2(drop, deep)).translate(u, 4.578 - drop * 0.5, z + s * deep * 0.5), cloth);
       cube(trim, u, height - 0.107, end, span, 0.231, 0.071);
-      cube(n % 3 ? gold : white, u, height - 0.217, end, span, 0.031, 0.083);
+      cube(wire, u, height - 0.211, end, span, 0.058, 0.109);
+      cube(n % 3 ? gold : white, u, height - 0.239, end, span - 0.177, 0.017, 0.067);
+      if (n % 3 !== 1) {
+        for (const rel of [-0.34, 0.34]) {
+          cube(frame, u + span * rel, height - 0.216, end - s * 0.187, 0.209, 0.08, 0.174);
+          cube(ivory, u + span * rel, height - 0.269, end - s * 0.187, 0.151, 0.042, 0.123);
+        }
+      }
+      for (let k = 0; k < 6; k++) cube(copper, u + (span * (k - 2.5)) / 6, height - 0.136, end + s * 0.038, 0.036, 0.033, 0.019);
       for (const side of [-1, 1]) {
         const a = u + (span * 0.5 - 0.083) * side;
         const pole = new T.BoxGeometry(0.042, 0.055, Math.hypot(deep, 0.512));
@@ -116,7 +131,7 @@ export function northLane(...[cube, quad, pool, put]: Parameters<typeof mall>) {
           quad(print, a + side * 0.051, height - 0.764, line, 0.746, 0.746, (side * pi) / 2, 0.164, 0.984, letter / 6 + 0.001, 0.008);
         }
       }
-      pool(u, 0.014, z + 1.6 * s, 6, 5, trim === pine ? '#ffbf63' : '#fc6432');
+      pool(u, 0.014, z + 1.103 * s, 5.6, 4.426, trim === pine ? '#ffcd8a' : '#fc814d');
     }
   }
   // The hanging fish is an original landmark, at the end of the sightline
@@ -137,12 +152,17 @@ export function northLane(...[cube, quad, pool, put]: Parameters<typeof mall>) {
       new T.Vector3(x, 5.54, -111),
       new T.Vector3(x, 6.2, -107),
     ]);
-    put(new T.TubeGeometry(cable, 16, 0.028, 5, false), frame);
+    put(new T.TubeGeometry(cable, 16, 0.016, 5, false), wire);
     for (let j = 1; j < 10; j++) {
       const q = cable.getPoint(j / 10);
+      const accent = j === 5;
+      const w0 = accent ? 0.121 : 0.062;
+      const drop = accent ? 0.186 : 0.128;
+      put(new T.CylinderGeometry(0.028, 0.041, 0.097, 7).translate(q.x, q.y - 0.042, q.z), wire);
+      put(new T.CylinderGeometry(0.042, 0.042, 0.029, 7).translate(q.x, q.y - 0.087, q.z), copper);
       put(
-        new T.SphereGeometry(j === 5 ? 0.145 : 0.078, 8, 6).translate(q.x, q.y - 0.096, q.z),
-        j % 4 ? gold : blue,
+        new T.SphereGeometry(w0, 10, 7).scale(1, accent ? 1 : 1.116, 1).translate(q.x, q.y - drop, q.z),
+        accent ? honey : j % 4 ? ivory : blue,
       );
     }
   }

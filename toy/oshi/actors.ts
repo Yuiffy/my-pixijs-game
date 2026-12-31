@@ -30,6 +30,57 @@ export function load(done: (n: number) => void, roles = Object.keys(names) as Ro
 }
 const pi = Math.PI;
 const v = new T.Vector3();
+// The broad shadow still marks the landing point when airborne. Indent
+// it under each grounded shoe using the final pose (including stairs,
+// dress-up and root motion). The existing quad and draw cover both soles.
+function contactShadow(f: Puppet) {
+  const { shadow, rig } = f;
+  const mat = shadow.material as T.MeshBasicMaterial;
+  const feet = ['Left', 'Right'].map((side) => ({
+    ankle: rig.get(`${side}Foot`)?.b,
+    toe: rig.get(`${side}ToeBase`)?.b,
+    segment: new T.Vector4(),
+  }));
+  if (feet.some(({ ankle, toe }) => !ankle || !toe)) return;
+  const origin = new T.Vector3();
+  const lift = new T.Vector2();
+  const from = new T.Vector3();
+  const to = new T.Vector3();
+  shadow.onBeforeRender = () => {
+    origin.setFromMatrixPosition(shadow.matrixWorld);
+    for (let i = 0; i < 2; i++) {
+      const { ankle, toe, segment } = feet[i];
+      from.setFromMatrixPosition(ankle!.matrixWorld).sub(origin);
+      to.setFromMatrixPosition(toe!.matrixWorld).sub(origin);
+      segment.set(from.x, from.z, to.x, to.z);
+      lift.setComponent(i, 1 - T.MathUtils.smoothstep(Math.min(from.y - 0.045, to.y), 0.012, 0.21));
+    }
+  };
+  mat.customProgramCacheKey = () => 'oshi-hero-soles';
+  mat.onBeforeCompile = (program) => {
+    program.uniforms.leftShoe = { value: feet[0].segment };
+    program.uniforms.rightShoe = { value: feet[1].segment };
+    program.uniforms.contact = { value: lift };
+    program.vertexShader = `varying vec2 soleOffset;
+${program.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+       soleOffset = (mat3(modelMatrix)*position).xz;`)}`;
+    program.fragmentShader = `varying vec2 soleOffset;
+      uniform vec4 leftShoe, rightShoe;
+      uniform vec2 contact;
+      float footprint(vec4 shoe) {
+        vec2 span = shoe.zw-shoe.xy;
+        vec2 p = soleOffset-shoe.xy;
+        float t = clamp(dot(p,span)/max(dot(span,span),0.0001),-.04,1.18);
+        p -= t*span;
+        float r = dot(p,p);
+        return .47*exp2(-210.*r)+.39*exp2(-59.*r);
+      }
+      ${program.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+       float heel = max(footprint(leftShoe)*contact.x,footprint(rightShoe)*contact.y);
+       diffuseColor.a += (1.-diffuseColor.a)*heel;`)}`;
+  };
+}
+
 export class Puppet {
   root = new T.Group();
   pivot = new T.Group();
@@ -46,6 +97,7 @@ export class Puppet {
   mats: T.MeshStandardMaterial[] = [];
   mask?: T.Group | null;
   dress?: ReturnType<typeof costume>;
+  sleeveRoom = 0;
   lips?: T.Object3D;
   yaw = 0;
   size = 1;
@@ -133,6 +185,7 @@ export class Puppet {
       for (const m of this.mats) m.color.multiply(new T.Color(tint));
     }
     if (role === 'cookie') {
+      contactShadow(this);
       this.jump = jumpPose();
       this.motion = strikes();
       const satchel = pack(paint);
@@ -168,9 +221,11 @@ export class Puppet {
   }
   dispose() {
     this.scene.remove(this.root, this.shadow);
+    const skeletons = new Set<T.Skeleton>();
     this.root.traverse((o) => {
-      if (o instanceof T.SkinnedMesh) o.skeleton.dispose();
+      if (o instanceof T.SkinnedMesh) skeletons.add(o.skeleton);
     });
+    for (const skeleton of skeletons) skeleton.dispose();
     this.shadow.geometry.dispose();
     // Replacements draw synchronously. Let Three reuse their shader programs before
     // releasing the last owner, even if the next animation frame never runs.
@@ -320,7 +375,7 @@ export class Puppet {
             ? -0.45 + s * 0.24 - wind * 1.55 - slash * 0.56 - (parry ? 0.72 : 0)
             : s * 0.61 - (heal ? 1.6 : paired(a.weapon) ? 0.74 + slash * 0.58 : 0.24),
         side === -1 ? -0.46 * wind + 0.75 * slash : 0,
-        side * ((this.indoor ? this.relaxedArm : -0.19) + run * 0.09 + wind * 0.49),
+        side * ((this.indoor ? this.relaxedArm + this.sleeveRoom : -0.19) + run * 0.09 + wind * 0.49),
       );
       this.turn(
         `${prefix}ForeArm`,

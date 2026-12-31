@@ -112,7 +112,10 @@ verify(
         });
         await snap('loot47-exit');
         assert.deepEqual((await state()).newWeapons, [6]);
-        await click('.foundGear #outfitter');
+        assert((await page.locator('.foundGear').innerText()).includes('新武器入库'));
+        assert.equal(await page.locator('#outfitter').count(), 0);
+        await click('#title');
+        await click('#outfitter');
         await click('[data-gear="6"]');
         await click('[data-fit="apply"]');
         assert.equal((await state()).save.gear, 6);

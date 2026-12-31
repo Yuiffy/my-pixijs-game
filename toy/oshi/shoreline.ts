@@ -53,6 +53,13 @@ export function shoreline(g: T.Group) {
   const horizon = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
     uniforms: backdrop,
     depthWrite: false,
+    // Blend before transparent glass, rain and lights. This keeps the
+    // panorama in the opaque queue even when it fades into the clouds.
+    blending: T.CustomBlending,
+    blendSrc: T.SrcAlphaFactor,
+    blendDst: T.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: T.OneFactor,
+    blendDstAlpha: T.OneMinusSrcAlphaFactor,
     vertexShader: `varying vec3 ray;
       void main() {
         vec2 xy = position.xy / vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
@@ -66,20 +73,12 @@ export function shoreline(g: T.Group) {
         float east=smoothstep(125.,210.,cameraPosition.x);
         float shore=smoothstep(27.,82.,cameraPosition.z+east*54.);
         float blend=smoothstep(-.54,.03,dir.z+dir.x*.7*east)*shore;
-        vec3 col=vec3(.0802,.1301,.2307);
-        // Looking inland from the water, continue the clouds over the
-        // city. Sampling only sky here keeps the opposite bank out of town.
-        if(shore>0. && blend<1.) {
-          vec2 cloud=vec2(.49+.437*dir.x,clamp(.632+dir.y*.757,.63,.992));
-          vec3 night=texture2D(sky,cloud).rgb*vec3(.55,.68,.8);
-          night=mix(night,vec3(.005,.014,.044),smoothstep(.35,.71,dir.y));
-          night=mix(night,vec3(.012,.044,.103),.68*(1.-smoothstep(.02,.33,dir.y)));
-          float mist=.034+.081*haze;
-          night+=vec3(.11,.17,.28)*mist*(1.-smoothstep(.04,.35,dir.y));
-          col=mix(col,night,shore);
-        }
-        if(blend>0.) col=mix(col,skyline(cameraPosition, dir, vec2(0.)),blend);
-        gl_FragColor=vec4(col,1.);
+        // Fade only above the rooftops. No discard here, so depth testing
+        // can skip the expensive skyline behind foreground buildings.
+        float visible=blend*(1.-smoothstep(mix(.245,.15,east),.48,dir.y));
+        vec3 col=vec3(0.);
+        if(visible>.001) col=skyline(cameraPosition, dir, vec2(0.));
+        gl_FragColor=vec4(col,visible);
         #include <colorspace_fragment>
       }`,
   }));

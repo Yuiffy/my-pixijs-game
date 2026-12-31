@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { basic, paint, std, texture } from './materials';
+import { streetFinish } from './street-finishes';
 import type { mall } from './mall';
 import { compact, recoveryGraphics } from './mobile-profile';
 import { windows, foodBays, tenantKeys, type Tenant, type Photo, type Home, districtAt } from './frontage-plan';
@@ -18,7 +19,7 @@ export type WallFrame = {
 };
 const pi = Math.PI;
 const inks = {
-  pine: ['#124f45', '#ffebbc'],
+  pine: ['#113c38', '#ffebbc'],
   milk: ['#fae4bf', '#833626'],
   rose: ['#87465c', '#fff3d6'],
   walnut: ['#462621', '#ffc774'],
@@ -117,7 +118,7 @@ function lettering() {
         c.fillRect(0, 0, w, h);
         const glow = c.createLinearGradient(0, 0, 0, h);
         glow.addColorStop(0, '#12142171');
-        glow.addColorStop(0.39, '#fff7cf11');
+        glow.addColorStop(0.39, '#fff7cf03');
         glow.addColorStop(1, '#1503102e');
         c.fillStyle = glow;
         c.fillRect(0, 0, w, h);
@@ -160,12 +161,49 @@ function lettering() {
 
 export function frontage(lane: Mat, ...[cube, quad, pool]: Parameters<typeof mall>) {
   const signs = lettering();
+  const coat = streetFinish(quad);
   const shop = basic('#fff9ee', texture('neighbours58.png'));
   const wall = basic('#b0bdd3', texture('courts58.png'));
   const art = basic('#fff3df', texture('riverpaint58.png'));
   const wares = basic('#fff6df', texture('artisan58.png'));
   const snacks = basic('#ffe9d2', texture('snacks50.png'));
   const scenes = basic('#f7edda', texture('storefront48.png'));
+  // The opposing building is sampled with a reflected eye ray. This
+  // reuses the existing facade sheet without a second capture camera.
+  if (!compact) for (const window of [shop, wares, scenes, snacks]) {
+    window.onBeforeCompile = shader => {
+      shader.uniforms.opposite = { value: wall.map };
+      shader.vertexShader = `varying vec3 frontPoint,faceAxis;
+      ${shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        frontPoint=position;
+        faceAxis=normal;
+      `)}`;
+      shader.fragmentShader = `uniform sampler2D opposite;
+        varying vec3 frontPoint,faceAxis;
+        ${shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 ray=frontPoint-cameraPosition;
+          vec3 n=normalize(faceAxis);
+          vec3 r=reflect(normalize(ray),n);
+          float c=abs(dot(r,n));
+          float range=1.-smoothstep(9.,22.,length(ray));
+          vec3 q=frontPoint+r*(6.27/max(.252,c));
+          float s=q.x-q.z;
+          vec2 glass=fract(vec2(s*.081,q.y*.147));
+          vec2 frontUV=vec2(.008+glass.x*.984,.348+glass.y*.626);
+          vec3 building=texture2D(opposite,frontUV).rgb;
+          vec2 bulb=vec2(fract(s*.346)-.5,(q.y-4.62)*.312);
+          float halo=max(0.,1.-length(bulb)*5.);
+          float gloss=.062+.226*pow(1.-c,2.);
+          vec3 reflection=building*vec3(.74,.94,1.13)+vec3(.03,.041,.055);
+          float shade=.19+.81*smoothstep(-.71,-.17,r.y);
+          float curb=.64+.36*smoothstep(.0,.58,frontPoint.y);
+          vec3 view=diffuseColor.rgb*curb*(.8+.24*shade);
+          view=mix(view,reflection,gloss*shade);
+          view+=vec3(1.,.63,.22)*halo*halo*gloss;
+          diffuseColor.rgb=mix(diffuseColor.rgb,view,range);
+        `)}`;
+    };
+  }
   const tile = (i: number): Grid => [shop, 3, 3, i];
   const photos: Record<Photo, Grid> = {
     cards: tile(0),
@@ -414,6 +452,30 @@ export function frontage(lane: Mat, ...[cube, quad, pool]: Parameters<typeof mal
         const bar = photo === 'fruit' ? 0.36 : photo === 'roast' ? 0.49 : 0.294;
         beam(frame, cx, bar / 2, 0.11, win, bar, 0.212);
         beam(aluminium, cx, bar + 0.025, 0.106, win, 0.063, 0.234);
+      }
+      if (alley) {
+        const sill = door ? 0.29 : photo === 'fruit' ? 0.36 : photo === 'roast' ? 0.49 : 0.294;
+        const ledge = door ? win * 0.69 : win;
+        const center = door ? cx + side * win * 0.151 : cx;
+        const frontOffset = door ? 0.194 : 0.224;
+        const strips = Math.ceil(ledge / 1.315);
+        for (let j = 0; j < strips; j++) {
+          const k = center + ((j + 0.5 - strips / 2) * ledge) / strips;
+          coat(cold || palette === 'pine' ? 8 : 4, X(k, frontOffset), sill / 2, Z(k, frontOffset), ledge / strips, sill, rot, 1, sill / 1.31, 0, 0.143);
+        }
+        beam(ink, center, 0.049, frontOffset + 0.006, ledge, 0.087, 0.033);
+        beam(brass, center, sill - 0.027, frontOffset + 0.012, ledge, 0.021, 0.037);
+        for (const sign of [-1, 1]) {
+          const at = cx + sign * (win / 2 - 0.061);
+          beam(ink, at, height / 2, 0.194, 0.053, height, 0.043);
+          beam(aluminium, at + sign * 0.035, height / 2, 0.213, 0.017, height, 0.012);
+          beam(ink, u, sy + sign * ((top - base) / 2 + 0.013), 0.238, width, 0.058, 0.078);
+        }
+        beam(brass, u, base + 0.032, 0.256, width - 0.054, 0.018, 0.027);
+        if (!compact) for (let k = 0; k < 6; k++) {
+          const pos = u + (width - 0.207) * (k / 5 - 0.5);
+          beam(stone, pos, top + 0.008, 0.283, 0.029, 0.029, 0.023);
+        }
       }
       if (!alley && area !== 'night' && (area === 'morning' || hash % 4 === 0)) {
         jacket(u, width, 4.205, frame, light, 0.62 + (hash % 3) * 0.155);

@@ -57,7 +57,7 @@ export function postcard(v: View) {
       const person = actor(role, point(x, z - 1.78 * row), 0);
       const body = new Puppet(scene, role, false, g.save.painter);
       cast.push(body);
-      body.dress?.(g.save.guise, g.save.jacket);
+      body.dress?.(g.save.guise, g.save.jacket, g.save.body, g.save.suit, g.save.shirt);
       body.indoor = true;
       person.yaw = Math.PI + Math.atan2(x, distance + 1.78 * row);
       body.yaw = person.yaw;

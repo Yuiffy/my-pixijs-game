@@ -1,3 +1,4 @@
+import { streetLight } from './street-light';
 import { frontage } from './frontage';
 import { collectionWindow } from './collection-window';
 import { streetPlan, isTenant, florist } from './frontage-plan';
@@ -51,7 +52,7 @@ import { random, solids } from './world';
 import { texture, basic, std, soft } from './materials';
 
 const pi = Math.PI;
-function wet(scene: T.Scene) {
+function wet(scene: T.Scene, light: T.DataTexture) {
   // The bridge top shares the existing rain reflector. An attribute keeps
   // its asphalt separate from the pavement underneath the deck.
   const road = streetPlane();
@@ -69,6 +70,8 @@ function wet(scene: T.Scene) {
       name: 'Rain',
       uniforms: {
         tDiffuse: { value: null },
+        streetLight: { value: light },
+        rainfall: { value: 0 },
         textureMatrix: { value: null },
         color: { value: null },
         slab: { value: null },
@@ -82,27 +85,81 @@ function wet(scene: T.Scene) {
       },
       vertexShader: `uniform mat4 textureMatrix;
  varying vec4 proj; varying vec2 uvw; varying float depth; attribute float deck; varying float onDeck;
- void main(){onDeck=deck;proj=textureMatrix*vec4(position,1.);uvw=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);depth=gl_Position.w;}`,
-      fragmentShader: `uniform sampler2D tDiffuse,slab,norm,rough,streets,northern,garden;
+ varying vec3 eyeToStreet;
+ void main(){
+  eyeToStreet=(modelMatrix*vec4(position,1.)).xyz-cameraPosition;
+  onDeck=deck;proj=textureMatrix*vec4(position,1.);uvw=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);depth=gl_Position.w;}`,
+      fragmentShader: `uniform sampler2D tDiffuse,slab,norm,rough,streets,northern,garden,streetLight;
+ uniform float rainfall;
  uniform float second;
  uniform float mirrors;
  varying vec4 proj;varying vec2 uvw;varying float depth;varying float onDeck;
+ varying vec3 eyeToStreet;
+ float hash(vec2 id){
+   vec3 p=fract(id.xyx*vec3(.11319,.11369,.13787));
+   p+=dot(p,p.yzx+19.19);
+   return fract((p.x+p.y)*p.z);
+ }
+ float grate(vec2 local,float lip,float edge){
+   float d=abs(fract(local.x*9.72+.5)-.5);
+   float slots=1.-smoothstep(.236-edge,.286+edge,d);
+   float gutter=1.-smoothstep(.068,.082,lip);
+   return mix(.31,.054,slots*gutter)+.42*(1.-smoothstep(.0,.009,abs(lip-.091)));
+ }
  void main(){
  vec2 uv=uvw/4.;
  vec2 n=texture2D(norm,uv).rg-.5;
  vec3 pavement=texture2D(slab,uv).rgb;
- float film=clamp((.68-texture2D(rough,uv*.53).r)*3.,.08,.85);
+ vec2 zz=vec2(uvw.x,15.-uvw.y);
+ vec4 bounce=texture2D(streetLight,(zz+vec2(168.,284.))/448.);
+ if(onDeck>.5)bounce=vec4(0.);
+ float grain=texture2D(rough,uv*4.6).g;
+ float wetMap=texture2D(rough,uv*.53).r;
+ float film=smoothstep(.202,.74,.39+(.521-wetMap)*7.+(.518-grain)*2.33+rainfall*.136);
+ float grit=clamp(.96+(grain-.518)*3.12+pavement.r*.78-.15,.54,1.42);
+ float rainRing=0.;
+ if(mirrors>.5 && rainfall>0. && depth<14. && bounce.a<.1 && dot(bounce.rgb,vec3(1.))<.18){
+   vec2 cell=zz*1.34;
+   float seed=hash(floor(cell));
+   vec2 v=fract(cell)-.29-.42*fract(seed*vec2(7.4,53.));
+   float phase=fract(second*(.72+.34*seed)+seed*13.);
+   float d=length(v)-phase*.412;
+   rainRing=(1.-smoothstep(.002,.019,abs(d)))*max(.0,1.-phase*1.56);
+   rainRing*=step(seed,.88*rainfall)*(1.-smoothstep(5.,14.,depth));
+   n+=v*rainRing*.53;
+ }
  vec2 f=fract(uvw*vec2(1.35,2.7));
  float edge=smoothstep(.001,.02,min(min(f.x,1.-f.x),min(f.y,1.-f.y)));
  vec3 ref=vec3(.066,.106,.145);
  if(mirrors>.5){
  vec2 screen=proj.xy/proj.w;
- vec2 st=screen+n*vec2(.056,.14)*(1.3-film);
+ vec2 micro=texture2D(norm,uv.yx*3.63).gr-.5;
+ vec2 st=screen+(n+.91*micro)*vec2(.142,.507)*(1.27-.92*film);
+ vec2 blur=vec2(.0007,.0046)*(1.5-film);
  ref=texture2D(tDiffuse,st).rgb*.4;
- for(int i=1;i<=3;i++){vec2 k=vec2(.0006,.004)*float(i);ref+=(texture2D(tDiffuse,st+k).rgb+texture2D(tDiffuse,st-k).rgb)*.1;}
+ for(int i=1;i<=3;i++){
+   vec2 k=blur*float(i);
+   ref+=(texture2D(tDiffuse,st+k).rgb+texture2D(tDiffuse,st-k).rgb)*.1;
+ }
+ // Dark stone shows little sky at the feet but resolves shop light cores.
+ float hot=max(max(ref.r,ref.g),ref.b);
+ ref*=.85+1.85*smoothstep(.28,1.0,hot);
+ ref*=mix(.86,grit,1.-smoothstep(3.,17.,depth));
+ }else if(onDeck<.5 && depth<31.){
+   // No second camera on phones. Project the reflected view towards the
+   // shop lights, with a short reach to avoid leaking through side roads.
+   // The normal texture and the lamp map are already bound for this draw.
+   float dist=length(eyeToStreet.xz);
+   float reach=min(4.75/max(.2,dist),2.42/max(.65,-eyeToStreet.y));
+   vec2 hit=zz+eyeToStreet.xz*reach+n*(2.8+min(dist,10.)*.82);
+   vec3 stall=texture2D(streetLight,(hit+vec2(168.,284.))/448.).rgb;
+   float chip=smoothstep(.35,.83,film*.65+grit*.41+dot(n,vec2(1.17,.84)));
+   float sparkle=.108+chip*chip*(.41+.62*film);
+   float facing=smoothstep(.03,.56,max(max(stall.r,stall.g),stall.b));
+   ref=ref*vec3(.64,.77,.85)+stall*facing*sparkle*(1.-smoothstep(12.,31.,depth));
  }
  float fres=clamp(depth/18.,0.,1.);
- vec3 rgb=pavement*vec3(.21,.28,.38)+ref*(.13+.52*film+.23*fres);
+ vec3 rgb=pavement*vec3(.151,.2,.249)+ref*(.099+.465*film+.267*fres);
  rgb*=mix(.52,1.,edge);
  vec4 road=uvw.y>171. ? texture2D(northern,(uvw+vec2(128.,-171.))/vec2(256.,128.)) : texture2D(streets,(uvw+vec2(152.,122.))/vec2(408.,240.));
  if(onDeck>.5){
@@ -117,12 +174,10 @@ function wet(scene: T.Scene) {
  // lane markings to shimmer on the far side of the junction.
  float close=1.-smoothstep(7.,19.,depth);
  vec3 ink=mix(road.rgb,smoothstep(vec3(.26),vec3(.65),road.rgb)*.58+vec3(.219,.257,.308),close*.75);
- float grain=texture2D(rough,uv*4.6).g;
  vec3 paint=ink*ink*(.35+.72*pavement.g+.31*grain);
- rgb=mix(rgb, paint+ref*(.077+.22*film+.097*fres),smoothstep(.05,.95,road.a));
+ rgb=mix(rgb, paint*.86+ref*(.083+.365*film+.134*fres),smoothstep(.05,.95,road.a));
  // Fine masonry at walking distance. The street mask only holds inlays
  // and broad widths, so the seams don't depend on its texel density.
- vec2 zz=vec2(uvw.x,15.-uvw.y);
  bool bazaar=zz.x>-150. && zz.x< -98. && zz.y>4. && zz.y<84.;
  bool hall=zz.x> -123.81 && zz.x< -106.19 && zz.y>52. && zz.y<78.;
  bool paving=bazaar && road.a>.5 && road.r>.415;
@@ -153,7 +208,7 @@ function wet(scene: T.Scene) {
  vec2 local=fishTurn ? zz.yx : zz;
  if(woven){
    local=mat2(.987,.161,-.161,.987)*zz;
-   rgb=vec3(.084,.109,.122)*(.43+.637*pavement.g+.406*grain)+ref*(.076+.239*film+.079*fres);
+   rgb=vec3(.047,.057,.068)*grit+ref*(.045+.353*film+.124*fres);
  }
  vec2 tile=local*(woven ? vec2(2.07) : fish ? vec2(1.81,3.1) : quay ? vec2(1.37,1.37) : service ? vec2(.45,.61)
                 : courtyard ? vec2(.913,1.638) : hall ? vec2(1.5,2.) : vec2(1.45,2.35));
@@ -165,12 +220,12 @@ function wet(scene: T.Scene) {
    float lip=abs(across-(fishTurn ? 3.12 : 2.69));
    float channel=fishRow && zz.y> -111. && abs(zz.x-34.5)<4.48 ? 0. : 1.;
    float rim=channel*(1.-smoothstep(.169,.185+pixelWidth,lip));
-   float slots=channel*(1.-smoothstep(.074,.093+pixelWidth,lip));
+   float slots=channel*(1.-smoothstep(.092,.107+pixelWidth,lip));
    float wet=1.-smoothstep(2.54,3.93,across);
-   float grate=smoothstep(.44,.56,fract(local.x*7.14));
-   vec3 bricks=vec3(.174,.135,.115)*(.56+.57*pavement.g+.34*grain);
-   rgb=mix(bricks+ref*(.031+wet*(.093+.22*film)),bricks*vec3(1.42,1.41,1.36),rim);
-   rgb=mix(rgb,vec3(.041,.056,.062)*(.74+.47*grate*close),slots);
+   vec3 bricks=vec3(.041,.039,.042)*grit;
+   rgb=bricks+ref*(.054+wet*(.073+.367*film+.122*fres));
+   rgb*=1.+.23*rim;
+   rgb*=mix(1.,grate(local,lip,.72*fwidth(local.x)*9.72),slots);
  }else if(quay){
    float eave=zz.y<24. ? abs(zz.x+46.)-3. : zz.y<31. ? 9.
       : zz.y<40. ? abs(zz.x+40.)-3. : abs(zz.x+50.5)-2.5;
@@ -185,7 +240,38 @@ function wet(scene: T.Scene) {
    vec3 concrete=vec3(.108,.119,.13)*(.48+.59*pavement.g+.52*grain);
    rgb=mix(rgb,concrete+ref*(.038+.24*film),.89);
  }
+ bool carts=zz.y>5. && zz.y<25. && abs(zz.x+113.)<4.39;
+ if(carts)tile=zz*vec2(1.625,2.12);
+ bool lane=zz.x>122. && zz.x<151.9 && zz.y>22.03 && zz.y<34.;
+ if(lane && !woven){
+   float pavingBlend=smoothstep(122.,124.,zz.x)*(1.-smoothstep(149.,151.9,zz.x));
+   vec3 grey=vec3(.045,.053,.059)*grit;
+   // Rough wet granite scatters the brightest amber panes and red
+   // lanterns further than the blue sky. Use the reflected scene itself
+   // so the highlights disappear when something blocks the view.
+   float amber=smoothstep(.06,.72,ref.r-ref.b);
+   float speck=clamp(grit+3.*n.x+1.6*n.y,.21,1.77);
+   vec3 sheen=ref*(.063+.414*film+.171*fres+amber*speck*(.26+.43*film));
+   rgb=mix(rgb,grey+sheen,pavingBlend);
+   tile=zz*vec2(2.06,2.95);
+ }
  vec2 footprint=fwidth(tile);
+ // Extend the highlights of the low windows and awning lamps on wet
+ // stone. Project into the existing shop-light field in reflected-view
+ // direction, fading the lobe towards a wall or a sheltered counter.
+ // No extra geometry or render target, and no extra sampling on phones.
+ if(mirrors>.5 && (carts || lane) && close>0.){
+   float coverage=lane ? smoothstep(122.,125.,zz.x)*(1.-smoothstep(148.9,151.9,zz.x))
+                     : smoothstep(6.,10.,zz.y)*(1.-smoothstep(21.5,24.8,zz.y));
+   float up=max(-eyeToStreet.y,.6);
+   float march=min(6.85/max(length(eyeToStreet.xz),.1),(carts?2.44:1.78)/up);
+   vec2 reflected=zz+eyeToStreet.xz*march+n*(5.2+min(7.,depth)*.62);
+   vec3 lit=texture2D(streetLight,(reflected+vec2(168.,284.))/448.).rgb;
+   float roughness=clamp((grain-.51)*4.9+1.62*n.x+.84*n.y+.51,0.,1.);
+   float streak=(.39+1.9*roughness*roughness)*(.27+.73*film);
+   float glow=smoothstep(.015,.45,ref.r-ref.b);
+   rgb+=coverage*close*streak*(lit*(carts?.47:.57)+glow*ref*.23);
+ }
  // The open aisle stays damp. Under the two covered counters on
  // either side, the roof breaks the continuous mirror on the ground.
  if(bazaar && road.a>.5) {
@@ -193,7 +279,17 @@ function wet(scene: T.Scene) {
    float tarmac=1.-smoothstep(.38,.47,road.r);
    vec3 dry=paint*vec3(1.,.97,.94)+ref*(.016+.024*fres);
    rgb=mix(dry,rgb,rain);
-   rgb*=1.+(grain-.52)*.28*tarmac*close;
+   rgb*=1.+(grain-.52)*1.56*tarmac*close;
+   if(carts){
+     float x=abs(zz.x+113.);
+     float curb=smoothstep(2.41,2.47,x);
+     float drain=abs(x-2.32);
+     vec3 sidewalk=vec3(.043,.041,.04)*grit+ref*(.06+.17*film+.053*fres);
+     float coverage=smoothstep(5.,9.,zz.y)*(1.-smoothstep(22.,25.,zz.y));
+     rgb=mix(rgb,mix(rgb*.89,sidewalk,curb),coverage);
+     rgb*=mix(1.,grate(zz.yx,drain,.72*fwidth(zz.y)*9.72),coverage*(1.-smoothstep(.096,.113,drain)));
+     rgb*=mix(1.,.38+.62*smoothstep(.005,.03,abs(x-2.467)),close*coverage);
+   }
  }
  bool promenade=zz.x>-10. && zz.x<18. && ((zz.y>=12. && zz.y<=78.9) || (zz.y>85.25 && zz.y<111.9 && zz.x>5.));
  if(close>0. && woven){
@@ -206,15 +302,30 @@ function wet(scene: T.Scene) {
    float tone=fract(dot(floor(pair),vec2(.348,.697)))-.5;
    float nearBrick=(1.-smoothstep(.12,.33,max(footprint.x,footprint.y)))*close;
    rgb*=mix(1.,(.542+.458*edge2.x*edge2.y)*(1.+.242*tone+.093*(across-.5)),nearBrick);
- }else if(close>0. && (fish || quay || service || (road.a>.5 && (promenade || paving || courtyard)))){
-   if(!quay && !service) tile.x+=mod(floor(tile.y),2.)*.5;
+ }else if(close>0. && (fish || lane || quay || service || (road.a>.5 && (promenade || paving || courtyard || carts)))){
+   if(!quay && !service && !lane && !carts) tile.x+=mod(floor(tile.y),2.)*.5;
    vec2 grout=abs(fract(tile+.5)-.5);
    vec2 panel=smoothstep(vec2(.002),vec2(.012)+footprint*.64,grout);
-   float colour=fract(dot(floor(tile),vec2(.391,.193)))-.5;
+   float colour=hash(floor(tile))-.5;
    float inlay=(1.-smoothstep(.09,.27,max(footprint.x,footprint.y)))*close;
-   rgb=mix(rgb,rgb*(.89+.19*colour+.13*grain)+ref*(hall || courtyard || fish || quay || service ? .04 : .19),inlay);
-   rgb*=mix(1.,.53+.47*panel.x*panel.y,inlay);
+   rgb=mix(rgb,rgb*(.89+.31*colour+.22*grain)+ref*(hall || courtyard || fish || lane || quay || service || carts ? .016 : .075),inlay);
+   float edgeLit=1.-smoothstep(.006,.023,abs(min(fract(tile.x),fract(tile.y))-.024));
+   rgb*=mix(1.,.31+(.69+.18*edgeLit)*panel.x*panel.y,inlay);
  }
+ if(lane && !woven && close>0.){
+   // Pairs of recessed drains either side of the clear central walkway.
+   vec2 lid=abs(vec2(mod(zz.x-123.91,8.08)-4.04,abs(zz.y-29.37)-2.05));
+   float cover=max(lid.x*.75,lid.y);
+   float aa=min(.04,footprint.x*.15);
+   float mask=(1.-smoothstep(.182-aa,.187+aa,cover))*close;
+   float rib=1.-smoothstep(.152-aa,.155+aa,cover);
+   float metal=grate(zz*vec2(1.44,1.),lid.y*.461,min(.26,aa*17.));
+   rgb=mix(rgb,rgb*(.53+.63*(1.-rib))*metal,mask);
+ }
+ // Use the same ground masks for spill and shadow instead of painting
+ // transparent discs on top of the reflections and the actors' feet.
+ rgb=(rgb+bounce.rgb*(.095+.113*(1.-film))*grit)*(1.-.93*bounce.a);
+ rgb+=rainRing*vec3(.136,.189,.251)*film;
    ${parkFragment}
   gl_FragColor=vec4(mix(rgb,vec3(.043,.085,.14),smoothstep(28.,88.,depth)),1.);
  #include <colorspace_fragment>
@@ -266,8 +377,9 @@ function wet(scene: T.Scene) {
   mesh.position.z = 15;
   mesh.rotation.x = -pi / 2;
   scene.add(mesh);
-  return (quality: number, time: number) => {
+  return (quality: number, time: number, rain: number) => {
     u.second.value = time;
+    u.rainfall.value = rain;
     u.mirrors.value = quality > 0 ? 1 : 0;
   };
 }
@@ -323,7 +435,8 @@ function* buildCity(scene: T.Scene) {
   const rim = new T.DirectionalLight('#8ddcff', 1.35);
   rim.position.set(-4, 6, -7);
   scene.add(rim);
-  const ground = wet(scene);
+  const light = streetLight();
+  const ground = wet(scene, light.tex);
   const batches = streetBatches(scene);
   let grade = 0;
   const put = (g: T.BufferGeometry, m: T.Material, flat?: number) => {
@@ -341,6 +454,10 @@ function* buildCity(scene: T.Scene) {
     vertexColors: true,
   });
   const pool = (x: number, y: number, z: number, w: number, d: number, color: string) => {
+    if (y + grade > 0 && y + grade < 0.06 && x > -167 && x < 279 && z > -283 && z < 163) {
+      light.pool(x, z, w, d, color);
+      return;
+    }
     const g = new T.PlaneGeometry(w, d).rotateX(-pi / 2).translate(x, y, z);
     g.setAttribute('color', new T.Float32BufferAttribute(Array(4).fill(new T.Color(color).toArray()).flat(), 3));
     put(g, lamps);

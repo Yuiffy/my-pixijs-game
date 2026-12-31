@@ -1,3 +1,6 @@
+import { streetFinish } from './street-finishes';
+import { brushedSteel } from './street-metal';
+import { compact } from './mobile-profile';
 import { nightCarts } from './night-plan';
 import { counters } from './market-plan';
 import * as T from 'three';
@@ -85,24 +88,30 @@ function signs() {
 
 export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Parameters<typeof mall>) {
   const faces = signs();
+  const coat = streetFinish(quad);
+  const steel = brushedSteel();
+  const sunFaded = std('#b95039');
+  const marble = std('#ddd3bd');
+  const socket = std('#30211c');
   const kitchens = basic('#fff6e6', texture('snacks50.png'));
   const linen = std('#f4e3c2');
   const clay = std('#a22417');
   const red = std('#dd3822');
   const navy = std('#1f4b82');
-  const tin = std('#acb2af');
+  const tin = std('#76787a');
   const carbon = std('#282424');
   const iron = std('#4c4440');
   const brass = std('#be8542');
-  const jade = std('#236663');
+  const jade = std('#1c514c');
   const cedar = std('#653520');
   const mint = std('#a4c8bb');
   const bamboo = std('#d99752');
   const flame = basic('#fff1bf');
+  flame.color.setRGB(3.78, 2.31, 1.051);
   const rim = basic('#ffc572');
   const cool = basic('#b1fff7');
   const ruby = basic('#fd4929');
-  const silks = [clay, jade, clay, clay, cedar, red, cedar, jade];
+  const silks = [clay, jade, clay, clay, std('#82281a'), red, cedar, jade];
   const topping = [
     std('#ffc566'),
     std('#ca7336'),
@@ -164,6 +173,13 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
       const ww = (w - glassw) / 2;
       const mid = (w - ww) * 0.5 * side;
       box(i === 7 ? jade : iron, mid, 1.59, 0.153, ww, 3.14, 0.032);
+      if (!commercial) {
+        const col = side * (w * 0.5 - 0.157);
+        coat(i === 1 ? 8 : 4, ...pos(col, 1.773, 0.329), 0.292, 2.508, yaw, 0.114, 1);
+        coat(5, ...pos(col, 0.28, 0.349), 0.305, 0.56, yaw, 0.325, 0.58);
+        round(iron, col + side * 0.073, 1.605, 0.448, 0.037, 3.207);
+        for (const level0 of [0.19, 1.727, 2.707]) round(steel, col + side * 0.073, level0, 0.448, 0.044, 0.071);
+      }
       if (commercial) {
         const tea = i === 7;
         const bakery = i === 6;
@@ -271,17 +287,21 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
       box(brass, side * (glassw / 2), 1.56, 0.224, 0.113, 3.1, 0.202);
       box(carbon, side * (glassw / 2 + 0.088), 1.55, 0.217, 0.047, 3.1, 0.099);
     }
-    quad(
-      kitchens,
-      ...pos(0, 1.51, 0.181),
-      glassw,
-      3.02,
-      yaw,
-      0.488,
-      0.483,
-      (style % 2) * 0.5 + 0.006,
-      (style > 1 ? 0 : 0.5) + 0.008,
-    );
+    if (i === 4) {
+      coat(7, ...pos(0, 1.51, 0.181), glassw, 3.02, yaw);
+      box(cedar, 0, 2.363, 0.248, glassw, 0.07, 0.175);
+      for (const t of [-2, 1]) box(socket, t * 0.994, 1.51, 0.213, 0.09, 3.021, 0.054);
+    } else quad(
+        kitchens,
+        ...pos(0, 1.51, 0.181),
+        glassw,
+        3.02,
+        yaw,
+        0.488,
+        0.483,
+        (style % 2) * 0.5 + 0.006,
+        (style > 1 ? 0 : 0.5) + 0.008,
+      );
     // Keep bright shelves inside the storefront instead of a flush decal.
     if (i === 5) {
       // Two storeys, stainless balcony rail and an open mezzanine.
@@ -314,11 +334,24 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
       for (const y of [6.418, 7.871]) box(iron, 0, y, 1.485, w, 0.049, 0.062);
     } else {
       box(carbon, 0, 3.669, 0.21, w - 0.042, 1.196, 0.41);
-      sign(0, 3.697, 0.423, Math.min(w - 0.12, 8.42), 1.024);
+      sign(0, commercial ? 3.697 : 3.729, 0.423, Math.min(w - 0.12, 8.42), commercial ? 1.024 : 0.942);
       for (const y of [3.122, 4.235]) box(brass, 0, y, 0.425, w - 0.08, 0.048, 0.053);
     }
     box(flame, 0, 3.043, 0.44, w - 0.36, 0.07, 0.19);
-    const out = !commercial ? 2.27 : 1.44;
+    // Keep the text above a player's sightline on the opposite pavement.
+    // The earlier 2.27 m valance obscured the middle of both shop names.
+    const out = s.canopy;
+    if (!commercial) {
+      // Small bulbs under the valance, tilted brackets and a loop of cable.
+      const bulb = (j: number): V => [(j - 3) * 0.79, 2.573 + 0.109 * ((j - 3) / 3) ** 2, 1.69];
+      for (let j = 0; j < 7; j++) {
+        const [u, h0, off] = bulb(j);
+        if (j) rod(socket, bulb(j - 1), bulb(j), 0.009);
+        round(socket, u, h0 - 0.044, off, 0.042, 0.096, 0.029, 7);
+        oval(flame, u, h0 - 0.132, off, 0.049, 0.066, 0.049);
+      }
+      for (const e of [-1, 1]) rod(socket, bulb(e < 0 ? 0 : 6), [e * w * 0.48, 2.778, 1.683], 0.013);
+    }
     const strips = Math.max(14, Math.round(w / 0.323));
     // Slightly sagging striped tarp, hem, struts and a rain gutter.
     for (let j = 0; j < strips; j++) {
@@ -329,22 +362,28 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
           : i === 5
             ? clay
             : i === 4
-              ? cedar
+              ? j % 4 === 2
+                ? sunFaded
+                : cloth
               : j % 2
                 ? linen
                 : cloth;
       const l = out - 0.14;
-      const h = 2.741 + 0.022 * Math.cos(u * 1.3 + i) + 0.08 * ((2 * u) / w) ** 2;
+      const h = (commercial ? 2.741 : 2.707) + 0.022 * Math.cos(u * 1.3 + i) + 0.08 * ((2 * u) / w) ** 2;
       const clothGeo = new T.BoxGeometry(w / strips + 0.011, 0.032, Math.hypot(l, 3.068 - h)).rotateX(
         Math.atan2(3.068 - h, l),
       );
       put(clothGeo.rotateY(yaw).translate(...pos(u, (h + 3.068) / 2, out - l / 2)), m);
-      box(m, u, h - 0.086, out, w / strips + 0.012, 0.186, 0.037);
+      box(m, u, h - 0.086, out, w / strips + 0.003, 0.186, 0.037);
+      if (!commercial) {
+        box(socket, u - (w / strips) * 0.5, h - 0.085, out + 0.018, 0.008, 0.17, 0.008);
+        oval(m, u, h - 0.151, out, (0.515 * w) / strips, 0.095, 0.027);
+      }
     }
     for (const side of [-1, 1]) {
       const j = side * (w * 0.5 - 0.24);
-      rod(tin, [j, 2.14, 0.18], [j, 2.78, out - 0.05], 0.033);
-      rod(iron, [j, 3.06, 0.19], [j, 2.74, out - 0.05], 0.035);
+      rod(tin, [j, 2.14, 0.18], [j, 2.748, out - 0.05], 0.033);
+      rod(iron, [j, 3.06, 0.19], [j, 2.71, out - 0.05], 0.035);
       box(iron, j, 2.47, 0.264, 0.104, 0.91, 0.146);
     }
     rod(carbon, [-w / 2, 2.725, out - 0.048], [w / 2, 2.725, out - 0.048], 0.036);
@@ -366,16 +405,28 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
         for (const y of [5.5, 7.83, 10.14]) round(iron, a, y, 0.132, 0.085, 0.095);
       }
     }
-    // Stainless serving cart, wheels, warm bulbs and utensils. Different
+    // Stainless counter, adjustable feet, warm bulbs and utensils. Different
     // pots, trays and glazing make the stalls readable below the canopy.
     box(iron, 0, 0.49, 0.605, 4.18, 0.85, 0.923);
-    box(tin, 0, 0.958, 0.61, 4.27, 0.137, 0.94);
+    box(steel, 0, 0.964, 0.608, 4.27, 0.118, 0.969);
+    box(steel, 0, 0.988, 1.099, 4.291, 0.037, 0.045);
+    box(socket, 0, 0.899, 1.094, 4.21, 0.036, 0.03);
+    box(steel, 0, 0.16, 1.087, 4.192, 0.036, 0.042);
     box(cloth, 0, 0.52, 1.078, 4.17, 0.74, 0.035);
     sign(0, 0.54, 1.102, 1.97, 0.683, 1);
     for (const side of [-1, 1]) {
-      box(tin, side * 2.027, 0.552, 1.111, 0.044, 0.89, 0.04);
-      for (let j = 0; j < 6; j++) box(i % 2 ? brass : tin, side * (1.16 + j * 0.129), 0.54, 1.097, 0.029, 0.63, 0.012);
-      round(carbon, side * 1.86, 0.086, 0.89, 0.095, 0.143);
+      box(steel, side * 2.027, 0.552, 1.111, 0.044, 0.89, 0.04);
+      coat(i === 1 ? 8 : 4, ...pos(side * 1.494, 0.536, 1.098), 0.984, 0.694, yaw, 0.946, 0.731);
+      const sideYaw = yaw + (side * pi) / 2;
+      coat(4, ...pos(side * 2.098, 0.503, 0.609), 0.907, 0.763, sideYaw, 0.84, 0.754);
+      for (const post of [0.173, 1.042]) box(steel, side * 2.103, 0.488, post, 0.044, 0.852, 0.037);
+      for (const inset of [0.234, 1.017]) {
+        box(iron, side * 2.031, 0.091, inset, 0.084, 0.164, 0.077);
+        box(socket, side * 2.031, 0.019, inset, 0.11, 0.04, 0.099);
+      }
+      for (const ht of [0.122, 0.887]) box(tin, side * 2.098, ht, 0.61, 0.036, 0.036, 0.946);
+      for (let j = 0; j < 6; j++) box(i % 2 ? brass : tin, side * (1.16 + j * 0.129), 0.54, 1.102, 0.013, 0.68, 0.008);
+      box(carbon, side * 1.007, 0.057, 0.941, 2.022, 0.094, 0.051);
       const u = side * 1.56;
       const hh = 2.42 + r() * 0.26;
       round(iron, u, (2.982 + hh) / 2, 1.211, 0.014, 2.982 - hh);
@@ -388,22 +439,39 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
     };
     const pot = (u: number, rad: number, height: number, lidded: boolean) => {
       const y = 1.039 + height;
-      round(tin, u, 1.034 + height * 0.5, 0.632, rad, height, rad, 20);
+      round(steel, u, 1.028 + height * 0.5, 0.632, rad, height, rad, compact ? 16 : 32);
+      round(steel, u, y + 0.019, 0.632, rad + 0.027, 0.028, rad + 0.024, 24);
       for (const yy of [1.073, y]) round(iron, u, yy, 0.632, rad + 0.012, 0.032);
       if (lidded) {
-        round(tin, u, y + 0.059, 0.632, rad + 0.027, 0.095, 0.11);
-        round(carbon, u, y + 0.14, 0.632, 0.049, 0.073);
+        round(steel, u, y + 0.063, 0.632, rad + 0.016, 0.091, 0.114, 24);
+        round(steel, u, y + 0.117, 0.632, 0.117, 0.032, 0.068);
+        for (const t of [-1, 1]) round(iron, u, y + 0.153, 0.632 + t * 0.064, 0.014, 0.079, 0.014, 6);
+        rod(socket, [u, y + 0.192, 0.556], [u, y + 0.192, 0.708], 0.019);
+        if (i !== 1) vapour(u + rad * 0.92, y + 0.04, 0.658);
       } else {
-        round(noodle ? topping[2] : topping[3], u, y + 0.021, 0.632, rad - 0.011, 0.018);
+        round(noodle ? topping[2] : topping[4], u, y + 0.028, 0.632, rad - 0.003, 0.016, rad - 0.003, 22);
         vapour(u, y + 0.016, 0.641);
         rod(tin, [u, y + 0.059, 0.61], [u + 0.1, y + 0.31, 0.817], 0.024);
       }
-      for (const sign0 of [-1, 1]) box(carbon, u + (rad + 0.049) * sign0, y - 0.086, 0.63, 0.113, 0.035, 0.217);
+      for (const sign0 of [-1, 1]) {
+        const v = u + (rad + 0.065) * sign0;
+        box(socket, v, y - 0.092, 0.63, 0.053, 0.046, 0.182);
+        for (const e of [-1, 1]) rod(
+            steel,
+            [v, y - 0.092, 0.631 + e * 0.084],
+            [u + sign0 * (rad - 0.017), y - 0.131, 0.631 + e * 0.084],
+            0.017,
+          );
+      }
     };
     const dish = (u: number, z: number, colour: T.Material, n = 1) => {
       for (let j = 0; j < n; j++) {
         const h = 1.086 + j * 0.038;
-        round(linen, u, h, z, 0.088, 0.114, 0.168, 14);
+        round(marble, u, h, z, 0.088, 0.114, 0.168, 14);
+        if (!j) {
+          round(navy, u, h - 0.019, z, 0.116, 0.013, 0.123, 14);
+          round(marble, u, h - 0.047, z, 0.089, 0.024, 0.089, 14);
+        }
         round(navy, u, h + 0.053, z, 0.171, 0.016);
       }
       if (n === 1) oval(colour, u, 1.141, z, 0.151, 0.043, 0.148);
@@ -437,7 +505,14 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
       pot(-0.661, 0.365, 0.457, i === 1);
       for (let j = 0; j < 5; j++) dish(0.013 + j * 0.379, 0.84, topping[(j + (noodle ? 2 : 0)) % 7]);
       for (let j = 0; j < 3; j++) dish(0.159 + j * 0.421, 0.454, linen, 3 + j);
-      round(noodle ? red : jade, 1.74, 1.16, 0.56, 0.146, 0.226, 0.162);
+      round(steel, 1.761, 1.169, 0.528, 0.128, 0.266, 0.124);
+      round(steel, 1.761, 1.302, 0.528, 0.133, 0.023);
+      for (const t of [-1, 1]) {
+        const loc = 1.306 + 0.081 * t;
+        round(t === -1 ? red : brass, loc, 1.15, 0.435, 0.069, 0.239, 0.071, 9);
+        round(linen, loc, 1.296, 0.435, 0.061, 0.078, 0.024, 9);
+        round(socket, loc, 1.356, 0.435, 0.026, 0.044, 0.023, 9);
+      }
       for (let j = 0; j < 13; j++) rod(
           bamboo,
           [1.74, 1.24, 0.539],
@@ -472,7 +547,7 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
       wall.z + s.v * 0.92,
       s.u ? 6.8 : w * 1.23,
       s.u ? w * 1.23 : 6.8,
-      i === 1 || i === 7 ? '#6bedd2' : '#ff942d',
+      i === 7 ? '#6bedd2' : i === 1 ? '#ffd997' : '#ff9d47',
     );
   }
   // Steam uses one small moving particle buffer, disabled away from the
@@ -495,8 +570,8 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
     new T.PointsMaterial({
       map: soft,
       transparent: true,
-      size: 0.66,
-      opacity: 0.142,
+      size: 0.957,
+      opacity: 0.269,
       depthWrite: false,
       color: '#fff9df',
     }),
@@ -518,7 +593,7 @@ export function snackStreet(scene: T.Scene, ...[cube, quad, pool, put]: Paramete
       points.setXYZ(
         i,
         p.x + Math.sin(i * 1.47 + t * 2.15) * 0.11 * phase,
-        p.y + phase * 0.925,
+        p.y + phase * 1.068,
         p.z + Math.sin(i * 0.538 + t * 1.24) * 0.135 * phase,
       );
     }

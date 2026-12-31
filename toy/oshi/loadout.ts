@@ -8,6 +8,9 @@ export const paired = (n: number) => n === 5 || n === cutters;
 export const twoHanded = (n: number) => n === 1 || n === 4 || n === anchor;
 export const availableWeapon = (s: { unlock: number[] }, n: number) => s.unlock.includes(n);
 export const looks = ['饼干人', '獭獭栞人', '脆鲨人'];
+export const frames = ['男主角', '女主角'];
+export const shirts = ['短夹克', '连帽卫衣'];
+export const suits = ['经典直筒', '阔腿工装', '学院百褶'];
 export const coats = [
   ['原色', '#344261'],
   ['潮汐', '#279995'],

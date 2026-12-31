@@ -1,6 +1,7 @@
 import { terraces } from './gate-bank';
 import { compact } from './mobile-profile';
 import * as T from 'three';
+import { streetFinish } from './street-finishes';
 import { basic, paint, std, sign, texture } from './materials';
 import { random, type Solid } from './world';
 import type { mall } from './mall';
@@ -108,6 +109,8 @@ function bays() {
 export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
   const atlas = bays();
   const wares = basic('#fff6df', texture('artisan58.png'));
+  const lamplit = wares.clone();
+  lamplit.color.setRGB(3.03, 1.62, 0.59);
   const walls = basic('#c4c4c7', texture('courts58.png'));
   const branch = new T.MeshLambertMaterial({
     map: texture('branch.png'),
@@ -187,7 +190,22 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
   const timber = std('#4f3025');
   const brass = std('#b2905f');
   const warm = basic('#ffcc80');
-  const red = basic('#f0512e');
+  const coat = streetFinish(quad);
+  const rope = std('#221711');
+  const paper = new T.MeshBasicMaterial({ vertexColors: true });
+  const tassel = basic('#ba3221');
+  // Give each paper rib an illuminated centre and a darker seam where the
+  // paper folds over the bamboo. Vertex colours also work without bloom.
+  const sections = compact ? 16 : 32;
+  const skin = new T.LatheGeometry([[0.116, -0.329], [0.193, -0.281], [0.248, -0.177], [0.272, 0], [0.248, 0.177], [0.193, 0.281], [0.116, 0.329]].map(([a, b]) => new T.Vector2(a, b)), sections);
+  const rgb = [];
+  for (let j = 0; j <= sections; j++) {
+    const fold = (j % 2 ? 1 : 0.61) * (0.87 + Math.sin((j * 2 * Math.PI) / sections) * 0.11);
+    for (const k of [0.075, 0.364, 0.785, 1, 0.802, 0.337, 0.103]) {
+      rgb.push((0.134 + 3.71 * k * k) * fold, (0.006 + 0.233 * k ** 5) * fold, (0.005 + 0.061 * k ** 6) * fold);
+    }
+  }
+  skin.setAttribute('color', new T.Float32BufferAttribute(rgb, 3));
   const awning = [clay, jade, timber];
   const tile = new T.MeshStandardMaterial({
     map: texture('concrete_floor_02_diff_1k.jpg'),
@@ -298,6 +316,24 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
       const oldGate = x < 135 ? 1 : 2;
       if (courtyard) {
         const centre = -width / 2 + span * (oldGate + 0.5);
+        // A pitched row of barrel tiles. The profiled fascia continues
+        // into a real sloping roof, visible from the opposite balcony.
+        const top = new T.BoxGeometry(width + 0.07, 0.155, 1.268);
+        put(top.rotateX(0.314).rotateY(angle).translate(X(0, 0.635), 4.09, Z(0, 0.635)), rope);
+        bar(rope, 0, 3.823, 1.196, width + 0.072, 0.226, 0.118);
+        const tiles = Math.ceil(width / 1.25);
+        const len = (width + 0.072) / tiles;
+        for (let j = 0; j < tiles; j++) {
+          const at = (j + 0.5 - tiles / 2) * len;
+          coat(6, X(at, 1.265), 3.883, Z(at, 1.265), len + 0.001, 0.353, angle, 1, 0.54, 0, 0);
+          if (!compact) for (const end of [-0.38, 0.15]) {
+            const lath = new T.CylinderGeometry(0.048, 0.046, 1.273, 6);
+            put(lath.rotateX(Math.PI / 2 + 0.314).rotateY(angle).translate(X(at + end, 0.635), 4.17, Z(at + end, 0.635)), iron);
+          }
+        }
+        const pipe = -width / 2 + 0.151;
+        put(new T.CylinderGeometry(0.061, 0.064, 3.7, 8).translate(X(pipe, 0.372), 1.865, Z(pipe, 0.372)), iron);
+        for (const y of [0.223, 1.848, 3.502]) bar(grey, pipe, y, 0.303, 0.153, 0.068, 0.318);
         // A stucco cornice over the dark brick, with short returned ends.
         bar(trim, 0, h - 0.19, 0.223, width - 0.012, 0.226, 0.568);
         bar(bone, 0, h + 0.021, 0.245, width + 0.063, 0.189, 0.608);
@@ -332,9 +368,34 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
         // row. Mix a worked grille, louvres, a carved door and a glazed
         // fanlight. Keep the old wedding couplets on a few thresholds.
         const slot = courtyard ? (x < 135 ? [2, 0, 2] : [1, 2, 0, 1])[i] : (i + f + style + index) % 4;
+        // A half-closed shutter breaks up the two matching window bays.
+        const shutter = courtyard && slot === 2 && i === 0;
         const shopWindow = (part: number, y: number, size: number) => {
           const offset = (2 - Math.floor(part / 3)) / 3 + 0.005;
-          quad(wares, X(u, 0.044), y, Z(u, 0.044), span - 0.105, size, angle, 0.323, 0.323, (part % 3) / 3 + 0.005, offset);
+          const left = (part % 3) / 3 + 0.005;
+          quad(wares, X(u, 0.044), y, Z(u, 0.044), span - 0.105, size, angle, 0.323, 0.323, left, offset);
+          if (courtyard && part === 8) {
+            // Only the part behind the iron grilles is backlit. Leave the
+            // lintel, brick jambs, ivy and sill in their real street light.
+            const frameW = span - 0.105;
+            for (const dir of [-1, 1]) {
+              if ((shutter && dir === 1) || (x > 135 && dir === -1)) continue;
+              const a = u + frameW * 0.149 * dir;
+              quad(
+                lamplit,
+                X(a, 0.053),
+                y + size * 0.144,
+                Z(a, 0.053),
+                frameW * 0.274,
+                size * 0.494,
+                angle,
+                0.323 * 0.274,
+                0.323 * 0.494,
+                left + 0.323 * (0.363 + 0.149 * dir),
+                offset + 0.323 * 0.397,
+              );
+            }
+          }
         };
         if (home) {
           if (slot === 3 || span < 2.28) {
@@ -343,7 +404,28 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
             shopWindow(6 + slot, 1.991, 3.866);
             bar(iron, u, 3.718, 0.21, span - 0.158, 0.116, 0.474);
             if (slot === 2) {
-              bar(grey, u, 0.961, 0.129, span * 0.69, 0.082, 0.231);
+              if (courtyard) {
+                // Continue the window plinth down to the pavement and
+                // replace the baked-in planters with the objects below.
+                const baseW = span - 0.101;
+                for (const dir of [-1, 1]) {
+                  const a = u + dir * baseW * 0.25;
+                  coat(
+                    shutter ? 5 : 2,
+                    X(a, 0.061),
+                    0.703,
+                    Z(a, 0.061),
+                    baseW / 2 + 0.001,
+                    1.287,
+                    angle,
+                    0.979,
+                    0.798,
+                    0.01,
+                    dir < 0 ? 0.033 : 0.189,
+                  );
+                }
+                bar(grey, u, 1.336, 0.129, baseW * 0.745, 0.082, 0.231);
+              } else bar(grey, u, 0.961, 0.129, span * 0.69, 0.082, 0.231);
             } else {
               bar(timber, u, 1.613, 0.071, 0.046, 2.78, 0.071);
               for (const e of [-1, 1]) bar(brass, u + e * 0.113, 1.47, 0.115, 0.038, 0.219, 0.057);
@@ -383,7 +465,7 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
             // Worn shutters and grillework in the growing gaps between
             // restored arched windows. No new samplers for the second storey.
             const kind = (house + level) % 3;
-            const part = courtyard ? (x < 135 ? 3 : 1) : [3, 1, 4][kind];
+            const part = courtyard ? (x < 135 ? (i === 0 ? 0 : 3) : [1, 4, 0, 5][i]) : [3, 1, 4][kind];
             const bottom = (2 - Math.floor(part / 3)) / 3 + 0.005;
             quad(walls, X(u, 0.034), y, Z(u, 0.034), span - 0.046, step, angle, 0.321, 0.323, (part % 3) / 3 + 0.006, bottom);
           } else {
@@ -411,8 +493,50 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
         bar(grey, column, 0.31, 0.105, 0.33, 0.62, 0.34);
         bar(brass, column, 3.82, 0.165, 0.41, 0.31, 0.39);
         // Don't put low awnings or lanterns inside the fruit umbrellas.
-        if (umbrellas) continue;
-        if (courtyard && i === oldGate) continue;
+        if (umbrellas || (lowHouses && f % 2 !== 0)) continue;
+        if (courtyard) {
+          for (const t of [-1, 1]) {
+            const e = u + span * t * 0.363;
+            bar(rope, e, 3.619, 0.543, 0.116, 0.123, 0.892);
+            const brace = new T.BoxGeometry(0.093, 0.104, 0.706);
+            put(brace.rotateX(-0.619).rotateY(angle).translate(X(e, 0.397), 3.385, Z(e, 0.397)), timber);
+          }
+          for (const level of [0, 1, 2]) {
+            const cy = 0.613 + 1.214 * level;
+            coat(5, X(column, 0.219), cy, Z(column, 0.219), 0.203, 1.215, angle, 0.153, 0.956, 0.259 * level, 0);
+          }
+          coat(2, X(column, 0.289), 0.305, Z(column, 0.289), 0.334, 0.611, angle, 0.252, 0.493);
+          if (shutter) {
+            const wing = u + span * 0.149;
+            const leafW = span * 0.298;
+            bar(rope, wing, 2.51, 0.118, leafW + 0.085, 2.094, 0.094);
+            quad(wares, X(wing, 0.181), 2.51, Z(wing, 0.181), leafW, 2.017, angle, 0.07, 0.258, 0.435, 0.021);
+            for (const y of [1.78, 3.16]) bar(iron, wing, y, 0.203, leafW * 0.936, 0.044, 0.04);
+            // A wooden window seat with brick supports under the sill.
+            bar(timber, u, 0.44, 0.306, span * 0.664, 0.108, 0.514);
+            coat(4, X(u, 0.569), 0.44, Z(u, 0.569), span * 0.664, 0.108, angle, 0.992, 0.087);
+            for (const side of [-1, 1]) {
+              const at = u + side * 0.249 * span;
+              bar(grey, at, 0.194, 0.31, 0.217, 0.388, 0.423);
+              coat(2, X(at, 0.528), 0.194, Z(at, 0.528), 0.217, 0.388, angle, 0.168, 0.322);
+            }
+          } else if (slot === 2) {
+            const hand = x > 135 ? -1 : 1;
+            for (const k of hand < 0 ? [0] : [0, 1]) {
+              const pot = u + (span * 0.292 - 0.553 * k) * hand;
+              const off = 0.473 + 0.12 * k;
+              const scale = hand < 0 ? 1.397 : 1 - k * 0.313;
+              const planter = new T.CylinderGeometry(0.234 * scale, 0.164 * scale, 0.342 * scale, 9);
+              put(planter.translate(X(pot, off), 0.171 * scale, Z(pot, off)), clay);
+              put(new T.CylinderGeometry(0.247 * scale, 0.245 * scale, 0.059, 9).translate(X(pot, off), 0.347 * scale, Z(pot, off)), timber);
+              for (const q of [-1, 0, 1]) {
+                const a = pot + q * 0.086;
+                quad(branch, X(a, off), 0.713 * scale, Z(a, off), scale * 0.85, scale * 0.947, angle + q * 1.151, hand);
+              }
+            }
+          }
+          if (i === oldGate) continue;
+        }
         if (shaded) {
           const m = awning[(style + f) % 3];
           const b = new T.BoxGeometry(span - 0.14, 0.13, 1.14);
@@ -421,10 +545,21 @@ export function oldTown(...[cube, quad, pool, put]: Parameters<typeof mall>) {
           quad(atlas, X(u, 1.097), 2.91, Z(u, 1.097), Math.min(span - 0.179, 2.256), 0.373, angle, 0.151, 0.098, id / 6 + 0.008, 0.073);
           bar(warm, u, 3.04, 0.3, span - 0.4, 0.037, 0.052);
           pool(X(u, 1), 0.03, Z(u, 1), 5.3, 4.9, '#ffbe67');
-        } else if ((i + f) % 3 === 0) {
-          bar(timber, u, 3.87, 0.64, 0.092, 0.12, 1.28);
-          put(new T.SphereGeometry(0.285, 10, 7).scale(1, 1.32, 1).translate(X(u, 1.1), 3.31, Z(u, 1.1)), red);
-          bar(warm, u, 2.86, 1.1, 0.057, 0.26, 0.057);
+        } else if (courtyard ? (x < 135 || i === 1 || i === 0) : (i + f) % 3 === 0) {
+          const offset = courtyard ? 0.894 : 1.1;
+          const at = courtyard ? u + 0.081 * span : u;
+          const cy = courtyard ? 3.128 : 3.31;
+          const px = X(at, offset);
+          const pz = Z(at, offset);
+          bar(timber, at, 3.762, 0.64, 0.092, 0.101, 1.28);
+          bar(rope, at, cy + 0.471, offset, 0.02, 0.37, 0.021);
+          put(skin.clone().translate(px, cy, pz), paper);
+          for (const pole of [-1, 1]) {
+            put(new T.CylinderGeometry(0.137, 0.131, 0.061, 8).translate(px, cy + pole * 0.329, pz), brass);
+          }
+          bar(tassel, at, cy - 0.511, offset, 0.047, 0.306, 0.047);
+          bar(warm, at, cy - 0.421, offset, 0.062, 0.045, 0.062);
+          if (courtyard) pool(px, 0.03, pz, 2.976, 4.231, '#ff6837');
         }
       }
       if (!courtyard && width > 12 && (edge || f % 2 === 0)) {

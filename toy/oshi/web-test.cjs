@@ -12,7 +12,9 @@ async function run() {
   assert.match(check.headers.get('cache-control'), /no-cache/);
   const html = await check.text();
   assert(html.length < 90000 && !html.includes('data:image/webp;base64,'));
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--disable-speech-api'] });
+  const args = ['--mute-audio', '--disable-speech-api'];
+  if (process.env.OSHI_SOFTWARE === '1') args.push('--use-angle=swiftshader', '--enable-unsafe-swiftshader');
+  const browser = await chromium.launch({ channel: 'chrome', args });
   try {
     const page = await browser.newPage({ viewport: { width: 1050, height: 620 } });
     await quiet(page);
@@ -151,6 +153,7 @@ async function run() {
     assert(raid.decoded >= 7 && raid.decoded < 15);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#frameLimit').inputValue(), '30');
+    assert.equal(await page.locator('#outfitter, #fitStage').count(), 0);
     await page.selectOption('#frameLimit', '60');
     await page.click('#resume');
     await page.waitForFunction(() => {

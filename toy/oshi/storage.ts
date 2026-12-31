@@ -1,5 +1,5 @@
 import { readFrameLimit } from './frame-rate';
-import { anchor, availableWeapon, coats, looks, missingGear, neon } from './loadout';
+import { anchor, availableWeapon, coats, frames, shirts, suits, looks, missingGear, neon } from './loadout';
 import { decor, decorLimit, canTint, swatches } from './home-catalogue';
 import { hobbies } from './pastimes';
 import type { Activity } from './loft';
@@ -18,6 +18,9 @@ const limits: Record<string, number> = {
   ration: 8,
   supper: 8,
   guise: looks.length - 1,
+  body: frames.length - 1,
+  suit: suits.length - 1,
+  shirt: shirts.length - 1,
   jacket: coats.length - 1,
   rota: shifts.length - 1,
   level: 8,

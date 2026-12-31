@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { Puppet } from './actors';
 import { Sculpture, type Part, type V } from './fan-mesh';
+import { fabric, tailoring } from './tailoring';
 import { coats, neon } from './loadout';
 
 const { PI } = Math;
@@ -167,23 +168,29 @@ export function attire(guise: number) {
 }
 
 const headless = new WeakMap<T.BufferGeometry, T.BufferGeometry>();
+const necklines = new WeakMap<T.BufferAttribute, T.BufferAttribute>();
 function jacketOnly(src: T.BufferGeometry) {
   const old = headless.get(src);
   if (old) return old;
   const base = src.getIndex()!;
-  const pos = src.getAttribute('position');
-  const triangles: number[] = [];
-  // The original crown, face and body share one skinned mesh. Select the
-  // neck seam in rest space. Keep the original vertex weights and bind matrix.
-  for (let i = 0; i < base.count; i += 3) {
-    const a = base.getX(i);
-    const b = base.getX(i + 1);
-    const c = base.getX(i + 2);
-    if ((pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3 < 0.831) triangles.push(a, b, c);
-  }
   const g = new T.BufferGeometry();
   for (const [key, attr] of Object.entries(src.attributes)) g.setAttribute(key, attr);
-  g.setIndex(triangles);
+  // All cuts share the same source index and leave the neckline untouched.
+  // Filter the embedded head once, including when changing outfits mid-raid.
+  const neckline = necklines.get(base);
+  if (neckline) g.setIndex(neckline);
+  else {
+    const pos = src.getAttribute('position');
+    const triangles: number[] = [];
+    for (let i = 0; i < base.count; i += 3) {
+      const a = base.getX(i);
+      const b = base.getX(i + 1);
+      const c = base.getX(i + 2);
+      if ((pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3 < 0.831) triangles.push(a, b, c);
+    }
+    g.setIndex(triangles);
+    necklines.set(base, g.getIndex()!);
+  }
   headless.set(src, g);
   return g;
 }
@@ -193,7 +200,7 @@ export function costume(f: Puppet) {
   f.body.traverse((node) => {
     if (node instanceof T.SkinnedMesh) skin = node;
   });
-  const full = skin.geometry;
+  const style = tailoring(skin, f.mats);
   const tone = { value: new T.Color() };
   const dye = { value: 0 };
   const mat = skin.material;
@@ -203,11 +210,12 @@ export function costume(f: Puppet) {
   mat.onBeforeCompile = (program) => {
     program.uniforms.inkColor = tone;
     program.uniforms.inkStrength = dye;
+    program.uniforms.styleCut = style.active;
     program.vertexShader = `varying vec2 suitPin;\n${program.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nsuitPin=position.yz;',
     )}`;
-    program.fragmentShader = `uniform vec3 inkColor; uniform float inkStrength; varying vec2 suitPin;\n${program.fragmentShader.replace(
+    program.fragmentShader = `uniform vec3 inkColor; uniform float inkStrength; uniform vec3 styleCut; varying vec2 suitPin;\n${program.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
       vec3 cJacket=diffuseColor.rgb;
@@ -236,7 +244,8 @@ export function costume(f: Puppet) {
         tinted=mix(tinted,glow,trim);
         totalEmissiveRadiance+=glow*trim*dyed*.45;
       }
-      diffuseColor.rgb=mix(cJacket,tinted,dyed*min(1.,inkStrength));`,
+      diffuseColor.rgb=mix(cJacket,tinted,dyed*min(1.,inkStrength));
+      ${fabric}`,
     )}`;
   };
   // Bind all accessories once while the mannequin is upright. Toggling in
@@ -274,13 +283,29 @@ export function costume(f: Puppet) {
   mouth(0);
   const surface = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.61, metalness: 0.034 });
   f.mats.push(surface);
+  const chest = sockets[1].position.clone();
+  const back = sockets[2].position.clone();
+  const normal = new T.Vector3(0, 0, 1).applyQuaternion(sockets[1].quaternion).divideScalar(f.size);
   let current = 0;
-  return (guise: number, jacket: number) => {
+  let lastBody = 0;
+  let lastSuit = 0;
+  let lastCoat = 0;
+  let lastShirt = 0;
+  return (guise: number, jacket: number, body = 0, suit = 0, shirt = 0) => {
+    if (guise === current && lastBody === body && lastSuit === suit && lastCoat === jacket && lastShirt === shirt) return;
+    lastShirt = shirt;
+    lastBody = body;
+    lastSuit = suit;
+    lastCoat = jacket;
+    f.sleeveRoom = (suit === 2 ? 0.117 : suit === 1 ? 0.075 : 0) + 0.027 * shirt;
+    const full = style.change(body, suit, jacket, shirt);
+    skin.geometry = guise ? jacketOnly(full) : full;
     tone.value.set(coats[jacket][1]);
     dye.value = jacket === neon ? 2 : Number(jacket !== 0);
+    sockets[1].position.copy(chest).addScaledVector(normal, shirt ? 0.049 - 0.005 * body : -0.006 * body);
+    sockets[2].position.copy(back).addScaledVector(normal, shirt ? -0.081 : 0.01 * body);
     if (guise === current) return;
     current = guise;
-    skin.geometry = guise ? jacketOnly(full) : full;
     for (const [i, s] of sockets.entries()) {
       s.clear();
       if (!guise) continue;

@@ -34,7 +34,7 @@ verify(
   async ({ page, step, state, snap, assert }) => {
     await page.context().setOffline(true);
     await page.reload();
-    await page.waitForSelector('#roam', { timeout: 20000 });
+    await page.waitForSelector('#roam', { timeout: process.env.OSHI_SOFTWARE === '1' ? 90000 : 20000 });
     const press = (key) => page.keyboard.press(key);
     const before = await page.evaluate(() => JSON.stringify(localStorage));
     await sequential(lines, async (stops, i) => {

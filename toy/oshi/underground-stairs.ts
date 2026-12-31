@@ -112,6 +112,9 @@ export function staircases(
         cube(neon, a + u * (h - 0.16), -2.22, b + v * (h - 0.16), 4.21, 0.05, 0.05, Math.atan2(u, v));
       }
     }
+    // Clad the blind back of the upper riser where another B1 hall runs
+    // behind an entrance, leaving the street threshold and treads untouched.
+    cube(stone, x + dx * 0.15, -3.2, z + dz * 0.15, 2 * h, 5.6, 0.16, yaw);
     // The casing follows the perimeter, leaving only the two open ends.
     for (let j = 1; j < outline.length; j++) {
       if (j === (apron ? 3 : 2)) continue;

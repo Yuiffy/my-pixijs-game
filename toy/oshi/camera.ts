@@ -15,6 +15,38 @@ const props = solids.filter((s) => s.type === 'tree').map(({ x, z, y }) => ({
 }));
 props.push({ x: -88, z: 115, y: 5.84, w: 8.6, d: 0.36, h: 2.4 });
 for (const x of [-16.35, 16.35]) for (const z of [-2.33, 2.33]) props.push({ x, z, y: 4.48, w: 13.3, d: 0.09, h: 1.02 });
+// The print shop has two active frontages. Both the sign and the exhibition
+// lights project far enough past the wall to hide the player on an orbit.
+for (const { type, x, z, w, d, y } of solids) {
+  if (type === 'printHouse') {
+    for (const [dx, dz] of [[0, 1], [-1, 0]]) {
+      const width = dx ? d : w;
+      const step = width / 3;
+      const face = (u: number, base: number, length: number, height: number, depth: number) => {
+        props.push({
+          x: x + dz * u + dx * ((w + depth) / 2),
+          z: z - dx * u + dz * ((d + depth) / 2),
+          y: y + base,
+          w: dx ? depth : length,
+          d: dz ? depth : length,
+          h: height,
+        });
+      };
+      face(0, 0, width + 0.43, 9.35, 0.31);
+      face(0, 3.61 - step * 0.285, step * 1.39, step * 0.57, 0.57);
+      for (const u of [-step, step]) face(u, 2.98, step * 0.615, 0.39, 1.01);
+    }
+  }
+  if (type === 'oldRow' && x >= 124 && x < 150 && z > 32 && z < 39) {
+    const wall = z - d / 2;
+    props.push({ x, z: wall - 0.63, y: y + 3.54, w: w + 0.08, h: 0.83, d: 1.3 });
+    const span = w / Math.round(w / 3.85);
+    for (const bay of x < 135 ? [0, 2] : [0, 1]) {
+      const at = x + w / 2 - (bay + 0.581) * span;
+      props.push({ x: at, z: wall - 0.894, y: y + 2.77, w: 0.56, h: 0.81, d: 0.56 });
+    }
+  }
+}
 for (const { x, z, dx, dz, apron } of shafts) {
   if (apron) {
     props.push({ x: x + dx * 2.5, z: z + dz * 2.5, y: 3.35, w: dx ? 5.56 : 5.05, d: dz ? 5.56 : 5.05, h: 0.65 });
@@ -23,6 +55,16 @@ for (const { x, z, dx, dz, apron } of shafts) {
       x: x + dx * 4.94 + dz * k, z: z + dz * 4.94 - dx * k, y: 1.04, w: 0.23, d: 0.23, h: 2.7,
     });
   }
+  // The top stair is open to the street. From the B1 corridor behind it
+  // the camera can enter the stair void without crossing the sloping plane.
+  props.push({
+    x: x + dx * 0.15,
+    z: z + dz * 0.15,
+    y: -6,
+    h: 5.6,
+    w: dx ? 0.16 : shaftHalfWidth * 2,
+    d: dz ? 0.16 : shaftHalfWidth * 2,
+  });
   props.push({ x, z, y: 2.89, w: dx ? 0.38 : 4.9, d: dz ? 0.38 : 4.9, h: 1.04 });
   for (const k of [-2.18, 2.18]) props.push({
     x: x + dz * k + dx * 0.12, z: z - dx * k + dz * 0.12, y: 1.04, w: 0.35, d: 0.35, h: 2.65,

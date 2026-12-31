@@ -19,13 +19,13 @@ const { roster, techNodes } = require('./sim.cjs');
 
 const profile = process.argv[2] || 'webkit';
 assert(
-  ['webkit', 'recovery', 'iphone', 'ipad', 'route', 'crowd', 'water', 'sail', 'controls', 'streets'].includes(profile),
-  'Expected webkit, recovery, iphone, ipad, route, crowd, water, sail, controls, or streets',
+  ['webkit', 'recovery', 'iphone', 'ipad', 'route', 'crowd', 'water', 'sail', 'controls', 'streets', 'wardrobe'].includes(profile),
+  'Expected webkit, recovery, iphone, ipad, route, crowd, water, sail, controls, streets, or wardrobe',
 );
-const wk = ['webkit', 'recovery', 'sail', 'streets'].includes(profile);
+const wk = ['webkit', 'recovery', 'sail', 'streets', 'wardrobe'].includes(profile);
 const byBoat = profile === 'water' || profile === 'sail';
 const base = path.resolve(process.argv.includes('--preview') ? 'output/oshi/preview/games/oshi' : 'public/games/oshi');
-const folder = process.env.OSHI_CAPTURE || (profile === 'streets' ? 'v58' : byBoat || profile === 'controls' ? 'v57' : 'v56');
+const folder = process.env.OSHI_CAPTURE || (profile === 'wardrobe' ? 'v59' : profile === 'streets' ? 'v58' : byBoat || profile === 'controls' ? 'v57' : 'v56');
 assert(/^[a-zA-Z0-9_-]+$/.test(folder));
 const out = path.resolve('output/oshi', folder, 'ios');
 fs.mkdirSync(out, { recursive: true });
@@ -349,8 +349,8 @@ async function run() {
       });
       const maps = await frame.evaluate(() => performance.getEntriesByType('resource')
         .map((e) => e.name.split('/').pop().split('.')[0])
-        .filter((n) => /^(courts|artisan|riverpaint|neighbours)58/.test(n)));
-      assert.deepEqual([...new Set(maps)].sort(), ['artisan58-lite', 'courts58-lite', 'neighbours58-lite', 'riverpaint58-lite']);
+        .filter((n) => /^((courts|artisan|riverpaint|neighbours)58|surface59)/.test(n)));
+      assert.deepEqual([...new Set(maps)].sort(), ['artisan58-lite', 'courts58-lite', 'neighbours58-lite', 'riverpaint58-lite', 'surface59-lite']);
       assert.equal(await frame.evaluate(() => localStorage.getItem('oshi.wuxing.1')), original);
       assert.deepEqual(errors, []);
       return;
@@ -386,6 +386,72 @@ async function run() {
       await report('carry');
       await touch('Escape');
       await wait('base');
+    }
+    const look = (s) => [s.guise, s.body, s.shirt, s.suit, s.jacket, s.gear];
+    if (profile === 'wardrobe') {
+      const equip = (group, i) => frame.locator(`[data-${group}="${i}"]`).tap();
+      if (process.argv.includes('--repeat')) {
+        // The title camera orbits and uploads new street textures. Compare
+        // the same fixed dorm view after closing each round of previews.
+        await tap('base');
+        await wait('house');
+        await touch('Escape');
+        await wait('base');
+        await frame.locator('[data-tab="2"]').tap();
+        const original = await get();
+        const originalDisk = await disk();
+        const rounds = [];
+        await serial([0, 1, 2], async () => {
+          await tap('outfitter');
+          await serial(Array.from({ length: 12 }, (_, i) => i), async (i) => {
+            await frame.evaluate((key) => {
+              const select = (name, choice) => document.querySelector(`[data-${name}="${choice}"]`).click();
+              select('body', Math.floor(key / 6));
+              select('shirt', Math.floor(key / 3) % 2);
+              select('suit', key % 3);
+              select('look', (key + 1) % 3);
+            }, i);
+          });
+          await equip('fit', 'back');
+          await wait('base');
+          assert.deepEqual(look((await get()).save), look(original.save));
+          assert.deepEqual(await disk(), originalDisk);
+          rounds.push(await frame.evaluate(() => window.metrics()));
+        });
+        console.log('wardrobe reuse', rounds.map((m) => m.gpu));
+        assert(rounds.every((m) => m.drops === 0 && m.peak < 185));
+        assert(rounds[2].gpu < rounds[0].gpu + 0.5, JSON.stringify(rounds));
+        await tap('title');
+        await wait('title');
+      }
+      await tap('outfitter');
+      await equip('body', 1);
+      await equip('look', 1);
+      await equip('shirt', 1);
+      await equip('suit', 1);
+      assert.equal((await get()).fitting.wardrobe, false);
+      await report('wide');
+      await equip('fit', 'walk');
+      const moving = (await get()).fitting;
+      assert.equal(moving.view, 'walk');
+      await page.setViewportSize({ width: 390, height: 844 });
+      await equip('suit', 2);
+      await equip('coat', 3);
+      const comparison = (await get()).fitting;
+      assert.equal(comparison.view, 'walk');
+      assert.equal(comparison.yaw, moving.yaw);
+      assert(comparison.stride > moving.stride);
+      await report('portrait');
+      await equip('fit', 'apply');
+      await wait('title');
+      const saved = await get();
+      assert.deepEqual(look(saved.save), [1, 1, 1, 2, 3, 0]);
+      assert.deepEqual(look(await disk()), look(saved.save));
+      await tap('outfitter');
+      await equip('body', 0);
+      await equip('fit', 'back');
+      assert.deepEqual(look((await get()).save), look(saved.save));
+      await page.setViewportSize({ width: 844, height: 390 });
     }
     const before = stock((await get()).save);
     const oldDisk = await disk();
@@ -471,6 +537,32 @@ async function run() {
     assert.equal(first.drops, 0);
     if (profile === 'crowd') assert.equal((await get()).decoded, 33);
     assert.doesNotMatch(await frame.innerText('#marks'), /H · /);
+    if (profile === 'wardrobe') {
+      const saved = await get();
+      assert.deepEqual(look(saved.save), [1, 1, 1, 2, 3, 0]);
+      await touch('Escape');
+      await wait('pause');
+      await report('pause');
+      assert.equal(await frame.locator('#outfitter, #fitStage').count(), 0);
+      assert.doesNotMatch(await frame.innerText('#overlay'), /换装/);
+      assert.equal(await frame.locator('#frameLimit').inputValue(), '60');
+      assert.deepEqual(look(await disk()), look(saved.save));
+      await tap('resume');
+      await wait('raid');
+      const stick = frame.locator('[data-touch="move"]');
+      const bounds = await stick.boundingBox();
+      await stick.tap({ position: { x: bounds.width / 2, y: 8 } });
+      await touch('KeyJ');
+      await frame.waitForFunction(() => JSON.parse(window.render_game_to_text()).player.jumping);
+      await report('jump');
+      assert.deepEqual(stock(await disk()), runBefore);
+      await open();
+      await wait('title');
+      assert.deepEqual(look((await get()).save), look(saved.save));
+      await report('reload');
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (profile === 'controls') {
       await checkControls({ page, frame, get, touch, tap, wait, report });
       assert.deepEqual(stock(await disk()), runBefore);
@@ -552,6 +644,7 @@ async function run() {
       };
       await wait('result');
       await report('result');
+      assert.equal(await frame.locator('#outfitter, #fitStage').count(), 0);
       const result = await frame.innerText('#overlay');
       assert.match(result, /点「管理」看库存/);
       assert.doesNotMatch(result, /按 B|Ctrl\+C/);

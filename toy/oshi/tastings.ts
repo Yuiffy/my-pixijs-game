@@ -21,7 +21,7 @@ function stall(
   const u = Math.round(Math.sin(yaw));
   const v = Math.round(Math.cos(yaw));
   const at = (side: number, out: number) => ({ x: x + u * out + v * side, z: z + v * out - u * side, y });
-  return { name, dish, wall: { x, z }, yaw, width, style, food, note, hp, stamina, u, v, at, ...at(0, 1.84) };
+  return { name, dish, canopy: x < 0 ? 1.83 : 1.44, wall: { x, z }, yaw, width, style, food, note, hp, stamina, u, v, at, ...at(0, 1.84) };
 }
 // Local bites have their own prop IDs. Never change the carried ration
 // or append these to the persistent pantry.
@@ -46,7 +46,7 @@ for (const s of tastings) {
     const dz = (s.u ? w : d) / 2;
     tastingFixtures.push([p.x - dx, p.z - dz, p.x + dx, p.z + dz, h, 'fixture', y]);
   };
-  const deep = s.x < 0 ? 2.27 : 1.46;
+  const deep = s.canopy + 0.02;
   box(0, 0.55, 4.29, 1.1, s.style === 0 ? 1.88 : 1.56);
   box(0, deep * 0.5, s.width - 0.07, deep, 0.55, 2.54);
   box(0, 0.22, s.width, 0.44, 1.18, 3.08);

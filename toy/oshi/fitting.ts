@@ -1,4 +1,4 @@
-import { signature, availableWeapon, coats, collections, cutters, looks, missingGear, neon, paired, parasol } from './loadout';
+import { signature, availableWeapon, coats, collections, cutters, frames, shirts, suits, looks, missingGear, neon, paired, parasol } from './loadout';
 import { signatureFx, stepFlashes, type Flash } from './signature-fx';
 import * as T from 'three';
 import { paint } from './materials';
@@ -21,7 +21,15 @@ function head(n: number) {
   const y = n === 2 ? 21 : 24;
   return `<svg viewBox="0 0 52 48" aria-hidden="true">${icons[n]}<g fill="#3a2531"><circle cx="18" cy="${y}" r="2"/><circle cx="34" cy="${y}" r="2"/>${n === 2 ? '' : '<ellipse cx="26" cy="33" rx="1.5" ry="1.9"/>'}</g></svg>`;
 }
-function layout(s: Save, stored: boolean) {
+const silhouettes = [
+  '<path d="M7 3h18l-1 26h-6l-2-17-2 17H8z"/><path d="M7 7h18M11 7v2m10-2v2"/>',
+  '<path d="M7 3h18l4 26H17L16 12l-1 17H3z"/><path d="M7 7h18M6 12h5v7H5m21-7h-5v7h6M4 26h11m2 0h11"/>',
+  '<path d="M8 3h16l6 23q-14 4-28 0z"/><path d="M7 8h18m-12 0-4 19m7-19v20m3-20 4 19M4 22q12 3 24 0"/>',
+];
+function layout(s: Save, stored: boolean, wardrobe: boolean) {
+  const body = frames.map((name, i) => `<button data-body="${i}">${name}</button>`).join('');
+  const tops = shirts.map((name, i) => `<button data-shirt="${i}">${name}</button>`).join('');
+  const styles = suits.map((name, i) => `<button data-suit="${i}"><svg aria-hidden="true" viewBox="0 0 32 32">${silhouettes[i]}</svg>${name}</button>`).join('');
   const heads = looks.map((name, i) => `<button data-look="${i}">${head(i)}${name}</button>`).join('');
   const need = missingGear(s);
   const note = need.length ? `霓虹还缺\u3000${need.map((n) => weapons[n]).join('、')}` : '三件已集齐 · 霓虹已解锁';
@@ -45,35 +53,71 @@ function layout(s: Save, stored: boolean) {
     .join('');
   return `<style>${fittingStyles}</style>
     <div class="fitModel">
-      <div class="fitHeader"><span>五星街\u3000 /\u3000 个人战备</span><strong id="fitName"></strong></div>
+      <div class="fitHeader"><span>五星街\u3000 /\u3000 ${wardrobe ? '宿舍衣橱' : '个人战备'}</span><strong id="fitName"></strong></div>
       <div id="fitStage" aria-label="拖动旋转模型，双击复位" role="img"></div>
       <div class="fitControls"><div class="fitDrag">↔\u3000拖动旋转\u3000·\u3000双击复位</div>
-        <button data-fit="body">全身</button><button data-fit="face">半身</button><button data-fit="weapon">武器特写</button><button data-fit="demo">▷\u3000战技演示</button>
+        <button data-fit="body">全身</button>${wardrobe ? '' : '<button data-fit="plain" title="隐藏武器与背包">试衣</button>'}<button data-fit="walk" title="试穿走动，拖动查看侧面">试走</button><button data-fit="face">半身</button>${wardrobe ? '' : '<button data-fit="weapon"><span>武器</span>特写</button><button data-fit="demo"><span>▷\u3000</span>战技演示</button>'}
       </div>
     </div>
-    <div class="fitRail">
-      <div class="fitTitle"><b>主角换装</b><button data-fit="back" title="取消本次修改">返回\u3000Esc</button></div>
+    <div class="fitRail${wardrobe ? ' fitWardrobe' : ''}">
+      <div class="fitTitle"><b>主角换装</b><button data-fit="back" title="取消本次修改">返回<span class="keyboardHint">\u3000Esc</span></button></div>
       <div class="fitPicker">
-        <div class="fitLabel">形象</div><div class="fitList fitLook">${heads}</div>
-        <div class="fitLabel">外套<span id="coatStatus">${note}</span></div><div class="fitList fitCoat">${colors}</div>
+        <div class="fitBody"><div class="fitLabel">体型</div><div class="fitList fitFrames">${body}</div></div>
+        <div class="fitLabel">头套</div><div class="fitList fitLook">${heads}</div>
+        <div class="fitBody"><div class="fitLabel">上装</div><div class="fitList fitFrames">${tops}</div></div>
+        <div class="fitLabel">下装</div><div class="fitList fitSuit">${styles}</div>
+        <div class="fitLabel">上装配色<span id="coatStatus">${note}</span></div><div class="fitList fitCoat">${colors}</div>
+        <div class="fitWeapons" ${wardrobe ? 'hidden' : ''}>
         <div class="fitLabel">角色武器<span>先预览，带回后可装备</span></div><div class="fitList fitGear">${special}</div>
         <div class="fitLabel">街区武器<span>成功带回后可装备</span></div><div class="fitList fitStreet">${street}</div>
         <div id="fitInfo" aria-live="polite"></div>
+        </div>
       </div>
       <div class="fitSave"><button data-fit="apply">${stored ? '保存搭配' : '本次使用'}\u3000↗</button></div>
     </div>`;
 }
 
-type Lens = 'body' | 'face' | 'weapon' | 'demo';
+type Lens = 'plain' | 'walk' | 'body' | 'face' | 'weapon' | 'demo';
 const pi = Math.PI;
 const { clamp } = T.MathUtils;
 const front = -0.39;
+
+// On the turntable the figure walks in place. Sample the lowest vertices
+// of each outsole once, so one shoe always touches the stand as it rolls
+// from heel to toe. The cuts share the original shoes and vertex order.
+function plantSoles(figure: Puppet) {
+  let mesh: T.SkinnedMesh | undefined;
+  figure.body.traverse((o) => {
+    if (o instanceof T.SkinnedMesh && o.name !== 'Tailored') mesh = o;
+  });
+  const skin = mesh;
+  if (!skin) return;
+  const p = skin.geometry.attributes.position;
+  const sole = Array<number>(20).fill(-1);
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > 0.02) continue;
+    const index = (p.getZ(i) < 0 ? 0 : 10) + clamp(Math.floor((p.getX(i) + 0.08) * 60), 0, 9);
+    if (sole[index] === -1 || p.getY(i) < p.getY(sole[index])) sole[index] = i;
+  }
+  const v = new T.Vector3();
+  return () => {
+    figure.root.updateMatrixWorld(true);
+    let y = Infinity;
+    for (const i of sole) {
+      if (i < 0) continue;
+      skin.applyBoneTransform(i, v.fromBufferAttribute(p, i));
+      y = Math.min(y, v.applyMatrix4(skin.matrixWorld).y);
+    }
+    if (Number.isFinite(y)) figure.root.position.y += 0.002 - y;
+  };
+}
 
 // Use a separate actor rather than mutating the one currently paused at home.
 export class FittingRoom {
   private scene = new T.Scene();
   private actor = actor('cookie', point(0, 0), 0);
   private figure: Puppet;
+  private ground?: () => void;
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 24);
   private stand = new T.Group();
   private item = new T.Group();
@@ -86,11 +130,15 @@ export class FittingRoom {
   private flashes: Flash[] = [];
   private elapsed = 0;
   private angle = front;
+  private adjusted = false;
   private pitch = 0.1;
   private open = 1;
   private target = 1;
   private radius = 1;
   private look: number;
+  private body: number;
+  private shirt: number;
+  private suit: number;
   private coat: number;
   private wearable: number;
   private equip: number;
@@ -103,17 +151,22 @@ export class FittingRoom {
     private renderer: T.WebGLRenderer,
     private save: Save,
     stored: boolean,
+    private wardrobe = false,
   ) {
     host.className = 'outfits';
-    host.innerHTML = layout(save, stored);
+    host.innerHTML = layout(save, stored, wardrobe);
     this.viewport = host.querySelector('#fitStage')!;
     this.look = save.guise;
+    this.body = save.body;
+    this.suit = save.suit;
+    this.shirt = save.shirt;
     this.coat = save.jacket;
     this.wearable = save.jacket;
     this.actor.weapon = save.gear;
     this.equip = save.gear;
     this.figure = new Puppet(this.scene, 'cookie', false, save.painter);
-    this.figure.bag!.visible = save.showPack;
+    this.figure.bag!.visible = !wardrobe && save.showPack;
+    this.figure.indoor = wardrobe;
     this.figure.star!.visible = !!save.dreams;
     const key = new T.DirectionalLight(0xfff0e2, 2.32);
     key.position.set(-2, 4, 4);
@@ -160,6 +213,7 @@ export class FittingRoom {
     };
     this.viewport.onwheel = (e) => {
       e.preventDefault();
+      this.adjusted = true;
       this.zoom = clamp(this.zoom * Math.exp(-0.001 * e.deltaY), 0.74, 1.85);
       this.render(0);
     };
@@ -167,14 +221,17 @@ export class FittingRoom {
     this.refresh();
   }
   turn(delta: number) {
+    this.adjusted = true;
     this.angle += delta;
     this.render(0);
   }
   private reset() {
+    this.adjusted = false;
     this.flashes = stepFlashes(this.flashes, Infinity);
     this.angle =
       this.show === 'weapon' ? (this.actor.weapon === parasol ? 0.54 : 0.27) : this.show === 'face' ? -0.13 : front;
     if (this.show === 'body' && this.actor.weapon !== cutters && !paired(this.actor.weapon)) this.angle = -0.07;
+    if (this.show === 'walk') this.angle = -1.08;
     this.pitch = this.show === 'body' ? 0.113 : 0.051;
     this.open = 1;
     this.target = 1;
@@ -202,30 +259,41 @@ export class FittingRoom {
   action(el: HTMLElement) {
     const b = el.closest<HTMLButtonElement>('button');
     if (!b || b.disabled) return;
-    const { look, coat, gear, fit } = b.dataset;
+    const { look, coat, gear, fit, body, suit, shirt } = b.dataset;
     if (fit === 'back') return 'exit';
     if (fit === 'apply') {
-      Object.assign(this.save, { guise: this.look, jacket: this.wearable, gear: this.equip });
+      Object.assign(this.save, { guise: this.look, body: this.body, suit: this.suit, shirt: this.shirt, jacket: this.wearable });
+      if (!this.wardrobe) this.save.gear = this.equip;
       return 'apply';
     }
-    if (look !== undefined || coat !== undefined) {
+    if (this.wardrobe && (gear !== undefined || fit === 'weapon' || fit === 'demo')) return;
+    const changedBody = body !== undefined || suit !== undefined || shirt !== undefined;
+    if (look !== undefined || coat !== undefined || changedBody) {
+      if (body !== undefined) this.body = Number(body);
+      if (suit !== undefined) this.suit = Number(suit);
+      if (shirt !== undefined) this.shirt = Number(shirt);
       if (look !== undefined) this.look = Number(look);
       if (coat !== undefined) {
         this.coat = Number(coat);
         if (this.coat !== neon || !missingGear(this.save).length) this.wearable = this.coat;
       }
-      if (this.show === 'weapon' || this.show === 'demo') {
-        this.show = 'body';
-        this.reset();
+      if ((changedBody && this.show !== 'walk') || this.show === 'weapon' || this.show === 'demo') {
+        // Keep the comparison angle and zoom while swapping pieces in the same view.
+        const view = changedBody && !this.wardrobe ? 'plain' : 'body';
+        if (this.show !== view) {
+          const keepPose = this.show === 'body' && view === 'plain' && this.adjusted;
+          this.show = view;
+          if (!keepPose) this.reset();
+        }
       }
     } else if (gear !== undefined) {
       this.actor.weapon = Number(gear);
       if (availableWeapon(this.save, this.actor.weapon)) this.equip = this.actor.weapon;
-      if (this.show === 'face') this.show = 'body';
+      if (this.show === 'face' || this.show === 'plain' || this.show === 'walk') this.show = 'body';
       this.reset();
     } else if (fit === 'fold') {
       this.target = 1 - this.target;
-    } else if (fit === 'body' || fit === 'face' || fit === 'weapon' || fit === 'demo') {
+    } else if (fit === 'plain' || fit === 'walk' || fit === 'body' || fit === 'face' || fit === 'weapon' || fit === 'demo') {
       this.show = fit;
       this.reset();
     } else return;
@@ -236,7 +304,7 @@ export class FittingRoom {
     const art = arts[n];
     const lock = this.equip !== n;
     const collection = collections[n - cutters];
-    this.figure.dress?.(this.look, this.coat);
+    this.figure.dress?.(this.look, this.coat, this.body, this.suit, this.shirt);
     const title = this.show === 'weapon' ? weapons[n] : this.show === 'demo' ? art.name : looks[this.look];
     this.host.querySelector('#fitName')!.textContent = title;
     this.host.style.setProperty('--fit', art.color);
@@ -250,6 +318,9 @@ export class FittingRoom {
     set('gear', n);
     set('look', this.look);
     set('coat', this.coat);
+    set('body', this.body);
+    set('suit', this.suit);
+    set('shirt', this.shirt);
     set('fit', this.show);
     const info = this.host.querySelector('#fitInfo')!;
     const verb =
@@ -261,7 +332,9 @@ export class FittingRoom {
     this.host.querySelector('#coatStatus')!.classList.toggle('trying', lockedCoat);
     const bar = this.host.querySelector('.fitSave')!;
     bar.querySelector('span')?.remove();
-    bar.insertAdjacentHTML(
+    if (this.wardrobe) {
+      bar.insertAdjacentHTML('afterbegin', `<span>${lockedCoat ? '霓虹仅供预览' : frames[this.body]}<b>${suits[this.suit]} · ${coats[this.wearable][0]}</b></span>`);
+    } else bar.insertAdjacentHTML(
       'afterbegin',
       `<span>${lock || lockedCoat ? '仅预览 · 仍装备' : '出击装备'} <b>${lockedCoat ? `${coats[this.wearable][0]} / ` : ''}${weapons[this.equip]}</b></span>`,
     );
@@ -279,6 +352,10 @@ export class FittingRoom {
     const gear = show === 'weapon';
     const demo = show === 'demo';
     const face = show === 'face';
+    const walk = show === 'walk';
+    const plain = show === 'plain' || walk || this.wardrobe;
+    f.bag!.visible = !plain && this.save.showPack;
+    f.indoor = plain;
     if (this.sizes[0] !== window.innerWidth || this.sizes[1] !== window.innerHeight) {
       const box = this.viewport.getBoundingClientRect();
       if (!box.width || !box.height) return;
@@ -292,7 +369,7 @@ export class FittingRoom {
       ];
     }
     const [w, h, ww, hh, x, y] = this.sizes;
-    const long = !paired(a.weapon) && a.weapon !== 0 && a.weapon !== 2;
+    const long = !plain && !paired(a.weapon) && a.weapon !== 0 && a.weapon !== 2;
     let width = face ? 1.19 : demo ? 3.92 : long ? 2.88 : 2.35;
     let height = face ? 0.754 : demo ? 2.5 : long ? 2.12 : 1.99;
     let center = face ? 1.31 : demo ? 0.92 : 0.8;
@@ -320,15 +397,21 @@ export class FittingRoom {
       a.duration = playing ? skill.duration : 0;
       a.contact = playing ? skill.times.filter((t) => t <= phase).length : 0;
       a.landed = a.contact === skill.times.length;
+      a.pace = walk ? 3.35 : 0;
+      a.walk = walk ? 1.02 + 6.6 * this.elapsed : 0;
       a.yaw = pi - this.angle;
       f.yaw = a.yaw;
       f.update(a, this.time, dt);
+      if (walk) {
+        this.ground ??= plantSoles(f);
+        this.ground?.();
+      }
       this.flashes = stepFlashes(this.flashes, dt * 0.66);
       if (playing && signature(a.weapon) && a.contact > previous) {
         signatureFx(this.scene, this.flashes, a.weapon, a.contact - 1, a, a.yaw, true);
         this.flashes = stepFlashes(this.flashes, 0);
       }
-      if (face) {
+      if (face || plain) {
         f.arm.visible = false;
         f.offhand.visible = false;
       }
@@ -348,11 +431,16 @@ export class FittingRoom {
   text() {
     return {
       look: this.look,
+      body: this.body,
+      suit: this.suit,
+      shirt: this.shirt,
+      wardrobe: this.wardrobe,
       coat: this.coat,
       wearable: this.wearable,
       weapon: this.actor.weapon,
       equipped: this.equip,
       view: this.show,
+      stride: this.actor.walk,
       yaw: this.angle,
       act: this.actor.act,
       open: this.open,

@@ -85,6 +85,7 @@ const journal = new Journal();
 const archive = new Archive(journal);
 let stagePreview: FanStage | undefined;
 let fitting: FittingRoom | undefined;
+let fromMirror = false;
 let pantry: Pantry | undefined;
 let living: LivingMenu | undefined;
 function closePantry(apply = false) {
@@ -325,8 +326,9 @@ function menu(mode: Mode) {
   if (fitting) {
     fitting.dispose();
     fitting = undefined;
+    fromMirror = false;
     if (mode === 'base' && house) {
-      house.puppet.dress?.(save.guise, save.jacket);
+      house.puppet.dress?.(save.guise, save.jacket, save.body, save.suit, save.shirt);
       house.render();
     } else if (mode === 'title') v.render(0);
   }
@@ -561,7 +563,7 @@ function menu(mode: Mode) {
   if (mode === 'result' && g.won && g.discovered.length) {
     const count = 3 - missingGear(save).length;
     const bonus = !g.discovered.some(signature) ? '' : count === 3 ? '霓虹外套已解锁' : `霓虹外套 · 收藏 ${count}/3`;
-    body += `<div class="foundGear">${bonus ? `<div class="foundCoat">${bonus}</div>` : ''}新武器入库\u3000<b>${g.discovered.map(i => weapons[i]).join('、')}</b>\u3000<button id="outfitter">主角换装\u3000↗</button></div>`;
+    body += `<div class="foundGear">${bonus ? `<div class="foundCoat">${bonus}</div>` : ''}新武器入库\u3000<b>${g.discovered.map(i => weapons[i]).join('、')}</b></div>`;
   }
   if (mode === 'base') body = desk.html(house ? (r) => house!.whereabouts(r) : undefined);
   if (mode === 'title' && preview) body = document.getElementById('flatWelcome')?.innerHTML || body;
@@ -680,6 +682,17 @@ overlay.oninput = (e) => {
   $('routeMsg').textContent = readTicket(text);
   ($('customStart') as HTMLButtonElement).disabled = !decode(text);
 };
+function openOutfitter() {
+  const mirror = g.mode === 'house' && !!house?.atMirror;
+  if (!mirror && g.mode !== 'title' && g.mode !== 'base') return;
+  if (mirror) menu('base');
+  fromMirror = mirror;
+  const stored = journal.stored && !document.body.hasAttribute('data-showroom');
+  fitting = new FittingRoom(overlay, v.renderer, save, stored, mirror);
+}
+function closeOutfitter() {
+  menu(fromMirror ? 'house' : g.mode);
+}
 overlay.onclick = (e) => {
   if (playing() && waiting) return;
   const b = e.target as HTMLButtonElement;
@@ -705,12 +718,11 @@ overlay.onclick = (e) => {
   if (fitting) {
     const result = fitting.action(b);
     if (result === 'apply') persist();
-    if (result) menu(g.mode);
+    if (result) closeOutfitter();
     return;
   }
-  if (b.id === 'outfitter' && (g.mode === 'title' || g.mode === 'base' || g.mode === 'result')) {
-    if (g.mode === 'result') menu('title');
-    fitting = new FittingRoom(overlay, v.renderer, save, journal.stored && !document.body.hasAttribute('data-showroom'));
+  if (b.id === 'outfitter') {
+    openOutfitter();
     return;
   }
   if (studio) {
@@ -1367,7 +1379,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (fitting) {
-    if (e.code === 'Escape') menu(g.mode);
+    if (e.code === 'Escape') closeOutfitter();
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
       e.preventDefault();
       fitting.turn(e.code === 'ArrowLeft' ? -0.2 : 0.2);
@@ -1549,7 +1561,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (g.practice && g.mode === 'raid' && ['KeyV', 'Tab', 'KeyM'].includes(k)) return;
   if (k === 'KeyV') {
-    if (g.mode === 'raid' || g.mode === 'bag') menu('album');
+    if (g.mode === 'house' && !e.repeat) openOutfitter();
+    else if (g.mode === 'raid' || g.mode === 'bag') menu('album');
     else if (g.mode === 'album') menu('raid');
     return;
   }
@@ -1795,7 +1808,10 @@ function advance(dt: number) {
     const caption = house.lounge.caption() || house.together.caption();
     hide('homeCaption', !caption);
     show('homeCaption', caption);
-    const life = house.lifeTip();
+    const hintAction = house.lifeTip();
+    const { atMirror } = house;
+    const life = atMirror ? [hintAction, '<kbd>V</kbd> 换装'].filter(Boolean).join('\u3000') : hintAction;
+    pad?.mirror(atMirror);
     const help =
       house.decor.pick >= 0
         ? house.decor.tip(house.player)
@@ -1814,7 +1830,7 @@ function advance(dt: number) {
     show('homeHint', hint);
     if (!touch) $('homeTip').style.bottom = house.using || evening ? '3%' : '16%';
     hide('homeTip', evening ? !life : !help && house.ttl <= 0);
-    show('homeTip', evening ? life : !house.player.riding && !house.testRide && house.ttl > 0 && !house.companion && !house.finish?.hint() ? house.msg : help);
+    show('homeTip', evening || atMirror ? life : !house.player.riding && !house.testRide && house.ttl > 0 && !house.companion && !house.finish?.hint() ? house.msg : help);
     return;
   }
   if (g.mode === 'raid') {

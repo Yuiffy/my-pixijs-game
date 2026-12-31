@@ -14,6 +14,7 @@ export class TouchControls {
   private fingers = new Map<number, Finger>();
   private page = '';
   private extra = false;
+  private mirrorButton?: HTMLElement;
 
   constructor(
     private g: Game,
@@ -95,10 +96,20 @@ export class TouchControls {
           ? `${makeButton('more', '•••')}<div class="padExtra">${items.map(([code, text]) => makeButton(code, text)).join('')}</div>`
           : ''
       }`;
+    this.mirrorButton = undefined;
+    if (house) {
+      const topBar = this.root.querySelector('.padTop')!;
+      topBar.insertAdjacentHTML('beforeend', makeButton('KeyV', '换装'));
+      this.mirrorButton = topBar.lastElementChild as HTMLElement;
+      this.mirrorButton.hidden = true;
+    }
     this.thumb = this.root.querySelector('i')!;
     this.page = page;
   }
 
+  mirror(near: boolean) {
+    if (this.mirrorButton && this.mirrorButton.hidden === near) this.mirrorButton.hidden = !near;
+  }
   sync(active: boolean) {
     const { g, root } = this;
     const page =
@@ -252,6 +263,7 @@ export function touchLabel(id: string, text: string) {
         .replace(/H\s+(骑|下车|搭滑索)/, '搭乘 · $1');
     case 'homeTip':
       return text
+        .replace('<kbd>V</kbd> 换装', '「换装」')
         .replace('轻按 F 牵手，长按抱起', '点「牵抱」牵手，长按抱起')
         .replace(/<kbd>E<\/kbd>/g, '「互动」')
         .replace(/<kbd>F<\/kbd>/g, '「牵抱」')

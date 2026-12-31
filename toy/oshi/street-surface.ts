@@ -62,8 +62,8 @@ export function streetSurface() {
     c.fillRect(164, 54, 48, 48);
     c.restore();
     const lane = path(eastLane);
-    run(lane, 4.06, '#574f45');
-    run(lane, 3.91, '#887b68', [1.3, 0.08]);
+    run(lane, 4.06, '#303035');
+    run(lane, 3.91, '#46464b', [1.3, 0.08]);
     run(lane, 3.29, '#2b3136');
     // Blue minus red is a material mask for the small woven bricks on
     // Luochi's bending lane. It follows the same spline as navigation.

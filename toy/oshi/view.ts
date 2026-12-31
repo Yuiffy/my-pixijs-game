@@ -570,7 +570,6 @@ export class View {
         }
         if (!b) {
           b = new Puppet(this.stage, appearance(a), a.boss, g.save.painter, a.wild, a.fan);
-          if (i === 0) b.dress?.(g.save.guise, g.save.jacket);
           if (g.dream) b.root.traverse((o) => {
               if (o instanceof T.Mesh) {
                 o.castShadow = true;
@@ -581,6 +580,7 @@ export class View {
           this.bodies[i] = b;
         }
         if (r < 16 && !this.danger[i]) this.danger[i] = new Danger(this.stage);
+        if (i === 0) b.dress?.(g.save.guise, g.save.jacket, g.save.body, g.save.suit, g.save.shirt);
         if (i === 0 && b.bag) b.bag.visible = g.save.showPack && (!g.captive || g.carryStyle === 'cradle');
         if (i === 0 && g.outing.role) b.carry(g.outing.bond === 'carry' ? g.outing.role : null, 'cradle');
         else if (i === 0) b.carry(g.captive, g.carryStyle, g.secondRecovery?.role);
@@ -740,7 +740,8 @@ export class View {
     if (g.dream && g.mode !== 'title') return this.stage;
     this.concealed = this.street.strings(cam.position, g.mode === 'title' ? null : p);
     this.street.cull(cam.position, g.weather, !!g.outing.role, !!g.deckVisit);
-    this.street.ground(detail(g.save.quality), g.time);
+    const rain = g.outing.role || g.finale.won || g.weather === 2 ? 0 : g.weather === 1 ? 1 : 0.38;
+    this.street.ground(detail(g.save.quality), g.time, rain);
     this.street.ringDisplay(g, this.bodies[0]);
     this.street.fountain(cam.position, g.time, detail(g.save.quality));
     this.river.update(g, (q, y, t, c) => this.mark(q, y, t, c));

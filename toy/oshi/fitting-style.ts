@@ -6,10 +6,11 @@ export const fittingStyles = `
   padding:0;overflow:hidden;background:linear-gradient(115deg,#03142288,transparent 33%,#0816211a 47%,#081621eb 68%);
   font-size:var(--unit);color:#f5f8fc
 }
-.outfits button{margin:0;min-width:0;font-size:1em;padding:.58em;color:#e5f4f8;border:1px solid #b3d3e733;
+.outfits button{transition:background-color .12s linear;margin:0;min-width:0;font-size:1em;padding:.58em;color:#e5f4f8;border:1px solid #b3d3e733;
 background:#27405366;white-space:nowrap;font-weight:600}
 .outfits button[aria-pressed=true]{background:#2c4855;color:white;border-color:var(--fit);box-shadow:inset 0 -2px var(--fit)}
 .outfits button:is(:hover,:focus-visible){background:#3c5966;color:white;outline-color:var(--fit)}
+.fitRail,.fitPicker,.fitModel,.fitControls{min-width:0}
 .fitModel{position:relative;min-height:0;display:grid;grid-template-rows:1fr auto;padding:0 0 3.2vh}
 .fitHeader{position:absolute;top:5.1vh;left:5vw;line-height:1.21;pointer-events:none;text-shadow:0 2px 10px #07131e}
 .fitHeader span{font-size:.81em;letter-spacing:.19em;font-weight:700;color:var(--fit)}
@@ -32,6 +33,10 @@ background:linear-gradient(145deg,#102232fa,#0c1927fa 65%,#152634ff);border-left
 .fitList{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(.77*var(--gap))}
 .fitList button{justify-content:center;gap:.4em;padding:var(--gap) .3em}
 .fitLook svg{width:clamp(26px,3.1vw,55px);height:clamp(26px,4.2vh,51px)}
+.fitBody{display:flex;gap:2em;align-items:center;margin-top:var(--gap)}
+.fitBody .fitLabel{margin:0}.fitFrames{grid-template-columns:1fr 1fr;flex:1}
+.fitSuit svg{width:1.6em;height:1.6em;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linejoin:round}
+.fitSuit [aria-pressed=true] svg{color:var(--fit)}
 .fitCoat{grid-template-columns:repeat(5,1fr)}
 .fitCoat .neon{background:linear-gradient(112deg,#57296488,#36469d42,#21727068);color:#f6dfff}
 .fitCoat .neon[aria-pressed=true]{background:linear-gradient(112deg,#934b87,#474691,#377f81)}
@@ -59,6 +64,18 @@ background:linear-gradient(145deg,#102232fa,#0c1927fa 65%,#152634ff);border-left
 .fitSave button{font-size:1.18em;font-weight:800;padding:.8em 1.5em;width:49%;color:#102336;
 background:var(--accent);clip-path:polygon(0 0,100% 0,100% 74%,93% 100%,0 100%)}
 .fitSave button:hover{background:#ffe3a5;color:#0d2332}
+@media(min-width:901px) and (min-aspect-ratio:1/1){
+  #overlay.outfits{--gap:clamp(5px,.89vh,12px);--unit:clamp(12px,min(1.22vw,1.98vh),18px)}
+  .fitRail{padding-top:3.5vh;padding-bottom:3.4vh}
+  .fitRail:not(.fitWardrobe) .fitLabel{margin:.86vh 0 .56vh}
+  .fitRail:not(.fitWardrobe) .fitBody .fitLabel{margin:0}
+  .fitRail:not(.fitWardrobe) .fitGear img{width:min(3vw,5vh);height:min(3vw,5vh)}
+  .fitRail:not(.fitWardrobe) .fitList button{padding:.61vh .19em}
+  #fitInfo{min-height:0;margin:1.61vh 0}
+  #fitInfo>div{margin-bottom:.2em}
+  .fitSave{padding-top:1.7vh}
+  .fitLook svg{height:min(4vh,41px)}
+}
 @media(max-height:670px){
   #overlay.outfits{--gap:6px}.fitRail{padding:2.9vh 2.5vw}
   .fitTitle{padding-bottom:1.1vh}.fitSave{padding-top:1.4vh}.fitLabel{margin:9px 0 6px}
@@ -66,17 +83,41 @@ background:var(--accent);clip-path:polygon(0 0,100% 0,100% 74%,93% 100%,0 100%)}
 }
 @media(max-width:900px){
   #overlay.outfits{grid-template-columns:1fr min(398px,51vw);--unit:13px}.fitRail{padding-left:2vw;padding-right:2vw}
-  .fitControls button{padding:.5em .68em}.fitLook svg{width:24px}.fitGear img{width:30px;height:30px}
+  .fitControls button{padding:.5em .47em}.fitControls{display:flex;justify-content:center}.fitDrag{display:none}.fitLook svg{width:24px}.fitGear img{width:30px;height:30px}
 }
 @media(max-aspect-ratio:1/1),(max-width:700px) and (min-height:560px) {
   #overlay.outfits{grid-template-columns:1fr;grid-template-rows:41% 59%;--gap:6px;--unit:13px}
   .fitRail{border-left:0;border-top:1px solid #cae6ec38;padding:1.4vh 4vw}.fitHeader{left:4vw;top:3.5vh}
   .fitHeader strong{font-size:25px}.fitHeader span,.fitDrag{display:none}.fitModel{padding-bottom:1.2vh}
   .fitTitle{padding-bottom:1vh}.fitTitle b{font-size:18px}.fitSave{padding-top:1vh}.fitPicker{align-self:stretch}
-  .fitSave button{padding:.49em 1em}.fitSave b{display:inline}.fitGear img{width:28px;height:28px}.fitTitle button{padding:.3em 1em}
+  .fitSave button{padding:.49em 1em}.fitSave b{display:block}.fitSave span{line-height:1.35}.fitGear img{width:28px;height:28px}.fitTitle button{padding:.3em 1em}
+}
+@media(pointer:coarse) and (min-height:770px) and (orientation:portrait){
+  .fitList button,.fitTitle button{min-height:36px}
+  .fitLook button,.fitSuit button,.fitSave button{min-height:41px}
+  .fitControls button{min-height:34px;min-width:54px}
+  .fitBody{margin-top:10px}
+}
+@media(max-width:790px){
+  .fitControls button span{display:none}
+}
+@media(max-width:435px){
+  .fitControls button{padding:.52em .47em;font-size:.93em}
+  .fitSuit button,.fitLook button,.fitStreet button,.fitGear button{padding-inline:1px;gap:.2em;font-size:.93em}
+  .fitList{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .fitFrames{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fitCoat{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .fitLabel #coatStatus{font-size:.72em}
+}
+@media(max-width:356px){
+  .fitControls button{min-width:0}
+  .fitControls button{padding:.5em .37em;font-size:.83em}
+  .fitLook svg,.fitSuit svg,.fitGear img{width:17px;height:18px}
+  .fitCoat button{font-size:.82em}
+  .fitSave span{font-size:.77em}
 }
 @media(max-width:700px) and (max-height:559px){
   #overlay.outfits{grid-template-columns:1fr 54vw;--unit:11px;--gap:5px}.fitDrag,.fitHeader span,.fitGear img{display:none}
-  .fitHeader strong{font-size:19px}.fitControls button{padding:.42em}.fitTitle b{font-size:17px}
+  .fitHeader{top:3vh;left:2.2vw}.fitHeader strong{font-size:19px}.fitSuit svg{width:1.25em}.fitBody{gap:.6em}.fitControls button{padding:.42em .27em;font-size:.89em}.fitTitle b{font-size:17px}
 }
 `;

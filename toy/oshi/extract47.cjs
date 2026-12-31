@@ -52,7 +52,9 @@ verify(
       assert.deepEqual(end.newWeapons, [n]);
       const progress = await page.locator('.foundCoat').innerText();
       assert(progress.includes(n === 8 ? '已解锁' : `${n - 5}/3`));
-      await click('.foundGear #outfitter');
+      assert.equal(await page.locator('#outfitter').count(), 0);
+      await click('#title');
+      await click('#outfitter');
       if (n === 8) {
         await click('[data-coat="4"]');
         assert.equal((await state()).fitting.wearable, 4);

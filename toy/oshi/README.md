@@ -1,6 +1,15 @@
 # 猛攻我推 · 麻袋套回家
 
-第三人称动作撤离原型。游玩时用 Chrome / Edge 打开 [play.html](../../output/oshi/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
+第三人称动作撤离原型。本地预览构建后，用 Chrome / Edge 打开 [preview/play.html](../../output/oshi/preview/play.html)。按 F1 选择一条预设路线，或者直接随机出击。按键、存档和经营规则见 [五星街游玩指南](./五星街游玩指南.txt)。
+
+## 第 59 版 · 街巷雨色和宿舍衣橱
+
+- 用「自由逛街 → M → 直达」逛金鱼巷、青云路和罗池路东一巷。金鱼巷的对照机位在西口，向东看。雨棚遮雨、锅盖反光、檐灯倒影和贴地阴影都在场景里渲染。手机用精简图集和路面光照图，省去反射相机。取材和机位见[画面对照记录](./textures/sources59.md)。
+- 主菜单「主角换装」里点「试衣」能暂时隐藏背包和武器。点「试走」可以边走边换搭配，拖动能看侧面和背面。在宿舍可从「战备」进入，也可在二楼舞蹈镜或衣柜旁按 V，触屏点「换装」。F 仍是原家具活动。头套、体型、上装、下装和上装配色分开保存。沿用旧骨骼、武器和碰撞范围。旧档缺少新字段时沿用原来的搭配。
+- 武器特写和实战共用刀身材质。折刃、长刀、双匕首保留原刀尖和攻击范围，六把街区武器的刚性零件按每只手合并绘制。可用 `node toy/oshi/strike-pose.cjs` 和 `node toy/oshi/plunge-visual.cjs` 在设置 `OSHI_BUILD=preview/play` 后复查命中、握持和着地。
+- 在仓库根目录运行 `node toy/oshi/pack.cjs --preview --web --release`，离线试玩包在 `output/oshi/preview/play.html`，分包入口为 `output/oshi/preview/games/oshi/play.html`。本轮另存的[第 59 版试玩](../../output/oshi/v59/play.html)和[对照页](../../output/oshi/v59/compare.html)在本地，不随站点发布。另附[穿街录像](../../output/oshi/v59/street.mp4)、[实机试穿](../../output/oshi/v59/looks.jpg)、[试走录像](../../output/oshi/v59/walk.mp4)和[六款武器特写](../../output/oshi/v59/tools.jpg)。
+- 设 `OSHI_BUILD=preview/play` 后运行 `node toy/oshi/wardrobe59.cjs --packed` 走真实入口，去掉 `--packed` 可查衣服权重、抱人时的暂停恢复和宿舍家具。用 `--catalogue` 检查 12 种体型与衣裤组合。用 `node toy/oshi/ios56.cjs wardrobe --preview --repeat` 在触屏 WebKit 里反复试穿，比较三轮结束后的资源估算。运行 `node toy/oshi/scene58.cjs fish qy lane` 复拍三组街景，追加 `arch outlook wenhui dock` 检查东门至江边的远景，`node toy/oshi/camera.cjs --stress` 回放相机。纯软件渲染可设 `OSHI_SOFTWARE=1`。
+- 分包网页测试用 `node toy/oshi/ios56.cjs streets --preview` 和 `node toy/oshi/ios56.cjs wardrobe --preview`。依赖 Playwright WebKit。手机尺寸和触控模拟无法验证真机上的内存回收。
 
 ## 帧率和加载
 
@@ -81,7 +90,7 @@
 - `signature-gear.ts` 和 `signature-fx.ts` 为三种新武器建立握点、可动伞面和战技轨迹。五套岁己用双美工刀，栞栞用贝壳伞，海子姐用脆鲨锚。主角的形象与武器独立选择。
 - `finds.ts` 在地图布置完成后，按路线码的独立随机序列分配武器和效果。每九箱覆盖全武器，每四箱有一件双效，末组不足四件也有一件双效。切换主副手、换回旧武器时随物品转移命中计数和回复间隔。加成统计只计算实际收益，溢出的伤害、体力和充能不会计入。单局物品和统计不写入存档。
 - 点名追猎的单人展示可以收起、展开专属武器。M 打开街区地图，切到「物资详图」可以点选蓝色单效箱或金色双效箱导航。地面箱子不显示在简图里。
-- 在「今日追猎」输入游玩指南中的路线码，即可从出生点直接换装。旧路线的出生点及地图布局延续原有规则，武器和效果按本版重新生成。
+- 在「今日追猎」输入游玩指南中的路线码，即可在出生点拾取武器。旧路线的出生点及地图布局延续原有规则，武器和效果按本版重新生成。
 
 从仓库根目录运行下列测试。换装、拾取、地图三项不加 `--packed` 会载入带有测试控制的当前源码，需预先生成 dev.html。加上 `--packed` 可对正式离线包进行黑盒操作。
 

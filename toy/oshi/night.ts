@@ -1,3 +1,4 @@
+import { rainSky } from './street-light';
 import { detail } from './mobile-profile';
 import { westArch, counters } from './market-plan';
 import { inPress } from './lianhua-plan';
@@ -37,6 +38,7 @@ function underCover(x: number, z: number, y: number) {
 // A single HDR scene pass and a pair of quarter-resolution separable filters.
 // This keeps WebGL MSAA and the HUD independent of the glow treatment.
 export class Night {
+  private sky: ReturnType<typeof rainSky>;
   private terrain = new TerrainFrame();
   private riverFog = new T.Color('#142949');
   screen = new T.Scene();
@@ -46,15 +48,15 @@ export class Night {
   b = this.a.clone();
   pass = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial());
   blur = new T.ShaderMaterial({
-    uniforms: { src: { value: this.sceneTex.texture }, texel: { value: new T.Vector2() }, first: { value: 1 } },
+    uniforms: { src: { value: this.sceneTex.texture }, texel: { value: new T.Vector2() }, first: { value: 1 }, street: { value: 0 } },
     vertexShader: 'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: `uniform sampler2D src;
  uniform vec2 texel;
- uniform float first;
+ uniform float first,street;
  varying vec2 st;
  vec3 pick(vec2 p){
  vec3 c=texture2D(src,p).rgb;
- return first>.5?c*smoothstep(.24,.9,max(max(c.r,c.g),c.b)):c;
+ return first>.5?c*smoothstep(.24+street*.38,.9+street*.19,max(max(c.r,c.g),c.b)):c;
  }
  void main(){
  vec3 g=pick(st)*.227;
@@ -70,20 +72,39 @@ export class Night {
       src: { value: this.sceneTex.texture },
       bloom: { value: this.b.texture },
       tint: { value: new T.Vector3(1, 1, 1) },
+      street: { value: 0 },
+      px: { value: new T.Vector2() },
     },
     vertexShader: 'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader: `uniform sampler2D src,bloom;
  uniform vec3 tint;
+ uniform float street;
+ uniform vec2 px;
  varying vec2 st;
  void main(){
  vec3 c=texture2D(src,st).rgb;
  vec3 glow=texture2D(bloom,st).rgb;
  float l=dot(c,vec3(.2126,.7152,.0722));
+ if(street>.5){
+   // A mild contrast-limited sharpening before the display curve. Avoid
+   // dark rings on cables, the weapon and bright lettering.
+   vec3 avg=.25*(texture2D(src,st+px.xy).rgb+texture2D(src,st-px.xy).rgb+
+                 texture2D(src,st+vec2(-px.x,px.y)).rgb+texture2D(src,st+vec2(px.x,-px.y)).rgb);
+   vec3 limit=c*.14+.001;
+   c+=clamp((c-avg)*.275,-limit,limit);
+   c=mix(vec3(l),c,.945);
+   c=max(vec3(.002),c-.006)*vec3(.871,.886,.915)+.192*glow;
+   // Protect detail down in the blue hour shadows and roll bright lamps
+   // towards white. Home and dream use their own original response.
+   c=(c*(2.42*c+.225))/(c*(2.15*c+.82)+.19);
+   c=min(c,vec3(1.))*tint;
+ }else{
  c=mix(vec3(l),c,1.12);
  c=max(vec3(0.),c-.009);
  c=c*vec3(.91,1.,1.12)+.48*glow;
  c=mix(c,c*vec3(1.13,1.,.85),smoothstep(.16,.75,l));
  c=(1.0-exp(-c*1.22))*tint;
+ }
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
  }`,
@@ -100,6 +121,7 @@ export class Night {
     public scene: T.Scene,
     public renderer: T.WebGLRenderer,
   ) {
+    this.sky = rainSky(scene);
     this.petals = fallingPetals(scene);
     this.pass.frustumCulled = false;
     this.screen.add(this.pass);
@@ -170,6 +192,15 @@ export class Night {
     for (const z of [-30.51, -35.943, -41.11]) {
       for (const y of [3.528, 7.933]) this.hot.push({ p: point(121.155, z, y), color: '#ffdb96', intensity: 8 });
     }
+    for (const x of [15, 22, 29, 40, 47]) {
+      this.hot.push({ p: point(x, -111, 5.347), color: '#ffd08e', intensity: 7.4 });
+    }
+    for (const x of [125, 129, 133]) {
+      this.hot.push({ p: point(x, 26.391, x === 129 ? 1.995 : 2.976), color: '#ffad63', intensity: x === 129 ? 7.84 : 4.07 });
+    }
+    for (const [x, z] of [[125.534, 32.987], [132.868, 32.987], [147.431, 31.237], [143.846, 31.237]]) {
+      this.hot.push({ p: point(x, z, 3.128), color: '#ff692e', intensity: 6.48 });
+    }
     for (const spot of this.hot) {
       const sprite = new T.Sprite(
         new T.SpriteMaterial({
@@ -197,6 +228,7 @@ export class Night {
     const x = Math.floor(w / 4);
     const y = Math.floor(h / 4);
     this.sceneTex.setSize(w, h);
+    this.final.uniforms.px.value.set(0.81 / w, 0.81 / h);
     this.a.setSize(x, y);
     this.b.setSize(x, y);
   }
@@ -286,6 +318,7 @@ export class Night {
       fog.density += (0.022 - fog.density) * dawn;
       fog.color.lerp(this.sunrise, dawn);
     }
+    this.sky(t, !g.outing.role && g.weather === 1 ? 1 : 0, fog.color);
   }
   render(cam: T.Camera, g: Game, stage = this.scene) {
     if (stage !== this.scene) return this.draw(cam, g, stage);
@@ -330,6 +363,8 @@ export class Night {
     r.render(stage, cam);
     this.pass.material = this.blur;
     const u = this.blur.uniforms;
+    this.final.uniforms.street.value = stage === this.scene ? 1 : 0;
+    u.street.value = this.final.uniforms.street.value;
     u.src.value = this.sceneTex.texture;
     u.texel.value.set(1 / this.a.width, 0);
     u.first.value = 1;

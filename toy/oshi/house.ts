@@ -469,7 +469,7 @@ export class House {
     this.say(`${names[role]} · ${this.whereabouts(role)}`);
   }
   prepare(roles: Role[]) {
-    this.puppet.dress?.(this.g.save.guise, this.g.save.jacket);
+    this.puppet.dress?.(this.g.save.guise, this.g.save.jacket, this.g.save.body, this.g.save.suit, this.g.save.shirt);
     const partner = this.together.active?.worker;
     if (partner && (this.meet || this.decor.pick >= 0 || !roles.includes(partner.actor.role) || partner.puppet.outdated)) this.together.reset();
     if (
@@ -540,7 +540,7 @@ export class House {
     const check = roomAccess(walls);
     const routes = [...resting, ...stations, ...assignments.slice(1), ...deliveries];
     this.decor = new Interior(this.scene, g, walls, routes, (footprint, other, seats, added) => check(g.save.room, this.spots(), other, footprint, seats, added),);
-    this.puppet.dress?.(g.save.guise, g.save.jacket);
+    this.puppet.dress?.(g.save.guise, g.save.jacket, g.save.body, g.save.suit, g.save.shirt);
     this.puppet.indoor = true;
     if (this.puppet.bag) this.puppet.bag.visible = false;
     this.scene.traverse((o) => {
@@ -809,6 +809,14 @@ export class House {
     if (!this.canEat || !this.using || !validMeal(id)) return;
     putOrder(this.using, id, this.time - this.startedUsing);
     this.ttl = 0;
+  }
+  // The full-length mirror and the wardrobe are usable even when their
+  // dance or hide spot is occupied. Never interrupt an ongoing activity.
+  get atMirror() {
+    if (this.player.x < 17 || this.decor.pick >= 0 || this.companion || this.using || this.chores.active ||
+      this.player.jumping || this.player.riding || this.together.active || this.spar?.manual ||
+      this.finish?.has(this.player) || this.time < this.dodgeUntil) return false;
+    return this.choices.some((q) => (q.act === 'dance' || q.act === 'wardrobe') && range(this.player, q) < 1.51);
   }
   lifeTip() {
     if (this.chores.active) return this.chores.hint();
