@@ -42,12 +42,14 @@ async function quietExternalScripts(context) {
     await context.addInitScript(() => { if (window.speechSynthesis) window.speechSynthesis.speak = () => {}; });
     const page = await context.newPage(); observe(page);
     let reports = 0;
-    const gameRequests = [];
+    const backgroundRequests = [];
     page.on('request', request => {
       if (request.url().endsWith('/api/record')) reports++;
       const { pathname } = new URL(request.url());
-      if (pathname.startsWith('/game/') || pathname.includes('/chunks/app/game/') || pathname.startsWith('/games/oshi/assets/')) {
-        gameRequests.push(pathname);
+      if (request.headers()['next-router-prefetch'] || pathname.startsWith('/game/')
+        || pathname.includes('/chunks/app/game/') || pathname.startsWith('/games/oshi/assets/')
+        || pathname === '/html/sui_weekly_schedule.html') {
+        backgroundRequests.push(pathname);
       }
     });
     await page.goto(url, { waitUntil: 'networkidle' });
@@ -60,7 +62,7 @@ async function quietExternalScripts(context) {
     await page.locator('[data-game="/game/liuzhou"]').scrollIntoViewIfNeeded();
     await page.waitForTimeout(1000);
     await capture(page, '01-desktop-library');
-    assert.deepEqual(gameRequests, [], 'scrolling the list must not prefetch games');
+    assert.deepEqual(backgroundRequests, [], 'scrolling the list must not prefetch games');
     checks.push('idle list has no looping animations and scrolling does not load game routes');
     const baselineReports = reports;
     await page.getByRole('searchbox', { name: '搜索游戏' }).fill('  ｒｅｓｅｔ ');
@@ -70,6 +72,9 @@ async function quietExternalScripts(context) {
     await page.getByRole('button', { name: '经营与策略', exact: true }).click();
     assert.equal(await games(page).count(), 0);
     await capture(page, '02-empty-search');
+    await page.locator('#web-trials').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(900);
+    assert.deepEqual(backgroundRequests, [], 'filtering the list must not prefetch other pages');
     await page.getByRole('button', { name: '重置筛选', exact: true }).click();
     assert.equal(await games(page).count(), total);
     await page.getByRole('button', { name: /^收藏 晴海双打/ }).click();
@@ -166,6 +171,15 @@ async function quietExternalScripts(context) {
     await waitFor(page, () => document.querySelector('[data-game="/knight"]'));
     assert.deepEqual(await paths(page), ['/knight']);
     checks.push('independently hosted game launch recorded at the catalog link boundary (destination stubbed)');
+    const [schedule] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/html/sui_weekly_schedule.html')),
+      page.locator('#web-trials a[href$=".html"]').click(),
+    ]);
+    assert.equal(schedule.request().resourceType(), 'document');
+    assert.ok(schedule.ok());
+    await page.waitForLoadState('domcontentloaded');
+    assert.match(await page.title(), /周表/);
+    checks.push('standalone schedule opens directly as HTML only on click');
     assert.deepEqual(errors, [], 'no page/console errors');
     console.log(JSON.stringify({ checks, total, screenshots: screenshots.map(item => item.name), errors }, null, 2));
   } finally {

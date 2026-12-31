@@ -68,6 +68,13 @@ const archiveItems = [
   { title: '带鱼主页', href: 'https://www.daifish.top', external: true },
 ];
 
+function TrialLink({ href, children }: { href: string; children: React.ReactNode }) {
+  // Static HTML is a standalone document and has no Next.js route payload.
+  const props = { href, className: styles.trialRow };
+  if (href.endsWith('.html')) return <a {...props}>{children}</a>;
+  return <Link {...props} prefetch={false}>{children}</Link>;
+}
+
 function ViewCount({
   count,
   externalStats = false,
@@ -318,20 +325,21 @@ export default function DemosPage() {
       <header className={styles.topbar}>
         <Link
           href="/"
+          prefetch={false}
           className={styles.backLink}
           title="返回岁己首页"
           aria-label="返回岁己首页"
         >
           <ArrowLeftOutlined aria-hidden />
         </Link>
-        <Link href="/demos" className={styles.labMark} aria-label="同人游戏首页">
+        <Link href="/demos" prefetch={false} className={styles.labMark} aria-label="同人游戏首页">
           <ExperimentOutlined aria-hidden />
           <span>同人游戏</span>
         </Link>
         <nav className={styles.nav} aria-label="实验室分类">
           <a href="#games">游戏列表</a>
           <a href="#web-trials">网页试手</a>
-          <Link href="/" aria-label="首页" title="首页">
+          <Link href="/" prefetch={false} aria-label="首页" title="首页">
             <HomeOutlined aria-hidden />
           </Link>
         </nav>
@@ -584,11 +592,7 @@ export default function DemosPage() {
           </div>
           <div className={styles.trialList}>
             {webTrials.map((project, index) => (
-              <Link
-                key={project.href}
-                href={project.href}
-                className={styles.trialRow}
-              >
+              <TrialLink key={project.href} href={project.href}>
                 <span className={styles.trialNumber}>0{index + 1}</span>
                 <div className={styles.trialThumb}>
                   <Image
@@ -605,7 +609,7 @@ export default function DemosPage() {
                   <p>{project.description}</p>
                 </div>
                 <ArrowRightOutlined className={styles.rowArrow} aria-hidden />
-              </Link>
+              </TrialLink>
             ))}
           </div>
         </div>
@@ -622,6 +626,7 @@ export default function DemosPage() {
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 target={item.external ? '_blank' : undefined}
                 rel={item.external ? 'noopener noreferrer' : undefined}
               >
