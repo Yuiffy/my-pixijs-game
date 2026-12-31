@@ -4,6 +4,7 @@ import { camps, clearings, kinds, lengths, pathAt, siteMeters, split, type Myste
 import { ports } from './leafride';
 import { trailSprings, trailSupplies, type Orchard } from './wayside';
 import { newSupper, stations } from './supper';
+import { twins } from './leaves';
 import type { Point } from './island';
 import type { Item } from './things';
 
@@ -60,7 +61,7 @@ export function beginning(day = 0, seed = 1, now = 0, previous: number[] = []) {
     sailAt: -120,
     found: 1, // start, three clearings, three lookouts and camp
     stock: {} as Record<number, number>,
-    ...(day === OPEN ? { orchard: {} as Orchard, supper: newSupper() } : {}),
+    ...(day === OPEN ? { orchard: {} as Orchard, supper: newSupper(), pressedLeaves: 0 } : {}),
     tasks: (kinds[day] || []).map((kind, i) => ({
       bits: kind === 'flow' ? [3, 9, 10, 12][Math.abs(seed + i) % 4] : 0,
       state:
@@ -241,6 +242,7 @@ for (const q of trailSupplies) addOpen(q, 'stock', -1, 0, q.item);
 // Keep existing item respawn indices stable for saved walks.
 stations.forEach((q, slot) => addOpen(q, 'supper', -1, slot, q.offer));
 mapStacks.forEach((q, slot) => addOpen(q, 'chart', -1, slot, 'map'));
+for (const q of twins) addOpen(q.stone, 'stock', -2, 0, 'stone');
 devices[OPEN] = worldProps;
 export const mechanics = clearings.map((sites, day) => sites.map((q) => devices[day].filter((o) => o.area === q.i && o.device === q.kind)),);
 // The routes are authored in metres. They sit off the walking line so a

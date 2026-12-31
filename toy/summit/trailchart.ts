@@ -1,5 +1,6 @@
 import { baseZ, coast, zone, islandHeight, mapStacks, sites, fires, paths, boat } from './atlas';
 import { type Point, dice, clamp } from './island';
+import { channel } from './brook';
 
 // Ink on paper. This function knows the island and the printer, but never
 // has access to a player, a save, a task list or even a game clock.
@@ -208,6 +209,20 @@ function engrave(shore: HTMLCanvasElement) {
     ink(u - 5, v, 0.74, fir);
     ink(u + 4, v + 3, 0.54, fir);
   }
+  // This ink never changes. A party can follow a dry stream uphill and
+  // navigate back down the same bends once the water reaches the sea.
+  const creek = new Path2D();
+  creek.moveTo(x(channel[0]), y(channel[0]));
+  for (const p of channel) creek.lineTo(x(p), y(p));
+  c.lineWidth = 6.74;
+  c.strokeStyle = '#f3db9e';
+  c.stroke(creek);
+  c.lineWidth = 4.18;
+  c.strokeStyle = '#348a95';
+  c.stroke(creek);
+  c.lineWidth = 1.56;
+  c.strokeStyle = '#9ee2d4';
+  c.stroke(creek);
   const route = new Path2D();
   for (const walk of paths) {
     route.moveTo(x(walk[0]), y(walk[0]));
@@ -258,6 +273,13 @@ function engrave(shore: HTMLCanvasElement) {
           path('M-14 7L-10 -6L-4 -12L7 -9L14 8Z', '#797094');
           path('M-7 7Q0 -10 6 7Z', '#423d54');
           spot(0, 2, 2, gold);
+        });
+        break;
+      case 14:
+        ink(a, b, 0.91, () => {
+          path('M-12 4Q-10 15 0 15Q12 14 12 4Z', lagoon);
+          path('M0 7Q-4 -13 -14 -4Q-10 -15 -3 -10Q0 -19 3 -10Q11 -15 14 -4Q4 -13 0 7Z', '#95dcda');
+          path('M-9 7Q-6 10 -2 7Q1 10 6 7', '', cream);
         });
         break;
       default:

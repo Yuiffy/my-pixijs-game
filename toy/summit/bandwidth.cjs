@@ -2,11 +2,14 @@
 // All listeners are private and ephemeral. The relay only counts ciphertext
 // lengths. No external server, players, account data or saved certificates.
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { createHash, randomBytes } = require('node:crypto');
 const { once } = require('node:events');
 const path = require('node:path');
 const net = require('node:net');
 const https = require('node:https');
 const { Peer, wait, expect } = require('./rooms.cjs');
+const { game } = require('./test.cjs');
 const { testTLS } = require('./test-toy.cjs');
 const { root } = require('./build.cjs');
 
@@ -97,21 +100,44 @@ function report(kind, link, start, peers, host) {
   console.log(JSON.stringify(result));
   return result;
 }
+function onWater() {
+  const t = game.expedition(17999, 'open');
+  const p = game.hiker('leader', 0, 0);
+  t.elapsed = 180;
+  for (const i of [game.highSpring, game.lowSpring]) {
+    t.trek.marks = game.addBit(t.trek.marks, i);
+    t.trek.tasks[i].bits = 15;
+    t.trek.tasks[i].win = 110;
+  }
+  for (let i = 0; i < 12; i++) {
+    p.body = game.avatar(game.riverAt(214 + 12 * i, (i % 3) - 1));
+    p.hand = game.held('tea', ++t.cups, t.elapsed);
+    game.discard(t, p, 0, 0);
+  }
+  assert(t.drops.length === 12 && t.drops.every((q) => q.raft));
+  p.body = game.avatar(game.riverAt(203));
+  const key = randomBytes(24).toString('hex');
+  const dir = process.env.SUMMIT_SAVES;
+  fs.mkdirSync(dir, { recursive: true });
+  const file = createHash('sha256').update(`web/${key}`).digest('hex');
+  fs.writeFileSync(path.join(dir, `${file}.json`), JSON.stringify(game.checkpoint(t, p)));
+  return key;
+}
 async function bench(link, host, rooms, size, kind) {
   const peers = [];
   const parties = [];
   const legacy = kind === 'json';
-  const long = kind === 'open' ? 'open' : kind === 'trek';
+  const long = kind === 'open' || kind === 'brook' ? 'open' : kind === 'trek';
   const before = record(link, peers);
   for (let r = 0; r < rooms; r++) {
-    const peer = (code, i) => new Peer(link.address, code, i, null, false, { ca: link.ca, legacy, long }).ready();
-    const lead = await peer('', 0);
+    const peer = (code, i, resume) => new Peer(link.address, code, i, null, false, { ca: link.ca, legacy, long, resume }).ready();
+    const lead = await peer('', 0, kind === 'brook' ? onWater() : undefined);
     const team = [lead, ...(await Promise.all(Array.from({ length: size - 1 }, (_, i) => peer(lead.code, i + 1))))];
     parties.push(team);
     peers.push(...team);
     await expect('every seat visible', () => team.every((p) => p.room.crowd.length === size && p.room.host === lead.id),);
   }
-  if (kind === 'open')assert(peers.every(p => p.t.trek?.day === 7));
+  if (long === 'open') assert(peers.every((p) => p.t.trek?.day === 7));
   await wait(355);
   const joined = report(`join-${rooms}x${size}`, link, before, peers, host);
   if (!legacy) assert(joined.applicationBytes / peers.length < 8000, 'Unexpectedly large welcome');
@@ -146,7 +172,20 @@ async function bench(link, host, rooms, size, kind) {
   }
   try {
     const together = (i) => [(k) => Math.sin(k * 3.41 + i * 0.31) * 0.79, () => 0.78, i === 8 || i === 51, i % 42 < 21];
-    if (kind === 'mix' || legacy) {
+    if (kind === 'brook') {
+      const ride = (i, enter = false) => [
+        (k) => 0.31 * Math.sin(i * 0.16 + k),
+        (k) => 0.24 * Math.cos(i * 0.13 + k),
+        enter,
+        false,
+      ];
+      const surfing = (distance) => peers.every((p) => p.pos.fly && p.pos.travel > distance && p.t.drops.length === 12);
+      await move(`splash-${rooms}x${size}`, 62, (i) => ride(i, !i));
+      assert(surfing(93));
+      await move(`surf-${rooms}x${size}`, 100, ride);
+      assert(surfing(248));
+      assert(peers.every((p) => p.t.drops.every((d) => game.distance(game.dropSpot(p.t, d), d) > 120)));
+    } else if (kind === 'mix' || legacy) {
       assert(joined.tlsBytes > joined.applicationBytes);
       const idle = record(link, peers);
       await wait(9200);

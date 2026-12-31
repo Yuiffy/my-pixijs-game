@@ -1,3 +1,4 @@
+import { riverNear, spouts } from './brook';
 // Fixed props, trunks and rocks use the same spatial index on the client
 // and the server. A distant party does not have to download this data.
 import {
@@ -16,6 +17,7 @@ import {
 import { wide, zone, nodes, trailGap, start, beach } from './atlas';
 import { jug, launch, nests, packet, seats, spuds, springPot, standee, wok, ladles, presses } from './supper';
 import { landmarkFeet } from './sightlines';
+import { leafTips } from './leaves';
 import { chases } from './wayside';
 import type { Obstacle } from './island';
 import { ports } from './leafride';
@@ -36,6 +38,7 @@ for (const row of devices) {
   }
 }
 for (const q of landmarkFeet) rangeBlock(q.x, q.z, q.radius, q.height);
+for (const q of spouts) rangeBlock(q.x, q.z, q.size * 2.25, q.size * 3.8);
 for (const q of [jug, packet, launch, ...nests]) rangeBlock(q.x, q.z, 1.39, 1.31);
 for (const q of seats) {
   rangeBlock(q.x, q.z, 1.19, 0.92);
@@ -153,6 +156,9 @@ export function grove(i: number, j: number) {
     const north = z - start.z;
     if (
       gap < 5 + radius ||
+      riverNear(x, z, 11 + spread) ||
+      spouts.some((q) => hypot(q.x - x, q.z - z) < q.size * 3 + spread) ||
+      leafTips.some((q) => hypot(q.x - x, q.z - z) < 3.6 + spread) ||
       (abs(z - beach.z) < 23 && abs(x - beach.x) < 22 + spread) ||
       (north < 0 && north > -52 && abs(x - (7 - north * 0.12)) < spread + 5) ||
       (glade < -0.48 && variant < 0.77) ||

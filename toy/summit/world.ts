@@ -4,7 +4,10 @@ import { perchHeight, perched, perches } from './perch';
 import { leafSeats } from './leafride';
 import { seat } from './saddle';
 import { distantBird } from './bird';
-import { peak } from './atlas';
+import { peak, beach } from './atlas';
+import { currentAt, riverAt, shoreExit } from './brook';
+import { skimming } from './skim';
+import { dropSpot } from './drift';
 import { foldout, paperView } from './foldout';
 import { preparePaper } from './trailchart';
 import { type Trip, Hiker, palette, whaleAt, walkerHat, inktips, feathers, showingPaper } from './walk';
@@ -41,6 +44,8 @@ export class Lens {
   zoom = 6.88;
   cinematic = -1;
   private manual = 0;
+  private surfing = 0;
+  private wading = 0;
   private crowd = 0;
   private y = -1000;
   private lift = 0;
@@ -53,6 +58,8 @@ export class Lens {
     this.pitch = 0.265;
     this.yaw = a;
     this.ride = 0;
+    this.surfing = 0;
+    this.wading = 0;
     this.y = -1000;
     this.manual = 0;
     this.crowd = 0;
@@ -99,7 +106,29 @@ export class Lens {
     const boarding = this.ride !== b.ride && b.ride > 0;
     const mount = b.ride === 3 && !this.eye ? seat(b.vehicle) : undefined;
     const onLeaf = b.ride === 5 && !this.eye ? leafSeats[b.vehicle] : undefined;
-    const heading = b.facing + (mount ? 2.691 : 0);
+    let heading = b.facing + (mount ? 2.691 : 0);
+    const water = b.fly && skimming(b, ground(b.x, b.z), island);
+    if (water) {
+      if (this.surfing < 0.02) this.manual = 0;
+      const downstream = riverAt(water.s + 9.2);
+      heading = atan2(downstream.dx, downstream.dz);
+      // Follow the bank on the last turn. The eye comes to rest on the
+      // picnic blanket, even on a portrait screen, unless turned by hand.
+      const toPicnic = atan2(beach.x - b.x, beach.z - b.z);
+      heading += delta(heading, toPicnic) * smooth(shoreExit - 39, shoreExit - 4, water.s);
+    }
+    this.surfing = mix(this.surfing, water ? 1 : 0, 1 - exp(-dt * 4.13));
+    // Lift the view only near a floating parcel, so the bird's head can't
+    // hide the catch. Ordinary fords and the view of the picnic stay level.
+    const inWater = !this.eye && !b.air && !b.ride && island?.trek &&
+      currentAt(island.trek, island.elapsed, b.x, b.z);
+    let rise = 0;
+    if (island && inWater && !less) {
+      for (const parcel of island.drops) {
+        if (parcel.raft) rise = Math.max(rise, smooth(15, 7, distance(b, dropSpot(island, parcel))));
+      }
+    }
+    this.wading = snap ? rise : mix(this.wading, rise, 1 - exp(-dt * 4.85));
     if (boarding) {
       this.manual = 0;
       this.cinematic = -1;
@@ -115,7 +144,7 @@ export class Lens {
     this.ride = b.ride;
     if ((air || (following && b.run > 0.2)) && this.manual === 0 && !this.scope) {
       this.yaw += delta(this.yaw, heading) * (1 - exp(-dt * (b.ride === 3 ? 1.6 : 4.7)));
-      this.pitch = mix(this.pitch, mount ? 0.207 : air ? 0.418 : 0.27, 1 - exp(-dt * 2.43));
+      this.pitch = mix(this.pitch, mount ? 0.207 : water ? 0.49 : air ? 0.418 : 0.27, 1 - exp(-dt * 2.43));
     }
     const ease = 1 - exp(-dt * (b.air ? 14 : 19));
     this.y = mix(this.y, b.y, ease);
@@ -132,10 +161,12 @@ export class Lens {
           ? Math.max(this.zoom * 2.94, 19) * scale
           : mount
             ? Math.max(26, this.zoom * 4.54) * Math.max(1, 0.936 / aspect)
-            : (b.ride === 2 ? this.zoom * 1.54 : this.zoom) * scale;
+            : (b.ride === 2 ? this.zoom * 1.54 : this.zoom * (1 + 0.31 * this.surfing)) * scale;
     const target = this.eye ? 1.661 : 1.416;
-    const rangeXZ = cos(this.pitch) * far;
-    const offsetY = sin(this.pitch) * far + (this.eye ? 0 : this.crowd * 2.7);
+    // The derivative stays positive for the full range of vertical input.
+    const pitch = this.eye ? this.pitch : this.pitch + this.wading * 0.328 * cos(this.pitch) * smooth(-0.65, 0.19, this.pitch);
+    const rangeXZ = cos(pitch) * far;
+    const offsetY = sin(pitch) * far + (this.eye ? 0 : this.crowd * 2.7);
     // Frame the whole whale on the tour. A first-person rider can still
     // look over the head and jump off above a chosen patch of ground.
     const position = mount || onLeaf;
@@ -172,7 +203,7 @@ export class Lens {
     const age = t - this.cinematic;
     if (this.cinematic >= 0 && age >= 0 && age < 10.8 && !less) {
       const a = smooth(0, 2.2, age) * smooth(10.8, 9, age);
-      if (island) {
+      if (island?.lit) {
         // Share the frame with the hikers at the fire. Keep the whale on the
         // far side of the view so a portrait phone can see her whole face.
         const w = whaleAt(island);
@@ -477,7 +508,7 @@ export function voyage(small: boolean, instancing: boolean) {
         less,
         perched(s.me.body) ? perches(s.players, s.me.body).length : 0,
         s.players.reduce((n, q) => (q !== s.me && q.here ? n + smooth(8, 3, distance(b, q.body)) : n), 0),
-        t.trek?.day === 7 && t.lit ? t : undefined,
+        t.trek?.day === 7 ? t : undefined,
       );
     }
     const inScene = lens.cinematic >= 0 && t.elapsed - lens.cinematic < 10.8 && !less;

@@ -53,6 +53,10 @@ async function fresh(run) {
   }
 }
 async function main() {
+  if (process.argv.includes('brook')) {
+    await module.require('./brook-room.cjs')({ fresh, peer, filename });
+    return;
+  }
   if (process.argv.includes('supper')) {
     await module.require('./supper-room.cjs')({ fresh, peer, filename });
     return;

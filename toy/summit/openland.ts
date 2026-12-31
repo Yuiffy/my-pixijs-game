@@ -7,6 +7,7 @@ import { blockSize as size, grove } from './stands';
 import { disposeObject } from './hikers';
 import { drawVistas } from './vistas';
 import { fieldInk, drawFieldPatch } from './fieldflora';
+import { riverBanks } from './banks';
 
 const { floor, abs, max, min, hypot } = Math;
 type Tile = { i: number; j: number; mesh: T.Group; lod: number };
@@ -105,6 +106,7 @@ export function openLand(
     const canopy = new Batch(small);
     for (const q of grove(i, j)) if (!far || q.size > 15) specimen(canopy, q, zone(q.x, q.z));
     drawVistas(canopy, i, j, size, far, small);
+    if (!far) riverBanks(canopy, i, j, size, lod === 0, groundAt);
     if (canopy.xyz.length) canopy.mesh(cover, mesh);
     if (lod === 0) {
       const blades = new Batch();

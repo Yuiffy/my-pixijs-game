@@ -1,4 +1,5 @@
 import { openLand } from './openland';
+import { brookArt } from './brookArt';
 import { zone as biomeAt } from './atlas';
 import * as T from 'three';
 import { dice, ground } from './island';
@@ -373,11 +374,14 @@ export function wilds(world: T.Scene, u: Weather, m: T.Material, cover: T.Materi
   const terrain = new Map<number, T.Group>();
   const details = new Map<number, T.Group>();
   let garden: ReturnType<typeof wildGarden> | undefined;
+  let stream: ReturnType<typeof brookArt> | undefined;
   const land = openLand(root, soil, cover, blade, small, colors);
   let current = -1;
   let lastX = Infinity;
   let lastZ = Infinity;
   const unload = () => {
+    stream?.dispose();
+    stream = undefined;
     land.clear();
     for (const map of [terrain, details]) {
       for (const mesh of map.values()) disposeObject(mesh);
@@ -431,6 +435,8 @@ export function wilds(world: T.Scene, u: Weather, m: T.Material, cover: T.Materi
       tr.y += ((floor(c / 256) % 256) / 255 - tr.y) * fade;
       tr.z += ((c % 256) / 255 - tr.z) * fade;
       land.update(s.me.body, quality);
+      stream ??= brookArt(root, u);
+      stream.update(w, s.t.elapsed, less);
       garden!.update(s, cam, dt, less);
       return;
     }

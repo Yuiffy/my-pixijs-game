@@ -5,6 +5,7 @@ import { devices, wild } from './routebook';
 import { ground, pt, type Point } from './island';
 import { baseZ, chartVersion, nodes, OPEN, links, paths, mapStacks } from './atlas';
 import { newSupper, validSupper } from './supper';
+import { weighLeaves } from './leaves';
 
 export interface Checkpoint {
   schema: 1;
@@ -48,6 +49,7 @@ export function checkpoint(t: Trip, p: Hiker, others: Hiker[] = []): Checkpoint 
     const at = pt(guest.body.safeX, guest.body.safeZ);
     dropAt(state, guest.hand, at, at, ground(at.x, at.z) + 0.62, 0.04);
   }
+  weighLeaves(state, []);
   const { safeX: x, safeZ: z, facing, travel, rush } = p.body;
   return {
     schema: 1,
@@ -221,7 +223,13 @@ export function parseCheckpoint(s: string): Checkpoint | undefined {
       } else if (value.chart === 2) {
         value.chart = chartVersion;
         w.supper = newSupper();
-      } else if (value.chart !== chartVersion || !w.supper || !validSupper(w.supper, t.seed, t.elapsed)) return;
+      } else {
+        // The river changes elevations but not coordinates, puzzle IDs or stock.
+        // restoreBody samples the new ground height at the saved spot.
+        if (value.chart === 3) value.chart = chartVersion;
+        if (value.chart !== chartVersion || !w.supper || !validSupper(w.supper, t.seed, t.elapsed)) return;
+      }
+      weighLeaves(t, []);
     }
     return value;
   } catch {

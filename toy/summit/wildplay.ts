@@ -5,6 +5,9 @@ import { foodCargo, stations } from './supper';
 import { pollSupper, supperHint, supperUse, withinSupper } from './supperPlay';
 import { distance, ground, region, type Point } from './island';
 import { drinks, dropAt, full, held, itemNames, preferences, type Held, type Item } from './things';
+import { dropSpot } from './drift';
+import { highSpring, riverAt, spouts } from './brook';
+import { weighLeaves } from './leaves';
 import {
   addBit,
   hereBit,
@@ -46,7 +49,7 @@ function within(a: Point, b: Point, r: number) {
   return Math.abs(dz) < r && (a.x - b.x) ** 2 + dz * dz < r * r;
 }
 export const isWeighted = (t: Trip, players: Hiker[], o: Point) => players.some((p) => p.here && !p.body.air && !p.body.ride && within(o, p.body, 2.49)) ||
-  t.drops.some((g) => g.born + g.duration <= t.elapsed && within(o, g, 2.49));
+  t.drops.some((g) => g.born + g.duration <= t.elapsed && within(o, dropSpot(t, g), 2.49));
 const destinations = [...fires, ...sites];
 export function markVisit(t: Trip, p: Hiker) {
   const w = t.trek!;
@@ -112,7 +115,7 @@ function label(t: Trip, p: Hiker, w: Voyage, q: Find, pressed: boolean) {
       !h &&
       !w.docked &&
       (device === 'reclaim' || device === 'home') &&
-      t.drops.some((g) => g.item === 'snout' && g.n === area + 7 && distance(g, q) > 4)
+      t.drops.some((g) => g.item === 'snout' && g.n === area + 7 && distance(dropSpot(t, g), q) > 4)
     ) return ['snout', '唤回掉在路上的哨子'];
     return;
   }
@@ -185,9 +188,32 @@ function award(t: Trip, w: Voyage, i: number, p?: Hiker): Notice {
   w.found = addBit(w.found, w.day === 7 ? i + 7 : i * 2 + 1);
   const q = hub(w.day, i);
   if (!w.docked) dropAt(t, held('snout', 7 + i, t.elapsed), q, q, ground(q.x, q.z) + 1.09, 1.14);
+  if (w.day === OPEN && t.drops.length < 48) {
+    // Leave the whistle within reach. The first leaf shows how to send a
+    // snack to someone downstream without a second inventory slot.
+    const spring = spouts.find((v) => v.source === i);
+    if (spring) {
+      const snack = i === highSpring ? held('tea', ++t.cups, t.elapsed) : held('tarts', 8, t.elapsed);
+      const lip = riverAt(spring.s + 4.4, -2.3);
+      const from = ground(spring.x, spring.z) + 1.47;
+      dropAt(t, snack, lip, spring, from, 2.14).raft = true;
+    }
+  }
   return say(p, 'prize', campReady(w) ? '山口的风灯亮了！' : w.docked ? '花开了！' : '花开了，听见猪鼻哨了吗？', 7 + i);
 }
 const cupAt = (t: Trip, egg: boolean, n: number): Held => held(egg ? 'egg' : drinks[n], egg ? n : 1, t.elapsed);
+// Keep landing and switch bounce on the authority. Two friends can stomp
+// different stones together. Landing together on one stone moves it once.
+const overSluice = new WeakMap<Hiker, Find>();
+const lastPress = new WeakMap<Puzzle, number[]>();
+function trySluice(t: Trip, a: Puzzle, slot: number) {
+  const times = lastPress.get(a) ?? [-1, -1, -1, -1];
+  if (t.elapsed - times[slot] < 0.31) return false;
+  times[slot] = t.elapsed;
+  lastPress.set(a, times);
+  a.state[0] = slot;
+  return true;
+}
 export function wildUse(t: Trip, p: Hiker, index: number): Notice {
   const w = t.trek!;
   const q = devices[w.day][index];
@@ -271,7 +297,8 @@ export function wildUse(t: Trip, p: Hiker, index: number): Notice {
       a.state[slot] = (a.state[slot] + 1) % 6;
       break;
     case 'flow':
-      if (t.elapsed - a.since < 0.19) return fail('水流正在变向');
+      if (w.day === OPEN ? !trySluice(t, a, slot) : t.elapsed - a.since < 0.19) return fail('水流正在变向');
+      overSluice.delete(p);
       a.bits = flipBit(flipBit(a.bits, slot), (slot + 1) % 4);
       a.since = t.elapsed;
       break;
@@ -332,7 +359,7 @@ function pollOrchard(t: Trip, w: Voyage, players: Hiker[]) {
           body.rush = Math.max(body.rush, t.elapsed + gustSeconds);
         }
       }
-      if (!t.drops.some((g) => g.item === q.treat && distance(g, target) < 3)) {
+      if (!t.drops.some((g) => g.item === q.treat && distance(dropSpot(t, g), target) < 3)) {
         const n = q.treat === 'tea' || q.treat === 'juice' ? ++t.cups : 1;
         dropAt(t, held(q.treat, n, t.elapsed), target, target, ground(target.x, target.z) + 2, 0.82);
       }
@@ -343,9 +370,36 @@ function pollOrchard(t: Trip, w: Voyage, players: Hiker[]) {
 }
 // No per-frame distances, role banners, bird paths or moving puzzle parts
 // are sent over the socket.
+function hopOnStone(t: Trip, w: Voyage, players: Hiker[]) {
+  for (const p of players) {
+    const b = p.body;
+    const above = overSluice.get(p);
+    if (!p.here || b.ride) {
+      overSluice.delete(p);
+      continue;
+    }
+    if (b.air) {
+      let target: Find | undefined;
+      for (const i of [7, 14]) {
+        if (!within(sites[i], b, 17) || isSolved(w, i)) continue;
+        target = mechanics[OPEN][i].find((q) => within(q, b, 2.45));
+        break;
+      }
+      if (target) overSluice.set(p, target);
+      else if (above) overSluice.delete(p);
+    } else if (above) {
+      overSluice.delete(p);
+      if (isSolved(w, above.area) || !within(above, b, 2.37)) continue;
+      const event = wildUse(t, p, above.id);
+      if (event.kind !== 'fail') return event;
+    }
+  }
+  return undefined;
+}
 export function pollWild(t: Trip, players: Hiker[]): Notice | undefined {
   const w = t.trek;
   if (!wild(w)) return;
+  weighLeaves(t, players);
   for (const site of clearings[w.day]) {
     const { i, kind } = site;
     if (isSolved(w, i)) continue;
@@ -392,7 +446,7 @@ export function pollWild(t: Trip, players: Hiker[]): Notice | undefined {
       }
     }
   }
-  return w.day === OPEN ? pollSupper(t, players) ?? pollOrchard(t, w, players) : undefined;
+  return w.day === OPEN ? hopOnStone(t, w, players) ?? pollSupper(t, players) ?? pollOrchard(t, w, players) : undefined;
 }
 export const siteAt = (w: Voyage, position: Point) => (w.day === 7 ? closestSite(position.x, position.z) : nearbySite(w.day, position.z - origin(w.day)));
 export const walkedDay = (w: Voyage, pos: Point) => (w.day === 7

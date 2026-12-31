@@ -45,6 +45,7 @@ esbuild.buildSync({
           "export {wildNear,wildUse} from './wildplay';export {held} from './things';"
         : '',
       has('wayside.ts') ? "export {chases} from './wayside';" : '',
+      has('leaves.ts') ? "export {twins} from './leaves';" : '',
       has('vistas.ts')
         ? "export {landmarks} from './sightlines';export {drawVista} from './vistas';"
         : "export {landmarks} from './atlas';",
@@ -147,6 +148,12 @@ g.springs[7].forEach((q, i, row) => {
   target(q, group, 'play');
 });
 for (const q of g.chases || []) target(q.points[0], `chase${q.id}`, 'play');
+// Only count a visible jumping surface, not the flower or the creek scenery.
+for (const pair of g.twins || []) {
+  for (const p of pair.leaves) {
+    target(p, `pair${pair.i}`, 'play', pair, { radius: 2.63, low: -0.5, high: 2.6 });
+  }
+}
 const all = [...targets.values()].flat();
 const playable = all.filter((q) => q.kind === 'play');
 const stations = all.filter((q) => q.action);

@@ -1,4 +1,7 @@
-import { peak } from './atlas';
+import { OPEN, peak } from './atlas';
+import { skim } from './skim';
+import { floats } from './drift';
+import { leafBoost } from './leaves';
 import {
   Point,
   camp,
@@ -466,7 +469,8 @@ export function discard(t: Trip, p: Hiker, angle: number, power: number) {
     }
     return note(p, 'pair', '空心入杯！');
   }
-  dropAt(t, h, q, b, b.y + 1.35, power ? 0.79 + power * 0.36 : 0.28, power ? p.id : undefined);
+  const drop = dropAt(t, h, q, b, b.y + 1.35, power ? 0.79 + power * 0.36 : 0.28, power ? p.id : undefined);
+  if (t.trek?.day === OPEN && floats(h.item, q)) drop.raft = true;
   return note(p, 'put', itemNames[h.item]);
 }
 export function toss(t: Trip, p: Hiker, angle: number): Notice {
@@ -662,10 +666,13 @@ export function move(p: Body, t: Trip, input: Input, dt = step) {
       p.wind = 0.7;
     }
   }
+  if (t.trek?.day === OPEN && skim(p, t, input, floor, dt)) return;
   if (hop && !p.air) {
     p.extra = p.rush > t.elapsed;
     p.air = true;
-    p.vy = 7.9;
+    const kick = leafBoost(t, p);
+    p.vy = kick || 7.9;
+    if (kick) p.hops++;
   } else if (hop && p.air && p.extra && p.rush > t.elapsed) {
     p.vy = 9.75;
     p.extra = false;

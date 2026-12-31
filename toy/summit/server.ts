@@ -857,7 +857,9 @@ function tick() {
     if (ball && typeof ball !== 'boolean') {
       announce(r, ball, true);
     }
+    const leaves = r.t.trek?.pressedLeaves;
     const event = wild(r.t.trek) ? pollWild(r.t, present) : pollPot(r.t, present);
+    if (leaves !== r.t.trek?.pressedLeaves) r.changed = true;
     if (event) {
       r.needsSave = true;
       announce(r, event, true);

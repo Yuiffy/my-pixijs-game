@@ -23,7 +23,11 @@ import {
 } from './routebook';
 import { crystal, fungus, rosette, grass } from './habitat';
 import { chases } from './wayside';
-import { picnicGarden } from './supperArt';
+import { picnicGarden, track } from './supperArt';
+import { spouts } from './brook';
+import { shellSpring } from './spring';
+import { twins } from './leaves';
+import { leafPair } from './leafArt';
 import { distantSpring, echoColors, fitGround, fruitGarden, plumes, silhouette, updraft } from './waysideArt';
 import type { Session } from './session';
 
@@ -252,6 +256,8 @@ export function wildGarden(
   };
   const couriers = openWorld ? picnicGarden(root, add, cover, bloom, small) : undefined;
   if (openWorld) {
+    for (const spring of spouts) add(spring.x, spring.z, small ? 117 : 158, shellSpring(spring, cover, bloom, small));
+    for (const pair of twins) add(pair.x, pair.z, small ? 109 : 145, leafPair(pair, cover, bloom, small));
     for (const [i, spot] of mapStacks.entries()) {
       const rack = devices[day].find((q) => q.device === 'chart' && q.slot === i)!;
       add(spot.x, spot.z, small ? 60 : 83, (at) => {
@@ -687,7 +693,66 @@ export function wildGarden(
       };
     };
   }
+  function springStone(q: Find): Builder {
+    const colors = [0xff6443, 0xffb324, 0x83dadb, 0xf397db];
+    const { slot } = q;
+    return (at) => {
+      const petalStone = mesh(at, (b) => {
+        b.pole(0, -0.37, 0, 0.51, 2.59, 2.25, 0x665953, 11);
+        b.pole(0, 0.124, 0, 0.056, 2.24, 2.12, 0xffdfa1, 11);
+        for (const k of [-1, 1]) {
+          track(b, 0.42 * k, 0.202, -0.93, 0.96, 0x763c29, 0.14 * k);
+          // A pair of fossil flowers shows which two buds each stone moves.
+          const n = (slot + (k > 0 ? 1 : 0)) % 4;
+          const x = 0.72 * k;
+          const petals = [4, 7, 5, 9][n];
+          b.pole(x, 0.184, 0.84, 0.039, 0.688, 0.682, 0x604539, 11);
+          for (let j = 0; j < petals; j++) {
+            const a = (j * tau) / petals;
+            b.oval(x + 0.346 * sin(a), 0.237, 0.84 + 0.346 * cos(a), 0.246, 0.051, 0.24, colors[n], 5, 3);
+          }
+          b.oval(x, 0.26, 0.84, 0.221, 0.053, 0.217, 0xfff1a6, 6, 3);
+        }
+      });
+      mesh(at, (b) => {
+        b.pole(0, -0.28, 3.36, 1.73, 0.18, 0.132, leaf);
+        for (const d of [-1, 1]) b.oval(d * 0.73, 0.77, 3.36, 0.96, 0.22, 0.49, 0x62ab48, 8, 4, 0, d * 0.43);
+        for (const d of [-1, 1]) b.oval(d * 1.23, 0.011, 3.49, 1.513, 0.255, 1, 0x388966, 8, 3, 0.16);
+      });
+      const bud = mesh(at, (b) => {
+        b.oval(0, 1.92, 3.36, 0.59, 0.82, 0.58, colors[slot], 7, 5);
+        for (const d of [-1, 1]) b.oval(0.28 * d, 1.62, 3.36, 0.32, 0.73, 0.6, leaf, 8, 4, 0, -d * 0.28);
+      });
+      const open = mesh(at, (b) => {
+        flower(b, 2.2, colors[slot], [4, 7, 5, 9][slot]);
+        for (let i = 0; i < 5; i++) {
+          const a = (i * tau) / 5;
+          const end: V = [cos(a) * 0.67, 1.64, sin(a) * 0.67];
+          b.tube([0, 0.46, 0], end, 0.124, 0.049, 0x58d4eb, 5);
+          b.oval(end[0], 1.89 + (i % 3) * 0.22, end[2], 0.154, 0.21, 0.154, 0xb4fcff, 5, 3);
+        }
+      });
+      const water = mesh(at, (b) => {
+        loop(b, 0.223, 2.17, 0.132, 0x48c8e4, 14, 0.025);
+        b.oval(0, -0.177, 2.61, 2.16, 0.34, 1.1, 0x35aabe, 8, 4);
+      });
+      place(open, 0, 1.35, 3.36);
+      return (s, w, cam, t, dt, less) => {
+        const a = w.tasks[q.area];
+        const yes = hereBit(a.bits, slot);
+        bud.visible = !yes;
+        open.visible = yes;
+        water.visible = yes;
+        const hit = less || a.state[0] !== slot ? 0 : sin(PI * clamp((s.t.elapsed - a.since) / 0.42));
+        petalStone.position.y = -0.105 * hit;
+        open.scale.y = 1 + 0.146 * sin(t * 3.6 + slot) + hit * 0.413;
+        open.rotation.y = 0.22 * sin(t + slot);
+        bud.position.y = 0.097 * sin(t * 2.7 + slot);
+      };
+    };
+  }
   function sluice(q: Find): Builder {
+    if (openWorld) return springStone(q);
     return (at) => {
       const i = q.slot;
       const curve: V[] =

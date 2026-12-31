@@ -235,7 +235,7 @@ export const uniforms = () => ({
   lightDir: { value: new T.Vector3(-0.58, 0.76, 0.32).normalize() },
 });
 export type Weather = ReturnType<typeof uniforms>;
-const fog = `
+export const fog = `
 uniform vec3 air;
 uniform float fogMix, dusk, night, horizon;
 float veil(float d) {

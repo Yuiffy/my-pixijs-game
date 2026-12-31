@@ -9,7 +9,7 @@ const bundlePath = path.join(dir, 'logic.cjs');
 esbuild.buildSync({
   stdin: {
     contents:
-      "export * from './island';export * from './walk';export * from './guide';export * from './things';export * from './fruit'; export * from './wire';export * from './saddle';export * from './motion';export * from './range';export * from './atlas';export * from './wayside';export * from './leafride'; export * from './routebook'; export * from './wildplay'; export * from './checkpoint';export * from './snapshot';export * as kitchen from './supper';",
+      "export * from './island';export * from './walk';export * from './guide';export * from './things';export * from './fruit'; export * from './wire';export * from './saddle';export * from './motion';export * from './range';export * from './atlas';export * from './wayside';export * from './leafride'; export * from './routebook'; export * from './wildplay'; export * from './checkpoint';export * from './snapshot';export * from './brook'; export * from './leaves'; export * from './skim'; export * from './drift'; export * as kitchen from './supper';",
     resolveDir: __dirname,
   },
   bundle: true,

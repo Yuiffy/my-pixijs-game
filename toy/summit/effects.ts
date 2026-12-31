@@ -1,4 +1,7 @@
-import { zone } from './atlas';
+import { OPEN, zone } from './atlas';
+import { skimming } from './skim';
+import { currentAt, riverAt } from './brook';
+import { dropSpot } from './drift';
 import * as T from 'three';
 import { place, Batch, tau, tint, group } from './paint';
 import { Trip, Hiker, palette } from './walk';
@@ -13,6 +16,23 @@ const cream = 0xfff3cc;
 const gold = 0xffca40;
 const coral = 0xff4727;
 
+function leafRaft() {
+  const b = new Batch();
+  for (let i = 0; i < 12; i++) {
+    const a = (i * tau) / 12;
+    const c = ((i + 1) * tau) / 12;
+    b.tri(
+      [0, 0, 0],
+      [cos(a), 0.17 * cos(a) ** 2, sin(a) * 0.86],
+      [cos(c), 0.17 * cos(c) ** 2, sin(c) * 0.86],
+      i % 2 ? 0x8bcc3a : 0x6cb948,
+    );
+  }
+  b.tube([-0.98, 0.141, 0], [0, 0, 0], 0.042, 0.073, 0xdde55c, 5);
+  b.tube([0, 0, 0], [1.22, 0.24, 0], 0.073, 0.047, 0xa1c741, 5);
+  b.oval(0.72, 0.21, 0.24, 0.14, 0.17, 0.14, 0xff8165, 6, 3);
+  return b;
+}
 function clearing(scene: T.Scene, material: T.Material) {
   const items = new Map<number, T.Mesh>();
   const magic = new Map<string, T.Group>();
@@ -29,7 +49,7 @@ function clearing(scene: T.Scene, material: T.Material) {
   return (t: Trip, around: Point) => {
     const time = t.elapsed;
     for (const [id, o] of items) {
-      if (t.trek?.day !== day || t.seed !== seed || !t.drops.some((g) => g.uid === id && distance(around, g) < 94)) {
+      if (t.trek?.day !== day || t.seed !== seed || !t.drops.some((g) => g.uid === id && distance(around, dropSpot(t, g)) < 94)) {
         disposeObject(o);
         items.delete(id);
       }
@@ -49,7 +69,7 @@ function clearing(scene: T.Scene, material: T.Material) {
       thrown.rotation.x = -f * tau * 1.55;
     }
     for (const g of t.drops) {
-      if (distance(around, g) > 90) {
+      if (distance(around, dropSpot(t, g)) > 90) {
         continue;
       }
       let o = items.get(g.uid);
@@ -65,6 +85,21 @@ function clearing(scene: T.Scene, material: T.Material) {
       o.rotation.y =
         g.item === 'snout' && up ? -Math.atan2(around.x - q.x, around.z - q.z) + 0.26 * sin(time * spin) : time * spin;
       o.rotation.z = Math.min(1, age / g.duration) * tau + sin(time * 2) * 0.113;
+      if (g.raft) {
+        let leaf = o.getObjectByName('raft');
+        const size = g.item === 'tea' || g.item === 'juice' ? 1.68 : g.item === 'tarts' ? 1.56 : 1;
+        o.scale.setScalar(size);
+        if (q.afloat) {
+          leaf ??= leafRaft().mesh(material, o);
+          leaf.name = 'raft';
+          leaf.visible = true;
+          const base = g.item === 'tarts' ? 0.117 : g.item === 'tea' || g.item === 'juice' ? 0.568 : 0.439;
+          leaf.scale.setScalar(1.21 / size);
+          place(leaf, 0, -base / size, 0);
+          o.position.y = q.y - 0.439 + base;
+          o.rotation.z = 0.056 * sin(time * 2.1 + g.uid);
+        } else if (leaf) leaf.visible = false;
+      }
     }
     const clouds = t.puffs.filter((c) => time - c.born < 17 && distance(c, around) < 72);
     for (const [id, o] of magic) {
@@ -224,14 +259,41 @@ function trace(t: Trip, p: Hiker, pooler: Pool, yaw: number, power: number) {
     pooler.add(q.x + 0.42 * cos(a), y, q.z + 0.42 * sin(a), 0.084, yes ? 0xffbf28 : cream);
   }
 }
-function people(t: Trip, party: Hiker[], p: Hiker, pooler: Pool, eye: boolean) {
+function people(t: Trip, party: Hiker[], p: Hiker, pooler: Pool, eye: boolean, less: boolean) {
   for (const q of party) {
     const b = q.body;
     const u = t.elapsed;
     if (!q.here || distance(b, p.body) > 58 || (q === p && eye)) {
       continue;
     }
-    if (b.run > 0.67 && !b.air && !b.ride) {
+    const water = b.fly && skimming(b, ground(b.x, b.z), t);
+    if (water) {
+      const count = q === p ? 16 : 6;
+      const time = less ? 0 : u;
+      for (let i = 0; i < count; i++) {
+        const f = (time * 2.48 + i * 0.618) % 1;
+        const k = i % 2 ? 1 : -1;
+        const wave = riverAt(water.s - f * 4.67, water.side + k * (0.34 + f * 1.32));
+        pooler.add(wave.x, wave.h + 0.22, wave.z, 0.28 - f * 0.15, i % 3 ? 0xe1fffa : 0x96f2ff, 0.64);
+        if (!less) {
+          const h = 0.21 + Math.sin(Math.PI * f) * (0.29 + 0.52 * b.run);
+          pooler.add(wave.x, wave.h + h, wave.z, 0.102 - f * 0.063, 0xefffff, 1.25);
+        }
+      }
+    }
+    const wade = !b.air && !b.ride && t.trek?.day === OPEN && currentAt(t.trek, u, b.x, b.z);
+    if (wade) {
+      const count = q === p ? 16 : 5;
+      for (let i = 0; i < count; i++) {
+        const a = (tau * i) / count;
+        const f = less ? 0.5 : (u * 0.95 + 0.053 * (i % 3)) % 1;
+        const radius = 0.77 + f * 0.63;
+        const x = b.x + radius * cos(a) + wade.dx * f * 0.36;
+        const z = b.z + radius * sin(a) + wade.dz * f * 0.36;
+        const crest = 0.16 - 0.092 * f;
+        pooler.add(x, wade.h + 0.19 + 0.065 * sin(a * 3), z, crest, 0xc3fffb, 0.54);
+      }
+    } else if (b.run > 0.67 && !b.air && !b.ride) {
       for (let i = 0; i < 4; i++) {
         const f = (u * 2.07 + i * 0.25) % 1;
         const r = 0.091 * (1 - f);
@@ -364,8 +426,10 @@ function weather(t: Trip, p: Point, pooler: Pool, small: boolean) {
       );
     }
   }
-  for (const d of t.drops) {
-    if (d.item !== 'snout' || distance(p, d) > 48) {
+  for (const item of t.drops) {
+    if (item.item !== 'snout') continue;
+    const d = dropSpot(t, item);
+    if (distance(p, d) > 48) {
       continue;
     }
     for (let j = 0; j < 6; j++) {
@@ -485,7 +549,7 @@ export function effects(scene: T.Scene, material: T.Material, instancing: boolea
     animate(t, p.body);
     trace(t, p, flecks, yaw, power);
     signal(t, flecks);
-    people(t, party, p, flecks, eye);
+    people(t, party, p, flecks, eye, less);
     if (!less) {
       weather(t, p.body, flecks, small);
       bursts(t, flecks);

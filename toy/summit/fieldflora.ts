@@ -2,6 +2,7 @@ import { beach, boat, islandHeight, paths, trailGap, zone } from './atlas';
 import { dice, smooth } from './island';
 import { Batch, blend, tau, type V } from './paint';
 import { blockSize as size, fieldProps } from './stands';
+import { riverNear } from './brook';
 
 const { cos, sin, floor, hypot, min } = Math;
 
@@ -227,6 +228,7 @@ export function drawFieldPatch(
   const nearby = fieldProps(i, j);
   const seed = 5369251 + key * 103;
   function patch(x: number, z: number, id: number, accent = -1) {
+    if (riverNear(x, z, 10.6)) return;
     if (Math.abs(z - beach.z) < 17 && Math.abs(x - beach.x) < 19) return;
     const day = zone(x, z);
     const rand = dice(seed + id * 39217);
@@ -265,7 +267,7 @@ export function drawFieldPatch(
       const v = z + d * sin(turn);
       if (track && trailGap(u, v) < 2.83) continue;
       const h = groundAt(u, v);
-      if (h < 0.13) continue;
+      if (h < 0.13 || riverNear(u, v, 10)) continue;
       const f = reach * (0.47 + rand() * 0.52) * (day === 5 ? 0.73 : 1);
       if (k === 2 && (track || cluster < 0.19)) {
         crown(

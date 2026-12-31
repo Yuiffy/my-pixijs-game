@@ -26,6 +26,7 @@ import {
 } from './island';
 import { inRange } from './range';
 import type { Hiker, Trip, Notice } from './walk';
+import { drifting } from './drift';
 
 export const itemNames = {
   tea: '珍珠奶茶',
@@ -58,6 +59,7 @@ export interface Held {
   made: number;
 }
 export interface Drop extends Point, Held {
+  raft?: true;
   thrownBy?: string;
   uid: number;
   born: number;
@@ -299,7 +301,8 @@ export function nearestProp(t: Trip, actor: Hiker, pressing = false): Prop | und
     let closest = Math.min(3.14, d + 0.28);
     for (const g of t.drops) {
       const flying = t.elapsed < g.born + g.duration;
-      const dist = distance(b, g);
+      const leaf = g.raft && drifting(t, g);
+      const dist = distance(b, leaf || g);
       // A nearby empty-handed receiver can reach for a lob before it lands.
       // In-flight cargo, rewards and items just put down cannot be caught.
       if (flying && g.thrownBy && g.thrownBy !== actor.id && dist < 2.34 && Math.abs(b.y - ground(g.x, g.z)) < 2.94) {
@@ -308,8 +311,9 @@ export function nearestProp(t: Trip, actor: Hiker, pressing = false): Prop | und
       if (t.elapsed < g.born + g.duration * 0.8) {
         continue;
       }
-      if (dist < closest) {
-        best = prop(g, 'carry', `拾起${labelOf(g)}`, g.uid);
+      // Allow a few ticks of network delay when catching a moving item.
+      if (dist < closest + (leaf && pressing && !best ? 1.41 : 0)) {
+        best = prop(leaf || g, 'carry', `拾起${labelOf(g)}`, g.uid);
         closest = dist;
       }
     }
@@ -323,7 +327,7 @@ export function dropAt(t: Trip, h: Held, dest: Point, from: Point, hi: number, d
       t.drops.splice(remove, 1);
     }
   }
-  t.drops.push({
+  const drop: Drop = {
     x: dest.x,
     z: dest.z,
     item: h.item,
@@ -335,7 +339,9 @@ export function dropAt(t: Trip, h: Held, dest: Point, from: Point, hi: number, d
     from: pt(from.x, from.z),
     hi,
     duration,
-  });
+  };
+  t.drops.push(drop);
+  return drop;
 }
 export function release(t: Trip, i: number) {
   if (hasBit(t.drafted, i)) {
@@ -583,7 +589,7 @@ export function eat(t: Trip, p: Hiker, others: Hiker[]) {
     }
     if (t.diners.length < 4 && !t.diners.includes(guest.id)) {
       t.diners.push(guest.id);
-      if (t.diners.length === 4 && release(t, 1)) {
+      if (!t.trek && t.diners.length === 4 && release(t, 1)) {
         return notice(p, 'prize', '四个人分完了八个蛋挞！', 1);
       }
     }
@@ -660,7 +666,9 @@ export function landing(p: Hiker, angle: number, power: number) {
   }
   return pt(b.safeX, b.safeZ);
 }
-export function dropPosition(t: Trip, g: Drop) {
+export function dropPosition(t: Trip, g: Drop): Point & { y: number; afloat?: boolean } {
+  const leaf = g.raft && drifting(t, g);
+  if (leaf) return { ...leaf, afloat: true };
   const f = clamp((t.elapsed - g.born) / g.duration);
   const w = smooth(0, 1, f);
   return {

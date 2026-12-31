@@ -1,10 +1,12 @@
 import type { Point } from './island';
+import { baseZ, bed } from './brook';
+
+export { baseZ };
 
 // The wide island lives in a separate coordinate band from the old saves.
 export const OPEN = 7;
 // Only the open island needs a shared coordinate revision.
-export const chartVersion = 3;
-export const baseZ = -46000;
+export const chartVersion = 4;
 export const wide = (z: number) => z < -40000;
 export const xy = (x: number, y: number): Point => ({ x, z: y + baseZ });
 const { sin, cos, hypot, floor, min, max } = Math;
@@ -267,11 +269,11 @@ export function islandHeight(x: number, z: number) {
     const pools = ramp((x - 176) / 145) * ramp((120 - y) / 184) * ramp((y + 527) / 127);
     water = pools * wet * ramp((cos(x * 0.045) + sin(y * 0.033) + 0.4) / 1.13) * ramp((trailGap(x, z) - 5) / 7);
   }
-  const height = max(1.15, h) * (1 - water) * shore - 0.23 * water - 8 * (1 - ramp((edge + 15) / 31));
+  const height = bed(x, z, max(1.15, h) * (1 - water) * shore - 0.23 * water - 8 * (1 - ramp((edge + 15) / 31)));
   // A shelf in the sand, clear of the high-water line. Keep the original
   // collision coastline and ease back into the dunes behind the blanket.
   if (y < -690 && y > -756 && x > -24 && x < 55) {
-    const f = ramp(max((Math.abs(x - beach.x) - 17) / 18, (Math.abs(z - beach.z) - 12) / 17));
+    const f = ramp(max((Math.abs(x - beach.x) - 17) / (x > beach.x ? 8 : 18), (Math.abs(z - beach.z) - 12) / 17));
     return 4.35 + (height - 4.35) * f;
   }
   return height;

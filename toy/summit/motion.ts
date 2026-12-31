@@ -3,6 +3,7 @@
 // receiver. Its baseline is the last packet actually queued for that socket,
 // never the last simulation step. Membership changes reset both ends.
 import { ground } from './island';
+import { wide as onIsland } from './atlas';
 import type { Hiker, Packet, Trip } from './walk';
 import type { Command, Pose, Signal } from './wire';
 
@@ -10,6 +11,12 @@ const unit = 16; // position cells per metre, at most 3.125 cm error per axis
 const turns = 64 / (2 * Math.PI);
 const absolute = 1023;
 const escape = 31;
+// The reserved z=31 row has 31 free tags (31/31 is an absolute anchor).
+// These codes only occur on the revised island. Both endpoints must already
+// agree on the chart before joining that room.
+const wake = escape << 5;
+const courseAngle = (x: number, z: number) => round(Math.atan2(x, z) * turns);
+const waterY = (x: number, z: number) => round((ground(x / unit, z / unit) + 0.13) * unit);
 const header = 9; // largest header, reserve it then fill backwards
 const stream = 128;
 const hasFruit = 64;
@@ -31,6 +38,7 @@ type Sample = {
   ack: number;
   stamp: number;
   simple: boolean;
+  surface: boolean;
   timer: number;
   travel: number;
 };
@@ -54,6 +62,8 @@ export function sample(actor: Hiker, ack: number, stamp: number): Sample {
     run: round(body.run * 15),
     // Use the server elevation instead at the lip of a cliff or bridge.
     simple: !mode && abs(ground(x / unit, z / unit) - body.y) < 0.074,
+    // Reconstruct only if the original sixteenth-metre cell is exact.
+    surface: mode === 2 && body.vy === 0 && onIsland(body.z) && waterY(x, z) === y,
   };
 }
 
@@ -152,9 +162,32 @@ export class MotionWriter {
       const dz = first ? 0 : q.z - p.z;
       const angle = q.angle << 10;
       const step = Math.max(abs(dx), abs(dz));
-      const key = first || step > 127 || q.stamp - this.anchors[i] > 30000 + i * 67;
+      const refresh = first || q.stamp - this.anchors[i] > 30000 + i * 67;
+      const key = refresh || step > 127;
       const level = !key && q.simple && step <= 31 && !!step === !!q.run;
-      if (level && step <= 15) {
+      const onWater = !refresh && q.surface && step > 0 && step <= 511 && q.run;
+      const turn = onWater ? ((q.angle - courseAngle(dx, dz) + 32) & 63) - 32 : 0;
+      if (onWater && step <= 127 && abs(turn) <= 3) {
+        // 3B. Route heading plus a signed correction retains all six angle
+        // bits. Tags 0..27 hold the correction and two high bits of x.
+        const horizontal = dx + 127;
+        const tag = ((turn + 3) << 2) | (horizontal >>> 6);
+        v.setUint16(at, ((horizontal & 63) << 10) | wake | tag);
+        v.setInt8(at + 2, dz);
+        at += 3;
+      } else if (onWater && abs(turn) <= 3) {
+        // 4B. A distant peer may travel almost 32 m between updates.
+        const stride = ((turn + 3) << 20) | ((dx + 511) << 10) | (dz + 511);
+        v.setUint16(at, (((stride >>> 16) & 63) << 10) | wake | 28 | (stride >>> 22));
+        v.setUint16(at + 2, stride & 65535);
+        at += 4;
+      } else if (onWater && !key) {
+        // 4B. A sharp turn, side slip or first splash uses the full angle.
+        v.setUint16(at, angle | wake | 30);
+        v.setInt8(at + 2, dx);
+        v.setInt8(at + 3, dz);
+        at += 4;
+      } else if (level && step <= 15) {
         // 2B footstep: two 5-bit offsets plus 6-bit heading. Value 31
         // on either axis is reserved, never an ordinary coordinate.
         v.setUint16(at, angle | ((dz + 15) << 5) | (dx + 15));
@@ -289,7 +322,7 @@ export class MotionReader {
       const prior = this.previous[i];
       const bits = v.getUint16(at);
       at += 2;
-      const angle = (bits >>> 10) / turns;
+      let angle = (bits >>> 10) / turns;
       const code = bits & 1023;
       let x: number;
       let y: number;
@@ -305,6 +338,27 @@ export class MotionReader {
         y = v.getInt16(at + 5) / unit;
         at += 7;
         if (state & 128) z = (v.getInt8(at++) << 16) | (z & 65535);
+      } else if (code >= wake) {
+        const tag = code - wake;
+        mode = 2;
+        if (tag === 30) {
+          x = prior.x + v.getInt8(at++);
+          z = prior.z + v.getInt8(at++);
+        } else {
+          let correction = tag >>> 2;
+          if (tag < 28) {
+            x = prior.x + (((tag & 3) << 6) | (bits >>> 10)) - 127;
+            z = prior.z + v.getInt8(at++);
+          } else {
+            const stride = ((tag & 1) << 22) | ((bits >>> 10) << 16) | v.getUint16(at);
+            at += 2;
+            x = prior.x + ((stride >>> 10) & 1023) - 511;
+            z = prior.z + (stride & 1023) - 511;
+            correction = stride >>> 20;
+          }
+          angle = ((courseAngle(x - prior.x, z - prior.z) + correction - 3) & 63) / turns;
+        }
+        y = waterY(x, z) / unit;
       } else if ((code & 31) === escape && code >>> 5 >= 16) {
         const tag = (code >>> 5) - 16;
         mode = tag === 14 ? 7 : tag % 7;

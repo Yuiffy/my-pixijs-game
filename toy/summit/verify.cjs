@@ -308,6 +308,10 @@ async function main() {
       await checkTrails(browser, url, { args, page, shot, advance, trail, command, at, tap, press, openTrailSave, until, turnWalk, walkLive, state });
     }
     if (args.includes('wind')) await drift(browser, url);
+    if (args.includes('brookDuo')) await followRiver(browser, url);
+    if (args.includes('brook')) await module.require('./brook-checks.cjs')(browser, url, {
+      args, page, shot, advance, trail, command, tap, openTrailSave, until, turnWalk, state, walkLive,
+    });
     if (args.includes('supper') || args.includes('supperDuo')) await module.require('./supper-checks.cjs')(browser, url, {
       args, page, shot, advance, trail, command, tap, press, openTrailSave, until, turnWalk, state, walkLive,
     });
@@ -2320,6 +2324,47 @@ async function assignParty(browser, url) {
   } finally {
     for (const p of team) p.close();
     await pg.close();
+  }
+}
+async function followRiver(browser, url) {
+  assert.equal(new URL(url).hostname, '127.0.0.1');
+  const { t, p } = startTrek(7, 17999);
+  const drop = game.riverAt(game.seaSpring + 11);
+  p.body = game.avatar(drop);
+  p.body.facing = Math.atan2(drop.dx, drop.dz);
+  t.elapsed = 52;
+  const resume = randomBytes(24).toString('hex');
+  const file = createHash('sha256').update(`web/${resume}`).digest('hex');
+  fs.mkdirSync(process.env.SUMMIT_SAVES, { recursive: true });
+  fs.writeFileSync(path.join(process.env.SUMMIT_SAVES, `${file}.json`), JSON.stringify(game.checkpoint(t, p)));
+  const leader = await new Peer(url, '', 0, null, false, { resume }).ready();
+  const spectator = await new Peer(url, leader.code, 1).ready();
+  try {
+    const pg = await page(browser, `${url}?room=${leader.code}`, 390, 844, true);
+    await pg.locator('[data-do=invite]').tap();
+    await until(pg, (v) => v.mode === 'live' && v.trek?.day === 7, 'joined by the shell');
+    await tap(pg, 'follow');
+    await until(pg, (v) => v.following, 'opted in');
+    const inputs = async () => {
+      for (let i = 0; i < 58; i++) {
+        leader.move(0, 0, 5, i === 0);
+        await pg.waitForTimeout(85);
+      }
+    };
+    const follow = async () => {
+      await until(pg, (v) => v.following && v.self.gliding && v.self.distance > 16, 'jumped in behind leader');
+      await shot(pg, 'm-river-together');
+      await pg.locator('#jump').tap();
+      await until(pg, (v) => !v.following && !v.self.air && !v.self.gliding, 'manual landing');
+    };
+    await Promise.all([inputs(), follow()]);
+    assert(!spectator.pos.fly && spectator.pos.travel < 1);
+    assert(leader.pos.fly);
+    await pg.close();
+    console.log('Opted-in guest follows into the channel, bystander stays put, touch jump leaves independently.');
+  } finally {
+    spectator.close();
+    leader.close();
   }
 }
 async function boardTogether(browser, url) {

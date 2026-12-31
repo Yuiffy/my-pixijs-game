@@ -45,6 +45,7 @@ import { drinks, eat, handOver, pollPot } from './things';
 import { delta, distance, mix } from './island';
 import { playFruit } from './fruit';
 import { Guide, trailSlot } from './guide';
+import { FollowStream } from './skim';
 
 export type Identity = Pick<Hiker, 'name' | 'color' | 'hat' | 'wing' | 'down'> & { freeColor?: boolean };
 interface Saved {
@@ -82,6 +83,7 @@ export class Session {
   followWait = 0;
   private lastBoard = -100;
   private guide = new Guide();
+  private stream = new FollowStream();
   private ws?: WebSocket;
   private binary = false;
   private auth = '';
@@ -567,6 +569,7 @@ export class Session {
 
   follow(on: boolean) {
     this.following = on && !this.leader && this.status === 'live';
+    this.stream.reset();
     this.followWait = 0;
     this.lastBoard = -100;
     this.guide.reset();
@@ -595,9 +598,14 @@ export class Session {
         return idle();
       }
     }
-    const tracks = landing ?? (target.air ? { x: target.safeX, z: target.safeZ } : target);
     const rank = this.players.filter((q) => q.here && q.id !== lead.id).indexOf(this.me);
-    const group = !landing && rank >= 0;
+    if (w?.day === 7 && (b.fly || target.fly || this.stream.entry)) {
+      const steering = this.stream.steer(this.t, b, target, Math.max(0, rank));
+      if (steering) return steering;
+    }
+    const entry = w?.day === 7 && target.fly ? this.stream.entry : undefined;
+    const tracks = landing ?? entry ?? (target.air ? { x: target.safeX, z: target.safeZ } : target);
+    const group = !landing && !entry && rank >= 0;
     // Leave a sightline straight over the leader's shoulder in a pair.
     const flank = this.players.length === 2 ? 1 : rank;
     const goal = group ? trailSlot(tracks, target.facing, flank) : tracks;

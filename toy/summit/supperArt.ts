@@ -125,7 +125,7 @@ function foot(b: Batch, x: number, y: number, z: number, r: number, c: number, a
   }
 }
 
-function track(b: Batch, x: number, y: number, z: number, r: number, c: number, a: number) {
+export function track(b: Batch, x: number, y: number, z: number, r: number, c: number, a: number) {
   // Separated little toes stay distinct when viewed almost edge-on.
   b.oval(x, y, z, r * 0.278, r * 0.071, r * 0.278, c, 7, 4);
   for (const d of [-0.782, 0, 0.782]) {

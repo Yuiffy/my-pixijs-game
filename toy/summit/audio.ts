@@ -1,4 +1,5 @@
-import { zone } from './atlas';
+import { OPEN, zone } from './atlas';
+import { currentAt, riverNear, running } from './brook';
 import { clamp, smooth } from './island';
 import { wild, springs } from './routebook';
 import { onIce } from './range';
@@ -338,12 +339,14 @@ export class Soundscape {
       this.resonance = glass;
       const n = Math.floor(b.walk / Math.PI);
       if (!b.air && n !== this.steps && b.run > 0.19 && c.currentTime - this.previous > 0.118) {
+        const wet = t.trek?.day === OPEN && currentAt(t.trek, t.elapsed, b.x, b.z);
         const wood = b.z >= 154 && b.z <= 205;
         const snow = b.z >= 535 || day === 5;
         const skating = day === 5 && onIce(b.x, b.z);
-        if (!skating) this.chirp(wood ? 241 : 128, wood ? 128 : 69, 0.112 + Math.random() * 0.056, 0.061);
+        if (wet) this.rustle(768, 0.083, 0.189, 0.037);
+        else if (!skating) this.chirp(wood ? 241 : 128, wood ? 128 : 69, 0.112 + Math.random() * 0.056, 0.061);
         this.rustle(
-          (skating ? 3196 : snow ? 1782 : 822) + Math.random() * 362,
+          (wet ? 2929 : skating ? 3196 : snow ? 1782 : 822) + Math.random() * 362,
           snow ? 0.106 : 0.077,
           skating ? 0.296 : 0.135,
         );
@@ -370,7 +373,15 @@ export class Soundscape {
     const shore = day < 0 ? (b ? 0.62 * smooth(137, 5, z) : 0.451) : [0.6, 0, 0.388, 0, 0.128, 0][day];
     const woods = day < 0 ? 0.604 * smooth(46, 142, z) * smooth(534, 404, z) : [0, 0.659, 0.372, 0, 0, 0][day];
     const wind = day < 0 ? 0.154 + 0.446 * smooth(412, 610, z) : [0, 0, 0, 0.419, 0.231, 0.591][day];
-    this.mix(0, under * shore);
+    let water = 0;
+    if (b && t?.trek?.day === OPEN) {
+      const r = riverNear(b.x, b.z, 25);
+      if (r) {
+        const volume = running(t.trek, t.elapsed, r.s) ? 0.57 : 0.15;
+        water = volume * smooth(15, 0, r.gap - r.width) * smooth(14, 3, b.y - r.h);
+      }
+    }
+    this.mix(0, under * Math.max(shore, water));
     this.mix(1, under * woods);
     this.mix(2, under * clamp(wind + climbing + (b?.ride ? 0.25 : 0)));
     if (this.layers[3] && playing && !this.music) {

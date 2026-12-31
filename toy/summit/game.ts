@@ -10,6 +10,7 @@ import { toast, Journal, pickupAt } from './hud';
 import { inktips, feathers, palette, clean, calls, callSigns, Notice, step, idle, Hiker, count, prices } from './walk';
 import { distance, region, clamp, ground, shelters } from './island';
 import { serving, preferences, throwPower } from './things';
+import { dropSpot } from './drift';
 import { byId, icon, put } from './icons';
 
 function start() {
@@ -1000,6 +1001,7 @@ function start() {
               day: t.trek.day,
               previous: t.trek.previous,
               marks: t.trek.marks,
+              pressedLeaves: t.trek.pressedLeaves,
               docked: t.trek.docked,
               relays: t.trek.orchard,
               supper: t.trek.supper,
@@ -1026,7 +1028,10 @@ function start() {
             use: text('use'),
             heldButton: me.hand ? text('tool') : undefined,
             passTo: me.hand ? byId('give').dataset.to : undefined,
-            drops: t.drops.map((v) => [v.item, v.n, v.uid, rounded(v.x), rounded(v.z)]),
+            drops: t.drops.map((v) => {
+              const at = dropSpot(t, v);
+              return [v.item, v.n, v.uid, rounded(at.x), rounded(at.z)];
+            }),
             power: hands.power,
             camps: t.camps,
             shelters: shelters.length,

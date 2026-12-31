@@ -5,6 +5,7 @@ import { birdPage, showMap, walkerPage } from './foldout';
 import { Hiker, palette, Body, walkerHat, inktips, feathers } from './walk';
 import { dayAt, inRange, onIce } from './range';
 import { ground, smooth, clamp } from './island';
+import { skimming } from './skim';
 import { birdBody, birdFace, birdFeet, birdScarf, eyes, feather } from './bird';
 
 const { sin, PI, abs } = Math;
@@ -106,6 +107,7 @@ export function traveler(
 ) {
   const compact = !!props;
   const bird = hat !== walkerHat;
+  let onWater = false;
   const paletteColor: Color = compact ? 0xff00ff : palette[color] || palette[0];
   const white = compact ? 0x00ffff : rgb(feathers[down]);
   const tip = compact ? 0x00ff00 : rgb(inktips[wing]);
@@ -231,7 +233,8 @@ export function traveler(
       // Feet carry the same single item in flight. Neither wing is pinned by
       // carrying, pointing, a kick animation, or a squeak.
       if (thing) {
-        place(thing, 0, 0.127, 0.105);
+        if (onWater) place(thing, 0, 1.41, -0.96);
+        else place(thing, 0, 0.127, 0.105);
         thing.rotation.set(0.15, h?.item === 'horn' ? 1.18 : 0.18, 0);
         thing.scale.setScalar(h?.item === 'snout' ? 0.71 : 0.85);
         for (const { leg } of limbs) leg.rotation.x = 0.316;
@@ -314,6 +317,7 @@ export function traveler(
     place(root, bd.x, bd.y, bd.z);
     root.rotation.y = -bd.facing;
     const surface = ground(bd.x, bd.z);
+    onWater = !!skimming(bd, surface);
     shadow.visible = !far && bd.y - surface < 5;
     if (shadow.visible) {
       place(shadow, bd.x + 0.12, surface + 0.086, bd.z + 0.064);
@@ -329,6 +333,10 @@ export function traveler(
     pivot.position.y = sit ? -0.296 : bd.air ? 0 : abs(sin(a)) * 0.083 * walk + sin(time * 3) * 0.017;
     pivot.rotation.x = zoom ? -1.16 : fly ? (bird ? -0.24 : -0.43) : hang ? 0.21 : -walk * 0.127;
     if (skating) pivot.rotation.x = 0.22;
+    if (onWater) {
+      pivot.position.y = bird ? -0.39 + 0.036 * sin(time * 9.6) : -0.21;
+      pivot.rotation.x = bird ? -0.341 : 0.15;
+    }
     pivot.rotation.y = spin ? time * 5 : 0;
     pivot.rotation.z = !bd.air ? sin(a) * walk * 0.056 : 0;
     head.rotation.x = 0.082 * sin(time * 2.74) + (fly ? 0.34 : 0);
