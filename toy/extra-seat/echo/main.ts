@@ -929,6 +929,7 @@ function hud() {
       hints.info = timing ? shiftDisplay[room]
         .map(i => {
           const pad = pads[i];
+          if (room === 1 && i === 1 && p.side.visit.excused && !p.side.visit.turning) return `${pad.name} ● 礼到`;
           const times = p.side.occupies(room, i) ? [] : state.arrivals(pad, p.clock, room + 1);
           const next = times.length
             ? `  ${times.map((t) => `${t.toFixed(1)}″`).join(" / ")}`
@@ -939,7 +940,8 @@ function hud() {
       if (p.guided || Math.max(...state.atPad) > 0.35) hints.help = room
           ? "脚步回放    −6 秒  /  −12 秒"
           : "脚步回放    −6 秒";
-      if (p.guided && Math.abs(p.x) < 15) pads.forEach((b, i) => placeMarker(
+      const reading = room === 1 && p.guided && p.side.visit.readingPortrait(p);
+      if (p.guided && !reading && Math.abs(p.x) < 15) pads.forEach((b, i) => placeMarker(
             i,
             b,
             ground(b.z) + 0.46,

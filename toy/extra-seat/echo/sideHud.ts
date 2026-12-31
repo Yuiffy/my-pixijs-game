@@ -139,6 +139,12 @@ function visitHUD(p: Play, hints: StreetHints, mark: Parameters<typeof extraHUD>
     return true;
   }
   if (p.echoes.open[room] || p.nearby) return false;
+  // While the roster is in reach, let the stamp land before offering
+  // directions elsewhere. The printed line is readable again on a reload.
+  if (room === 1 && p.guided && visit.excused && visit.readingPortrait(p)) {
+    hints.help = visit.turning || p.story.line || p.traceTime > 0 ? "" : "周六 19:30　《过江》　放映员 周宁";
+    return true;
+  }
   if (hints.watching) {
     // Let the line already playing finish. The footsteps themselves and
     // their timestamp stay visible even when the player has muted sound.

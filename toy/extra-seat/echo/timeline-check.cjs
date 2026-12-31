@@ -391,13 +391,35 @@ for (const route of ["river", "station", "own", "held", "leave", "solo"]) {
   assert(p.items.has(3) && p.echoes.open[0] && !p.echoes.open[1]);
   Object.assign(p, { x: -0.53, z: 130.997, yaw: -0.73, pitch: -0.11 });
   assert.equal(p.nearby?.activity === "portrait", hang);
+  assert.equal(p.side.visit.readingPortrait(p), hang);
   if (hang) {
+    const readRoster = (guest) => {
+      const hints = { help: "" };
+      extraHUD(guest, () => assert.fail("No errands over the roster"), hints);
+      return hints.help;
+    };
+    p.listening = true;
+    waitHere(p, 16);
     p.use();
+    waitHere(p, 14);
+    assert(p.side.visit.turning > 0);
+    assert.equal(readRoster(p), "");
+    const savedFlip = storage.get(slot);
     const signed = read();
     assert(signed.keptPrint && signed.side.visit.excused && !signed.lab);
     atEntrance(signed, false);
     assert(!signed.side.occupies(1, 0) && signed.side.occupies(1, 1) && !signed.side.occupies(1, 2));
     assert.deepEqual(log(signed), ["spoke", "sat"]);
+    Object.assign(signed, { x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, listening: true });
+    waitHere(signed, 16);
+    assert.equal(signed.side.visit.turning, 0);
+    assert.match(readRoster(signed), /19:30.*过江.*周宁/);
+    signed.yaw += Math.PI;
+    assert(!signed.side.visit.readingPortrait(signed));
+    const away = { help: "" };
+    extraHUD(signed, () => {}, away);
+    assert.match(away.help, /读卡器/);
+    assert.equal(storage.get(slot), savedFlip);
   }
 }
 // Never call the player back to a spent or unnecessary alternative.

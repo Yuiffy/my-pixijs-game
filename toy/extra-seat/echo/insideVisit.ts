@@ -13,6 +13,7 @@ export const drawings = [
 // The portfolio stands just off the carpet. It has its own collision
 // footprint and never occupies the path used by the six-second echo.
 export const easel = { x: -1.89, z: 132.51, yaw: Math.PI - 0.59 };
+const portraitReach = 2.57;
 
 // The pressure mat and the physical reader both accept the same badge.
 // Share the reader's position with the model so the slot stays reachable.
@@ -131,6 +132,11 @@ export class FamilyVisit {
   facingPortrait(g: Play, reach: number) {
     return this.mayTurn(g) && this.lookingAtEasel(g, reach);
   }
+  // Distant floor markers can project onto either face of the easel.
+  // Leave them up for guests who skipped the print or used a cousin's toast.
+  readingPortrait(g: Play) {
+    return !g.side.carried && (this.excused || this.mayTurn(g)) && this.lookingAtEasel(g, portraitReach);
+  }
   lookingAtEasel(g: Play, reach: number) {
     return dist(g, easel) < reach && g.pitch > -0.94 && g.pitch < 0.59 &&
       Math.cos(Math.atan2(easel.x - g.x, easel.z - g.z) - g.yaw) > 0.8 &&
@@ -155,7 +161,7 @@ export class FamilyVisit {
     const k = g.region - 5;
     if (k < 0 || k > 1) return null;
     if (!g.echoes.open[k] && !this.covers(k, 0) && canCheckIn(g, k)) return { kind: "extra", activity: "badge", index: k, label: "刷工牌" };
-    if (k === 1 && this.facingPortrait(g, 2.57)) {
+    if (k === 1 && this.facingPortrait(g, portraitReach)) {
       return { kind: "extra", activity: "portrait", index: 1, label: "把迎宾照翻面" };
     }
     if (k === 1 && this.helper < 0 && !g.side.carried) {
